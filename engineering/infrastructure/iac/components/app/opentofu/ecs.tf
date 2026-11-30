@@ -207,8 +207,8 @@ resource "aws_ecs_task_definition" "api_task" {
         # not whether dependencies are reachable. Using /ready here causes ECS to
         # kill and restart tasks whenever the DB is slow, creating restart loops
         # and slow deployments. The ALB /ready check gates traffic separately.
-        # The API serves TLS with a certificate it makes at start (ADR-0019,
-        # licensing_api/serve.py); the check trusts exactly that certificate.
+        # The API serves TLS with a certificate it makes at start
+        # (licensing_api/serve.py); the check trusts exactly that certificate.
         command     = ["CMD-SHELL", "python -c \"import ssl, urllib.request; urllib.request.urlopen('https://localhost:8000/api/health/live', context=ssl.create_default_context(cafile='/dev/shm/licensing-api-tls/cert.pem'))\""]
         interval    = 30
         timeout     = 5
@@ -287,7 +287,7 @@ resource "aws_lb_target_group" "api_target_group" {
   # Target group names are capped at 32 characters; "staging-licensing-api-target-group" is 34.
   name = "${var.environment_name}-${local.application_name}-api-https"
   port = 8000
-  # The load balancer encrypts to the task but does not validate its certificate (ADR-0019).
+  # The load balancer encrypts to the task but does not validate its certificate.
   protocol    = "HTTPS"
   vpc_id      = var.vpc_id
   target_type = "ip"

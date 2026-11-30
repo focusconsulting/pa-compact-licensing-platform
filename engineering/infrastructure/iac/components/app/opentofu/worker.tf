@@ -1,4 +1,4 @@
-# The Worker and scheduled jobs (backlog D8): the API's image with another command.
+# The Worker and scheduled jobs: the API's image with another command.
 # The Worker delivers events, sends email, and records malware scans; each job is a one-off task EventBridge
 # Scheduler starts (scheduler.tf).
 

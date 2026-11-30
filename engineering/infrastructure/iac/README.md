@@ -1,6 +1,6 @@
 # PA Compact infrastructure
 
-The AWS infrastructure, as OpenTofu code ([ADR-0015](../../adrs/0015-opentofu-for-infrastructure.md)).
+The AWS infrastructure, as OpenTofu code.
 What it builds is drawn in [`engineering/docs/architecture.md`](../../docs/architecture.md).
 
 ## Layout

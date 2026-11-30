@@ -107,7 +107,7 @@ resource "aws_chatbot_slack_channel_configuration" "api_alerts" {
 }
 
 # ---------------------------------------------------------------------------
-# The Worker and scheduled jobs (backlog D8). Each alarm reads the structured
+# The Worker and scheduled jobs. Each alarm reads the structured
 # fields the code logs (outcome, logger, job), not message text.
 # ---------------------------------------------------------------------------
 
@@ -119,12 +119,12 @@ locals {
     EventsDeadLettered = {
       log_group   = aws_cloudwatch_log_group.worker_logs.name
       pattern     = "{ $.outcome = \"dead_lettered\" }"
-      description = "An event delivery was dead-lettered after five failed attempts (ADR-0012); replay it once fixed"
+      description = "An event delivery was dead-lettered after five failed attempts; replay it once fixed"
     }
     NotificationsFailed = {
       log_group   = aws_cloudwatch_log_group.worker_logs.name
       pattern     = "{ $.logger = \"licensing_api.notifications.sender\" && $.outcome = \"failed\" }"
-      description = "An email failed five times and will not be retried (ADR-0014); last_error on the notifications row says why"
+      description = "An email failed five times and will not be retried; last_error on the notifications row says why"
     }
     JobsFailed = {
       log_group   = aws_cloudwatch_log_group.jobs_logs.name

@@ -1,5 +1,5 @@
-# EventBridge Scheduler starts each job in licensing_api/jobs.py as a one-off ECS task
-# (backlog D8). engineering/api/tests/test_jobs.py fails when a job has no schedule here.
+# EventBridge Scheduler starts each job in licensing_api/jobs.py as a one-off ECS task.
+# engineering/api/tests/test_jobs.py fails when a job has no schedule here.
 
 locals {
   # Schedule expressions are UTC.
