@@ -1,5 +1,5 @@
 # The security headers CloudFront adds to every response, from the client bucket and the
-# API alike (SCRUM-84). The API's policy also forbids storing its responses.
+# API alike. The API's policy also forbids storing its responses.
 
 locals {
   # Presigned upload and download links name the bucket's regional host, except in

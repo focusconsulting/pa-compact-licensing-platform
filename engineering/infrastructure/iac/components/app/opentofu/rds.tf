@@ -1,6 +1,6 @@
 resource "aws_db_subnet_group" "rds_subnet_group" {
   name       = "${local.cluster_identifier}-rds-aurora"
-  subnet_ids = data.terraform_remote_state.network.outputs.private_subnet_ids
+  subnet_ids = var.private_subnet_ids
 
   tags = {
     "layer"       = "data"

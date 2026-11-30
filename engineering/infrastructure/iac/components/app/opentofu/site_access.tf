@@ -1,4 +1,4 @@
-# The site password (SCRUM-139). Where site_password_protected is on, CloudFront answers
+# The site password. Where site_password_protected is on, CloudFront answers
 # nothing without it, pages or API, so an environment that is not yet public cannot be
 # read from the internet.
 #

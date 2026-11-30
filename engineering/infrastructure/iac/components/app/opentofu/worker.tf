@@ -117,7 +117,7 @@ resource "aws_ecs_service" "worker_service" {
   desired_count = local.paused ? 0 : 1
 
   network_configuration {
-    subnets          = data.terraform_remote_state.network.outputs.private_subnet_ids
+    subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs_sg.id]
     assign_public_ip = false
   }
