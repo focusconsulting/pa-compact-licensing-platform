@@ -9,9 +9,13 @@ focus-baseline
 dev-pacompact
 focusconsulting
 
-# Focus's tracker
+# Focus's tracker, backlog decisions and questions, and ADRs, none of which are delivered
 focusdigital
 SCRUM-[0-9]+
+[Bb]acklog [DFQ]-?[0-9]
+(^|[^A-Za-z0-9-])[FQ]-[0-9]+
+ADR-?[0-9]+
+adrs/
 
 # Focus named mid-sentence, which keyboard focus never is
 Focus's

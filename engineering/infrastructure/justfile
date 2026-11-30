@@ -1,4 +1,4 @@
-# The infrastructure under iac/, applied with OpenTofu (ADR-0015). See iac/README.md.
+# The infrastructure under iac/, applied with OpenTofu. See iac/README.md.
 
 iac := justfile_directory() / "iac"
 
@@ -36,7 +36,7 @@ deploy env:
     out() { (cd {{ iac }}/components/app/opentofu && tofu output -raw "$1"); }
     # Every NEXT_PUBLIC_* value is set explicitly so a laptop's .env cannot leak into the build:
     # the API is same-origin behind CloudFront, Cognito is the real service (no endpoint, SRP), and
-    # the sign-in page has no list of seeded users (ADR-0020).
+    # the sign-in page has no list of seeded users.
     (cd {{ justfile_directory() }}/../client \
         && pnpm install --frozen-lockfile \
         && NEXT_PUBLIC_BASE_PATH="" \

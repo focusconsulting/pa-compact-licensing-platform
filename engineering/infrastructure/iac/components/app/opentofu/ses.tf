@@ -1,4 +1,4 @@
-# Email from the Worker through SES's SMTP interface (backlog D7, ADR-0014), sent from
+# Email from the Worker through SES's SMTP interface, sent from
 # no-reply@<environment's hosted zone> with DKIM, SPF on a custom MAIL FROM domain, and DMARC.
 #
 # A new account's SES is in the sandbox: it sends only to verified addresses until

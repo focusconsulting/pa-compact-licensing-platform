@@ -1,4 +1,4 @@
-# GuardDuty Malware Protection for S3 on the documents bucket (backlog D9, F-12). It scans
+# GuardDuty Malware Protection for S3 on the documents bucket. It scans
 # each new object version and tags it GuardDutyMalwareScanStatus; the Worker reads the tag
 # (licensing_api/scans.py). It needs no GuardDuty detector. The role's policy is the one
 # AWS documents for a protected bucket encrypted with a customer-managed key.

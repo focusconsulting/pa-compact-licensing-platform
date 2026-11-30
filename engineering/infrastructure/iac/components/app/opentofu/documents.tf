@@ -1,4 +1,4 @@
-# The documents bucket (backlog D9, F-12; engineering/docs/documents.md). Browsers upload
+# The documents bucket (engineering/docs/documents.md). Browsers upload
 # and download through presigned links the API signs; GuardDuty scans each version
 # (guardduty.tf), and the bucket refuses to serve any version not tagged clean.
 

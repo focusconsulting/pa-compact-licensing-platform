@@ -124,7 +124,7 @@ variable "cognito_logout_url" {
 }
 
 variable "commission_ops_email" {
-  description = "The Commission mailbox for operational notifications (open question Q-14); empty sends none"
+  description = "The Commission mailbox for operational notifications; empty sends none"
   type        = string
   default     = ""
 }
