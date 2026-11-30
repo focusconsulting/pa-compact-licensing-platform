@@ -1,6 +1,7 @@
 # Stays behind even inside a delivered path. A bare name matches at any depth.
 engineering/thoughts
-engineering/infrastructure/iac/environments
+engineering/infrastructure/iac/environments/staging
+engineering/infrastructure/iac/environments/prod
 .github/CODEOWNERS
 .github/dependabot.yml
 CLAUDE.md

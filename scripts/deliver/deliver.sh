@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build one delivery branch for the client repo: the paths a list names, as they are at
 # a commit of this repo, in a single commit on top of a base. The base is the client's
-# main, or the branch below it in a stack. Pushes nothing.
+# main, or the branch below it in a stack. Stops before touching the clone if a path
+# matches focus-specific.txt. Pushes nothing.
 #
 #   deliver.sh <source-repo> <commit> <delivery-clone> <base> <branch> <title> <list>
 #
@@ -30,6 +31,12 @@ export_tree() { # <commit> <area> ; prints the directory
     echo "$out"
 }
 
+new=$(export_tree "$commit" "$area")
+if (cd "$new" && grep -rnIE -f <(list "$here/focus-specific.txt") .) >&2; then
+    echo "focus-specific: the lines above match scripts/deliver/focus-specific.txt; fix them in $src and redeliver" >&2
+    exit 1
+fi
+
 git -C "$dst" checkout -q -B "$branch" "$base"
 
 # Drift: for each area already on the base, the client's copy must still be what its
@@ -50,7 +57,6 @@ while IFS='|' read -r from delivered; do
 done < <(git -C "$dst" log "$base" --format='%(trailers:key=Source-Commit,valueonly,separator=)|%(trailers:key=Delivered-Area,valueonly,separator=)')
 
 # Replace the area's paths, and only those, with the commit's.
-new=$(export_tree "$commit" "$area")
 while read -r p; do git -C "$dst" rm -rq --ignore-unmatch -- "$p"; rm -rf "${dst:?}/$p"; done < <(list "$lists/$area.txt")
 cp -a "$new/." "$dst/"
 rm -rf "$new"
