@@ -256,7 +256,7 @@ resource "aws_lb" "api_alb" {
   internal           = true
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb_sg.id]
-  subnets            = data.terraform_remote_state.network.outputs.private_subnet_ids
+  subnets            = var.private_subnet_ids
 
   drop_invalid_header_fields = true
   enable_deletion_protection = var.deletion_protection
@@ -289,7 +289,7 @@ resource "aws_lb_target_group" "api_target_group" {
   port = 8000
   # The load balancer encrypts to the task but does not validate its certificate (ADR-0019).
   protocol    = "HTTPS"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
   target_type = "ip"
 
   health_check {
@@ -316,7 +316,7 @@ resource "aws_ecs_service" "api_service" {
   launch_type     = "FARGATE"                                                       # Use Fargate for serverless compute
 
   network_configuration {
-    subnets          = data.terraform_remote_state.network.outputs.private_subnet_ids
+    subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs_sg.id]
     assign_public_ip = false
   }

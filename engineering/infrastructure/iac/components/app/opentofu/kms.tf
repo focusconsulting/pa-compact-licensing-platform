@@ -1,6 +1,6 @@
 # One customer-managed key per environment for what the system stores outside the
 # documents bucket, which has its own (documents.tf): the database and its backups,
-# secrets, logs, and alerts (SCRUM-84).
+# secrets, logs, and alerts.
 
 locals {
   # The log groups CloudWatch Logs may encrypt with the key: this environment's only.

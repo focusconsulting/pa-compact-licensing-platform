@@ -1,4 +1,4 @@
-# Web firewalls (SCRUM-84). Two, because there are two front doors: CloudFront, for the
+# Web firewalls. Two, because there are two front doors: CloudFront, for the
 # client and the API, and the Cognito user pool, which the browser signs in against
 # directly and so never passes through CloudFront. Each allows by default and limits
 # how fast one address may call; CloudFront's also applies AWS's managed rule groups.
