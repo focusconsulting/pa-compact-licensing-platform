@@ -63,6 +63,65 @@ All prose — code comments, docstrings, ADRs, plans — follows the
 "Prose earns its keep" principle in the constitution: say only what
 the artifact itself cannot.
 
+### Writing for the client's reviewer
+
+Everything under `engineering/` is delivered to the client's repository,
+`csg-org/pa-compact-data-system`, where CSG's technical lead reviews it
+line by line against CSG's code review guide (`docs/CODE_REVIEW.md`, in
+that repository's pull request 1 until it merges). He reads as a developer
+new to the project, asks "What does this mean?" of anything he cannot
+follow, and asks for a section to be dropped when it does not help him.
+Brief is still the rule; brief and cryptic is the defect. These come from
+his reviews of the first deliveries.
+
+Comments:
+
+- **Each sentence stands on its own.** Name its subject. "An environment
+  that is torn down keeps neither" and "The API's policy also forbids
+  storing its responses" each left him asking what was meant.
+- **Open a file by saying what it is**, in general terms, before any
+  detail: "A KMS key for the data the system stores", not a list of what
+  it covers and what it leaves out.
+- **Use a term of art only with its explanation.** `SKIP LOCKED`, a
+  scanner's rule ID, or a signal name is not an explanation. Say what
+  happens in plain words, or leave the detail out.
+- **Give the reason for a choice a reader would question**, in one plain
+  clause: jobs run as ECS tasks, not Lambda functions, because they reuse
+  the API's image. Leave out why an alternative nobody would think of was
+  not used.
+- **Cite nothing the client cannot open.** No ticket keys, backlog decision
+  or question numbers, ADR numbers, or links into `product/` or
+  `engineering/thoughts/`. Compact rule citations stay
+  ([Principle IX](engineering/engineering-constitution.md#ix-plans-link-to-specs-code-links-to-rules)).
+- **Name nothing of ours.** No Focus account, domain, bucket, laptop, or
+  teammate; write for whichever AWS account and team runs the code.
+
+READMEs and docs:
+
+- **Stay high-level.** A README says what the thing is and how to run it.
+  How a command works inside belongs beside its code.
+- **Show commands as commands, and steps as a list** in the order they are
+  run. A prerequisite is a command in the block, not a sentence after it.
+- **Describe the system as it is.** No "until the team turns on", no
+  history, and no caveat about an environment that does not exist yet.
+- **Keep each term to one meaning.** A paragraph that said a deploy is
+  `just deploy` and then that nothing deploys read as a contradiction.
+- **Set up without our preferred tools.** Link each tool's own install
+  page, then offer `asdf` as the shortcut.
+- **Drop what restates the code**, such as a table of variables that
+  `variables.tf` already describes.
+
+Code, from CSG's guide:
+
+- Test names describe behaviour in words a non-developer can read, and
+  tests exercise both sides of every `and` and `or`.
+- Expect a question about any function with cyclomatic complexity above
+  10, nesting above 5, or more than 25 lines.
+- Names are long enough to need no comment, in signatures above all.
+- No commented-out code, and every linter exception says why.
+
+Run `/csg-review` on a change before it is delivered.
+
 ## Product work
 
 For changes under `product/`, no engineering verification is required.
@@ -120,6 +179,8 @@ Prefer the project's own tools:
 | Research and notes | `research_codebase`, `thoughts-locator` | |
 | Planning | `/create_plan` | `EnterPlanMode` (ephemeral) |
 | Committing and PRs | `/commit`, `/describe_pr` | |
+| Reviewing as the client will | `/csg-review` | |
+| Delivering to the client repo | `/deliver` | committing in the client repo |
 | Parallel work | `/create_worktree` | |
 
 When stuck: re-read this file and the constitution, look for an
