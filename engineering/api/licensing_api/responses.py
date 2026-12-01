@@ -1,4 +1,4 @@
-"""The success shapes every route returns, and the paging and sorting query parameters (backlog D3)."""
+"""The success shapes every route returns, and the paging and sorting query parameters."""
 
 from __future__ import annotations
 
@@ -15,7 +15,10 @@ MAX_PAGE_SIZE = 100
 
 
 def example(**fields: Any) -> Callable[[dict[str, Any], type[BaseModel]], None]:
-    """A ``json_schema_extra`` whose example is the model built from ``fields``, so one that drifts from the model fails."""
+    """A ``json_schema_extra`` that adds an example to the schema: the model built from ``fields``.
+
+    An example that no longer fits the model then raises an error when the schema is generated.
+    """
 
     def add(schema: dict[str, Any], model: type[BaseModel]) -> None:
         schema['examples'] = [model(**fields).model_dump(mode='json')]

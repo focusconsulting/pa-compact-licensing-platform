@@ -1,6 +1,5 @@
--- Migration: state contacts (SCRUM-80)
+-- Migration: state contacts
 -- Created: 2026-10-27
--- Backlog: F-11 (which event emails whom); recipients by purpose, per FLOW-07
 
 -- The mailboxes a state wants its notifications sent to, by purpose:
 -- applications (as state of qualifying license), privileges (as remote state),

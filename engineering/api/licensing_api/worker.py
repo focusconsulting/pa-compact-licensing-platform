@@ -1,4 +1,4 @@
-"""The Worker: delivers outbox events, sends queued email, and records malware scans (D2, D7, D8, D9).
+"""The Worker: runs the handlers for stored events, sends queued email, and records malware scans.
 
 ``python -m licensing_api.worker`` runs it until SIGTERM or SIGINT; ``just worker`` runs it locally.
 """
@@ -29,12 +29,13 @@ from licensing_api.storage import Storage, create_storage
 
 logger = logging.getLogger(__name__)
 
-# A delivery that fails this many times is dead-lettered and alarmed on.
+# A delivery that fails this many times is dead-lettered (never tried again) and raises an alarm.
 MAX_ATTEMPTS = 5
-# Doubles after each failure: 30 s, 1 min, 2 min, 4 min.
+# The delay doubles after each failure: 30 s, 1 min, 2 min, 4 min.
 FIRST_RETRY_DELAY = timedelta(seconds=30)
 # Postgres cancels a handler's query that runs longer, which fails the delivery like any error.
-# Not asyncio.timeout: cancelling mid-query breaks the connection, so the failure could not be recorded.
+# asyncio.timeout is not used: cancelling mid-query breaks the connection, so the failure could
+# not be recorded.
 HANDLER_STATEMENT_TIMEOUT = timedelta(seconds=60)
 # An idle Worker waits this long before looking for new events again.
 IDLE_POLL_INTERVAL = timedelta(seconds=1)
@@ -86,7 +87,8 @@ async def run_worker(
 
     async def deliver() -> int:
         attempted = await dispatch_events(session_factory, registry)
-        # After dispatch, so email a handler has just queued goes out in the same pass.
+        # Email is sent after dispatch, so that email a handler has just queued goes out in the
+        # same pass.
         return attempted + await send_pending(session_factory, settings)
 
     async def scan() -> int:
@@ -114,13 +116,13 @@ async def dispatch_events(
     *,
     batch_size: int = 100,
 ) -> int:
-    """Fan new events out to their handlers, then run up to ``batch_size`` due deliveries.
+    """Create a delivery for each handler of each new event, then run up to ``batch_size`` due ones.
 
-    Each delivery runs in its own transaction holding a ``SKIP LOCKED`` row lock,
-    so two Workers never run the same one; the handler's writes and ``handled_at``
-    commit together, and a handler that raises has its writes rolled back. Returns
-    the number of deliveries attempted, successful or not. Tests drain the outbox
-    by calling this.
+    Each delivery runs in its own transaction and locks its row, and a Worker skips rows
+    another Worker has locked, so two Workers never run the same one; the handler's writes and
+    ``handled_at`` commit together, and a handler that raises has its writes rolled back. Returns
+    the number of deliveries attempted, successful or not. Tests call this to run every
+    delivery that is waiting.
     """
     await _fan_out(session_factory, registry, batch_size)
     attempted = 0
@@ -150,7 +152,8 @@ async def _fan_out(
         ]
         for event in events:
             if event.type not in _EVENT_TYPES:
-                # Marked dispatched like the rest, so one bad row cannot stop fan-out.
+                # The event is still marked dispatched, so one bad row cannot hold up the events
+                # after it.
                 logger.error(
                     'Event type is not an EventType; no handler will run',
                     extra={

@@ -1,7 +1,7 @@
-"""Demo data for sprint reviews: a practitioner for every application, request, privilege, and license status.
+"""Demo data: a practitioner for every application, request, privilege, and license status.
 
-Run by ``just seed demo`` on a migrated database. Local tooling, never a migration
-(constitution Principle IV), and outside the image (``.dockerignore``). Dates count
+Run by ``just seed demo`` on a migrated database. It is local tooling, never a migration
+(constitution Principle IV), and ``.dockerignore`` keeps it out of the image. Dates count
 from ``compact_today()``, so each status holds on the day it runs. Rows get
 history but no events, so no email goes out. ``docs/demo.md`` lists who to sign in as.
 """
@@ -184,7 +184,7 @@ class _Demo:
         license: QualifyingLicense | None = None,
         kind: ApplicationKind = ApplicationKind.INITIAL,
     ) -> ParticipationApplication:
-        """An application in ``status``, reached step by step as FLOW-06 allows, each step dated when it took effect.
+        """An application in ``status``, reached one allowed step at a time, each step dated when it took effect.
 
         A draft has no history. From the submit on, each step writes the history row the
         routes would, so the dashboard's timeline shows every step.
@@ -515,7 +515,8 @@ async def _discipline(demo: _Demo) -> None:
         demo, 'Lex', 'License-Action', LicenseComputedStatus.ENCUMBERED
     )
     await demo.adverse_action(lex, 'KS', -15, license=lex_license)
-    # The cascade's result, set directly: deactivate_privileges would emit events (FLOW-05).
+    # The privilege is made inactive directly, as deactivate_privileges would leave it; calling
+    # that function would emit events, and events send email.
     await demo.privilege(
         await demo.request(lex_app, lex_license, 'OK', PrivilegeRequestStatus.ISSUED),
         PrivilegeComputedStatus.INACTIVE,

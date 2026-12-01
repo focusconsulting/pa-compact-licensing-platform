@@ -1,4 +1,4 @@
-"""Which documents a caller may see: the owner's record decides (Rule 4 §4.5, backlog D9).
+"""Which documents a caller may see: the owner's record decides (Rule 4 §4.5).
 
 Each function returns a condition on ``Document`` for a route's query, so a document outside
 the caller's scope is never loaded and answers ``404`` (constitution Principle II).
@@ -46,12 +46,12 @@ def visible_to_practitioner(practitioner_id: int | None, user_id: int) -> Column
 
 
 def visible_to_state(state_code: str) -> ColumnElement[bool]:
-    """One state's documents: its own cases and uploads, and the documents of every PA it holds.
+    """One state's documents: its cases and uploads, and those of PAs licensed or privileged there.
 
     An application belongs to its state of qualifying license and a privilege request to its
     remote state; a practitioner's, adverse action's, or SII report's documents are seen by the
     reporting state and every state where the PA holds a license or privilege, the states that
-    are told about them (FLOW-07). Unattached uploads belong to the state they were uploaded for.
+    are told about them. Unattached uploads belong to the state they were uploaded for.
     """
     state_code = state_code.upper()
     return or_(

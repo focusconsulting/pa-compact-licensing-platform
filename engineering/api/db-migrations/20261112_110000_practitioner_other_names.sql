@@ -1,9 +1,10 @@
--- Migration: other names a PA has used (SCRUM-107)
+-- Migration: other names a PA has used
 -- Created: 2026-11-12
--- Backlog: U-03; Rule 4 §4.3(c)(2)
+-- Rules: Rule 4 §4.3(c)(2)
 
--- Covered by the practitioner's identity stamp. A name the PA no longer lists is
--- marked removed, not deleted, so its history keeps pointing at it.
+-- Who entered and who verified these names is recorded in the identity_* columns of
+-- practitioners. A name the PA no longer lists is marked removed, not deleted, so its
+-- history keeps pointing at it.
 CREATE TABLE practitioner_other_names (
     id               BIGSERIAL   PRIMARY KEY,
     practitioner_id  BIGINT      NOT NULL,

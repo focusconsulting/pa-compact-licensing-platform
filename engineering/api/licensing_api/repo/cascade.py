@@ -1,4 +1,4 @@
-"""The privilege cascade: the one function every epic calls to deactivate privileges (FLOW-05).
+"""The privilege cascade: the one function all code calls to deactivate a PA's privileges.
 
 Its own module because ``history`` imports ``privilege``.
 """

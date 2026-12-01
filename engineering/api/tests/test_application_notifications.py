@@ -1,4 +1,4 @@
-"""Practitioner and application events email the PA, the state, and the Commission (FLOW-07)."""
+"""Practitioner and application events email the PA, the state, and the Commission."""
 
 from datetime import datetime, timezone
 
@@ -216,7 +216,8 @@ async def test_withdrawn_eligibility_emails_each_remote_state_where_the_pa_held_
 ):
     pa = await make_practitioner(db_session, correspondence_email='pat@demo.example')
     application = await make_eligible_application(db_session, pa)
-    # OK's privilege was already deactivated by the cascade; MO's for an unrelated reason.
+    # OK's privilege was already deactivated because eligibility was withdrawn; MO's for an
+    # unrelated reason.
     for state, reason in (
         ('OK', DeactivationReason.ELIGIBILITY_WITHDRAWN),
         ('MO', DeactivationReason.STATE_DEACTIVATED),

@@ -1,4 +1,4 @@
-"""Queries for public verification (FLOW-08): who the public may find, and their privileges.
+"""Queries for public verification: who the public may find, and their privileges.
 
 They return whole rows, as every repo module does. What leaves the API is decided
 by the response models in ``routes/public_verification.py``.
@@ -22,7 +22,7 @@ from licensing_api.repo.privilege import Privilege
 from licensing_api.repo.state import State
 from licensing_api.repo.status import PrivilegeComputedStatus, PrivilegeStatus
 
-# What a list of holders may be sorted by, case-insensitively as the search matches.
+# The fields a list of holders may be sorted by. Sorting ignores case, as the name search does.
 HOLDER_SORT: Mapping[str, ColumnElement[Any]] = {
     'last_name': func.lower(col(Practitioner.legal_last_name)),
     'first_name': func.lower(col(Practitioner.legal_first_name)),

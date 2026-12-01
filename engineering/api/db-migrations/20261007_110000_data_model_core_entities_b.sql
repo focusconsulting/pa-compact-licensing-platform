@@ -1,11 +1,11 @@
--- Migration: core entities, part B (F-02 phase 2b)
+-- Migration: core entities, part B
 -- Created: 2026-10-07
 -- Privilege requests, privileges, adverse actions, SII reports.
 -- Conventions: engineering/adrs/0005-data-model-conventions.md
 -- Dictionary:  engineering/docs/data-model.md
 
 -- ---------------------------------------------------------------------------
--- privilege_requests: phase 2 of the workflow (FLOW-03, FLOW-06); owner: epic 8
+-- privilege_requests: a participating PA's request for a privilege in a remote state
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE privilege_requests (
@@ -15,7 +15,7 @@ CREATE TABLE privilege_requests (
     practitioner_id               BIGINT      NOT NULL,
     remote_state_code             CHAR(2)     NOT NULL,
     qualifying_license_id         BIGINT      NOT NULL,
-    -- 'withdrawn' rather than FLOW-06's 'abandoned': Rule 3 §3.7(b)(1) says
+    -- A request the PA abandons is 'withdrawn': Rule 3 §3.7(b)(1) says
     -- "deemed incomplete and to have been withdrawn".
     status                        TEXT        NOT NULL DEFAULT 'pending_payment',
     -- The license expiry in effect when the PA applied; becomes the privilege's
@@ -65,7 +65,7 @@ CREATE INDEX idx_privilege_requests_decided_by ON privilege_requests (decided_by
 CREATE INDEX idx_privilege_requests_denial_reason_code ON privilege_requests (denial_reason_code);
 
 -- ---------------------------------------------------------------------------
--- privileges: authored by the remote state (Rule 4 §4.3(d)); owner: epic 8
+-- privileges: written by the remote state (Rule 4 §4.3(d))
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE privileges (
@@ -81,7 +81,7 @@ CREATE TABLE privileges (
     -- "other unique privilege identifier issued by the Remote State" (Rule 4 §4.3(d)(1)).
     state_privilege_identifier  TEXT,
     issued_at                   TIMESTAMPTZ NOT NULL,
-    -- Pinned at the request and inclusive; status is computed, never stored (D1).
+    -- Fixed when the PA makes the request, and inclusive; status is computed, never stored.
     expires_on                  DATE        NOT NULL,
     administrator_status        TEXT        NOT NULL DEFAULT 'active',
     deactivation_reason         TEXT,
@@ -93,8 +93,8 @@ CREATE TABLE privileges (
     updated_by                  BIGINT      NOT NULL,
     CONSTRAINT chk_privileges_administrator_status CHECK (administrator_status IN ('active', 'inactive')),
     -- sql_changed: Rule 3 §3.6(d), "any existing compact privilege(s) held shall terminate".
-    -- An expired or lapsed license is qualifying_license_inactive (FLOW-05).
-    -- commission_deactivated: the Commission's override (D-01, epic 10).
+    -- An expired or lapsed license is qualifying_license_inactive.
+    -- commission_deactivated: the Commission's override.
     CONSTRAINT chk_privileges_deactivation_reason CHECK (deactivation_reason IN
         ('qualifying_license_adverse_action', 'eligibility_withdrawn', 'qualifying_license_inactive',
          'qualifying_license_terminated', 'sql_changed', 'state_deactivated', 'commission_deactivated')),
@@ -114,7 +114,7 @@ CREATE INDEX idx_privileges_practitioner_id ON privileges (practitioner_id);
 CREATE INDEX idx_privileges_remote_state_code ON privileges (remote_state_code);
 CREATE INDEX idx_privileges_qualifying_license_id ON privileges (qualifying_license_id);
 
--- The last privilege number issued in each remote state (FLOW-03: PA-{state}-{n}).
+-- The last privilege number issued in each remote state (PA-{state}-{n}).
 CREATE TABLE privilege_number_sequences (
     state_code   CHAR(2)     PRIMARY KEY,
     last_number  INTEGER     NOT NULL,
@@ -143,7 +143,7 @@ RETURNING 'PA-' || seq.state_code || '-'
 $$;
 
 -- ---------------------------------------------------------------------------
--- adverse_actions (Rule 4 §4.4(a)-(b)); owner: epic 9
+-- adverse_actions (Rule 4 §4.4(a)-(b))
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE adverse_actions (
@@ -196,7 +196,7 @@ CREATE INDEX idx_adverse_actions_reporting_state_code ON adverse_actions (report
 CREATE INDEX idx_adverse_actions_action_type_code ON adverse_actions (action_type_code);
 CREATE INDEX idx_adverse_actions_order_document_id ON adverse_actions (order_document_id);
 
--- Optional NPDB categories (Q-17); not in the adopted rule text.
+-- Optional NPDB categories; not in the adopted rule text.
 CREATE TABLE adverse_action_npdb_categories (
     adverse_action_id   BIGINT      NOT NULL,
     npdb_category_code  TEXT        NOT NULL,
@@ -215,7 +215,7 @@ CREATE INDEX idx_adverse_action_npdb_categories_npdb_category_code
     ON adverse_action_npdb_categories (npdb_category_code);
 
 -- ---------------------------------------------------------------------------
--- sii_reports (Rule 4 §4.4(c)-(d)); states and Commission only (ML §8.C); owner: epic 9
+-- sii_reports (Rule 4 §4.4(c)-(d)); seen by states and the Commission only (ML §8.C)
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE sii_reports (

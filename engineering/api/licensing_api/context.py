@@ -35,7 +35,7 @@ async def current_user(
     """The active user the token belongs to, linking the token's ``sub`` on first sign-in (ADR-0009).
 
     A user is linked by email only while they have no ``sub``: a user already linked to
-    another ``sub`` (the same email in the other Cognito pool, D4) is not this caller.
+    another ``sub`` (a different Cognito account with the same email) is not this caller.
     FastAPI runs this once per request, however many dependencies ask for it.
     """
     user = await get_user_by_public_id(session, claims.sub)
