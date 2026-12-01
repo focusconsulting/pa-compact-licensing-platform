@@ -1,6 +1,6 @@
 # Roles and Permissions
 
-Who can do what in the PA Compact Data System, and how the API checks it. The capabilities each role needs come from the backlog ([`mvp-ticket-breakdown.md`](https://github.com/focusconsulting/pa-compact-licensing-platform/blob/main/product/backlog/mvp-ticket-breakdown.md) §2.4, decision D5); the design is [ADR-0009](../adrs/0009-route-authorization-and-change-context.md); the code is `engineering/api/licensing_api/permissions.py`.
+Who can do what in the PA Compact Data System, and how the API checks it. The design is [ADR-0009](../adrs/0009-route-authorization-and-change-context.md); the code is `engineering/api/licensing_api/permissions.py`.
 
 ## How a check works
 
@@ -21,11 +21,11 @@ Routes never check a role. To change what a role may do, change `ROLE_PERMISSION
 
 | Role | Who | `state_code` | Holds everywhere |
 |---|---|---|---|
-| `licensee` | A PA. Manages their own profile, applications, payments, and privileges | NULL: a PA signs up before naming a state (FLOW-01) | `manage_own_record` |
+| `licensee` | A PA. Manages their own profile, applications, payments, and privileges | NULL: a PA signs up before naming a state | `manage_own_record` |
 | `state_staff` | A state licensing board employee. What they may do in their state comes from their grants | Their state | `read_general` |
 | `state_admin` | State staff who also manage their state's users and settings | Their state | `read_general` |
 | `compact_admin` | Commission staff. Read every state, configure the compact, override a privilege | NULL | `read_general`, `read_private`, `compact_admin` |
-| `admin` | The system operator: Focus during the pilot, then Commission IT | NULL | `read_general`, `read_private`, `compact_admin`, `system_admin` |
+| `admin` | The system operator: whoever runs the system for the Commission | NULL | `read_general`, `read_private`, `compact_admin`, `system_admin` |
 
 `state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state but change none (constitution Principle VII).
 
@@ -54,7 +54,7 @@ The [confidentiality tiers](data-model.md#confidentiality-tiers) map onto these:
 
 A `compact_admin` user who may reveal SSNs holds `{"*": ["read_ssn"]}`. `*` is the only key a Commission user holds, `read_ssn` is the only permission granted under it, and it gives no standing in any state. Only a `compact_admin` may hold it.
 
-A value that names no permission matches nothing, so a typo denies rather than allows. Grants are read on every request, so a change takes effect on the user's next request. The F-04 staff CLI (SCRUM-105) will create staff and change their grants, writing each change to `audit_log` as a security event; no route does. `admin` and `compact_admin` may use it in any state, and a holder of the `admin` grant in a state may use it in that state.
+A value that names no permission matches nothing, so a typo denies rather than allows. Grants are read on every request, so a change takes effect on the user's next request. No route creates staff or changes their grants yet. A command-line tool will, writing each change to `audit_log` as a security event. `admin` and `compact_admin` may use it in any state, and a holder of the `admin` grant in a state may use it in that state.
 
 ## What the client sees
 
@@ -71,7 +71,7 @@ Every `/api` route outside `/api/health` sits under the namespace of the people 
 | Namespace | Who calls it | Rule |
 |---|---|---|
 | `/me` | A PA, for their own record; any user, for their own account | Signed in |
-| `/public` | Anyone: [verification](../../product/context/flows/08-public-verification.md) and published configuration | `public()` |
+| `/public` | Anyone: verification and published configuration | `public()` |
 | `/states/{state_code}` | One state's staff, in the state the path names | `state_param='state_code'` |
 | `/commission` | Commission staff, across every state | `compact_admin` |
 | `/admin` | The system operator | `system_admin` |
@@ -82,7 +82,7 @@ The health checks under `/api/health` are public for the load balancer, so they 
 
 ## Permission matrix
 
-What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md). A `/states/{st}` row applies only to a caller with **standing** in `st`: `st` is their `state_code`, or they hold a grant there. Without standing the route returns `403 FORBIDDEN`, whatever the role. **✓** means the role alone passes; **grant** means the user also needs that permission granted in the state (in `*` for a Commission user); **own** means only their own record. SCRUM-104's role × endpoint test is driven from this table.
+What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md). A `/states/{st}` row applies only to a caller with **standing** in `st`: `st` is their `state_code`, or they hold a grant there. Without standing the route returns `403 FORBIDDEN`, whatever the role. **✓** means the role alone passes; **grant** means the user also needs that permission granted in the state (in `*` for a Commission user); **own** means only their own record.
 
 | Route family | Declares | Rows the query returns | `licensee` | `state_staff` | `state_admin` | `compact_admin` | `admin` |
 |---|---|---|---|---|---|---|---|
@@ -92,10 +92,10 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | `/states/{st}/practitioners/...`: search, profile, history, documents | `read_general` | [`related_to(st)`](platform-contract.md#relationships) | — | ✓ | ✓ | — | — |
 | The private fields in those responses | `read_private` in `st` | Same | — | grant | grant | — | — |
 | `/states/{st}/practitioners/{id}/ssn`: reveal, audited | `read_ssn` | `related_to(st)` | — | grant | grant | — | — |
-| `/states/{st}/applications`: SQL queue and case view | `read_general` | `sql_state_code = st`, once the state has received it ([FLOW-06](../../product/context/flows/06-state-machines.md)) | — | ✓ | ✓ | — | — |
+| `/states/{st}/applications`: SQL queue and case view | `read_general` | `sql_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
 | `/states/{st}/applications/{id}/...`: verify, request information, decide, withdraw eligibility | `write` | Same | — | grant | grant | — | — |
 | `/states/{st}/qualifying-licenses`, `/license-ingestions`: enter, update, upload | `write` | `state_code = st` | — | grant | grant | — | — |
-| `/states/{st}/privilege-requests`: remote-state queue and case view | `read_general` | `remote_state_code = st`, once the state has received it ([FLOW-06](../../product/context/flows/06-state-machines.md)) | — | ✓ | ✓ | — | — |
+| `/states/{st}/privilege-requests`: remote-state queue and case view | `read_general` | `remote_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
 | `/states/{st}/privilege-requests/{id}/...`, `/privileges/{id}/...`: issue, deny, change status | `write` | `remote_state_code = st` | — | grant | grant | — | — |
 | `/states/{st}/adverse-actions`, `/sii-reports`: read | `read_general` | The practitioner is `related_to(st)` | — | ✓ | ✓ | — | — |
 | The same: report, update, lift, close | `write` | Reported by `st` | — | grant | grant | — | — |
@@ -120,4 +120,4 @@ caller: Annotated[User, require(Permission.WRITE, state_param='state_code')]
 - **A new permission:** add it to `Permission`, describe it in the Permissions table above, and grant it through a role or a per-state grant.
 - **A new role:** a migration extending the `chk_users_role` constraint, a `Role` member, and an entry in `ROLE_PERMISSIONS`.
 
-`tests/test_permissions.py` fails when these tables and the code disagree. A change to a role or permission is a platform change and needs the tech lead's review.
+`tests/test_permissions.py` fails when these tables and the code disagree. A change to a role or permission is a platform change and needs the technical lead's review.

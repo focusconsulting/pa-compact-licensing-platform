@@ -1,16 +1,11 @@
 # PA Compact Licensing Platform
 
-**API Coverage**: [![API Coverage](https://codecov.io/gh/focusconsulting/pa-compact-licensing-platform/branch/main/graph/badge.svg?flag=api)](https://codecov.io/gh/focusconsulting/pa-compact-licensing-platform)
-
-**Client Coverage**: [![Client Coverage](https://codecov.io/gh/focusconsulting/pa-compact-licensing-platform/branch/main/graph/badge.svg?flag=client)](https://codecov.io/gh/focusconsulting/pa-compact-licensing-platform)
-
 ## Repository Structure
 
 ```text
 engineering/api/                  Python API (FastAPI, Python 3.13)
 engineering/client/               Next.js frontend (React, TypeScript, USWDS)
 engineering/infrastructure/iac/   Infrastructure as Code (OpenTofu)
-product/context/flows/            The flows the system implements
 ```
 
 ## Prerequisites
@@ -110,7 +105,6 @@ from the examples; the RustFS keys are now the standard `AWS_*` variables
 
 ```bash
 cd engineering/api
-export UV_PYTHON=$(asdf which python) # use the python from asdf
 cp .env.example .env   # local settings; works as-is with `just infra`
 just install           # Install Python dependencies
 just infra             # Start the local services (resets their data)
