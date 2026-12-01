@@ -2,8 +2,7 @@
 
 What protects the running system, and how to operate it. The code is the
 `app` component under
-[`engineering/infrastructure/iac/`](../../infrastructure/iac/README.md);
-the plan that built it is SCRUM-84.
+[`engineering/infrastructure/iac/`](../../infrastructure/iac/README.md).
 
 ## Encryption at rest
 

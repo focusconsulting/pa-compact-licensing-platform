@@ -1,6 +1,6 @@
 # Data Model
 
-The PA Compact Data System's relational data model: every table, what each column means, the rule that requires it, who may see it, and which epic owns it. Owners amend their tables with forward-only migrations without approval; a change to a shared root needs the tech lead (`product/backlog/mvp-jira-tickets.md`, "How an engineering ticket is owned").
+The PA Compact Data System's relational data model: every table, what each column means, the rule that requires it, and who may see it.
 
 - Conventions: [ADR-0005](../adrs/0005-data-model-conventions.md)
 - Dates and the reference time zone: [ADR-0006](../adrs/0006-reference-time-zone-and-dates.md)
@@ -8,13 +8,13 @@ The PA Compact Data System's relational data model: every table, what each colum
 - Expungement and append-only history: [ADR-0008](../adrs/0008-expungement-and-append-only-history.md)
 - Who may see and change what: [Roles and Permissions](roles-and-permissions.md)
 
-Rule citations are to the adopted Rules 3 and 4 in `product/context/research-corpus/sources/` and to the model legislation (ML).
+Rule citations are to the Commission's adopted Rules 3 and 4 and to the compact's model legislation (ML).
 
 ## Confidentiality tiers
 
 | Tier | Who may see it |
 |---|---|
-| Public | Anyone, through [public verification](../../product/context/flows/08-public-verification.md) (Rule 4 §4.5(b)) |
+| Public | Anyone, through public verification (Rule 4 §4.5(b)) |
 | Private | The PA themselves, and state and Commission users with a relationship to the PA (`read_private`) |
 | States and Commission | State and Commission users only; never the PA or the public (ML §8.C) |
 | Restricted | The full SSN: `read_ssn`, every read audited (ADR-0007) |
@@ -28,7 +28,7 @@ Every table, column, and foreign key, as the migrations build them: [data-model-
 
 ## Shared roots
 
-These belong to the platform (epic 2). Changing one needs the tech lead.
+Every feature depends on these tables, so a change to one needs the technical lead's review.
 
 ### `users`
 
@@ -40,8 +40,8 @@ A person who can sign in, or the system user that workers and jobs write as. Tie
 | `email` | TEXT, unique | Sign-in address |
 | `public_id` | UUID, unique, NULL | The Cognito `sub`; NULL until first sign-in (ADR-0003) |
 | `given_name`, `family_name` | TEXT | From Cognito |
-| `role` | TEXT, CHECK | `licensee`, `state_staff`, `state_admin`, `compact_admin`, `admin` (backlog D5; see [Roles and Permissions](roles-and-permissions.md)) |
-| `state_code` | CHAR(2), FK `states`, NULL | The staff member's state. Required for `state_staff` and `state_admin`; NULL for `admin` and `compact_admin`; NULL for `licensee`, because a PA signs up before designating a state (FLOW-01) |
+| `role` | TEXT, CHECK | `licensee`, `state_staff`, `state_admin`, `compact_admin`, `admin` (see [Roles and Permissions](roles-and-permissions.md)) |
+| `state_code` | CHAR(2), FK `states`, NULL | The staff member's state. Required for `state_staff` and `state_admin`; NULL for `admin` and `compact_admin`; NULL for `licensee`, because a PA signs up before designating a state |
 | `is_active` | BOOLEAN | An inactive user cannot sign in |
 | `permissions` | JSONB object | Per-state grants, e.g. `{"KS": ["write", "read_private"]}` (D5; see [Roles and Permissions](roles-and-permissions.md#grants)) |
 
@@ -59,7 +59,7 @@ A platform root. The Commission's fees live in `fees`, as rows with no state.
 
 ### `states`
 
-Every US jurisdiction: the 50 states, DC, and five territories. Membership and go-live are configuration (Q-03). Tier: public. Owner: platform; epic 7 (S-01) edits the configuration columns.
+Every US jurisdiction: the 50 states, DC, and five territories. Membership and go-live are configuration. Tier: public.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -75,20 +75,20 @@ Configuration changes are kept in `states_history`, keyed by `state_code` (state
 
 ### `state_contacts`
 
-The mailboxes a state wants notifications sent to (FLOW-07): `state_code`, `purpose`, `email`, unique per state, purpose, and address. `purpose` is `applications` (as state of qualifying license), `privileges` (as remote state), or `discipline` (adverse actions and SII). A state with no contact for a purpose gets no email for it. Changes are kept in `state_contacts_history`. Tier: internal.
+The mailboxes a state wants notifications sent to: `state_code`, `purpose`, `email`, unique per state, purpose, and address. `purpose` is `applications` (as state of qualifying license), `privileges` (as remote state), or `discipline` (adverse actions and SII). A state with no contact for a purpose gets no email for it. Changes are kept in `state_contacts_history`. Tier: internal.
 
 ### Lookup tables
 
-Lists that wait on a Commission answer, so an answer is a data change. Each has `code` (PK), `label`, `sort_order`, and `is_active`; inactive values stay so old rows keep their meaning. Tier: public.
+Lists whose values the Commission decides, so a decision is a data change, not a code change. Each has `code` (PK), `label`, `sort_order`, and `is_active`; inactive values stay so old rows keep their meaning. Tier: public.
 
-| Table | Values | Owner |
-|---|---|---|
-| `ref_sex` | Empty until Q-10 is answered | Epic 5 |
-| `ref_adverse_action_types` | The examples in ML §2.A: license denial, censure, revocation, suspension, probation, monitoring, practice restriction, other | Epic 9 |
-| `ref_npdb_categories` | Empty until Q-17 is answered | Epic 9 |
-| `ref_denial_reasons` | Eligibility reasons from ML §4.A(1)–(8) and privilege reasons from Rule 3 §3.4(c)–(d); `applies_to` is `eligibility` or `privilege` (Q-08 default) | Epics 7 and 8 |
+| Table | Values |
+|---|---|
+| `ref_sex` | Empty until the Commission decides the values |
+| `ref_adverse_action_types` | The examples in ML §2.A: license denial, censure, revocation, suspension, probation, monitoring, practice restriction, other |
+| `ref_npdb_categories` | Empty until the Commission decides the categories |
+| `ref_denial_reasons` | Eligibility reasons from ML §4.A(1)–(8) and privilege reasons from Rule 3 §3.4(c)–(d); `applies_to` is `eligibility` or `privilege`. These are defaults until the Commission confirms them |
 
-The `conviction` denial reason names a category, not a record; whether naming it is allowed under ML §8.B.4 is part of Q-08.
+The `conviction` denial reason names a category, not a record; whether naming it is allowed under ML §8.B.4 is a question the Commission has not yet answered.
 
 ### `audit_log`
 
@@ -106,9 +106,9 @@ A staff read of private data or a security event, such as a permission change; c
 
 ### `domain_events` and `domain_event_deliveries`
 
-The transactional outbox (backlog D2): an event is written in the same transaction as the change it describes, and the worker delivers it to handlers. The two tables are a work queue: the worker claims undelivered `(event, handler)` pairs, retries failures, and dead-letters an event that keeps failing. Events are written with `emit` ([platform contract](platform-contract.md)); F-05 adds the dispatcher and decides whether to build it or adopt a Postgres queue library such as [pgqueuer](https://github.com/janbjorge/pgqueuer). Tier: internal.
+The transactional outbox: an event is written in the same transaction as the change it describes, and the worker delivers it to handlers. The two tables are a work queue: the worker claims undelivered `(event, handler)` pairs, retries failures, and dead-letters an event that keeps failing. Events are written with `emit` ([platform contract](platform-contract.md)). Tier: internal.
 
-`domain_events`: `event_id` (UUID, unique), `type` (listed in [FLOW-07](../../product/context/flows/07-domain-event-catalogue.md)), `aggregate_type` with exactly one of `aggregate_id` (numeric) or `aggregate_key` (text, e.g. a state code), `payload` (JSONB, **IDs only, never PII**), `actor_user_id`, `request_id`, `occurred_at`.
+`domain_events`: `event_id` (UUID, unique), `type` (one of `EventType` in `licensing_api/repo/domain_event.py`), `aggregate_type` with exactly one of `aggregate_id` (numeric) or `aggregate_key` (text, e.g. a state code), `payload` (JSONB, **IDs only, never PII**), `actor_user_id`, `request_id`, `occurred_at`.
 
 `domain_event_deliveries`: one row per `(event_id, handler)`, with `attempts`, `last_error`, `handled_at`, and `dead_lettered_at`. Handlers are idempotent on this key.
 
@@ -116,11 +116,11 @@ The transactional outbox (backlog D2): an event is written in the same transacti
 
 ### `job_runs`
 
-One row per run of a scheduled job (backlog D8): `job` (its name in `licensing_api/jobs.py`), `started_at`, and `finished_at` with `outcome` (`succeeded` or `failed`) and `error`, set together when it ends. A run whose task died first keeps a NULL outcome. Tier: internal.
+One row per run of a scheduled job: `job` (its name in `licensing_api/jobs.py`), `started_at`, and `finished_at` with `outcome` (`succeeded` or `failed`) and `error`, set together when it ends. A run whose task died first keeps a NULL outcome. Tier: internal.
 
 ### `notifications`
 
-An email the worker sends (backlog D7) with `send_pending` (`licensing_api/notifications/sender.py`). Tier: private.
+An email the worker sends with `send_pending` (`licensing_api/notifications/sender.py`). Tier: private.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -138,14 +138,14 @@ Every entity table has a `public_id` UUID for use outside the API, and a `<table
 
 ### `practitioners`
 
-A PA's uniform data set (Rule 4 §4.3(c)), held by the Commission and written by several parties: the PA enters it and the state of qualifying license verifies it. Tier: private. Owner: platform (shared root).
+A PA's uniform data set (Rule 4 §4.3(c)), held by the Commission and written by several parties: the PA enters it and the state of qualifying license verifies it. Tier: private.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `user_id` | FK `users`, unique | The PA's sign-in |
 | `current_sql_state_code` | FK `states`, NULL | Set when an application becomes eligible |
 | `legal_first_name`, `legal_middle_name`, `legal_last_name`, `name_suffix` | TEXT | §4.3(c)(1) |
-| `sex_code` | FK `ref_sex`, NULL | §4.3(c)(3); values wait on Q-10 |
+| `sex_code` | FK `ref_sex`, NULL | §4.3(c)(3); the values wait on the Commission |
 | `date_of_birth` | DATE | §4.3(c)(4) |
 | `residence_*` (line1, line2, city, region, postal code, country code) | TEXT | Primary residence of record, §4.3(c)(6) |
 | `phone`, `correspondence_email` | TEXT | §4.3(c)(7)–(8) |
@@ -158,7 +158,7 @@ The address and email change logs (§4.3(e)(1)–(2)) are read from `practitione
 
 #### Field groups
 
-The uniform data set the PA enters (Rule 4 §4.3(c)(1)–(10)) is stamped in five groups. `<group>_entered_by` is the last user who wrote the group: the PA, or staff entering on their behalf. When and by whom a group is verified is in [FLOW-02](../../product/context/flows/02-sql-eligibility-verification.md#uniform-data-set-what-the-sql-owns-after-verification).
+The uniform data set the PA enters (Rule 4 §4.3(c)(1)–(10)) is stamped in five groups. `<group>_entered_by` is the last user who wrote the group: the PA, or staff entering on their behalf.
 
 | Group | Fields | Rule 4 §4.3(c) |
 |---|---|---|
@@ -172,7 +172,7 @@ The uniform data set the PA enters (Rule 4 §4.3(c)(1)–(10)) is stamped in fiv
 
 ### `practitioner_other_names`
 
-Other names a PA has used, previously or currently (Rule 4 §4.3(c)(2)), covered by the `identity` group. Tier: private. Owner: epic 5.
+Other names a PA has used, previously or currently (Rule 4 §4.3(c)(2)), covered by the `identity` group. Tier: private.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -196,13 +196,13 @@ One SSN per practitioner, encrypted by the application (ADR-0007). Tier: restric
 
 ### `documents`
 
-A file in object storage owned by one record (D9). `created_by` is the uploader. Tier: follows its owner. Owner: platform.
+A file in object storage owned by one record. `created_by` is the uploader. Tier: follows its owner.
 
 | Column | Type | Meaning |
 |---|---|---|
-| `owner_type`, `owner_id`, `owner_key` | TEXT CHECK, BIGINT, TEXT | `practitioner`, `participation_application`, `privilege_request`, `adverse_action`, `sii_report`, `ingestion_batch` with `owner_id`; `state` with `owner_key` (the code). No foreign key. All three are NULL while a file is uploaded ahead of its owner, e.g. an adverse action whose only evidence is the order (FLOW-05) |
+| `owner_type`, `owner_id`, `owner_key` | TEXT CHECK, BIGINT, TEXT | `practitioner`, `participation_application`, `privilege_request`, `adverse_action`, `sii_report`, `ingestion_batch` with `owner_id`; `state` with `owner_key` (the code). No foreign key. All three are NULL while a file is uploaded ahead of its owner, e.g. an adverse action whose only evidence is the order |
 | `uploaded_in_state` | FK `states`, NULL | The state staff uploaded it for, from the route; NULL for a PA's upload. Scopes it until it is attached |
-| `kind` | TEXT | What it proves; free text until Q-07 |
+| `kind` | TEXT | What it proves; free text until the Commission settles the list of document kinds |
 | `storage_key` | TEXT, unique | S3 (RustFS locally) object key |
 | `file_name`, `content_type`, `size_bytes` | | |
 | `scan_status` | TEXT CHECK | `pending`, `clean`, `infected`, `error`; only `clean` may be downloaded |
@@ -214,13 +214,13 @@ The object key is `documents/<public_id>`, never a name the uploader typed. Uplo
 
 ### `qualifying_licenses`
 
-A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: the state holding it is public (Rule 4 §4.5(b)); the rest is private. Owner: epic 7.
+A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: the state holding it is public (Rule 4 §4.5(b)); the rest is private.
 
 | Column | Type | Meaning |
 |---|---|---|
-| `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first (epic 13) |
+| `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first |
 | `state_code`, `license_number` | FK `states`, TEXT | Unique together |
-| `state_reported_status` | TEXT CHECK | `active`, `expired`, `lapsed`, `inactive`, `terminated`; reinstatement returns to `active` (FLOW-05) |
+| `state_reported_status` | TEXT CHECK | `active`, `expired`, `lapsed`, `inactive`, `terminated`; reinstatement returns to `active` |
 | `status_effective_on` | DATE | When the reported status took effect |
 | `issued_on`, `expires_on` | DATE | `issued_on` ≤ `expires_on` |
 | `is_unrestricted` | BOOLEAN | Only a full and unrestricted license qualifies (Rule 3 §3.4(a)(2)) |
@@ -228,22 +228,22 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 | `source` | TEXT CHECK | `manual`, `upload`, `api` |
 | `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together |
 
-Whether a license is in effect on a given day is computed (F-02 phase 3), not stored.
+Whether a license is in effect on a given day is computed, not stored.
 
 ### `participation_applications`
 
-A PA's application to participate in the compact, decided by their state of qualifying license (FLOW-02). Tier: private. Owner: epic 6.
+A PA's application to participate in the compact, decided by their state of qualifying license. Tier: private.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `practitioner_id` | FK | |
 | `kind` | TEXT CHECK | `initial` or `change_sql` (Rule 3 §3.6(a)) |
 | `sql_state_code` | FK `states` | The designated state of qualifying license. There is no basis column: adopted Rule 3 §3.4(a)(2) dropped the draft's tests |
-| `qualifying_license_id` | FK, NULL | The on-file license the SQL linked. Required once `eligible`, because privilege requests build on it (FLOW-03) |
-| `claimed_license_number`, `claimed_license_expires_on` | TEXT, DATE | What the PA entered; the SQL's case view compares it with the on-file license (FLOW-02) |
-| `status` | TEXT CHECK | `draft`, `submitted`, `info_requested`, `eligible`, `denied`, `withdrawn`, `eligibility_withdrawn` (FLOW-06), and `superseded` |
+| `qualifying_license_id` | FK, NULL | The on-file license the SQL linked. Required once `eligible`, because privilege requests build on it |
+| `claimed_license_number`, `claimed_license_expires_on` | TEXT, DATE | What the PA entered; the SQL's case view compares it with the on-file license |
+| `status` | TEXT CHECK | `draft`, `submitted`, `info_requested`, `eligible`, `denied`, `withdrawn`, `eligibility_withdrawn`, and `superseded` |
 | `opened_at` | TIMESTAMPTZ | Received by the SQL; starts the 60-day clock (Rule 3 §3.7(a)). Required once out of `draft` |
-| `request_note` | TEXT | The SQL's request for information (D15) |
+| `request_note` | TEXT | The SQL's request for information |
 | `license_verified_at`, `license_verified_by` | | Set together |
 | `cbc_completed_on` | DATE | The background check's completion date; never a result (Rule 4 §4.2) |
 | `decided_at`, `decided_by` | | Required for `eligible`, `denied`, `eligibility_withdrawn`, `superseded` |
@@ -252,18 +252,18 @@ A PA's application to participate in the compact, decided by their state of qual
 | `eligibility_withdrawn_at`, `eligibility_withdrawal_reason` | | Required for `eligibility_withdrawn` (Rule 3 §3.9(b)) |
 | `superseded_at` | TIMESTAMPTZ | Required for `superseded`: a later `change_sql` application became eligible (Rule 3 §3.6) |
 
-The sworn statement (Q-06), set by submit and again by each resubmission. The submit route requires it; there is no CHECK, because rows made before it have none:
+The sworn statement, set by submit and again by each resubmission. The submit route requires it; there is no CHECK, because rows made before it have none:
 
 | Column | Type | Meaning |
 |---|---|---|
 | `sworn_name` | TEXT | The name the PA typed |
 | `sworn_at` | TIMESTAMPTZ | When the server received it |
 
-The database enforces: `eligible` needs a linked license, `license_verified_at`, and `cbc_completed_on` (FLOW-02); one open application (`draft`, `submitted`, `info_requested`) per practitioner; one `eligible` application per practitioner, so a `change_sql` application that becomes eligible supersedes the old one in the same transaction, and the issuance check "participation still eligible" can only find the current one. The queue index is `(sql_state_code, status)`.
+The database enforces: `eligible` needs a linked license, `license_verified_at`, and `cbc_completed_on`; one open application (`draft`, `submitted`, `info_requested`) per practitioner; one `eligible` application per practitioner, so a `change_sql` application that becomes eligible supersedes the old one in the same transaction, and the issuance check "participation still eligible" can only find the current one. The queue index is `(sql_state_code, status)`.
 
 ### `attestations`
 
-The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), for a privilege from Rule 3 §3.3(a)(11)–(12). Seeded with drafted texts that Commission legal signs off (Q-06); a state's jurisprudence attestation is added when the state configures one. Tier: public. Owner: epic 6.
+The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), for a privilege from Rule 3 §3.3(a)(11)–(12). Seeded with drafted texts that await sign-off by the Commission's counsel; a state's jurisprudence attestation is added when the state configures one. Tier: public.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -278,7 +278,7 @@ Only `retired_at` may change; a trigger refuses any other update. Only a `privil
 
 ### `participation_application_attestations`
 
-What a PA accepted on an application, written with `accept_participation` and checked with `out_of_date_codes` (`repo/attestation.py`). Epic 8 adds `privilege_request_attestations` with the same shape. Tier: private. Owner: epic 6.
+What a PA accepted on an application, written with `accept_participation` and checked with `out_of_date_codes` (`repo/attestation.py`). Tier: private.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -290,7 +290,7 @@ The primary key is `(participation_application_id, attestation_code, attestation
 
 ### `fees`
 
-The versioned fee schedule. Tier: public. Owner: epic 7, which writes it in S-01; epics 8 and 9 read it.
+The versioned fee schedule. Tier: public.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -303,14 +303,14 @@ Changes are kept in `fees_history`.
 
 ### `privilege_requests`
 
-A PA's request for a compact privilege in one remote state (FLOW-03). Tier: private. Owner: epic 8.
+A PA's request for a compact privilege in one remote state. Tier: private.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `participation_application_id`, `practitioner_id` | FKs | The eligible application it rests on |
 | `remote_state_code` | FK `states` | |
 | `qualifying_license_id` | FK | The license used to apply (Rule 3 §3.5(a)) |
-| `status` | TEXT CHECK | `pending_payment`, `submitted`, `issued`, `denied`, `withdrawn`. `withdrawn` replaces FLOW-06's `abandoned`, per Rule 3 §3.7(b)(1) |
+| `status` | TEXT CHECK | `pending_payment`, `submitted`, `issued`, `denied`, `withdrawn`. `withdrawn` is the status Rule 3 §3.7(b)(1) gives a request that is abandoned |
 | `ql_expires_on_snapshot` | DATE | The license expiry in effect when the PA applied; becomes the privilege's expiry (Rule 3 §3.5(a)). Required once submitted |
 | `submitted_at` | TIMESTAMPTZ | Received by the remote state (Rule 3 §3.7(b)); required once submitted |
 | `decided_at`, `decided_by` | | Required for `issued` and `denied` |
@@ -321,7 +321,7 @@ One open request (`pending_payment`, `submitted`) per practitioner and remote st
 
 ### `privileges`
 
-A compact privilege issued by a remote state (Rule 4 §4.3(d)). Tier: the state, number, status, and issue date are public, and the expiry date while the privilege is active (Rule 4 §4.5(b), Q-12); the deactivation reason and note are states and Commission. Owner: epic 8.
+A compact privilege issued by a remote state (Rule 4 §4.3(d)). Tier: the state, number, status, and issue date are public, and the expiry date while the privilege is active (Rule 4 §4.5(b)); the deactivation reason and note are states and Commission.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -332,16 +332,16 @@ A compact privilege issued by a remote state (Rule 4 §4.3(d)). Tier: the state,
 | `issued_at` | TIMESTAMPTZ | |
 | `expires_on` | DATE | Pinned from the request; inclusive |
 | `administrator_status` | TEXT CHECK | `active` or `inactive`, set by a state or the Commission |
-| `deactivation_reason` | TEXT CHECK | `qualifying_license_adverse_action`, `eligibility_withdrawn`, `qualifying_license_inactive`, `qualifying_license_terminated`, `sql_changed` (Rule 3 §3.6(d)), `state_deactivated`, `commission_deactivated` (the Commission's override). An expired or lapsed license is `qualifying_license_inactive` (FLOW-05). Set, with `deactivated_at`, exactly when `inactive` |
+| `deactivation_reason` | TEXT CHECK | `qualifying_license_adverse_action`, `eligibility_withdrawn`, `qualifying_license_inactive`, `qualifying_license_terminated`, `sql_changed` (Rule 3 §3.6(d)), `state_deactivated`, `commission_deactivated` (the Commission's override). An expired or lapsed license is `qualifying_license_inactive`. Set, with `deactivated_at`, exactly when `inactive` |
 | `deactivation_note` | TEXT, NULL | |
 
-The status a user sees (active, expired, encumbered, inactive) is computed (F-02 phase 3), never stored (D1).
+The status a user sees (active, expired, encumbered, inactive) is computed, never stored.
 
-`privilege_number_sequences` holds the last number issued per remote state. Take the next with `next_privilege_number(state_code, actor_user_id)`, which returns e.g. `PA-KS-000123`; its upsert locks only that state's row, so issuances in different states never wait on each other. Owner: epic 8.
+`privilege_number_sequences` holds the last number issued per remote state. Take the next with `next_privilege_number(state_code, actor_user_id)`, which returns e.g. `PA-KS-000123`; its upsert locks only that state's row, so issuances in different states never wait on each other.
 
 ### `adverse_actions` and `adverse_action_npdb_categories`
 
-Discipline a state reports against a qualifying license or one privilege (Rule 4 §4.4(a)–(b)). Tier: states and Commission; public only when `is_public`. Owner: epic 9.
+Discipline a state reports against a qualifying license or one privilege (Rule 4 §4.4(a)–(b)). Tier: states and Commission; public only when `is_public`.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -356,11 +356,11 @@ Discipline a state reports against a qualifying license or one privilege (Rule 4
 | `is_public` | BOOLEAN, default false | Non-public actions never reach public verification (Rule 4 §4.5(c)–(d)) |
 | `reported_at` | TIMESTAMPTZ | Measures the five-business-day window (Rule 4 §4.4(b)(2)) |
 
-`adverse_action_npdb_categories` holds optional NPDB categories, one row per category (Q-17). Updates to an action are kept in `adverse_actions_history` (Rule 4 §4.4(b)(3)). Reports a PA makes about a non-participating state are reserved for epic 9.
+`adverse_action_npdb_categories` holds optional NPDB categories, one row per category. Updates to an action are kept in `adverse_actions_history` (Rule 4 §4.4(b)(3)). Reports a PA makes about a non-participating state are not built yet.
 
 ### `sii_reports`
 
-A report that significant investigative information exists (Rule 4 §4.4(c)–(d)). Tier: **states and Commission only**, never the PA or the public (ML §8.C); kept apart from `adverse_actions` so no adverse-action query can return it. Owner: epic 9.
+A report that significant investigative information exists (Rule 4 §4.4(c)–(d)). Tier: **states and Commission only**, never the PA or the public (ML §8.C); kept apart from `adverse_actions` so no adverse-action query can return it.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -379,7 +379,7 @@ A report that significant investigative information exists (Rule 4 §4.4(c)–(d
 
 ## Computed status
 
-A status a rule derives is computed on read, never stored (D1). Three SQL functions are the only place status day arithmetic lives (ADR-0006). Each takes the date to evaluate; each has a view that evaluates it as of `compact_today()`. End dates are inclusive. Tier: follows the underlying record. The queries, the view models, and the rule each case encodes are in `licensing_api/repo/status.py`; the `post-apply` migration hook creates or replaces the functions and views on every startup (ADR-0005). The functions read tables several epics own, so the platform owns them (ADR-0005): an epic that needs one changed asks the tech lead.
+A status a rule derives is computed on read, never stored. Three SQL functions are the only place status day arithmetic lives (ADR-0006). Each takes the date to evaluate; each has a view that evaluates it as of `compact_today()`. End dates are inclusive. Tier: follows the underlying record. The queries, the view models, and the rule each case encodes are in `licensing_api/repo/status.py`; the `post-apply` migration hook creates or replaces the functions and views on every startup (ADR-0005). The functions read tables that several features write, so a change to one needs the technical lead's review (ADR-0005).
 
 ### `qualifying_license_status_on(as_of)` and `v_qualifying_license_status`
 
@@ -395,14 +395,14 @@ The reported status is the current one; `as_of` applies to the dates.
 
 ### `privilege_status_on(as_of)` and `v_privilege_status`
 
-Returns `privilege_id`, `status`, and `status_reason`, taking the first that applies (ADR-0005, FLOW-06):
+Returns `privilege_id`, `status`, and `status_reason`, taking the first that applies (ADR-0005):
 
 1. `inactive`, with the `deactivation_reason` as `status_reason`.
 2. `expired`: `as_of` is after the pinned `expires_on`. Renewing the license does not change this (Rule 3 §3.5(a)).
 3. `encumbered`: an adverse action against this privilege is in force.
 4. `active`.
 
-An adverse action against the qualifying license reaches privileges through the cascade that deactivates them (FLOW-05), not through this function.
+An adverse action against the qualifying license reaches privileges through the cascade that deactivates them, not through this function.
 
 ### `compact_eligibility_on(as_of)` and `v_compact_eligibility`
 
@@ -411,4 +411,4 @@ Returns, for every practitioner, `is_barred` and `eligible_again_on` (ML §4.A.8
 - A PA is barred while an adverse action against a qualifying license is in force.
 - Once it ends, the bar lasts two years from the first unrestricted day: `eligible_again_on = effective_until + 1 day + 2 years`. With several actions, the latest end wins.
 - `eligible_again_on` is NULL while any such action has no end date, and for a PA never barred.
-- Actions that start after `as_of`, and actions against a privilege, do not bar (FLOW-05).
+- Actions that start after `as_of`, and actions against a privilege, do not bar.
