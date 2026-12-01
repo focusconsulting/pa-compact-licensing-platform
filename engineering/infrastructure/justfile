@@ -2,7 +2,7 @@
 
 iac := justfile_directory() / "iac"
 
-# Every environment lives in one region (SOW §2, United States only); override with AWS_REGION=... for another
+# The AWS region the environment is in. All data must stay in the United States; set AWS_REGION=... for another US region
 region := env("AWS_REGION", "us-east-1")
 
 # Show available commands
@@ -35,8 +35,8 @@ deploy env:
     just apply app {{ env }} -auto-approve -var image_tag="$sha" -var repo_name="$repo"
     out() { (cd {{ iac }}/components/app/opentofu && tofu output -raw "$1"); }
     # Every NEXT_PUBLIC_* value is set explicitly so a laptop's .env cannot leak into the build:
-    # the API is same-origin behind CloudFront, Cognito is the real service (no endpoint, SRP), and
-    # the sign-in page has no list of seeded users.
+    # the API is on the same host as the client, behind CloudFront; Cognito is the real AWS service,
+    # not the local mock; and the sign-in page does not list test users.
     (cd {{ justfile_directory() }}/../client \
         && pnpm install --frozen-lockfile \
         && NEXT_PUBLIC_BASE_PATH="" \

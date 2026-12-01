@@ -1,8 +1,10 @@
-# Email from the Worker through SES's SMTP interface, sent from
-# no-reply@<environment's hosted zone> with DKIM, SPF on a custom MAIL FROM domain, and DMARC.
+# Email. The Worker sends it through SES's SMTP interface, from
+# no-reply@<environment's hosted zone>. The DNS records below (DKIM, SPF, and DMARC)
+# let a receiving mail server confirm that the mail really came from this domain.
 #
-# A new account's SES is in the sandbox: it sends only to verified addresses until
-# production access is requested for the account, outside OpenTofu.
+# In a new AWS account, SES sends only to email addresses the account has verified.
+# To send to anyone, request "production access" for SES in the AWS console. OpenTofu
+# cannot make that request.
 
 locals {
   email_domain     = local.hosted_zone_name

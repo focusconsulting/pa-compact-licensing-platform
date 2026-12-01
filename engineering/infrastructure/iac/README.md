@@ -20,11 +20,14 @@ with placeholder values.
 
 ## Prerequisites
 
-- OpenTofu and `just`, at the versions in the root [`.tool-versions`](../../../.tool-versions)
-  (`asdf install` from the repository root).
-- The AWS CLI (`asdf plugin add awscli`), with credentials for the
-  environment's AWS account in the shell (`AWS_PROFILE`, for one). `just check`
-  needs none.
+- [OpenTofu](https://opentofu.org/docs/intro/install/) and
+  [`just`](https://just.systems/man/en/packages.html), at the versions in the
+  root [`.tool-versions`](../../../.tool-versions). With
+  [asdf](https://asdf-vm.com/guide/getting-started.html), `asdf install` from
+  the repository root installs both.
+- The [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html),
+  with credentials for the environment's AWS account in the shell (for
+  example, `AWS_PROFILE`). `just check` needs no credentials.
 
 ## Commands
 
@@ -33,43 +36,45 @@ From `engineering/infrastructure/`:
 ```bash
 just check             # tofu fmt -check and tofu validate on every component; what CI runs
 just fmt               # format every .tf file
-just plan app staging  # plan a component against an environment
-just apply app staging # apply it (asks for confirmation)
+just plan ecr staging  # plan a component against an environment
+just apply ecr staging # apply it (asks for confirmation)
+just plan app staging -var image_tag=$(git rev-parse HEAD)
 ```
 
-`plan` and `apply` initialise the component against the environment's backend
-first, so switching environments on one checkout needs nothing else. Apply
-`ecr` before `app` in a new environment: `app` needs the repository `ecr`
-creates.
+`ecr` comes before `app` in a new environment, because `app` needs the image
+repository that `ecr` creates. `app` also needs to be told which image to run
+(`image_tag`, a commit SHA), so it is applied by `just deploy`, below, which
+builds that image first. `plan` and `apply` connect to the environment's state
+first, so one checkout can switch between environments with no other step.
 
-Every pull request that touches this directory runs `just check` in
+Every pull request that changes this directory runs `just check` in
 [`.github/workflows/iac.yml`](../../../.github/workflows/iac.yml), then plans
 each component against `staging` and posts the plan as a comment on the pull
-request. The `app` plan runs the image the pull request's commit would
-build, so it always shows the task definitions changing.
+request. The `app` plan uses the pull request's commit as the image tag, so it
+always lists the three task definitions as changing, even when the pull request
+changes no infrastructure.
 
 ## Deploying
 
-A deploy is `just deploy <env>`: apply `ecr`, build and push the API image
-tagged with the commit, apply `app` with that tag, build the client from the
-app outputs, sync it to S3, and invalidate CloudFront. The client is a static
-export, one `.html` file per page, so CloudFront rewrites a page's address to
-its file (`page_html` in `cdn.tf`). Nothing else deploys
-anything, and nothing deploys on its own: staging is deployed when someone runs
-the `Deploy` workflow, until the team turns on deploy-on-merge.
+To deploy the app to staging or production, run `just deploy <env>`, which:
 
-| Trigger | Environment | Gate |
-|---|---|---|
-| Running the `Deploy` workflow by hand (Actions, Run workflow) | `staging` | Whoever can run workflows; a merge to `main` does not deploy yet |
-| Tag `v*-rc*` | `staging` | The `staging` GitHub Environment's protection rules |
-| Tag `v*` (no `-rc`) | `prod` | The `prod` GitHub Environment's required reviewers |
+1. applies `ecr`
+2. builds the API image and pushes it, tagged with the commit
+3. applies `app` with that tag
+4. builds the client from the `app` outputs
+5. syncs the client to S3
+6. invalidates CloudFront
 
-[`deploy.yml`](../../../.github/workflows/deploy.yml) runs it from the
-environment's GitHub Environment, whose variables name the role to assume
-(`AWS_APPLY_ROLE_ARN`) and the region. Deploys to one environment run one at
-a time. From a laptop, with the environment's credentials, `just deploy staging`
-does the same thing. Until `prod` has environment files, a tag
-stops at the Environment's review and, if approved, fails at `just init`.
+Nothing is deployed automatically. A deploy starts in one of three ways:
+
+- Someone runs the `Deploy` workflow by hand (Actions, Run workflow), which
+  deploys `staging`.
+- Someone pushes a tag. `v*-rc*` deploys `staging`; `v*` without `-rc` deploys
+  `prod`, after the `prod` GitHub Environment's required reviewers approve.
+- Someone with the environment's AWS credentials runs `just deploy staging` on
+  their own machine.
+
+The first two run [`deploy.yml`](../../../.github/workflows/deploy.yml).
 
 ## Pausing an environment
 
@@ -85,12 +90,6 @@ just pause staging    # stops it within a few minutes
 just resume staging   # back on the same image and data in about ten minutes
 ```
 
-Both write the SSM parameter `/<env>/licensing/paused` and apply `app` with the
-image already running. The module reads the parameter on every apply and never
-sets it, so a deploy to a paused environment updates it and leaves it paused.
-They need the `image_tag` and `repo_name` outputs, so an environment last
-deployed before they existed needs one deploy first.
-
 While paused, the site loads but its API calls fail, and the two alarms that
 watch for a stopped Worker or scheduler send nothing.
 
@@ -101,29 +100,44 @@ the module has no environment-specific defaults. Each is described in
 [`app`'s](components/app/opentofu/variables.tf) and
 [`ecr`'s](components/ecr/opentofu/variables.tf) `variables.tf`.
 
-## Adding an environment
+## Setting up a new environment
+
+These steps work in any AWS account, including a new one.
 
 1. Copy [`environments/example/us-east-1/`](environments/example/us-east-1/)
    to `environments/<env>/<region>/` and replace its placeholder values. Each
    backend's `key` carries the environment name.
-2. Make what the module looks up, which it does not create:
-   - The state bucket, with versioning.
+2. Create what the code expects to find. It creates none of these itself:
+   - An S3 bucket for the OpenTofu state, with versioning on. Its name is the
+     `bucket` in both `.backend.hcl` files.
    - A VPC with private subnets in at least two availability zones
-     (`vpc_id`, `private_subnet_ids`) that reach the internet through a NAT.
-     The tasks can't start without it: they fetch secrets and images and
-     verify Cognito tokens over the internet. **Production must use the AWS
+     (`vpc_id`, `private_subnet_ids`). The subnets must reach the internet
+     through a NAT, because the tasks download their image and secrets and
+     check sign-in tokens over the internet. **Production must use the AWS
      managed NAT Gateway**, not a NAT instance.
-   - A public Route 53 hosted zone for the parent of `dns_name`, and an issued
-     wildcard ACM certificate for it in `us-east-1`, which CloudFront uses and
-     the module looks up.
-   - A certificate covering `dns_name` in the environment's own region, for the
-     load balancer; its ARN is `acm_certificate_arn`. In `us-east-1` it is the
-     same wildcard certificate. Anywhere else it is a second one, since a load
-     balancer can use only a certificate from its own region.
-   - The Secrets Manager secret `<env>-slack-tfvar` (keys `slack_team_id`,
-     `slack_channel_id`).
-   - A jumpbox, if wanted; its security group is `jumpbox_security_group_id`.
-   - SES production access for the account; a new account's SES sends only to
-     verified addresses.
-3. `just apply ecr <env>`, put its `repository_url` in `app.tfvars` as
-   `repo_name`, then `just apply app <env>`.
+   - A public Route 53 hosted zone for the parent of `dns_name`. For
+     `site.staging.example.org`, that is `staging.example.org`.
+   - An issued wildcard ACM certificate for that zone in `us-east-1`.
+     CloudFront uses it, and the code looks it up by the zone's name.
+   - A certificate that covers `dns_name` in the environment's own region, for
+     the load balancer. Its ARN is `acm_certificate_arn`. In `us-east-1` this
+     is the same wildcard certificate.
+   - A Secrets Manager secret named `<env>-slack-tfvar`, holding JSON with the
+     keys `slack_team_id` and `slack_channel_id`. Alarms are sent to that
+     Slack channel.
+   - Production access for SES. Until it is granted, a new account can send
+     email only to addresses it has verified.
+   - Optionally, a jumpbox for reaching the database. Its security group is
+     `jumpbox_security_group_id`.
+3. Create the image repository, then put the `repository_url` it prints in
+   `app.tfvars` as `repo_name`:
+
+   ```bash
+   just apply ecr <env>
+   ```
+
+4. Deploy:
+
+   ```bash
+   just deploy <env>
+   ```

@@ -50,8 +50,10 @@ resource "aws_s3_bucket_ownership_controls" "documents" {
   }
 }
 
-# Versioned: an upload form can be posted again until it expires, so downloads serve only
-# the version the Worker saw scanned. The UI never reuses a key; each file is a new document.
+# The bucket keeps every version of an object. A browser could reuse an upload link,
+# until the link expires, to replace a file after it was scanned. Downloads therefore
+# serve only the exact version that was scanned. In normal use every uploaded file gets
+# its own object key, so an object has one version.
 resource "aws_s3_bucket_versioning" "documents" {
   bucket = aws_s3_bucket.documents.id
   versioning_configuration {

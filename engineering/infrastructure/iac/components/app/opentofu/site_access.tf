@@ -3,8 +3,8 @@
 # read from the internet.
 #
 # Pages ask for it with HTTP basic auth. The API cannot: the client's Authorization
-# header carries the Cognito token. So a page's response sets a cookie, and the API's
-# cache behaviour asks for that instead.
+# header carries the Cognito token. So a page's response sets a cookie, and CloudFront
+# checks requests to the API for that cookie instead.
 #
 # The functions hold only a hash. The password is generated here and read from the
 # secret; to change it, bump site_access's secret_string_wo_version and run
