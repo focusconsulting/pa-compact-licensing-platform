@@ -30,10 +30,10 @@ docstring, and paragraph of documentation, ask:
   language, not of length. A sentence fails when it uses our shorthand or a
   term of art in place of saying what happens, when its subject is implied, or
   when it only makes sense to someone who knows what was there before.
-- **"Do I need another document to understand this?"** Read each comment with
-  only its file open. One that makes sense only after the engineering docs, an
-  ADR, a flow, or the backlog fails, even when it links to them: the comment
-  states the point, and the link is extra.
+- **"Do I have what I need to understand this?"** A comment may point to a
+  file that is delivered and leave the detail there. It fails when it only
+  makes sense with a document the client does not have: an ADR, the backlog, a
+  spec, or anything under `engineering/thoughts/`.
 - **"Does this help me?"** He asks for a sentence or section to be dropped when
   it gives mechanics a README does not need, restates the code, or explains
   why something he never wondered about was not done.

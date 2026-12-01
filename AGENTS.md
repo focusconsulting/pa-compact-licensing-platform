@@ -81,12 +81,12 @@ Comments:
 - **Write in plain language.** Use the words a developer who has never
   seen this project, its backlog, or its history would use, and say what
   happens rather than naming it.
-- **A comment is understood without any other document.** Not the
-  engineering docs, the ADRs, the flows, the backlog, or the constitution:
-  the reader has the file in front of him and nothing else. A pointer to
-  a document may add depth; it never carries the meaning. If a comment
-  only makes sense once the document is read, say the point in the
-  comment.
+- **A comment is understood from what is delivered.** It may point to a
+  file in the client's repository, such as a doc under `engineering/docs/`
+  or another source file, and leave the detail there. It may not depend on
+  what the client does not have: the ADRs, the backlog, the specs and most
+  flows under `product/`, or `engineering/thoughts/`. What such a document
+  would have explained, the comment says.
 - **Each sentence stands on its own.** Name its subject. "An environment
   that is torn down keeps neither" and "The API's policy also forbids
   storing its responses" each left him asking what was meant.
