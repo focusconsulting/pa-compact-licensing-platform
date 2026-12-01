@@ -26,9 +26,10 @@ He is a developer new to the project, without our backlog, ADRs, or history,
 who intends to deploy the code in his own AWS account. For each comment,
 docstring, and paragraph of documentation, ask:
 
-- **"What does this mean?"** Would he ask it? A sentence fails when its subject
-  is implied, when it leans on a term it does not explain, or when it only
-  makes sense to someone who knows what was there before.
+- **"What does this mean?"** Would he ask it? This is a test of plain
+  language, not of length. A sentence fails when it uses our shorthand or a
+  term of art in place of saying what happens, when its subject is implied, or
+  when it only makes sense to someone who knows what was there before.
 - **"Does this help me?"** He asks for a sentence or section to be dropped when
   it gives mechanics a README does not need, restates the code, or explains
   why something he never wondered about was not done.

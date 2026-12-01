@@ -71,20 +71,24 @@ line by line against CSG's code review guide (`docs/CODE_REVIEW.md`, in
 that repository's pull request 1 until it merges). He reads as a developer
 new to the project, asks "What does this mean?" of anything he cannot
 follow, and asks for a section to be dropped when it does not help him.
-Brief is still the rule; brief and cryptic is the defect. These come from
-his reviews of the first deliveries.
+What he could not follow was not too short. It was not in plain language:
+it used our shorthand, a term of art, or context only we have. These come
+from his reviews of the first deliveries.
 
 Comments:
 
+- **Write in plain language.** Use the words a developer who has never
+  seen this project, its backlog, or its history would use, and say what
+  happens rather than naming it.
 - **Each sentence stands on its own.** Name its subject. "An environment
   that is torn down keeps neither" and "The API's policy also forbids
   storing its responses" each left him asking what was meant.
 - **Open a file by saying what it is**, in general terms, before any
   detail: "A KMS key for the data the system stores", not a list of what
   it covers and what it leaves out.
-- **Use a term of art only with its explanation.** `SKIP LOCKED`, a
-  scanner's rule ID, or a signal name is not an explanation. Say what
-  happens in plain words, or leave the detail out.
+- **A term of art is not an explanation.** `SKIP LOCKED`, a scanner's
+  rule ID, or a signal name tells him nothing. Say what happens, or leave
+  the detail out.
 - **Give the reason for a choice a reader would question**, in one plain
   clause: jobs run as ECS tasks, not Lambda functions, because they reuse
   the API's image. Leave out why an alternative nobody would think of was
