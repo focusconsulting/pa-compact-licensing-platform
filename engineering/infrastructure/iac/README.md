@@ -58,7 +58,7 @@ changes no infrastructure.
 
 ## Deploying
 
-To deploy the app to staging or production, run `just deploy <env>`, which:
+A deploy is `just deploy <env>`, which:
 
 1. applies `ecr`
 2. builds the API image and pushes it, tagged with the commit
@@ -67,18 +67,22 @@ To deploy the app to staging or production, run `just deploy <env>`, which:
 5. syncs the client to S3
 6. invalidates CloudFront
 
-A deploy starts only when a person starts it, in one of three ways:
+A deploy starts only when a person starts it.
 
-- Someone runs the `Deploy` workflow by hand (Actions, Run workflow), which
-  deploys `staging`.
-- Someone pushes a tag. `v*-rc*` deploys `staging`; `v*` without `-rc` deploys
-  `prod`, after the `prod` GitHub Environment's required reviewers approve.
-  There are no `prod` environment files yet, so a production tag fails until
-  they are added (see below).
-- Someone with the environment's AWS credentials runs `just deploy staging` on
-  their own machine.
+Production is deployed only by pushing a `v*` tag (without `-rc`), after the
+`prod` GitHub Environment's required reviewers approve. No one runs
+`just deploy prod` from their own machine. There are no `prod` environment
+files yet, so a production tag fails until they are added (see below).
 
-The first two run [`deploy.yml`](../../../.github/workflows/deploy.yml).
+Staging is deployed in one of three ways:
+
+- Someone runs the `Deploy` workflow by hand (Actions, Run workflow).
+- Someone pushes a `v*-rc*` tag.
+- Someone with staging's AWS credentials runs `just deploy staging` on their
+  own machine. Staging is not kept running all the time, so this is how a
+  developer brings it up when it is needed.
+
+The workflow and the tags run [`deploy.yml`](../../../.github/workflows/deploy.yml).
 
 ## Pausing an environment
 
