@@ -24,6 +24,8 @@ findings are therefore recorded in bulk below rather than ignored one by one.
 |---|---|---|---|---|---|
 | ZAP | 10038 CSP header not set (medium) | staging, every page | Accepted before CloudFront had a response headers policy. The policy in `headers.tf` now sets this header. | `.zap/rules.tsv` | A scan of an environment deployed with that policy confirms the header |
 | ZAP | 10020 anti-clickjacking header missing (medium) | staging, every page | As above. | `.zap/rules.tsv` | As above |
+| pnpm audit | GHSA-ghv9-86vm-4v8m `cross-spawn` command injection on Windows (critical) | `engineering/client`, through `eslint` | The fix, 7.1.0, was released on 2026-11-28, inside the 14-day release age. It is reached only through a development tool, and nothing here runs on Windows. | `pnpm.auditConfig.ignoreGhsas` | 2026-12-12, when 7.1.0 is 14 days old |
+| pnpm audit | GHSA-6jpm-p5cq-9q44 `terser` source map contents leak (moderate) | `engineering/client`, through Storybook and Vite | The fix, 5.51.3, was released on 2026-11-20, inside the 14-day release age. | `pnpm.auditConfig.ignoreGhsas` | 2026-12-04, when 5.51.3 is 14 days old |
 | Checkov | 61 OpenTofu checks | `engineering/infrastructure/iac/` | Report-only. `just scan-iac` lists them. | none (report-only) | Checkov is made to fail the build |
 | Checkov | CKV_GHA_7 | `.github/workflows/deploy.yml` | The `environment` input selects a GitHub Environment from a fixed list, and that Environment's protection rules gate the run; it changes no build input. | none (report-only) | permanent |
 | Checkov | CKV_DOCKER_2 | `engineering/api/Dockerfile` | ECS runs the container's health check (`/api/health/live`, `ecs.tf`), and the ALB checks readiness. | none (report-only) | permanent |
