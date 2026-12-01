@@ -1,7 +1,7 @@
-"""The PA's dashboard: their license, applications, privileges, and what they can do next (SCRUM-112).
+"""The PA's dashboard: their license, applications, privileges, and what they can do next.
 
 Every timeline is read from history rows, never from events, and every status is the one the
-database stores or computes on read (D1).
+database stores or computes on read.
 """
 
 from __future__ import annotations
@@ -220,8 +220,7 @@ def _primary_action(applications: list[ParticipationApplication], barred: bool) 
         elif ApplicationStatus.INFO_REQUESTED in statuses:
             pending = UnavailableReason.INFORMATION_REQUESTED
         else:
-            # Includes a PA whose eligibility a state withdrew: they may apply again straight away
-            # (FLOW-01, "What the PA's dashboard offers next").
+            # Includes a PA whose eligibility a state withdrew: they may apply again straight away.
             reasons = [UnavailableReason.TWO_YEAR_BAR] if barred else []
             return Action(
                 kind=ActionKind.APPLY_FOR_PARTICIPATION, available=not reasons, reasons=reasons
@@ -243,7 +242,8 @@ async def _license(
     if not linked:
         return None
     application = linked[0]
-    # A foreign key holds the license, and its status view has a row for every license.
+    # Exactly one row: a foreign key guarantees the license exists, and the status view has a row
+    # for every license.
     license, status = (
         await session.execute(
             select(QualifyingLicense, QualifyingLicenseStatus.status)
@@ -276,7 +276,8 @@ async def _application(
             )
         )
     ).all()
-    # A step dated apart from when it was recorded, such as the day the state reviewed it, shows on that day.
+    # A step can carry its own date, such as the day the state reviewed the application. The
+    # timeline shows that date rather than when the step was recorded.
     timeline = [
         _application_event(row.effective_at or row.changed_at, row.updated or {}) for row in rows
     ]
@@ -342,7 +343,7 @@ async def _privileges(session: AsyncSession, practitioner_id: int) -> list[Privi
 async def _privilege_history(
     session: AsyncSession, privilege: Privilege, today: date, time_zone: ZoneInfo
 ) -> list[PrivilegeEvent]:
-    """Each day the privilege's status changed, by the precedence ``v_privilege_status`` uses (FLOW-06).
+    """Each day the privilege's status changed, by the precedence ``v_privilege_status`` uses.
 
     The status comes from more than its history rows: an adverse action against the privilege
     encumbers it while in force, and expiry is a date passing, which writes no row.

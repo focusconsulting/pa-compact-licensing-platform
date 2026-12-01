@@ -26,8 +26,8 @@ export default defineConfig([
       // types the props.
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
-      // Airbnb leaves these off; eslint-config-next used to turn them on, and
-      // Fast Refresh and the React devtools need named components.
+      // Airbnb leaves these off. Lists need keys, and Fast Refresh and the React
+      // devtools need named components.
       "react/jsx-key": "error",
       "react/display-name": "error",
       "import/no-anonymous-default-export": "error",
@@ -43,7 +43,7 @@ export default defineConfig([
         "error",
         { exceptions: ["FormProvider", "TextInput"] },
       ],
-      // Every exported function and component says what it does (2xz.4).
+      // Every exported function and component says what it does.
       "jsdoc/require-jsdoc": [
         "error",
         {

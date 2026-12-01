@@ -18,14 +18,15 @@ import {
 
 type Found = Awaited<ReturnType<typeof searchHolders>>;
 
-/** What the search in one address came to; `query` ties it to that address. */
+/** One search's results, or why it failed. `query` is the address's query string it ran for. */
 type Outcome = { query: string } & (
   { found: Found } | { problem: "limited" | "load" }
 );
 
 /**
- * The search and, under it, its results (V1, V2). The search lives in the
- * address, so results survive a reload and Back from a PA's page.
+ * The search form and, under it, its results. The search terms are kept in the
+ * page's address, so the results are still shown after a reload, or after going
+ * back from a PA's page.
  */
 function Verify() {
   const { t } = useTranslation("verify");
@@ -56,7 +57,7 @@ function Verify() {
   }, [query]);
 
   const search = searchFrom(params);
-  // An outcome for an earlier address is not this search's answer.
+  // Show an outcome only if it is for the search now in the address.
   const shown = outcome?.query === query && cleared !== query ? outcome : null;
 
   return (
@@ -103,9 +104,9 @@ function Verify() {
   );
 }
 
-/** Public verification: anyone looks up a PA's compact privileges, with no account (FLOW-08). */
+/** Public verification: anyone looks up a PA's compact privileges, with no account. */
 export default function Page() {
-  // A static export needs the boundary around anything that reads the address's query.
+  // A static export needs <Suspense> around anything that reads the address's query string.
   return (
     <Suspense>
       <Verify />

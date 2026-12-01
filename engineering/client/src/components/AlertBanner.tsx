@@ -11,14 +11,15 @@ export interface AlertBannerProps {
   heading?: ReactNode;
   /** Defaults to `h2`; pick the level that fits where the banner sits. */
   headingLevel?: HeadingLevel;
-  /** One line, no heading, smaller padding (C4b). */
+  /** One line, no heading, smaller padding. */
   slim?: boolean;
   children?: ReactNode;
 }
 
 /**
  * A page-level message, such as the result of an action. Errors are announced
- * at once (`role="alert"`); anything else waits its turn (`role="status"`).
+ * at once (`role="alert"`); any other message is announced once the screen reader
+ * finishes what it is reading (`role="status"`).
  */
 export default function AlertBanner({
   type,

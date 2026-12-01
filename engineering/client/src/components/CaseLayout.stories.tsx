@@ -23,7 +23,7 @@ const LICENSE = [
   { item: "Date of birth", applied: "Mar 14, 1988", record: "Mar 14, 1988" },
 ];
 
-/** C4: an application under review. */
+/** An application under review. */
 export const ApplicationReview: Story = {
   args: {
     breadcrumbs: [
@@ -62,7 +62,7 @@ export const ApplicationReview: Story = {
   },
 };
 
-/** C6b: a PA's record, with its summary box and history. */
+/** A PA's record, with its summary box and history. */
 export const PractitionerRecord: Story = {
   args: {
     breadcrumbs: [

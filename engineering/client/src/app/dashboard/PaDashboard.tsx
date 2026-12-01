@@ -27,7 +27,7 @@ import { formatDate } from "src/lib/dates";
 type Summary = Dashboard["applications"][number];
 type License = NonNullable<Dashboard["qualifying_license"]>;
 
-/** Statuses the dashboard has no section for: the wizard shows them. */
+/** Statuses the dashboard does not show: a PA with one is sent to the application form. */
 const IN_WIZARD = new Set<Summary["status"]>(["draft", "info_requested"]);
 
 interface ApplicationProps {
@@ -36,7 +36,7 @@ interface ApplicationProps {
   onWithdraw: () => Promise<void>;
 }
 
-/** The PA's application to join (B-n1 under review, B-n3b withdrawn, B-n2 not eligible). */
+/** The PA's application to join: under review, withdrawn, or not eligible. */
 function ApplicationSection({
   application,
   state,
@@ -108,7 +108,7 @@ interface EligibleProps {
   stateName: (code: string) => string;
 }
 
-/** An eligible PA (C8): their qualifying license and their privileges. */
+/** An eligible PA: their qualifying license and their privileges. */
 function EligibleSection({ dashboard, stateName }: EligibleProps) {
   const { t } = useTranslation(["application", "status"]);
   const license = dashboard.qualifying_license as License;
@@ -201,7 +201,7 @@ export default function PaDashboard() {
     if (toWizard) router.replace("/application");
   }, [toWizard, router]);
 
-  // Only called once loaded, which checked every state the dashboard names.
+  // Called only after loading, which already found a name for every state the dashboard shows.
   const stateName = (code: string) =>
     nameOfState((loaded as { states: State[] }).states, code);
 

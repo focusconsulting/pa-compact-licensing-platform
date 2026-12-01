@@ -24,7 +24,7 @@ interface Received {
   stateName: string;
 }
 
-/** After submitting (B9): the receipt, and what the state of qualifying license does next. */
+/** After submitting: the receipt, and what the state of qualifying license does next. */
 function ReceivedPage() {
   const { t } = useTranslation("application");
   const router = useRouter();

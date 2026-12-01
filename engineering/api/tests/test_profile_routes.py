@@ -1,4 +1,4 @@
-"""The PA's own profile: what the application's first step reads and saves (SCRUM-107, part 1)."""
+"""The PA's own profile: what the application's first step reads and saves."""
 
 from datetime import date, datetime, timezone
 
