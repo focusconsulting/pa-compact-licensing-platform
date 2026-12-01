@@ -317,7 +317,7 @@ A PA's request for a compact privilege in one remote state. Tier: private.
 | `denial_reason_code`, `denial_reason_detail` | FK `ref_denial_reasons`, TEXT | A code is required for `denied`; use a `privilege` reason |
 | `withdrawn_at` | TIMESTAMPTZ | Required for `withdrawn` |
 
-One open request (`pending_payment`, `submitted`) per practitioner and remote state. The queue index is `(remote_state_code, status)`. Per-proof verification rows are reserved for epic 8.
+One open request (`pending_payment`, `submitted`) per practitioner and remote state. The queue index is `(remote_state_code, status)`. Per-proof verification rows are not built yet.
 
 ### `privileges`
 
