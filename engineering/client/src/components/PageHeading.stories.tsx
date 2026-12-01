@@ -12,7 +12,7 @@ type Story = StoryObj<typeof PageHeading>;
 
 export const TitleOnly: Story = { args: { title: "Applications to review" } };
 
-/** B2: the intro line is in the wireframe. */
+/** The first step of the application, whose wireframe has an intro line. */
 export const WithIntro: Story = {
   args: {
     title: "Apply to join the PA Compact",

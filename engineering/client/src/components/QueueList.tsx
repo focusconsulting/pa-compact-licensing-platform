@@ -6,7 +6,7 @@ import DataTable, { type Column } from "src/components/DataTable";
 import EmptyState from "src/components/EmptyState";
 
 export interface QueueListProps<T> {
-  /** The group's name; its count follows it, as in C3's "Needs work (1)". */
+  /** The group's name; its count follows it, as in wireframe C3's "Needs work (1)". */
   heading: string;
   /** The line under the heading, only where the wireframe draws one. */
   intro?: ReactNode;
@@ -31,7 +31,10 @@ export function daysSince(date: string, today = new Date()): number {
   return Math.floor((to - from) / DAY);
 }
 
-/** One group of a work queue (C3): its heading and count, then its records or an empty state. */
+/**
+ * One group of a work queue: its heading and count, then its records or an empty state.
+ * Drawn as wireframe C3 in `engineering/docs/design/wireframe-kit.md`.
+ */
 export default function QueueList<T>({
   heading,
   intro,

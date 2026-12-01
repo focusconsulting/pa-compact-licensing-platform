@@ -6,9 +6,9 @@ Usage: findings-gate.py sarif IGNORE.tsv REPORT [REPORT ...]
 SARIF (CodeQL): a result is medium or worse when its rule's
 security-severity is 4.0 or more, GitHub's own boundary, unless IGNORE.tsv
 lists its rule and file; a dismissal in GitHub's UI never reaches the SARIF.
-ZAP baseline JSON: when its riskcode is 2 (medium) or 3 (high), unless the
-ZAP rules file marks its plugin IGNORE (ZAP still writes ignored alerts to
-the JSON). Each accepted finding has an entry in the false-positive register
+ZAP baseline JSON: an alert is medium or worse when its riskcode is 2
+(medium) or 3 (high), unless the ZAP rules file marks its plugin IGNORE (ZAP
+still writes ignored alerts to the JSON). Each accepted finding has an entry in the false-positive register
 (engineering/docs/security/false-positives.md).
 """
 

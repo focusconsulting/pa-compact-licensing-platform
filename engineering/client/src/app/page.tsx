@@ -17,14 +17,14 @@ import { portalFor, type Portal } from "src/lib/navigation";
 const DOORS = ["pa", "staff", "lookup"] as const;
 type Door = (typeof DOORS)[number];
 
-/** The door a signed-in visitor came through; the lookup is nobody's own. */
+/** The card that is a signed-in visitor's own: PAs or staff. The lookup card is no one's own. */
 function doorOf(portal: Portal | null): Door | null {
   if (portal === "pa") return "pa";
   return portal ? "staff" : null;
 }
 
 /**
- * The front door (V0, V0s): one card each for PAs, for staff, and for anyone
+ * The home page: one card each for PAs, for staff, and for anyone
  * looking up a privilege. It is drawn signed out and never waits on the session
  * check; once a signed-in visitor is known, their own card leads to their dashboard.
  */

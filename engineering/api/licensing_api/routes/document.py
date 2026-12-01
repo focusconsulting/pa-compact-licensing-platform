@@ -1,4 +1,4 @@
-"""Documents: upload links, details, and download links (backlog D9, F-12).
+"""Documents: upload links, details, and download links.
 
 The browser uploads straight to the bucket with the link a ``POST`` returns; the API never
 handles the bytes. A new document is ``pending`` until the Worker records its malware scan.
@@ -82,7 +82,7 @@ class DocumentUploadIn(BaseModel):
     file_name: str = Field(min_length=1, max_length=255, pattern=r'^[^/\\\x00-\x1f\x7f]+$')
     content_type: DocumentType
     size_bytes: int = Field(ge=1, le=MAX_BYTES)
-    # Free text until Q-07 settles the list of document kinds.
+    # Free text until the Commission decides which documents an application needs.
     kind: str = Field(pattern=r'^[a-z][a-z0-9_]{0,49}$')
 
     @model_validator(mode='after')
@@ -210,7 +210,7 @@ async def upload_state_document(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     storage: Annotated[Storage, Depends(get_storage)],
 ) -> Data[DocumentUpload]:
-    """A state staff member's upload, such as an order to attach to an adverse action (FLOW-05)."""
+    """A state staff member's upload, such as an order to attach to an adverse action."""
     return Data(
         data=await _upload(session, ctx, storage, body, uploaded_in_state=state_code.upper())
     )

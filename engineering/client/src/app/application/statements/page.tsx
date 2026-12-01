@@ -62,7 +62,7 @@ interface StatementsFormProps {
   onChanged: () => void;
 }
 
-/** Step 2 of the application (B6): each statement, the background check, and the sworn statement. */
+/** Step 2 of the application: each statement, the background check, and the sworn statement. */
 function StatementsForm({
   application,
   attestations,
