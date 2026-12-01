@@ -23,7 +23,7 @@ test.describe("Signing in", () => {
       await expect(dashboard.getByRole("heading", { name: "Dashboard" })).toBeVisible();
       await expect(dashboard.getByText(ADMIN.email)).toBeVisible();
       await expect(dashboard.getByText("Alex Admin")).toBeVisible();
-      await expect(dashboard.getByRole("cell", { name: "admin" })).toBeVisible();
+      await expect(dashboard.getByRole("cell", { name: "admin", exact: true })).toBeVisible();
       await expect(page.getByRole("banner").getByText("Alex Admin")).toBeVisible();
       await expectAccessible(page);
     });
