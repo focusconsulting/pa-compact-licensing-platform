@@ -67,9 +67,9 @@ Before committing, run `/copy-editor:copy-edit`. It applies that rule to
 the prose in the staged diff, from the
 [copy-edit plugin](https://github.com/focusconsulting/copy-edit-skill)
 this repository enables in `.claude/settings.json`, and never touches
-code. You judge its findings before they are applied: also skip one whose
-replacement would break a rule below, by dropping a sentence's subject or
-swapping an explanation for a term of art.
+code. It decides which prose stays; the rules below decide how what stays
+is worded. You judge its findings before they are applied, so reword a
+replacement that is not in plain language.
 
 ### Writing for the client's reviewer
 
