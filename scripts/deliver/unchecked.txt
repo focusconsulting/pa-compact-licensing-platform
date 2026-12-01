@@ -1,11 +1,3 @@
 # Delivered files the focus-specific check does not read, one path a line.
 # The constitution is delivered as it stands: it cites ADRs and sources in this repository.
 engineering/engineering-constitution.md
-
-# These two flow documents are temporary entries. They contain backlog numbers, which the
-# check would stop on. They are still delivered because the client's current copies of
-# test_application_transitions.py and test_events.py read them. Once the API tests are
-# delivered again, without those tests, stop delivering these two files and remove
-# these lines.
-product/context/flows/06-state-machines.md
-product/context/flows/07-domain-event-catalogue.md
