@@ -17,8 +17,9 @@ locals {
   }
   waf_sign_in_rate_limit = 200
 
-  # Evaluated in this order, after the rate rules. AWSManagedRulesKnownBadInputsRuleSet
-  # follows them as a rule of its own in the web ACL.
+  # CloudFront's firewall applies these managed rule groups in this order, after the
+  # rate limits. One more group, AWSManagedRulesKnownBadInputsRuleSet, is applied after
+  # them; it is written out as its own rule further down.
   waf_cloudfront_managed_groups = [
     "AWSManagedRulesAmazonIpReputationList",
     "AWSManagedRulesCommonRuleSet",

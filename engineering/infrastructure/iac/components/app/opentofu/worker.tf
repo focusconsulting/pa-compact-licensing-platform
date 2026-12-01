@@ -1,7 +1,7 @@
 # The Worker and the scheduled jobs. Both run the API's container image with a
 # different start command, so there is one image to build and deploy.
-# The Worker runs all the time: it delivers events, sends email, and records malware
-# scans. Each scheduled job is a task that EventBridge Scheduler starts, and that
+# The Worker is a background process that runs all the time: it delivers events,
+# sends email, and records malware scans. Each scheduled job is a task that EventBridge Scheduler starts, and that
 # stops when the job finishes (scheduler.tf).
 
 locals {
