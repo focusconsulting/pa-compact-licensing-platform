@@ -79,15 +79,22 @@ line by line against CSG's code review guide (`docs/CODE_REVIEW.md`, in
 that repository's pull request 1 until it merges). He reads as a developer
 new to the project, asks "What does this mean?" of anything he cannot
 follow, and asks for a section to be dropped when it does not help him.
-What he could not follow was not too short. It was not in plain language:
-it used our shorthand, a term of art, or context only we have. These come
-from his reviews of the first deliveries.
+What he could not follow was not too short. It was not in plain language,
+or it made sense only beside documents he does not have: it used our
+shorthand, a term of art, or context only we have. These come from his
+reviews of the first deliveries.
 
 Comments:
 
 - **Write in plain language.** Use the words a developer who has never
   seen this project, its backlog, or its history would use, and say what
   happens rather than naming it.
+- **A comment is understood without any other document.** Not the
+  engineering docs, the ADRs, the flows, the backlog, or the constitution:
+  the reader has the file in front of him and nothing else. A pointer to
+  a document may add depth; it never carries the meaning. If a comment
+  only makes sense once the document is read, say the point in the
+  comment.
 - **Each sentence stands on its own.** Name its subject. "An environment
   that is torn down keeps neither" and "The API's policy also forbids
   storing its responses" each left him asking what was meant.
