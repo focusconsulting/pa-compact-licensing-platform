@@ -1,0 +1,6 @@
+# Paths a /copy-editor:copy-edit sweep leaves alone unless an argument names one.
+# A staged change is always in scope.
+skip = [
+  "product/",               # requirements, flows, and the research corpus, owned by product
+  "engineering/thoughts/",  # working documents, deleted when their task closes
+]
