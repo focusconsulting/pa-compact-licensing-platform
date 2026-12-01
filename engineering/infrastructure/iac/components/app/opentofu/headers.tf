@@ -1,5 +1,6 @@
-# The security headers CloudFront adds to every response, from the client bucket and the
-# API alike. The API's policy also forbids storing its responses.
+# The security headers CloudFront adds to every response. There are two sets, one for
+# the client's pages and one for the API. They are the same except that API responses
+# also get a Cache-Control header telling browsers not to store them.
 
 locals {
   # Presigned upload and download links name the bucket's regional host, except in
@@ -18,7 +19,7 @@ locals {
   # The sources every environment shares are in a file, so that the end-to-end tests serve
   # the client under them too (engineering/e2e/serve-client.mts). In it:
   # - script-src 'unsafe-inline': Next's static export writes inline scripts into every
-  #   page, and with no server there is nothing to issue a nonce (decided 2026-11-12).
+  #   page, and with no server there is nothing to issue a nonce.
   # - img-src data: USWDS's stylesheet embeds some icons as data: URLs.
   content_security_policy = join("; ", [
     for directive, sources in jsondecode(file("${path.module}/content-security-policy.json")) :

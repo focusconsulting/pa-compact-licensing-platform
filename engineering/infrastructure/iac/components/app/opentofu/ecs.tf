@@ -15,7 +15,9 @@ resource "aws_cloudwatch_log_group" "api_logs" {
   kms_key_id        = aws_kms_key.data.arn
 }
 
-# CloudWatch Log Group for ADOT EMF metrics (explicit retention; avoids auto-created group with no expiry)
+# CloudWatch log group for the metrics written by the ADOT collector (the AWS Distro for
+# OpenTelemetry, which runs beside the API). Created here so that it has a retention
+# period; the group AWS would create on its own keeps logs forever.
 resource "aws_cloudwatch_log_group" "api_metrics" {
   name              = "/ecs/${local.application_name}/${var.environment_name}/api/metrics"
   retention_in_days = 365

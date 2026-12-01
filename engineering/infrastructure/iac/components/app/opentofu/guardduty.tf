@@ -1,7 +1,6 @@
 # GuardDuty Malware Protection for S3 on the documents bucket. It scans
 # each new object version and tags it GuardDutyMalwareScanStatus; the Worker reads the tag
-# (licensing_api/scans.py). It needs no GuardDuty detector. The role's policy is the one
-# AWS documents for a protected bucket encrypted with a customer-managed key.
+# (licensing_api/scans.py).
 
 resource "aws_iam_role" "guardduty_malware_protection" {
   name = "${var.environment_name}-${local.application_name}-guardduty-malware-protection"

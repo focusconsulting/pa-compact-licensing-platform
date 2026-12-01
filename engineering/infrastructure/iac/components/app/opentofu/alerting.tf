@@ -106,10 +106,8 @@ resource "aws_chatbot_slack_channel_configuration" "api_alerts" {
   sns_topic_arns     = [aws_sns_topic.api_alerts.arn]
 }
 
-# ---------------------------------------------------------------------------
-# The Worker and scheduled jobs. Each alarm reads the structured
-# fields the code logs (outcome, logger, job), not message text.
-# ---------------------------------------------------------------------------
+# Alarms for the Worker and the scheduled jobs. Each alarm matches the structured
+# fields the code logs (outcome, logger, job), not the text of a message.
 
 locals {
   worker_metrics_namespace = "${local.application_name}/${var.environment_name}/worker"
