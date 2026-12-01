@@ -68,7 +68,8 @@ locals {
     }
   EOF
 
-  # In page_html (cdn.tf), which is the pages' viewer-request function either way.
+  # This check is added to page_html (cdn.tf), the function CloudFront runs on every
+  # request for a page, whether or not the site password is on.
   site_access_page_guard = !var.site_password_protected ? "" : <<-EOF
     if (!byPassword(event.request)) {
       return {
@@ -80,9 +81,10 @@ locals {
   EOF
 }
 
-# Runs on a page's response, so only after page_html let the request through. CloudFront
-# skips it when the origin answers 400 or more; the page's scripts and styles set the
-# cookie then.
+# This function runs on the response to a request for a page, so only after page_html
+# has accepted the password. CloudFront does not run it when the response's status is
+# 400 or higher. In that case the responses for the page's scripts and styles set the
+# cookie.
 resource "aws_cloudfront_function" "site_access_cookie" {
   count = var.site_password_protected ? 1 : 0
 

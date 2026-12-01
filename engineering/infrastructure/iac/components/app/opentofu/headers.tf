@@ -3,8 +3,8 @@
 # also get a Cache-Control header telling browsers not to store them.
 
 locals {
-  # Presigned upload and download links name the bucket's regional host, except in
-  # us-east-1, where boto3 signs for the global one.
+  # Upload and download links use the bucket's regional host name, except in us-east-1,
+  # where the AWS SDK the API uses (boto3) signs links for the global host name.
   documents_origins = [
     "https://${local.documents_bucket_name}.s3.amazonaws.com",
     "https://${local.documents_bucket_name}.s3.${var.aws_region}.amazonaws.com",
@@ -99,7 +99,7 @@ resource "aws_cloudfront_response_headers_policy" "security" {
     }
   }
 
-  # S3 and the load balancer name themselves in it.
+  # Remove the Server header, in which S3 and the load balancer identify themselves.
   remove_headers_config {
     items {
       header = "Server"

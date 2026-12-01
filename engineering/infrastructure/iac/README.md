@@ -28,6 +28,8 @@ with placeholder values.
 - The [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html),
   with credentials for the environment's AWS account in the shell (for
   example, `AWS_PROFILE`). `just check` needs no credentials.
+- To deploy, also Docker, `jq`, Node, and `pnpm`: a deploy builds the API image
+  and the client.
 
 ## Commands
 
@@ -65,12 +67,14 @@ To deploy the app to staging or production, run `just deploy <env>`, which:
 5. syncs the client to S3
 6. invalidates CloudFront
 
-Nothing is deployed automatically. A deploy starts in one of three ways:
+A deploy starts only when a person starts it, in one of three ways:
 
 - Someone runs the `Deploy` workflow by hand (Actions, Run workflow), which
   deploys `staging`.
 - Someone pushes a tag. `v*-rc*` deploys `staging`; `v*` without `-rc` deploys
   `prod`, after the `prod` GitHub Environment's required reviewers approve.
+  There are no `prod` environment files yet, so a production tag fails until
+  they are added (see below).
 - Someone with the environment's AWS credentials runs `just deploy staging` on
   their own machine.
 
@@ -102,7 +106,7 @@ the module has no environment-specific defaults. Each is described in
 
 ## Setting up a new environment
 
-These steps work in any AWS account, including a new one.
+`<env>` is `staging` or `prod`.
 
 1. Copy [`environments/example/us-east-1/`](environments/example/us-east-1/)
    to `environments/<env>/<region>/` and replace its placeholder values. Each
@@ -123,14 +127,16 @@ These steps work in any AWS account, including a new one.
      the load balancer. Its ARN is `acm_certificate_arn`. In `us-east-1` this
      is the same wildcard certificate.
    - A Secrets Manager secret named `<env>-slack-tfvar`, holding JSON with the
-     keys `slack_team_id` and `slack_channel_id`. Alarms are sent to that
-     Slack channel.
+     keys `slack_team_id` and `slack_channel_id`. It is required: alarms are
+     sent to that Slack channel through AWS Chatbot, and the Slack workspace
+     must first be authorised in the AWS Chatbot console.
    - Production access for SES. Until it is granted, a new account can send
      email only to addresses it has verified.
    - Optionally, a jumpbox for reaching the database. Its security group is
      `jumpbox_security_group_id`.
-3. Create the image repository, then put the `repository_url` it prints in
-   `app.tfvars` as `repo_name`:
+3. Create the image repository. The command prints `ecr_repositories`; put
+   its `repository_url` in `app.tfvars` as `repo_name`, which `just plan app`
+   reads:
 
    ```bash
    just apply ecr <env>
@@ -141,3 +147,9 @@ These steps work in any AWS account, including a new one.
    ```bash
    just deploy <env>
    ```
+
+5. To deploy and pause from GitHub Actions, create a GitHub Environment named
+   `<env>` with two variables: `AWS_APPLY_ROLE_ARN`, an IAM role the workflows
+   may assume to apply changes, and `AWS_REGION`. Pull request plans read
+   `AWS_PLAN_ROLE_ARN`, a read-only role, and `AWS_REGION` from the
+   repository's variables.

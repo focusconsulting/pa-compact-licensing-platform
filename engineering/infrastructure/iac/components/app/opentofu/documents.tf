@@ -72,7 +72,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "documents" {
   }
 }
 
-# How long a document is kept is a records decision, not made here: nothing expires.
+# Documents are never deleted automatically. How long to keep them is a
+# records-retention decision that has not been made.
 resource "aws_s3_bucket_lifecycle_configuration" "documents" {
   bucket = aws_s3_bucket.documents.id
 
