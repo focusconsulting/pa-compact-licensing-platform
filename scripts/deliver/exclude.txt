@@ -2,6 +2,7 @@
 engineering/thoughts
 engineering/infrastructure/iac/environments/staging
 engineering/infrastructure/iac/environments/prod
+engineering/api/tests/flows
 .github/CODEOWNERS
 .github/dependabot.yml
 CLAUDE.md
