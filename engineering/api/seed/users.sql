@@ -3,10 +3,10 @@
 
 INSERT INTO users (email, given_name, family_name, role, state_code, is_active, created_by)
 SELECT v.email, v.given_name, v.family_name, v.role, v.state_code, v.is_active, system.id
-FROM (VALUES ('gustavo.torrico@focusconsulting.io', 'Gustavo', 'Torrico', 'admin', NULL, TRUE),
-             ('jamie.albinson@focusconsulting.io', 'Jamie', 'Albinson', 'admin', NULL, TRUE),
-             ('michael.kalish@focusconsulting.io', 'Michael', 'Kalish', 'admin', NULL, TRUE),
-             ('robert.antonucci@focusconsulting.io', 'Robert', 'Antonucci', 'admin', NULL, TRUE),
+FROM (VALUES ('alex.admin@example.org', 'Alex', 'Admin', 'admin', NULL, TRUE),
+             ('blair.admin@example.org', 'Blair', 'Admin', 'admin', NULL, TRUE),
+             ('casey.admin@example.org', 'Casey', 'Admin', 'admin', NULL, TRUE),
+             ('devon.admin@example.org', 'Devon', 'Admin', 'admin', NULL, TRUE),
              ('inactive@example.com', 'Inactive', 'User', 'admin', NULL, FALSE),
              ('backfill@example.com', 'Backfill', 'User', 'compact_admin', NULL, TRUE))
          AS v (email, given_name, family_name, role, state_code, is_active)
