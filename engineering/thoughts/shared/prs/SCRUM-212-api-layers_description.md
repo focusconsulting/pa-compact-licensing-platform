@@ -17,6 +17,7 @@ Five read-only reviewers each read a group of files in full against the rules in
 - **Migrations** (15 files): `--` comments only. See the exception below.
 - **Tests and tooling** (26 files): docstrings and comments; four explanatory strings in `test_event_catalogue.py`, which the test does not compare; two Jinja comments in an email template, which do not render.
 - **Generated**: four model docstrings are published as schema descriptions, so `openapi.json` is regenerated with `just openapi`, and `engineering/client/src/api/schema.d.ts` carries the same four changes.
+- **Local administrator logins**: the four teammates' addresses in `seed/users.sql` and the Cognito mock's user data are replaced with `alex.admin@example.org`, `blair.admin@example.org`, `casey.admin@example.org`, and `devon.admin@example.org`, with the same password. The end-to-end fixture and sign-in spec, and one API test, use the new first account. Anyone with a local stack runs `just infra` and `just seed` again to get them.
 - ADR references, compact rule citations, and constitution references are unchanged.
 
 ## Exception to Principle XIV
@@ -39,6 +40,5 @@ cd engineering/api && just lint && just test-coverage
 
 ## Notes for Reviewers
 
-- **Not fixed here: four teammates' email addresses** are in `engineering/api/seed/users.sql` and `engineering/mocks/cognito/db/local_licensing.json`, both delivered. The delivery check stops on them, so these layers cannot be redelivered until that is decided.
 - **Comments the reviewers thought wrong, not unclear, and left alone:** `.env.example` names environments `DEV, TEST, or PROD` where `config.py` accepts `LOCAL_DEV`, `STAGING`, `PROD`; `tests/test_model_schema.py` mentions a `test` table no migration creates; `storage.py` says S3 answers 404 for a missing key without `s3:ListBucket`; `tests/test_events.py` cites ADR-0009 where ADR-0012 looks right.
 - Still carrying references, outside these two layers: the routes layer (for example `Q-06` in a route model's description) and the client.
