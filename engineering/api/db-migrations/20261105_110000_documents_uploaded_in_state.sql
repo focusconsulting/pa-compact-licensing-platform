@@ -1,10 +1,9 @@
--- Migration: the state a document was uploaded for (SCRUM-81)
+-- Migration: the state a document was uploaded for
 -- Created: 2026-11-05
--- Backlog: D9 (documents), F-12
 
--- Set from the route's state when state staff upload; NULL for a PA's upload.
--- Scopes a document no record owns yet to that state, rather than to the
--- uploader's home state, which can differ (a grant in another state) or change.
+-- The state in the request's path when state staff upload; NULL for a PA's upload.
+-- A document that no record owns yet belongs to that state. The uploader's own state
+-- is not used: staff can hold permissions in another state, and their state can change.
 ALTER TABLE documents ADD COLUMN uploaded_in_state TEXT REFERENCES states (code);
 
 CREATE INDEX idx_documents_uploaded_in_state ON documents (uploaded_in_state);

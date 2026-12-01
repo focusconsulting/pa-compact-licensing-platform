@@ -1,4 +1,4 @@
-"""Handler declarations: what the Worker runs for each event (D2, FLOW-07)."""
+"""Handler declarations: what the Worker runs for each event."""
 
 from __future__ import annotations
 
@@ -18,8 +18,9 @@ HandlerFn = Callable[[AsyncSession, ChangeContext, DomainEvent], Awaitable[None]
 class Handler:
     """One consumer of one or more event types.
 
-    ``name`` keys its delivery rows, so it must not change while they exist; it is
-    never derived from the import path, which a rename would change.
+    ``name`` identifies the handler in its ``domain_event_deliveries`` rows, so it must not
+    change while they exist; it is never derived from the import path, which a rename would
+    change.
     """
 
     name: str
@@ -28,7 +29,7 @@ class Handler:
 
 
 def handler(name: str, *event_types: EventType) -> Callable[[HandlerFn], Handler]:
-    """Declare a handler. Registers nothing: the Worker builds a ``HandlerRegistry`` from a constant tuple."""
+    """Declare a handler, registering nothing: the Worker runs only those listed in ``HANDLERS``."""
     if not DOTTED_NAME.fullmatch(name):
         raise ValueError(
             f'Handler name {name!r} must be "<owning module>.<what it does>" in lower snake case'
@@ -56,7 +57,8 @@ class HandlerRegistry:
     def for_event(self, event_type: str) -> tuple[Handler, ...]:
         """The handlers that consume ``event_type``, in the order they were registered.
 
-        Takes the stored string, so an event whose type left ``EventType`` matches no handler.
+        ``event_type`` is the string stored on the event, so a stored event whose type has since
+        been removed from ``EventType`` matches no handler.
         """
         return tuple(h for h in self._handlers if event_type in h.event_types)
 

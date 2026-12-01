@@ -1,4 +1,4 @@
--- Migration: outbox dispatch (SCRUM-78)
+-- Migration: outbox dispatch
 -- Created: 2026-10-21
 -- Decision: engineering/adrs/0012-outbox-dispatcher.md
 

@@ -1,4 +1,4 @@
-"""just email-preview: every template, with sample data, lands in maildev for QA (SCRUM-179)."""
+"""just email-preview: every template, with sample data, lands in maildev for QA."""
 
 import pytest
 

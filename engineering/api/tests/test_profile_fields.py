@@ -1,4 +1,4 @@
-"""The data model's profile field groups match the ``practitioners`` model (SCRUM-103)."""
+"""The data model's profile field groups match the ``practitioners`` model."""
 
 import re
 from pathlib import Path
@@ -12,7 +12,8 @@ _DATA_MODEL = Path(__file__).parents[2] / 'docs/data-model.md'
 
 _PROVENANCE = ('entered_by', 'verified_by_state', 'verified_at')
 
-# Columns that belong to no group: keys, the SQL pointer, NPI (never stamped), and audit columns.
+# Columns that belong to no group: keys, the current state of qualifying license, NPI (which
+# has no entered-by or verified columns), and audit columns.
 _UNGROUPED = {
     'id',
     'public_id',

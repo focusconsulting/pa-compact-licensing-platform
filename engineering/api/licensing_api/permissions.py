@@ -1,4 +1,4 @@
-"""Who may call a route: the declaration every ``/api`` route makes (ADR-0009, backlog D5)."""
+"""Who may call a route: the declaration every ``/api`` route makes (ADR-0009)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from licensing_api.repo.user import User
 
 
 class Role(StrEnum):
-    """``chk_users_role``. Routes never check a role; they check the permissions it grants."""
+    """A user's role (``chk_users_role``). Routes check the permissions it grants, not the role."""
 
     # A PA. Manages their own profile, applications, payments, and privileges.
     LICENSEE = 'licensee'
@@ -28,7 +28,7 @@ class Role(StrEnum):
     STATE_ADMIN = 'state_admin'
     # Commission staff. Read every state, configure the compact, and override a privilege.
     COMPACT_ADMIN = 'compact_admin'
-    # System operator: Focus during the pilot, then Commission IT.
+    # System operator: whoever runs the system for the Commission.
     ADMIN = 'admin'
 
 
@@ -44,7 +44,7 @@ class Permission(StrEnum):
     COMPACT_ADMIN = 'compact_admin'
     # Operate the system: the /admin routes. Only the admin role holds it.
     SYSTEM_ADMIN = 'system_admin'
-    # Granted per state in users.permissions (D5); READ_PRIVATE also comes with the Commission roles.
+    # Granted per state in users.permissions; READ_PRIVATE also comes with the Commission roles.
     # See private fields: date of birth, address, and the SSN's last four digits.
     READ_PRIVATE = 'read_private'
     # Reveal a full SSN. Every reveal is audited (ADR-0007).

@@ -1,6 +1,5 @@
--- Migration: notification retry (SCRUM-80)
+-- Migration: notification retry
 -- Created: 2026-10-27
--- Backlog: D7 (email is sent by the Worker from notifications rows)
 
 -- A failed send waits until this time before its next attempt.
 -- now() is evaluated once by ALTER TABLE, so existing rows are not rewritten.

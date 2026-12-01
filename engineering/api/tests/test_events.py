@@ -1,4 +1,4 @@
-"""The outbox write and handler declarations (D2, FLOW-07, ADR-0009)."""
+"""Storing an event with the change that caused it, and handler declarations (ADR-0009)."""
 
 import uuid
 from datetime import date

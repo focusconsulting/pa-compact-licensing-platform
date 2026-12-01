@@ -1,4 +1,4 @@
--- Migration: data model shared roots and conventions (F-02 phase 1)
+-- Migration: data model shared roots and conventions
 -- Created: 2026-10-07
 -- Conventions: engineering/adrs/0005-data-model-conventions.md
 -- Dictionary:  engineering/docs/data-model.md
@@ -42,7 +42,7 @@ $$;
 ALTER TABLE users
     ADD COLUMN updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     ADD COLUMN updated_by  BIGINT,
-    -- Per-state permissions, e.g. {"KS": ["write", "read_private"]} (D5).
+    -- Per-state permissions, e.g. {"KS": ["write", "read_private"]}.
     ADD COLUMN permissions JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 UPDATE users SET updated_by = created_by, updated_at = created_at;
@@ -54,7 +54,7 @@ ALTER TABLE users
     DROP CONSTRAINT chk_users_role,
     ADD CONSTRAINT chk_users_role
         CHECK (role IN ('admin', 'state_staff', 'state_admin', 'compact_admin', 'licensee')),
-    -- Only state staff need a state. A PA signs up before designating one (FLOW-01).
+    -- Only state staff need a state. A PA signs up before designating one.
     DROP CONSTRAINT chk_users_state_code,
     ADD CONSTRAINT chk_users_state_code
         CHECK (state_code IS NOT NULL OR role IN ('admin', 'compact_admin', 'licensee')),
@@ -112,7 +112,7 @@ SELECT compact_date_at(now())
 $$;
 
 -- ---------------------------------------------------------------------------
--- states: every US jurisdiction; membership and go-live are configuration (Q-03)
+-- states: every US jurisdiction; membership and go-live are configuration
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE states (
@@ -174,7 +174,7 @@ ALTER TABLE users
 
 CREATE INDEX idx_users_state_code ON users (state_code);
 
--- History for state configuration (S-01). States are keyed by code, so this table
+-- History for state configuration. States are keyed by code, so this table
 -- carries state_code where entity history tables carry entity_id (ADR-0005).
 CREATE TABLE states_history (
     id            BIGSERIAL   PRIMARY KEY,
@@ -196,10 +196,10 @@ CREATE TRIGGER trg_states_history_append_only
     FOR EACH ROW EXECUTE FUNCTION prevent_mutation();
 
 -- ---------------------------------------------------------------------------
--- Lookup tables: lists that wait on a Commission answer, so an answer is a data change
+-- Lookup tables: lists the Commission decides, kept as rows so a change needs no migration
 -- ---------------------------------------------------------------------------
 
--- Values arrive with epic 5 once Q-10 is answered.
+-- Empty until the Commission decides the values.
 CREATE TABLE ref_sex (
     code        TEXT        PRIMARY KEY,
     label       TEXT        NOT NULL,
@@ -227,7 +227,7 @@ CREATE TABLE ref_adverse_action_types (
     CONSTRAINT fk_ref_adverse_action_types_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) DEFERRABLE INITIALLY IMMEDIATE
 );
 
--- Values arrive with epic 9 once Q-17 is answered.
+-- Empty until the Commission decides the values.
 CREATE TABLE ref_npdb_categories (
     code        TEXT        PRIMARY KEY,
     label       TEXT        NOT NULL,
@@ -241,8 +241,8 @@ CREATE TABLE ref_npdb_categories (
     CONSTRAINT fk_ref_npdb_categories_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) DEFERRABLE INITIALLY IMMEDIATE
 );
 
--- Eligibility reasons follow ML §4.A(1)-(8); the Q-08 default. Privilege reasons
--- follow the remote-state requirements of Rule 3 §3.4(c)-(d).
+-- Eligibility reasons follow ML §4.A(1)-(8) until the Commission confirms a list.
+-- Privilege reasons follow the remote-state requirements of Rule 3 §3.4(c)-(d).
 CREATE TABLE ref_denial_reasons (
     code        TEXT        PRIMARY KEY,
     label       TEXT        NOT NULL,
@@ -331,7 +331,7 @@ CREATE TRIGGER trg_audit_log_append_only
     FOR EACH ROW EXECUTE FUNCTION prevent_mutation();
 
 -- ---------------------------------------------------------------------------
--- domain_events: the transactional outbox (D2); F-05 adds the code
+-- domain_events: an event is written in the same transaction as the change it describes
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE domain_events (
@@ -356,7 +356,7 @@ CREATE TABLE domain_events (
 CREATE INDEX idx_domain_events_aggregate ON domain_events (aggregate_type, aggregate_id, aggregate_key);
 CREATE INDEX idx_domain_events_actor_user_id ON domain_events (actor_user_id);
 
--- One row per (event, handler); handlers are idempotent on this key (FLOW-07).
+-- One row per (event, handler); handlers are idempotent on this key.
 CREATE TABLE domain_event_deliveries (
     event_id          UUID        NOT NULL,
     handler           TEXT        NOT NULL,
@@ -374,7 +374,7 @@ CREATE INDEX idx_domain_event_deliveries_pending
     WHERE handled_at IS NULL AND dead_lettered_at IS NULL;
 
 -- ---------------------------------------------------------------------------
--- notifications: rows the worker sends (D7); F-11 adds the code
+-- notifications: one row per email, which the Worker sends
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE notifications (

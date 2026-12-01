@@ -13,7 +13,7 @@ class Practitioner(AuditColumns, table=True):
 
     The PA enters the fields; the state of qualifying license verifies them. Each
     field group (identity, residence, contact, education, certification) records
-    who entered it and which state verified it when. Tier: private. Owner: platform.
+    who entered it and which state verified it when. Tier: private.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -65,7 +65,8 @@ class Practitioner(AuditColumns, table=True):
 class PractitionerSsn(AuditColumns, table=True):
     """A practitioner's SSN, encrypted by the application (ADR-0007). Tier: restricted.
 
-    Never read in full without ``read_ssn`` and an ``audit_log`` row. Changes are
+    The full SSN is shown only to a user with the ``read_ssn`` permission, and each
+    such read writes an ``audit_log`` row. Changes are
     audited without the value, so there is no history table.
     """
 

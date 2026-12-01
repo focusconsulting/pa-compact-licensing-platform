@@ -60,7 +60,7 @@ target-version = "py313"
 quote-style="single"
 
 [tool.ruff.lint]
-# D101-D103: every public class, method, and function has a docstring (2xz.4).
+# D101-D103: every public class, method, and function has a docstring.
 select = ["E", "F", "W", "I", "B", "C4", "UP", "D101", "D102", "D103"]
 ignore = [
   "E501",  # line length handled by formatter

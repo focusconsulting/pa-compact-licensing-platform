@@ -1,11 +1,11 @@
--- Migration: core entities, part A (F-02 phase 2a)
+-- Migration: core entities, part A
 -- Created: 2026-10-07
 -- Practitioners and SSNs, documents, qualifying licenses, participation applications.
 -- Conventions: engineering/adrs/0005-data-model-conventions.md
 -- Dictionary:  engineering/docs/data-model.md
 
 -- ---------------------------------------------------------------------------
--- Convention helpers, reusable by any epic that adds an entity table
+-- Convention helpers, reusable by any migration that adds an entity table
 -- ---------------------------------------------------------------------------
 
 -- Adds the audit-columns trigger to a table (ADR-0005).
@@ -20,7 +20,8 @@ BEGIN
 END
 $$;
 
--- Creates <target>_history in the shape F-05's history.write() fills, append-only (ADR-0005, ADR-0008).
+-- Creates <target>_history, append-only, with the columns that write() in
+-- licensing_api/repo/history.py fills (ADR-0005, ADR-0008).
 CREATE FUNCTION create_history_table(target TEXT) RETURNS void
     LANGUAGE plpgsql AS
 $$
@@ -65,7 +66,7 @@ CREATE TABLE practitioners (
     legal_middle_name               TEXT,
     legal_last_name                 TEXT,
     name_suffix                     TEXT,
-    sex_code                        TEXT,                 -- §4.3(c)(3); values per Q-10
+    sex_code                        TEXT,                 -- §4.3(c)(3); values in ref_sex
     date_of_birth                   DATE,                 -- §4.3(c)(4)
     residence_line1                 TEXT,                 -- §4.3(c)(6), primary residence of record
     residence_line2                 TEXT,
@@ -83,8 +84,7 @@ CREATE TABLE practitioners (
     -- Not in the adopted uniform data set: optional and never verified.
     npi                             TEXT,
 
-    -- Provenance per field group: who entered it, and which state verified it when
-    -- (SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance).
+    -- For each group of fields: who entered it, which state verified it, and when.
     identity_entered_by             BIGINT,
     identity_verified_by_state      CHAR(2),
     identity_verified_at            TIMESTAMPTZ,
@@ -175,19 +175,19 @@ CREATE TABLE practitioner_ssn (
 );
 
 -- ---------------------------------------------------------------------------
--- documents: files in object storage with a polymorphic owner (D9)
+-- documents: files in object storage, each owned by a record of one of several types
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE documents (
     id            BIGSERIAL   PRIMARY KEY,
     public_id     UUID        NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     -- All NULL while a file is uploaded ahead of the record that will own it, such
-    -- as an adverse action whose only evidence is the order (FLOW-05). A state owner
+    -- as an adverse action whose only evidence is the order. A state owner
     -- is keyed by its code (owner_key); every other owner by its id (owner_id).
     owner_type    TEXT,
     owner_id      BIGINT,
     owner_key     TEXT,
-    -- What the document is; free text until Q-07 settles the list.
+    -- What the document is; free text until the Commission settles the list.
     kind          TEXT        NOT NULL,
     storage_key   TEXT        NOT NULL UNIQUE,
     file_name     TEXT        NOT NULL,
@@ -216,17 +216,17 @@ CREATE TABLE documents (
 CREATE INDEX idx_documents_owner ON documents (owner_type, owner_id, owner_key);
 
 -- ---------------------------------------------------------------------------
--- qualifying_licenses: SQL-authored (Rule 4 §4.3(c)(11)); owner: epic 7
+-- qualifying_licenses: written by the state of qualifying license (Rule 4 §4.3(c)(11))
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE qualifying_licenses (
     id                     BIGSERIAL   PRIMARY KEY,
     public_id              UUID        NOT NULL DEFAULT gen_random_uuid() UNIQUE,
-    -- NULL until linked: an uploaded license (epic 13) may arrive before the PA applies.
+    -- NULL until linked: a license a state uploads may arrive before the PA applies.
     practitioner_id        BIGINT,
     state_code             CHAR(2)     NOT NULL,
     license_number         TEXT        NOT NULL,
-    -- Reinstatement sets this back to active (FLOW-05).
+    -- Reinstatement sets this back to active.
     state_reported_status  TEXT        NOT NULL,
     status_effective_on    DATE        NOT NULL,
     issued_on              DATE,
@@ -259,7 +259,7 @@ CREATE INDEX idx_qualifying_licenses_practitioner_id ON qualifying_licenses (pra
 CREATE INDEX idx_qualifying_licenses_verified_by ON qualifying_licenses (verified_by);
 
 -- ---------------------------------------------------------------------------
--- participation_applications: phase 1 of the workflow (FLOW-02, FLOW-06); owner: epic 6
+-- participation_applications: a PA's application to participate in the compact
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE participation_applications (
@@ -268,20 +268,23 @@ CREATE TABLE participation_applications (
     practitioner_id                BIGINT      NOT NULL,
     -- change_sql: designating a new state of qualifying license (Rule 3 §3.6(a)).
     kind                           TEXT        NOT NULL DEFAULT 'initial',
-    -- No SQL basis column: adopted Rule 3 §3.4(a)(2) dropped the draft's basis tests.
+    -- No column for why the PA designated this state: adopted Rule 3 §3.4(a)(2) dropped the
+    -- draft's tests for it.
     sql_state_code                 CHAR(2)     NOT NULL,
     qualifying_license_id          BIGINT,
-    -- What the PA says their license is, before the SQL links an on-file record;
-    -- the SQL's case view compares the two (FLOW-02).
+    -- What the PA says their license is, before the state links the record it holds;
+    -- the state's review screen compares the two.
     claimed_license_number         TEXT,
     claimed_license_expires_on     DATE,
     status                         TEXT        NOT NULL DEFAULT 'draft',
-    -- Received by the SQL; starts the 60-day completeness clock (Rule 3 §3.7(a)).
+    -- Received by the state of qualifying license; starts the 60-day completeness clock
+    -- (Rule 3 §3.7(a)).
     opened_at                      TIMESTAMPTZ,
-    request_note                   TEXT,                 -- D15
+    request_note                   TEXT,                 -- what the state asked the PA to supply
     license_verified_at            TIMESTAMPTZ,
     license_verified_by            BIGINT,
-    -- The date only; a result is never stored (Rule 4 §4.2).
+    -- The date the criminal background check was completed; its result is never stored
+    -- (Rule 4 §4.2).
     cbc_completed_on               DATE,
     decided_at                     TIMESTAMPTZ,
     decided_by                     BIGINT,
@@ -305,8 +308,8 @@ CREATE TABLE participation_applications (
     CONSTRAINT chk_participation_applications_decided
         CHECK (status NOT IN ('eligible', 'denied', 'eligibility_withdrawn', 'superseded')
                OR (decided_at IS NOT NULL AND decided_by IS NOT NULL)),
-    -- FLOW-02: a decision of eligible needs a linked, verified license and the background
-    -- check completed. Privilege requests build on the linked license (FLOW-03).
+    -- A decision of eligible needs a linked, verified license and the background check
+    -- completed. Privilege requests build on the linked license.
     CONSTRAINT chk_participation_applications_eligible_requirements
         CHECK (status NOT IN ('eligible', 'eligibility_withdrawn', 'superseded')
                OR (qualifying_license_id IS NOT NULL
@@ -342,7 +345,7 @@ CREATE UNIQUE INDEX uq_participation_applications_one_open
 CREATE UNIQUE INDEX uq_participation_applications_one_eligible
     ON participation_applications (practitioner_id)
     WHERE status = 'eligible';
--- The SQL's review queue.
+-- The review queue of each state of qualifying license.
 CREATE INDEX idx_participation_applications_sql_queue ON participation_applications (sql_state_code, status);
 CREATE INDEX idx_participation_applications_practitioner_id ON participation_applications (practitioner_id);
 CREATE INDEX idx_participation_applications_qualifying_license_id ON participation_applications (qualifying_license_id);
@@ -351,7 +354,7 @@ CREATE INDEX idx_participation_applications_decided_by ON participation_applicat
 CREATE INDEX idx_participation_applications_denial_reason_code ON participation_applications (denial_reason_code);
 
 -- ---------------------------------------------------------------------------
--- fees: versioned fee schedule; owner: epic 7 (S-01 writes it), read by epics 8 and 9
+-- fees: versioned fee schedule
 -- ---------------------------------------------------------------------------
 -- state_code NULL is the Commission's own fee of that type. A new amount is a new
 -- row with a later effective_from; the amount in force is the latest one on or
@@ -361,9 +364,10 @@ CREATE TABLE fees (
     id              BIGSERIAL   PRIMARY KEY,
     public_id       UUID        NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     state_code      CHAR(2),
-    -- participation: the SQL and Commission fees to apply (Rule 3 §3.4(a)(7));
+    -- participation: the state of qualifying license's fee and the Commission's fee to
+    -- apply (Rule 3 §3.4(a)(7));
     -- privilege: the remote state and Commission fees per privilege (§3.4(c)(4));
-    -- renewal: per renewed privilege (A-05).
+    -- renewal: per renewed privilege.
     fee_type        TEXT        NOT NULL,
     amount_cents    INTEGER     NOT NULL,
     effective_from  DATE        NOT NULL,
