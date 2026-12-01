@@ -63,6 +63,14 @@ All prose — code comments, docstrings, ADRs, plans — follows the
 "Prose earns its keep" principle in the constitution: say only what
 the artifact itself cannot.
 
+Before committing, run `/copy-editor:copy-edit`. It applies that rule to
+the prose in the staged diff, from the
+[copy-edit plugin](https://github.com/focusconsulting/copy-edit-skill)
+this repository enables in `.claude/settings.json`, and never touches
+code. You judge its findings before they are applied: also skip one whose
+replacement would break a rule below, by dropping a sentence's subject or
+swapping an explanation for a term of art.
+
 ### Writing for the client's reviewer
 
 Everything under `engineering/` is delivered to the client's repository,
@@ -179,6 +187,7 @@ Prefer the project's own tools:
 | Research and notes | `research_codebase`, `thoughts-locator` | |
 | Planning | `/create_plan` | `EnterPlanMode` (ephemeral) |
 | Committing and PRs | `/commit`, `/describe_pr` | |
+| Copy-editing prose before a commit | `/copy-editor:copy-edit` | |
 | Reviewing as the client will | `/csg-review` | |
 | Delivering to the client repo | `/deliver` | committing in the client repo |
 | Parallel work | `/create_worktree` | |
