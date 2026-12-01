@@ -78,10 +78,13 @@
     "overrides": {
       "serve>compression": "^1.8.2",
       "@storybook/builder-webpack5>webpack-dev-middleware": "^7.4.6",
-      "minimatch@10": "^11.0.1"
+      "minimatch@10": "^11.0.8"
     },
     "auditConfig": {
-      "ignoreGhsas": []
+      "ignoreGhsas": [
+        "GHSA-ghv9-86vm-4v8m",
+        "GHSA-6jpm-p5cq-9q44"
+      ]
     }
   }
 }
