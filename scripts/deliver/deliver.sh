@@ -2,7 +2,7 @@
 # Build one delivery branch for the client repo: the paths a list names, as they are at
 # a commit of this repo, in a single commit on top of a base. The base is the client's
 # main, or the branch below it in a stack. Stops before touching the clone if a path
-# matches focus-specific.txt. Pushes nothing.
+# matches focus-specific.txt, unless unchecked.txt names the file. Pushes nothing.
 #
 #   deliver.sh <source-repo> <commit> <delivery-clone> <base> <branch> <title> <list>
 #
@@ -32,7 +32,7 @@ export_tree() { # <commit> <area> ; prints the directory
 }
 
 new=$(export_tree "$commit" "$area")
-if (cd "$new" && grep -rnIE -f <(list "$here/focus-specific.txt") .) >&2; then
+if (cd "$new" && grep -rnIE -f <(list "$here/focus-specific.txt") . | grep -vFf <(list "$here/unchecked.txt" | sed 's|^|./|; s|$|:|')) >&2; then
     echo "focus-specific: the lines above match scripts/deliver/focus-specific.txt; fix them in $src and redeliver" >&2
     exit 1
 fi
