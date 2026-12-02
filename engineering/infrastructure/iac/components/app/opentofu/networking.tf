@@ -1,10 +1,16 @@
 locals {
   jumpbox_sg_ids = compact([var.jumpbox_security_group_id])
+  # Every CIDR block of the VPC, not only its first: the private subnets may be in a
+  # block that was added to the VPC later.
+  vpc_cidr_blocks = [
+    for association in data.aws_vpc.main.cidr_block_associations :
+    association.cidr_block if association.state == "associated"
+  ]
 }
 
 # Each group allows only the ports in use, in both directions. Rules stay inline so the
 # group's rule set is exactly what is written here: a rule removed from this file is
-# removed from AWS. Egress to another group is by the VPC's CIDR, because two groups
+# removed from AWS. Egress to another group is by the VPC's CIDR blocks, because two groups
 # cannot name each other in inline rules; the receiving group's ingress rule names the
 # sending group, which is what restricts the connection.
 data "aws_vpc" "main" {
@@ -25,7 +31,7 @@ resource "aws_security_group" "alb_sg" {
     from_port   = 8000
     to_port     = 8000
     protocol    = "tcp"
-    cidr_blocks = [data.aws_vpc.main.cidr_block]
+    cidr_blocks = local.vpc_cidr_blocks
   }
 
   tags = {
@@ -75,7 +81,7 @@ resource "aws_security_group" "ecs_sg" {
     from_port   = local.db_port
     to_port     = local.db_port
     protocol    = "tcp"
-    cidr_blocks = [data.aws_vpc.main.cidr_block]
+    cidr_blocks = local.vpc_cidr_blocks
   }
 
   # AWS APIs (ECR, Secrets Manager, SSM, CloudWatch, X-Ray, S3) and Cognito's JWKS have
