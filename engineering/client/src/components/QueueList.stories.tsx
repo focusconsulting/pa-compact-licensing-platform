@@ -42,7 +42,7 @@ const meta: Meta<typeof QueueList<Application>> = {
 export default meta;
 type Story = StoryObj<typeof QueueList<Application>>;
 
-/** C3: a group with records. */
+/** A group with records, as on wireframe C3. */
 export const WithRecords: Story = {
   args: {
     heading: "Needs work",
@@ -51,7 +51,7 @@ export const WithRecords: Story = {
   },
 };
 
-/** C6: a group with nothing in it. */
+/** A group with nothing in it, as on wireframe C6. */
 export const Empty: Story = {
   args: {
     heading: "Ready to approve",
@@ -60,7 +60,7 @@ export const Empty: Story = {
   },
 };
 
-/** The ticket's age column and CompactConnect's filter chip. Neither is drawn in Figma yet. */
+/** The age column and CompactConnect's filter chip. Neither is drawn in the wireframes yet. */
 export const WithAgeAndFilters: Story = {
   args: {
     heading: "Needs work",

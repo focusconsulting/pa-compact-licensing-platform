@@ -24,7 +24,6 @@ export interface TextFieldProps {
   value?: string;
 }
 
-// TODO: forward
 /**
  * A labelled USWDS text input with an optional hint. Registers with the
  * surrounding form unless given its own `onChange` or `inputRef`.

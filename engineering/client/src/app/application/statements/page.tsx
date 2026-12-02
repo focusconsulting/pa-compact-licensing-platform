@@ -64,7 +64,7 @@ interface StatementsFormProps {
   onChanged: () => void;
 }
 
-/** Step 2 of the application (B6, or B6r to resubmit): each statement, the background check, and the sworn statement. */
+/** Step 2 of the application, or of resubmitting it: each statement, the background check, and the sworn statement. */
 function StatementsForm({
   application,
   attestations,

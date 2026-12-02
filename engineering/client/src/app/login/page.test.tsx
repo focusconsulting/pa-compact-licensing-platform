@@ -254,7 +254,10 @@ describe("LoginPage", () => {
 });
 
 describe("LoginPage, in a build that sets the local password", () => {
-  /** The page as that build compiles it: the list is decided when the module loads. */
+  /**
+   * Imports the page afresh with the password set, because the page decides whether to
+   * list the seeded users when its module loads.
+   */
   async function renderDevPage() {
     vi.stubEnv("NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD", "Local-Passw0rd!");
     vi.resetModules();

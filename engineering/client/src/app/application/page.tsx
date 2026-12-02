@@ -96,7 +96,7 @@ function defaults({ application, profile, upload }: Loaded): StartValues {
   };
 }
 
-/** A detail the state verified: shown, not editable (PR1). */
+/** A detail the state verified: shown, not editable. */
 function Fixed({ label, value }: { label: string; value: string }) {
   return (
     <div className="margin-top-3">
@@ -106,7 +106,7 @@ function Fixed({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** What the state asked for, when, and by when to resubmit (B14). */
+/** What the state asked for, when, and by when to resubmit. */
 function InformationRequest({
   application,
   state,
@@ -128,7 +128,7 @@ function InformationRequest({
   );
 }
 
-/** Step 1 of the application: B2 for a draft, B14 when the state asked for more. */
+/** Step 1 of the application: where the PA lives, their state of qualifying license, their license, and details. When the state asked for more, it also shows what the state asked for. */
 function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   const { t } = useTranslation(["application", "address", "basic", "common"]);
   const router = useRouter();
@@ -365,7 +365,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   );
 }
 
-/** Before step 1 (B1j): how joining works, and what to have ready. */
+/** Before step 1: how joining works, and what to have ready. */
 function Intro({ onStart }: { onStart: () => void }) {
   const { t } = useTranslation("application");
   const steps = ["step1", "step2", "step3", "step4"] as const;

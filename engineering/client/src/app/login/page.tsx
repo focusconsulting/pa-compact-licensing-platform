@@ -15,7 +15,8 @@ import {
 import { useAuth } from "src/contexts/AuthContext";
 
 // The local Cognito mock's shared password. A build for a deployed environment
-// leaves it empty, which compiles the list and its module out (ADR-0020).
+// leaves it empty, so that build contains neither the list of seeded users to sign in
+// as nor the module that draws it (ADR-0020).
 const DEV_PASSWORD = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD;
 const DevSignIns = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD
   ? lazy(() => import("src/components/DevSignIns"))
