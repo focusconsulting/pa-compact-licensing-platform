@@ -1,4 +1,4 @@
-# The encryption key for the data this environment stores: the database and its
+# The KMS encryption key for the data this environment stores: the database and its
 # backups, secrets, logs, and alerts. The documents bucket has its own key
 # (documents.tf).
 
