@@ -17,15 +17,15 @@ export interface CaseLayoutProps {
   breadcrumbs: Crumb[];
   /** The record's name, as the page's `h1`. */
   title: string;
-  /** The line under the name, where the design has one, such as C4's "Received …". */
+  /** The line under the name, where the design has one, such as an application's "Received …". */
   subtitle?: ReactNode;
-  /** A summary box or alert banner above the sections (C6b, C6). */
+  /** A summary box or alert banner above the sections. */
   banner?: ReactNode;
   /** The record's `CaseSection`s, in page order. */
   children: ReactNode;
 }
 
-/** One record, read top to bottom, as C4 and C6b lay it out. */
+/** One record, read top to bottom: an application under review, or a PA's record. */
 export default function CaseLayout({
   breadcrumbs,
   title,

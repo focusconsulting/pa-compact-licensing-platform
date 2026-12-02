@@ -327,7 +327,7 @@
       },
       "ApplicationSubmit": {
         "additionalProperties": false,
-        "description": "The sworn statement (Q-06), and the PA's unattached uploads to send with the application.",
+        "description": "The sworn statement, and the PA's unattached uploads to send with the application.",
         "examples": [
           {
             "document_ids": [],

@@ -52,8 +52,9 @@ export interface VerifyResultsProps {
 }
 
 /**
- * The PAs a public search found (V2), each linked to their page, or what the
- * search needs when it found no one (V2e).
+ * The PAs a public search found, each linked to their page, or what the
+ * search needs when it found no one. Drawn as wireframe V2 in
+ * `engineering/docs/design/wireframe-kit.md`.
  */
 export default function VerifyResults({
   search,

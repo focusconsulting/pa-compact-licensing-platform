@@ -1,7 +1,7 @@
-"""A PA's participation applications: the wizard's draft, attestations, submit, and withdraw (FLOW-01 Phase 1).
+"""A PA's participation applications: the wizard's draft, attestations, submit, and withdraw.
 
-A draft is the PA's working copy. History starts when the SQL receives the application:
-submit and resubmit each record the whole application as sent (FLOW-06).
+A draft is the PA's working copy. History starts when the PA's state of qualifying license (SQL)
+receives the application: submit and resubmit each record the whole application as sent.
 """
 
 from __future__ import annotations
@@ -159,7 +159,7 @@ class AttestationAccept(BaseModel):
 
 
 class ApplicationSubmit(BaseModel):
-    """The sworn statement (Q-06), and the PA's unattached uploads to send with the application."""
+    """The sworn statement, and the PA's unattached uploads to send with the application."""
 
     model_config = ConfigDict(
         extra='forbid',
@@ -218,8 +218,8 @@ async def start_my_application(
             409, ErrorCode.ApplicationOpen, ['Continue the application you already started']
         )
     if ApplicationStatus.ELIGIBLE in statuses:
-        # Not only left out of v1: the rules for changing the state of qualifying license are
-        # incomplete (TENSION-02), and approving a new one ends the PA's privileges (Rule 3 §3.6(d)).
+        # Changing the state of qualifying license is not offered: the rules for it are
+        # incomplete, and approving a new state ends the PA's privileges (Rule 3 §3.6(d)).
         raise AppError(409, ErrorCode.AlreadyEligible, ['Contact PA Compact to change your state'])
     await _require_state_is_active(session, body.sql_state_code)
     application = ParticipationApplication(
@@ -260,7 +260,7 @@ async def save_my_application(
     ctx: Annotated[ChangeContext, Depends(change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[ApplicationOut]:
-    """No history: the next submit or resubmit records the application as sent."""
+    """Saving writes no history: the next submit or resubmit records the application as sent."""
     application = await _find(session, caller, application_id, for_update=True)
     _require_editable(application)
     changes = body.model_dump(exclude_unset=True)

@@ -13,7 +13,7 @@ export interface LicenseCardProps {
   status: StatusByKind["license"];
   /** ISO date. */
   expires: string;
-  /** Staff see the computed status; defaults to the public pill. */
+  /** Which status to show: `"staff"` for the computed status; the default is the public one. */
   view?: StatusView;
   discipline?: string;
   /** The free-text status line the state can write. */
@@ -22,7 +22,7 @@ export interface LicenseCardProps {
   headingLevel?: HeadingLevel;
 }
 
-/** A qualifying license, after CompactConnect's LicenseCard (crosswalk §4.3). */
+/** A qualifying license, modelled on CompactConnect's LicenseCard. */
 export default function LicenseCard({
   state,
   number,

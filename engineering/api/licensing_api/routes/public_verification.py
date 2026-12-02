@@ -1,10 +1,9 @@
 """Public verification: anyone may confirm that a PA holds a compact privilege (SOW §2.1).
 
-The response models are the allow-list (Rule 4 §4.5(b)-(d), Q-12): they forbid
-extra fields and are built field by field, so nothing else on a practitioner or a
-privilege can reach a response. A field is added to one only by changing FLOW-08
-(``product/context/flows/08-public-verification.md``), which says why each is
-public; ``tests/test_public_verification.py`` pins the list.
+The response models are the allow-list (Rule 4 §4.5(b)-(d)): they forbid extra
+fields and are built field by field, so nothing else on a practitioner or a
+privilege can reach a response. ``tests/test_public_verification.py`` fails when
+a model's fields change, so that making another field public is a deliberate choice.
 """
 
 import logging
@@ -148,7 +147,11 @@ async def _known_parameters(request: Request) -> None:
 def _search(
     first_name: str | None, last_name: str | None, privilege_number: str | None
 ) -> tuple[str, SelectOfScalar[Practitioner]]:
-    """The search's mode and statement. Both names together or a number alone; anything else could enumerate."""
+    """The search's mode and statement.
+
+    The search takes both names together or a number alone: a looser search would let a caller
+    list every holder.
+    """
     first, last = (first_name or '').strip(), (last_name or '').strip()
     if privilege_number and first_name is None and last_name is None:
         return 'privilege_number', holders_by_privilege_number(privilege_number.upper())
@@ -254,7 +257,7 @@ async def get_privilege_holder(
     holder_id: Annotated[UUID, Path(description='The `id` from a search result')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[PrivilegeHolder]:
-    """One holder; a PA with no privilege is as absent as an unknown id."""
+    """One holder; a PA with no privilege gets the same 404 as an unknown id."""
     holder = await get_holder(session, holder_id)
     if holder is None:
         raise AppError(404, ErrorCode.NotFound, ['No such privilege holder'])

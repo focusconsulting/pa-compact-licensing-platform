@@ -1,4 +1,4 @@
-"""The PA's dashboard: what it shows, read from the database, and why an action is unavailable (SCRUM-112)."""
+"""The PA's dashboard: what it shows, read from the database, and why an action is unavailable."""
 
 from datetime import date, datetime, timezone
 from types import SimpleNamespace

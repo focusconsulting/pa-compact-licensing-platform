@@ -42,9 +42,8 @@ function displayName(user: CurrentUser): string {
 }
 
 /**
- * The frame around every page, as drawn in Figma's PROJECT components: skip
- * link, header with the user's nav, the page, and the footer. Signed out, the
- * header shows only the wordmark.
+ * The frame around every page: skip link, header with the user's nav, the page,
+ * and the footer. Signed out, the header shows only the wordmark.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation("shell");
@@ -57,7 +56,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const leaving = useRef(false);
 
   // Signing out on a protected page would send the visitor to sign in, so the
-  // session ends only once they are at the front door.
+  // session ends only once they are on the home page (`/`).
   const leave = () => {
     if (pathname === "/") {
       signOut();
@@ -80,8 +79,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       : user && displayName(user);
 
   return (
-    // A column as tall as the window, with the page taking the slack, keeps the
-    // footer at the bottom when the page is short.
+    // A column as tall as the window, with the page filling the spare height, keeps
+    // the footer at the bottom when the page is short.
     <div className="display-flex flex-column minh-viewport">
       <a className="usa-skipnav" href="#main-content">
         {t("skipLink")}
