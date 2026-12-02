@@ -373,18 +373,13 @@ export default function PaDashboard() {
                     stateName={stateName}
                   />
                 ) : (
-                  <>
-                    <ApplicationSection
-                      application={shown}
-                      state={stateName(shown.sql_state_code)}
-                      onWithdraw={() => withdraw(shown.id)}
-                    />
-                    <History
-                      applications={applications}
-                      stateName={stateName}
-                    />
-                  </>
+                  <ApplicationSection
+                    application={shown}
+                    state={stateName(shown.sql_state_code)}
+                    onWithdraw={() => withdraw(shown.id)}
+                  />
                 )}
+                <History applications={applications} stateName={stateName} />
               </>
             )}
           </div>
