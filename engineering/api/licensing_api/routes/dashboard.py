@@ -228,7 +228,7 @@ async def get_my_dashboard(
                 await _application(
                     session,
                     a,
-                    applied_before=any(older.opened_at for older in applications[i + 1 :]),
+                    applied_before=_applied_before(applications, i),
                     system_user=system_user,
                     time_zone=time_zone,
                 )
@@ -238,6 +238,11 @@ async def get_my_dashboard(
             primary_action=_primary_action(applications, barred is not None and barred.is_barred),
         )
     )
+
+
+def _applied_before(applications: list[ParticipationApplication], index: int) -> bool:
+    """Whether the PA sent any application older than ``applications[index]``; an unsent draft has no ``opened_at``."""
+    return any(older.opened_at for older in applications[index + 1 :])
 
 
 def _primary_action(applications: list[ParticipationApplication], barred: bool) -> Action:
@@ -329,9 +334,7 @@ async def _application(
                 kind=_kind(status, timeline, applied_before, row.changed_by == system_user),
                 status=status,
                 at=row.effective_at or row.changed_at,
-                note=updated.get('request_note')
-                if status == ApplicationStatus.INFO_REQUESTED
-                else None,
+                note=_request_note(row) if status == ApplicationStatus.INFO_REQUESTED else None,
             )
         )
     denial = (
@@ -355,6 +358,15 @@ async def _application(
         else None,
         timeline=timeline,
     )
+
+
+def _request_note(row: ParticipationApplicationHistory) -> str | None:
+    """The note as this step left it, so each request keeps its own note.
+
+    ``updated`` holds only what changed: a request that repeats the last note's words has the note in ``previous``.
+    """
+    after = {**(row.previous or {}), **(row.updated or {})}
+    return None if 'request_note' in (row.removed or {}) else after.get('request_note')
 
 
 def _kind(

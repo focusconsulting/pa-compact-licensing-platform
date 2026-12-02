@@ -150,7 +150,7 @@ function DateQuestion({
 }
 
 /** What the state asked for, when, and by when to resubmit (B14). */
-function Request({
+function InformationRequest({
   application,
   state,
 }: {
@@ -282,7 +282,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           />
         )}
         {asked ? (
-          <Request application={application} state={state} />
+          <InformationRequest application={application} state={state} />
         ) : (
           <p className="usa-intro margin-top-0">{t("start.intro")}</p>
         )}

@@ -33,6 +33,23 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
+  test("A second request shows only its own note, starts without the last reply, and keeps every step", async ({
+    page,
+    expectAccessible,
+  }) => {
+    await signIn(page, demoPa("ari.asked-again"));
+
+    const main = page.getByRole("main");
+    await expect(main.getByText("The certificate is cut off. Upload both pages.")).toBeVisible();
+    await expect(main.getByText("Upload your NCCPA certificate.")).toHaveCount(0);
+    await expect(main.getByText("Kansas asked for more information.")).toHaveCount(2);
+    await expect(main.getByText("You resubmitted your application.")).toBeVisible();
+    await expectAccessible(page);
+
+    await main.getByRole("link", { name: "Update your application" }).click();
+    await expect(page.getByLabel(/Your reply to Kansas/)).toHaveValue("");
+  });
+
   test("A denial says how to appeal", async ({ page, expectAccessible }) => {
     await signIn(page, demoPa("dee.denied"));
 
