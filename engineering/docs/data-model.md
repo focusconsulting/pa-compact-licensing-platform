@@ -20,7 +20,7 @@ Rule citations are to the Commission's adopted Rules 3 and 4 and to the compact'
 | Restricted | The full SSN: `read_ssn`, every read audited (ADR-0007) |
 | Internal | System bookkeeping, not shown to users |
 
-Every table also has the audit columns `created_at`, `created_by`, `updated_at`, `updated_by` (ADR-0005), not repeated below. Every foreign key except those audit columns is indexed.
+Every table also has the audit columns `created_at`, `created_by`, `updated_at`, `updated_by` (ADR-0005), not repeated below, with these exceptions: a `<table>_history` table has `changed_at` and `changed_by` instead, and `domain_events`, `domain_event_deliveries`, `job_runs`, and `audit_log` have their own timestamp columns. Every foreign key except those audit columns is indexed.
 
 ## Diagram
 
