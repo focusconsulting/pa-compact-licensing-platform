@@ -1,4 +1,4 @@
-"""``just seed demo`` sets up every status, and the status views agree with each one (FLOW-06)."""
+"""``just seed demo`` sets up every status, and the status views agree with each one."""
 
 from datetime import date
 

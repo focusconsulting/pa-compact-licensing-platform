@@ -652,7 +652,7 @@ export interface components {
     };
     /**
      * ApplicationStatus
-     * @description The participation application's states (FLOW-06).
+     * @description The participation application's states.
      * @enum {string}
      */
     ApplicationStatus:
@@ -1209,7 +1209,7 @@ export interface components {
       | "admin";
     /**
      * PrivilegeComputedStatus
-     * @description What a privilege's holder and the public see (FLOW-06), in order of precedence.
+     * @description What a privilege's holder and the public see, in order of precedence.
      * @enum {string}
      */
     PrivilegeComputedStatus: "inactive" | "expired" | "encumbered" | "active";
@@ -1307,9 +1307,9 @@ export interface components {
     };
     /**
      * PrivilegeRequestStatus
-     * @description A privilege request's states (FLOW-06).
+     * @description A privilege request's states.
      *
-     *     ``withdrawn`` replaces FLOW-06's ``abandoned``: Rule 3 §3.7(b)(1) says an
+     *     A request the PA does not complete becomes ``withdrawn``: Rule 3 §3.7(b)(1) says an
      *     incomplete request is "deemed incomplete and to have been withdrawn".
      * @enum {string}
      */
@@ -1447,7 +1447,7 @@ export interface components {
     };
     /**
      * PublicPrivilegeStatus
-     * @description What public verification shows (FLOW-06).
+     * @description What public verification shows.
      *
      *     An encumbered privilege is ``inactive``: the public never learns that an adverse
      *     action exists, public or not (Rule 4 §4.5(c)).

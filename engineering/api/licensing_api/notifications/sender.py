@@ -1,4 +1,4 @@
-"""Sends queued ``notifications`` rows over SMTP: maildev locally, SES's SMTP interface in AWS (D7, ADR-0014)."""
+"""Sends queued ``notifications`` rows over SMTP: maildev locally, SES's SMTP interface in AWS (ADR-0014)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # A notification that fails this many times is marked failed and alarmed on.
 MAX_ATTEMPTS = 5
-# Doubles after each failure: 30 s, 1 min, 2 min, 4 min.
+# The delay doubles after each failure: 30 s, 1 min, 2 min, 4 min.
 FIRST_RETRY_DELAY = timedelta(seconds=30)
 SMTP_TIMEOUT = timedelta(seconds=30)
 _MAX_ERROR_LENGTH = 2000
@@ -35,9 +35,10 @@ async def send_pending(
 ) -> int:
     """Send up to ``batch_size`` due notifications, each in its own transaction. Returns the number sent.
 
-    Each row is claimed with ``SKIP LOCKED``, so two Workers never send the same one. A
-    failure is retried with backoff, then marked ``failed``. Sending is at least once: if
-    the commit after a successful send fails, the email goes again on the next attempt.
+    Each row is locked while it is sent, and a Worker skips rows another Worker has locked, so
+    two Workers never send the same one. A failure is retried after a growing delay, then
+    marked ``failed``. An email can be sent twice: if the commit after a successful send fails,
+    the email goes again on the next attempt.
     """
     environment = template_environment()
     sent = 0
@@ -72,13 +73,14 @@ async def _send_one(
         ctx = await system_context(session)
         # The template and ID only: the address is PII.
         log = {'notification_id': str(notification.public_id), 'template': notification.template}
-        # No exception text or traceback in logs: SMTP errors quote the address. last_error keeps it.
+        # Logs carry no exception text or traceback, because SMTP errors quote the address. The
+        # notification's last_error column keeps the text.
         attempts = notification.attempts + 1
         started = time.monotonic()
         try:
             email = render(environment, notification.template, notification.context, settings)
             await asyncio.to_thread(deliver, settings, notification.recipient_email, email)
-        # Anything, not only SMTP and template errors: one row that cannot be sent (an address
+        # Catches every exception, not only SMTP and template errors: one row that cannot be sent (an address
         # EmailMessage rejects, say) must fail alone, not crash the Worker on every restart.
         except Exception as error:
             failure = {

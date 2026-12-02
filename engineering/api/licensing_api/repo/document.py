@@ -17,7 +17,7 @@ class DocumentOwnerType(StrEnum):
     PRIVILEGE_REQUEST = 'privilege_request'
     ADVERSE_ACTION = 'adverse_action'
     SII_REPORT = 'sii_report'
-    # A state's practice-requirements document (S-01); keyed by the state code in owner_key.
+    # A state's practice-requirements document; keyed by the state code in owner_key.
     STATE = 'state'
     INGESTION_BATCH = 'ingestion_batch'
 
@@ -32,7 +32,7 @@ class ScanStatus(StrEnum):
 
 
 class Document(AuditColumns, table=True):
-    """A file in object storage, owned by one record (D9). ``created_by`` is the uploader.
+    """A file in object storage, owned by one record. ``created_by`` is the uploader.
 
     The owner is polymorphic (``owner_type`` with ``owner_id``, or ``owner_key``
     for a state), so there is no foreign key; the owner's permissions decide who
@@ -49,7 +49,8 @@ class Document(AuditColumns, table=True):
     owner_type: str | None = None
     owner_id: int | None = None
     owner_key: str | None = None
-    # The state staff uploaded it for; None for a PA's upload. Scopes it until it is attached.
+    # The state whose staff uploaded the document; None for a PA's upload. Until the document
+    # is attached, only that state's staff may see it.
     uploaded_in_state: str | None = Field(default=None, foreign_key='states.code')
     kind: str
     storage_key: str = Field(unique=True)

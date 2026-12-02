@@ -1,8 +1,8 @@
 # Platform Contract
 
-The functions every feature calls to record a change and declare a route, and the signatures the epic 2 tracks implement. Decided in [ADR-0009](../adrs/0009-route-authorization-and-change-context.md); planned in the [contract step plan](../thoughts/shared/plans/api/2026-10-14-SCRUM-77-platform-contract.md). Changing a signature here is a platform change: it needs the tech lead's review.
+The functions every feature calls to record a change and declare a route, and their signatures. Decided in [ADR-0009](../adrs/0009-route-authorization-and-change-context.md). Changing a signature here is a platform change: it needs the technical lead's review.
 
-This page is not for business logic. How an application, privilege request, or privilege moves, and who may move it, lives in the [flows](../../product/context/flows/), which are the source of truth; code links to them rather than restating them here.
+This page is not for business logic. How an application, privilege request, or privilege moves, and who may move it, is not described here.
 
 ## Recording a change
 
@@ -41,7 +41,7 @@ Request IDs come from `RequestIdMiddleware`: the caller's `X-Request-ID` when it
 
 | Function | Module | Contract |
 |---|---|---|
-| `emit(session, ctx, event_type, aggregate, payload=None) -> DomainEvent` | `repo/domain_event.py` | Raises `OutsideTransactionError` with no open transaction. Payload values are IDs, codes, and dates, never PII. `EventType` lists FLOW-07's pilot events; adding one means adding a row there |
+| `emit(session, ctx, event_type, aggregate, payload=None) -> DomainEvent` | `repo/domain_event.py` | Raises `OutsideTransactionError` with no open transaction. Payload values are IDs, codes, and dates, never PII. `EventType` lists every event the system emits |
 | `history.snapshot(entity) -> dict` | `repo/history.py` | Take before changing the entity |
 | `history.write(session, ctx, entity, *, before, effective_at=None) -> HistoryRecord \| None` | `repo/history.py` | `before=None` for a new row. Writes nothing when nothing changed. Raises `ValueError` for a model with no history table |
 | `audit_log.write(session, ctx, action, entity, *, before=None, after=None, reason=None) -> AuditLogEntry` | `repo/audit_log.py` | Reads of private data and security events only. `action` is `<entity>.<verb>`. `before`/`after` are for security events on rows with no history, such as a permission change. Never pass an SSN or an expunged value |
@@ -71,7 +71,7 @@ A handler that needs strict order for one aggregate cannot be built on this disp
 Stored events keep their type forever, and the dispatcher does not run a handler for an event whose type is no longer in `EventType`: it logs `outcome=dead_lettered` and moves on. So a rename or removal takes two releases:
 
 1. Add the new type, emit it instead of the old one, and subscribe handlers to both. The old type stays in `EventType`.
-2. Once every event of the old type is delivered, remove it from `EventType` and FLOW-07, and add it to `_RETIRED_EVENT_TYPES` in `tests/test_events.py`. Ship a migration that stops the release while any are still in flight:
+2. Once every event of the old type is delivered, remove it from `EventType`, and add it to `_RETIRED_EVENT_TYPES` in `tests/test_events.py`. Ship a migration that stops the release while any are still in flight:
 
 ```sql
 DO $$
@@ -127,7 +127,7 @@ A route that needs two permissions, such as the Commission SSN reveal, declares 
 
 ### Relationships
 
-`licensing_api/repo/scope.py` (SCRUM-104). Each predicate is a `ColumnElement[bool]` correlated on `practitioners.id`, for use as `select(Practitioner).where(related_to(st))` or inside an `EXISTS`. A relationship, once formed, persists: denials, withdrawals, and expiry do not end it ([ADR-0020](../adrs/0020-state-standing-and-relationship-scoping.md)).
+`licensing_api/repo/scope.py`. Each predicate is a `ColumnElement[bool]` correlated on `practitioners.id`, for use as `select(Practitioner).where(related_to(st))` or inside an `EXISTS`. A relationship, once formed, persists: denials, withdrawals, and expiry do not end it ([ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md)).
 
 | Predicate | True when |
 |---|---|

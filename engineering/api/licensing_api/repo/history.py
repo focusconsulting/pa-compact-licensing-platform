@@ -1,6 +1,6 @@
 """History tables: one append-only row per change to an entity (ADR-0005, ADR-0008).
 
-Rows can only be redacted, inside an expungement transaction.
+A row is never changed or deleted, except that an expungement may redact values in it.
 """
 
 from __future__ import annotations
@@ -31,7 +31,8 @@ if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
     from licensing_api.context import ChangeContext
 
-# Keys and audit columns: the history row records them itself.
+# The keys and audit columns, which a snapshot leaves out: the history row has its own
+# entity key, time, and user.
 _UNTRACKED = frozenset({'id', 'public_id', 'created_at', 'created_by', 'updated_at', 'updated_by'})
 
 
@@ -124,7 +125,7 @@ class SiiReportHistory(HistoryRecord, table=True):
 
 
 class StateHistory(HistoryRecord, table=True):
-    """Changes to a state's configuration (S-01). Keyed by ``state_code``: states have no numeric id."""
+    """Changes to a state's configuration. Keyed by ``state_code``: states have no numeric id."""
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'states_history'  # type: ignore[assignment]

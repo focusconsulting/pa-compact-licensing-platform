@@ -17,7 +17,7 @@ class AdministratorStatus(StrEnum):
 
 
 class DeactivationReason(StrEnum):
-    """Why a privilege was deactivated (FLOW-05, FLOW-06). None of these reactivates on its own."""
+    """Why a privilege was deactivated. None of these reactivates on its own."""
 
     QUALIFYING_LICENSE_ADVERSE_ACTION = 'qualifying_license_adverse_action'
     ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
@@ -26,15 +26,16 @@ class DeactivationReason(StrEnum):
     # A new state of qualifying license terminates existing privileges (Rule 3 §3.6(d)).
     SQL_CHANGED = 'sql_changed'
     STATE_DEACTIVATED = 'state_deactivated'
-    # The Commission's override (D-01).
+    # The Commission's override.
     COMMISSION_DEACTIVATED = 'commission_deactivated'
 
 
 class Privilege(AuditColumns, table=True):
-    """A compact privilege issued by a remote state (Rule 4 §4.3(d)). Owner: epic 8.
+    """A compact privilege issued by a remote state (Rule 4 §4.3(d)).
 
-    ``expires_on`` is pinned from the request and inclusive. Whether a privilege
-    is active, expired, encumbered, or inactive is computed (F-02 phase 3); only
+    ``expires_on`` is fixed when the PA makes the request, and is the last day the
+    privilege is valid. Whether a privilege
+    is active, expired, encumbered, or inactive is computed (``repo/status.py``); only
     the state's own ``administrator_status`` is stored, with a reason and time
     exactly when it is ``inactive``.
     """
@@ -59,7 +60,7 @@ class Privilege(AuditColumns, table=True):
 
 
 class PrivilegeNumberSequence(AuditColumns, table=True):
-    """The last privilege number issued in each remote state. Owner: epic 8.
+    """The last privilege number issued in each remote state.
 
     Use ``SELECT next_privilege_number(:state_code, :actor_user_id)`` to take the
     next number (e.g. ``PA-KS-000123``); never update this table directly.
