@@ -283,7 +283,7 @@ describe("the PA dashboard", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("keeps an eligible PA's history under their license and privileges (C8)", async () => {
+  it("keeps an eligible PA's history under their license and privileges", async () => {
     answers({
       ...ELIGIBLE,
       applications: [
@@ -529,7 +529,7 @@ describe("the PA dashboard", () => {
     ]);
   });
 
-  it("says when the PA resubmitted (B-n1r)", async () => {
+  it("says when the PA resubmitted", async () => {
     answers(
       dashboard({
         applications: [

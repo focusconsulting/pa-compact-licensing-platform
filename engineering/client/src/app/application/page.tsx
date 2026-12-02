@@ -65,7 +65,7 @@ interface StartValues {
 
 type ErrorKey = "load" | "save" | "stateNotLive";
 
-/** The answers step 1 requires, each with what to fix when it is missing (B2e). */
+/** The answers step 1 requires, each with what to fix when it is missing. */
 const REQUIRED = [
   "residenceLine1",
   "residenceCity",

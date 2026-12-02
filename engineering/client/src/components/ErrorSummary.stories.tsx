@@ -10,7 +10,7 @@ const meta: Meta<typeof ErrorSummary> = {
 export default meta;
 type Story = StoryObj<typeof ErrorSummary>;
 
-/** B2e: step 1 with answers missing. */
+/** Step 1 with answers missing. */
 export const Step1: Story = {
   args: {
     heading: "Complete these items to continue:",
@@ -21,7 +21,7 @@ export const Step1: Story = {
   },
 };
 
-/** B6e: the statements step with nothing agreed. */
+/** The statements step with nothing agreed. */
 export const Statements: Story = {
   args: {
     heading: "Complete these items to submit your application:",

@@ -149,7 +149,7 @@ describe("the application's statements and submit step", () => {
     ]);
   });
 
-  it("says which answers need fixing, and accepts nothing (B6e)", async () => {
+  it("says which answers need fixing, and accepts nothing", async () => {
     const spy = answers();
     const { container } = render(<Page />);
 
