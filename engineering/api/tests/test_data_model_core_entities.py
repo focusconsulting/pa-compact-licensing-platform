@@ -1,4 +1,4 @@
-"""Core entities from the F-02 phase 2 migrations: the rules the database enforces."""
+"""The core entity tables: the rules the database enforces."""
 
 from datetime import date, datetime, timezone
 
@@ -437,7 +437,7 @@ async def test_every_table_with_audit_columns_has_the_trigger(db_session):
     assert list(result.scalars()) == []
 
 
-# --- review fixes ----------------------------------------------------------
+# --- applications, documents, fees, and privilege numbers ------------------
 
 
 async def test_eligible_requires_a_linked_license(db_session):

@@ -1,4 +1,4 @@
-"""The computed status functions against every FLOW-06 case (F-02 phase 3).
+"""The computed status functions and views, one test per case.
 
 Each test builds its scenario with the factories and asks the function for the
 status as of an explicit date, so no test depends on today's date.
@@ -166,7 +166,8 @@ async def test_expired_takes_precedence_over_encumbered(db_session):
 async def test_an_action_against_the_license_reaches_privileges_only_through_deactivation(
     db_session,
 ):
-    # FLOW-05: the cascade deactivates every privilege; this function does not infer it.
+    # deactivate_privileges (repo/cascade.py) deactivates the privileges when a license is acted
+    # against; the status function does not work that out from the adverse action itself.
     privilege = await make_issued_privilege(db_session)
     await _license_action(db_session, privilege)
 
@@ -329,7 +330,7 @@ async def test_an_action_that_has_not_started_does_not_bar(db_session):
 
 
 async def test_an_action_against_a_privilege_does_not_bar(db_session):
-    # FLOW-05: lifting a privilege-level action restores that privilege, so only
+    # Lifting an action against a privilege restores that privilege, so only
     # actions against the qualifying license start the bar.
     privilege = await make_issued_privilege(db_session)
     await make_adverse_action(db_session, privilege)

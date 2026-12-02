@@ -1,4 +1,4 @@
-"""Fails a route test whose transaction changes a record without an event (Principle VI, FLOW-07)."""
+"""Fails a route test whose transaction changes a record without an event (Principle VI)."""
 
 from __future__ import annotations
 

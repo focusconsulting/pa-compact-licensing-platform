@@ -18,7 +18,7 @@ def test_me_returns_active_user(client, auth_header, route_db_session):
     email = _email()
     client.portal.call(
         lambda: make_user(
-            route_db_session, email=email, given_name='Gustavo', family_name='Torrico', role='admin'
+            route_db_session, email=email, given_name='Alex', family_name='Admin', role='admin'
         )
     )
 
@@ -27,8 +27,8 @@ def test_me_returns_active_user(client, auth_header, route_db_session):
     assert response.status_code == 200
     user = CurrentUser.model_validate(response.json()['data'])
     assert user.email == email
-    assert user.given_name == 'Gustavo'
-    assert user.family_name == 'Torrico'
+    assert user.given_name == 'Alex'
+    assert user.family_name == 'Admin'
     assert user.role == 'admin'
     assert user.is_active is True
 

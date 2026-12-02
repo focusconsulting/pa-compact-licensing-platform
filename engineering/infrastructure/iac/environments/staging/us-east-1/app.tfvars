@@ -1,8 +1,12 @@
 # Identity
 environment_name = "staging"
 aws_region       = "us-east-1"
-tf_state_bucket  = "focus-dev-pacompact-terraform-state"
 dns_name         = "site.dev-pacompact.aws.focusconsulting.io"
+
+# Network: outputs of the account bootstrap repo's network state (see ../README.md)
+vpc_id                    = "vpc-0a520760a300eb3eb"
+private_subnet_ids        = ["subnet-01b119cc89b57eca2", "subnet-0a5c78c6610614239", "subnet-01f83f12d69e137fe"]
+jumpbox_security_group_id = "sg-047f2c20cd2e3b2ee"
 
 # The wildcard certificate for the zone, in this environment's region, for the load balancer
 acm_certificate_arn = "arn:aws:acm:us-east-1:126942145463:certificate/9445a6cd-f7f8-46eb-9a13-eeccc6d57a4b"

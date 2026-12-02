@@ -1,7 +1,5 @@
 locals {
-  # The account's bootstrap repo exports the jumpbox's security group when it creates
-  # one (create_jumpbox); states applied before that output existed have none.
-  jumpbox_sg_ids = compact([try(data.terraform_remote_state.network.outputs.jumpbox_security_group_id, null)])
+  jumpbox_sg_ids = compact([var.jumpbox_security_group_id])
 }
 
 # Each group allows only the ports in use, in both directions. Rules stay inline so the
@@ -10,7 +8,7 @@ locals {
 # cannot name each other in inline rules; the receiving group's ingress rule names the
 # sending group, which is what restricts the connection.
 data "aws_vpc" "main" {
-  id = data.terraform_remote_state.network.outputs.vpc_id
+  id = var.vpc_id
 }
 
 # Security Group for the internal Application Load Balancer
@@ -20,7 +18,7 @@ data "aws_vpc" "main" {
 # by SG membership, not source IP.
 resource "aws_security_group" "alb_sg" {
   description = "${var.environment_name}-${local.application_name}-alb-sg"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
 
   egress {
     description = "API port on the tasks"
@@ -51,7 +49,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
 # The API, the Worker, and the scheduled jobs. Only accepts traffic on port 8000 from the ALB
 resource "aws_security_group" "ecs_sg" {
   description = "${var.environment_name}-${local.application_name}-ecs-sg"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
 
   ingress {
     description     = "API port from ALB"
@@ -108,7 +106,7 @@ resource "aws_security_group" "ecs_sg" {
 # Only accepts PostgreSQL traffic from ECS tasks
 resource "aws_security_group" "rds_sg" {
   description = "${var.environment_name}-${local.application_name}-rds-sg"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
 
   ingress {
     description     = "PostgreSQL from ECS"

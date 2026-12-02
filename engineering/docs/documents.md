@@ -1,7 +1,6 @@
 # Documents
 
-Proofs, orders, and verification documents that PAs and states upload (backlog
-D9, F-12; [SCRUM-81](https://focusdigital.atlassian.net/browse/SCRUM-81)).
+Proofs, orders, and verification documents that PAs and states upload.
 The rules require PAs and states to submit them and the system to keep every
 one a state submits (Rule 4 §4.3(e)(4)). A document is never deleted.
 
@@ -20,7 +19,7 @@ one a state submits (Rule 4 §4.3(e)(4)). A document is never deleted.
    with that version. No result within 15 minutes is `error`. Event:
    `document.scanned`. Log: `Document scanned` with `outcome` and `reason`.
 3. **Attach.** The feature that owns the record calls `attach()` in its own
-   transaction (L-03, P-01, A-02). A document is attached once and never moves.
+   transaction. A document is attached once and never moves.
 4. **Download.** `GET .../documents/{id}/download` returns a link valid for one
    minute to the scanned version, saved as a file. Anything but `clean` is
    `409 DOCUMENT_NOT_CLEAN`. In AWS, the bucket also refuses any version not

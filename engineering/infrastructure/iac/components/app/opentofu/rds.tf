@@ -1,6 +1,6 @@
 resource "aws_db_subnet_group" "rds_subnet_group" {
   name       = "${local.cluster_identifier}-rds-aurora"
-  subnet_ids = data.terraform_remote_state.network.outputs.private_subnet_ids
+  subnet_ids = var.private_subnet_ids
 
   tags = {
     "layer"       = "data"
@@ -14,9 +14,11 @@ resource "aws_rds_cluster_parameter_group" "cluster" {
   name   = local.cluster_identifier
   family = "aurora-postgresql16"
 
-  # DDL and statements slower than a second are logged, never with their bound values,
-  # which may be PII. Written out, not in local.cluster_parameters with the rest, so
-  # Checkov's query-logging check (CKV2_AWS_27) can see them.
+  # The database logs schema changes and any statement slower than one second. It never
+  # logs the values passed to a statement, because they may be personal data.
+  # These three parameters are written as their own blocks, apart from the list in
+  # local.cluster_parameters, because the security scanner (Checkov) recognises query
+  # logging only in this form.
   parameter {
     name  = "log_statement"
     value = "ddl"
@@ -61,7 +63,9 @@ resource "aws_rds_cluster" "rds_aurora_cluster" {
   copy_tags_to_snapshot               = true
   enabled_cloudwatch_logs_exports     = ["postgresql"]
 
-  # An environment that is torn down keeps neither; anywhere data must survive keeps both.
+  # deletion_protection controls two things: whether the cluster can be deleted at all,
+  # and whether a final snapshot is taken when it is. An environment whose data must
+  # survive keeps both. One that is created and torn down on purpose turns both off.
   deletion_protection       = var.deletion_protection
   skip_final_snapshot       = !var.deletion_protection
   final_snapshot_identifier = var.deletion_protection ? "${local.cluster_identifier}-final" : null

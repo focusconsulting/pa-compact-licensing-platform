@@ -1,4 +1,4 @@
-"""Shared roots and conventions from the F-02 phase 1 migration (ADR-0005 to ADR-0008)."""
+"""The tables every other table refers to, and the column conventions (ADR-0005 to ADR-0008)."""
 
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo

@@ -54,7 +54,7 @@ export { expect };
 
 /** A user from engineering/mocks/cognito/db/local_licensing.json and engineering/api/seed/users.sql. */
 export const ADMIN = {
-  email: "gustavo.torrico@focusconsulting.io",
+  email: "alex.admin@example.org",
   password: "Local-Passw0rd!",
 };
 

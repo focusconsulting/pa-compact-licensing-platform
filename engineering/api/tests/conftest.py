@@ -105,7 +105,7 @@ async def committed_sessions(client) -> AsyncGenerator[async_sessionmaker[AsyncS
     """Sessions that really commit, for code that opens its own transactions, such as the dispatcher.
 
     Every Worker-table and job-table row the test leaves is deleted afterwards.
-    Rows the test commits elsewhere are its own to remove.
+    A test that commits rows to any other table must delete them itself.
     """
     # Pooled, as the Worker's engine is, so timings are realistic.
     engine = create_async_engine(TEST_SETTINGS.db_url)

@@ -1,8 +1,3 @@
-variable "tf_state_bucket" {
-  description = "The state bucket this environment's components live in"
-  type        = string
-}
-
 variable "aws_region" {
   description = "The region to deploy to"
   type        = string
