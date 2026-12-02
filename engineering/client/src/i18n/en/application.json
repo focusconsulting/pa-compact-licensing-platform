@@ -19,7 +19,8 @@
     "detailsHeading": "Your details",
     "otherNames": "Other names you use or have used (optional)",
     "nccpa": "NCCPA certification number",
-    "continue": "Continue"
+    "continue": "Continue",
+    "verifiedBy": "Verified by {{state}} on {{date}}"
   },
   "statements": {
     "title": "Statements and submit",

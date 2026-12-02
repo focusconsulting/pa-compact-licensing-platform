@@ -1803,11 +1803,12 @@
               "postal_code": "66601",
               "region": "KS"
             },
-            "verified_fields": [
-              "date_of_birth",
-              "other_names",
-              "nccpa_certification_number"
-            ]
+            "verified": {
+              "nccpa_certification_number": {
+                "state_code": "KS",
+                "verified_at": "2026-10-20T15:00:00Z"
+              }
+            }
           }
         ],
         "properties": {
@@ -1873,12 +1874,12 @@
               }
             ]
           },
-          "verified_fields": {
-            "items": {
-              "type": "string"
+          "verified": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Verification"
             },
-            "title": "Verified Fields",
-            "type": "array"
+            "title": "Verified",
+            "type": "object"
           }
         },
         "required": [
@@ -1888,7 +1889,7 @@
           "residence",
           "nccpa_certification_number",
           "other_names",
-          "verified_fields"
+          "verified"
         ],
         "title": "ProfileOut",
         "type": "object"
@@ -2343,6 +2344,26 @@
           "expires_at"
         ],
         "title": "UploadForm",
+        "type": "object"
+      },
+      "Verification": {
+        "description": "The state that verified a field, and when.",
+        "properties": {
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "title": "Verified At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state_code",
+          "verified_at"
+        ],
+        "title": "Verification",
         "type": "object"
       }
     },
@@ -3421,7 +3442,7 @@
         ]
       },
       "patch": {
-        "description": "Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified_fields`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.",
+        "description": "Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.",
         "operationId": "Save_my_profile_api_me_profile_patch",
         "requestBody": {
           "content": {

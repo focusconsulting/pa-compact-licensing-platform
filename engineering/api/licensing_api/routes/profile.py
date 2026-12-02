@@ -6,7 +6,7 @@ the PA entered the group of fields that changed; a state's verification of that 
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -88,6 +88,13 @@ _RESIDENCE_EXAMPLE = {
 }
 
 
+class Verification(BaseModel):
+    """The state that verified a field, and when."""
+
+    state_code: str
+    verified_at: datetime
+
+
 class ProfileOut(BaseModel):
     """The profile fields the application's first step shows. ``residence`` is null until the PA enters one."""
 
@@ -99,7 +106,12 @@ class ProfileOut(BaseModel):
             residence=_RESIDENCE_EXAMPLE,
             nccpa_certification_number='1234567',
             other_names=[],
-            verified_fields=['date_of_birth', 'other_names', 'nccpa_certification_number'],
+            verified={
+                'nccpa_certification_number': {
+                    'state_code': 'KS',
+                    'verified_at': '2026-10-20T15:00:00Z',
+                }
+            },
         )
     )
 
@@ -109,8 +121,8 @@ class ProfileOut(BaseModel):
     residence: Residence | None
     nccpa_certification_number: str | None
     other_names: list[OtherName]
-    # Fields a state has verified; changing one is `409 VERIFIED_BY_STATE`.
-    verified_fields: list[str]
+    # Each field a state has verified; changing one is `409 VERIFIED_BY_STATE`.
+    verified: dict[str, Verification]
 
 
 class ProfileUpdate(BaseModel):
@@ -147,7 +159,7 @@ async def get_my_profile(
     name='Save my profile',
     description=(
         'Changes your date of birth, residence address, NCCPA certification number, or other names. '
-        'Once your state has verified a field it is listed in `verified_fields`, and only the state '
+        'Once your state has verified a field it is listed in `verified`, and only the state '
         'changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still '
         'empty can be filled in. Your address stays yours to change, in the US only.'
     ),
@@ -186,13 +198,16 @@ async def save_my_profile(
     return Data(data=await _out(session, practitioner))
 
 
-def _verified_fields(practitioner: Practitioner) -> list[str]:
-    return [
-        field
+def _verifications(practitioner: Practitioner) -> dict[str, Verification]:
+    return {
+        field: Verification(
+            state_code=getattr(practitioner, f'{group}_verified_by_state'),
+            verified_at=getattr(practitioner, f'{group}_verified_at'),
+        )
         for group, fields in _FIXED_ONCE_VERIFIED.items()
         if getattr(practitioner, f'{group}_verified_at') is not None
         for field in fields
-    ]
+    }
 
 
 async def _changes_to_verified(
@@ -204,7 +219,7 @@ async def _changes_to_verified(
     allowed: a state's import can mark a group verified before every field in it is known.
     """
     changed = []
-    for field in _verified_fields(practitioner):
+    for field in _verifications(practitioner):
         if field not in body.model_fields_set:
             continue
         if field == 'other_names':
@@ -285,5 +300,5 @@ async def _out(session: AsyncSession, practitioner: Practitioner) -> ProfileOut:
         residence=residence,
         nccpa_certification_number=practitioner.nccpa_certification_number,
         other_names=[OtherName.model_validate(n, from_attributes=True) for n in names],
-        verified_fields=_verified_fields(practitioner),
+        verified=_verifications(practitioner),
     )

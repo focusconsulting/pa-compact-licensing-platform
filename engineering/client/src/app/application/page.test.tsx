@@ -12,6 +12,7 @@ import {
   failure,
   ok,
   profile,
+  verifiedByKansas,
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
@@ -402,11 +403,11 @@ describe("the application's first step", () => {
               name_suffix: null,
             },
           ],
-          verified_fields: [
+          verified: verifiedByKansas(
             "date_of_birth",
             "other_names",
             "nccpa_certification_number",
-          ],
+          ),
         }),
       ),
     });
@@ -415,6 +416,9 @@ describe("the application's first step", () => {
     expect(await screen.findByText("Mar 14, 1988")).toBeInTheDocument();
     expect(screen.getByText("Jo Smith")).toBeInTheDocument();
     expect(screen.getByText("1234567")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Verified by Kansas on Oct 20, 2026"),
+    ).toHaveLength(3);
     expect(
       screen.queryByRole("textbox", { name: /NCCPA/ }),
     ).not.toBeInTheDocument();
@@ -428,7 +432,9 @@ describe("the application's first step", () => {
   it("leaves out verified other names when there are none", async () => {
     answers({
       "GET /api/me/applications": ok([application()]),
-      "GET /api/me/profile": ok(profile({ verified_fields: ["other_names"] })),
+      "GET /api/me/profile": ok(
+        profile({ verified: verifiedByKansas("other_names") }),
+      ),
     });
     render(<Page />);
 
@@ -442,7 +448,7 @@ describe("the application's first step", () => {
     answers({
       "GET /api/me/applications": ok([application()]),
       "GET /api/me/profile": ok(
-        profile({ verified_fields: ["date_of_birth"] }),
+        profile({ verified: verifiedByKansas("date_of_birth") }),
       ),
     });
     render(<Page />);
@@ -582,7 +588,7 @@ describe("the application's first step", () => {
             country_code: "US",
           },
           nccpa_certification_number: "1234567",
-          verified_fields: ["nccpa_certification_number"],
+          verified: verifiedByKansas("nccpa_certification_number"),
         }),
       ),
     });

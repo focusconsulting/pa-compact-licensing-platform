@@ -371,7 +371,7 @@ export interface paths {
     head?: never;
     /**
      * Save My Profile
-     * @description Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified_fields`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.
+     * @description Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.
      */
     patch: operations["Save_my_profile_api_me_profile_patch"];
     trace?: never;
@@ -1364,11 +1364,12 @@ export interface components {
      *         "postal_code": "66601",
      *         "region": "KS"
      *       },
-     *       "verified_fields": [
-     *         "date_of_birth",
-     *         "other_names",
-     *         "nccpa_certification_number"
-     *       ]
+     *       "verified": {
+     *         "nccpa_certification_number": {
+     *           "state_code": "KS",
+     *           "verified_at": "2026-10-20T15:00:00Z"
+     *         }
+     *       }
      *     }
      */
     ProfileOut: {
@@ -1383,8 +1384,10 @@ export interface components {
       /** Other Names */
       other_names: components["schemas"]["OtherName"][];
       residence: components["schemas"]["Residence"] | null;
-      /** Verified Fields */
-      verified_fields: string[];
+      /** Verified */
+      verified: {
+        [key: string]: components["schemas"]["Verification"];
+      };
     };
     /**
      * ProfileUpdate
@@ -1605,6 +1608,19 @@ export interface components {
       };
       /** Url */
       url: string;
+    };
+    /**
+     * Verification
+     * @description The state that verified a field, and when.
+     */
+    Verification: {
+      /** State Code */
+      state_code: string;
+      /**
+       * Verified At
+       * Format: date-time
+       */
+      verified_at: string;
     };
   };
   responses: never;

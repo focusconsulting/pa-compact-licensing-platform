@@ -29,6 +29,16 @@ export function application(overrides: Partial<Application> = {}): Application {
   };
 }
 
+/** ``fields`` as Kansas verified them on Oct 20, 2026. */
+export function verifiedByKansas(...fields: string[]): Profile["verified"] {
+  return Object.fromEntries(
+    fields.map((field) => [
+      field,
+      { state_code: "KS", verified_at: "2026-10-20T15:00:00Z" },
+    ]),
+  );
+}
+
 /** A PA who has registered and entered nothing else. */
 export function profile(overrides: Partial<Profile> = {}): Profile {
   return {
@@ -38,7 +48,7 @@ export function profile(overrides: Partial<Profile> = {}): Profile {
     residence: null,
     nccpa_certification_number: null,
     other_names: [],
-    verified_fields: [],
+    verified: {},
     ...overrides,
   };
 }
