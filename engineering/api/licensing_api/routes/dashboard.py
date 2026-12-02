@@ -231,7 +231,7 @@ async def get_my_dashboard(
                 await _application(
                     session,
                     a,
-                    applied_before=any(older.opened_at for older in applications[i + 1 :]),
+                    applied_before=_applied_before(applications, i),
                     system_user=system_user,
                     time_zone=time_zone,
                 )
@@ -241,6 +241,11 @@ async def get_my_dashboard(
             primary_action=_primary_action(applications, barred is not None and barred.is_barred),
         )
     )
+
+
+def _applied_before(applications: list[ParticipationApplication], index: int) -> bool:
+    """Whether the PA sent any application older than ``applications[index]``; an unsent draft has no ``opened_at``."""
+    return any(older.opened_at for older in applications[index + 1 :])
 
 
 def _primary_action(applications: list[ParticipationApplication], barred: bool) -> Action:
