@@ -29,7 +29,7 @@ services:
       retries: 15
 
   # File storage: S3 API on 9300; console at http://localhost:9301. Published
-  # on 93xx because Zscaler holds 9000 and 9010 on Focus laptops.
+  # on 93xx because security software on some laptops already uses 9000 and 9010.
   rustfs:
     image: rustfs/rustfs:1.0.3
     ports:

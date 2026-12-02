@@ -14,11 +14,13 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-# In memory: the container's root filesystem is read-only (ecs.tf), and the private key
-# never reaches a disk. The container's health check verifies against the certificate here.
+# /dev/shm is held in memory: the container's root filesystem is read-only (ecs.tf), and
+# this way the private key never reaches a disk. The container's health check verifies
+# against the certificate here.
 TLS_DIR = Path('/dev/shm/licensing-api-tls')
 
-# A task is replaced by the next deploy long before this; nothing checks it either way.
+# A container is replaced by the next deploy long before its certificate expires, and
+# nothing checks the expiry date.
 CERTIFICATE_LIFETIME = timedelta(days=365)
 
 

@@ -16,7 +16,7 @@ def run_migrations() -> None:
     backend = yoyo.get_backend(settings.sync_db_url)
     all_migrations = yoyo.read_migrations(str(_MIGRATIONS_DIR))
 
-    # locked so only one pod can attempt to run the migrations at a time
+    # Locked so only one task runs the migrations at a time.
     with backend.lock():
         backend.apply_migrations_only(backend.to_apply(all_migrations))
         # Every startup, not only when a migration applied: the status functions are

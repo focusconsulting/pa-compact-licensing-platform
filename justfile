@@ -87,7 +87,7 @@ scan-image:
 scan-secrets:
     {{ gitleaks }} git /repo --redact --no-banner
 
-# Checkov over the OpenTofu, workflows, and Dockerfiles: reported, never failing, until SCRUM-84 hardens the infrastructure
+# Checkov over the OpenTofu, workflows, and Dockerfiles: reported, never failing
 scan-iac:
     {{ checkov }} --directory . --framework terraform github_actions dockerfile \
         --skip-path node_modules --skip-path .terraform --soft-fail --compact --quiet --output github_failed_only

@@ -1,4 +1,4 @@
-"""deactivate_privileges: the cascade FLOW-05 runs for every trigger."""
+"""deactivate_privileges: deactivating a practitioner's privileges, whatever the reason."""
 
 from datetime import datetime, timezone
 

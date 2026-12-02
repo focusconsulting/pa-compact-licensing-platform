@@ -1,24 +1,25 @@
-# Web firewalls (SCRUM-84). Two, because there are two front doors: CloudFront, for the
-# client and the API, and the Cognito user pool, which the browser signs in against
-# directly and so never passes through CloudFront. Each allows by default and limits
-# how fast one address may call; CloudFront's also applies AWS's managed rule groups.
-# The user pool's has none: Cognito validates its own requests and locks out repeated
-# failures, and the account-takeover group cannot be attached to a user pool.
+# Web firewalls. There are two because the browser reaches the system in two ways:
+# through CloudFront, for the client and the API, and directly to the Cognito user
+# pool, to sign in. Each firewall allows requests by default and limits how many one
+# IP address may send. CloudFront's firewall also applies AWS's managed rule groups.
+# The user pool's firewall does not: Cognito validates its own requests and locks out
+# repeated failed sign-ins.
 
 locals {
   waf_name = "${var.environment_name}-${local.application_name}"
 
   # Requests per five minutes from one IP address. A public lookup is two requests, a
   # search and the PA it opens, so 300 is 150 lookups: far more than a person makes,
-  # and what paces someone walking privilege numbers in order.
+  # and few enough to slow down someone trying every privilege number in turn.
   waf_cloudfront_rate_rules = {
     public = { priority = 0, path = "/api/public/", limit = 300 }
     api    = { priority = 1, path = "/api/", limit = 2000 }
   }
   waf_sign_in_rate_limit = 200
 
-  # Evaluated in this order, after the rate rules. AWSManagedRulesKnownBadInputsRuleSet
-  # follows them as a rule of its own in the web ACL.
+  # CloudFront's firewall applies these managed rule groups in this order, after the
+  # rate limits. One more group, AWSManagedRulesKnownBadInputsRuleSet, is applied after
+  # them; it is written out as its own rule further down.
   waf_cloudfront_managed_groups = [
     "AWSManagedRulesAmazonIpReputationList",
     "AWSManagedRulesCommonRuleSet",
@@ -45,8 +46,9 @@ resource "aws_wafv2_web_acl" "cloudfront" {
     allow {}
   }
 
-  # The API's ErrorResponse (errors.py), which the client reads on every other error;
-  # the API documents this answer and never sends it.
+  # What a rate-limited caller receives. It has the same shape as the API's own error
+  # responses (ErrorResponse in errors.py), so the client handles it like any other
+  # error. The API never sends this response itself; it only documents it.
   custom_response_body {
     key          = "rate-limited"
     content_type = "APPLICATION_JSON"
@@ -227,9 +229,10 @@ resource "aws_cloudwatch_log_group" "waf_cloudfront" {
 
   name              = "aws-waf-logs-${local.waf_name}-cloudfront"
   retention_in_days = 365
-  # A log group can use only a key from its own region, and this one is always in
-  # us-east-1. Elsewhere it holds request metadata, session headers redacted, under
-  # the service's own key.
+  # A log group can be encrypted only with a key from its own region, and this log
+  # group is always in us-east-1. When the environment is in another region, the log
+  # group is encrypted with CloudWatch's own key instead of the environment's. It holds
+  # request metadata, with the session headers removed.
   kms_key_id = var.aws_region == "us-east-1" ? aws_kms_key.data.arn : null
 }
 

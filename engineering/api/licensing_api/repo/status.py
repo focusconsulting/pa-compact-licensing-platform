@@ -1,4 +1,4 @@
-"""Computed status (F-02 phase 3, D1): the queries, the SQL functions built from them, and read-only view models.
+"""Statuses worked out on read, never stored: the queries, SQL functions, and read-only view models.
 
 Each status is a query written against the models, so a renamed or removed column
 fails the type checker and the tests rather than a function in the database. The
@@ -59,7 +59,7 @@ class LicenseComputedStatus(StrEnum):
 
 
 class PrivilegeComputedStatus(StrEnum):
-    """What a privilege's holder and the public see (FLOW-06), in order of precedence."""
+    """What a privilege's holder and the public see, in order of precedence."""
 
     INACTIVE = 'inactive'
     EXPIRED = 'expired'
@@ -68,7 +68,7 @@ class PrivilegeComputedStatus(StrEnum):
 
 
 class PublicPrivilegeStatus(StrEnum):
-    """What public verification shows (FLOW-06).
+    """What public verification shows.
 
     An encumbered privilege is ``inactive``: the public never learns that an adverse
     action exists, public or not (Rule 4 §4.5(c)).
@@ -136,9 +136,10 @@ def _in_force(target: Any, target_id: Any) -> Exists:
 
 
 def qualifying_license_status_query() -> Select[Any]:
-    """``(qualifying_license_id, status)``, taking the first that applies.
+    """``(qualifying_license_id, status)``; the status is the first case below that applies.
 
-    The reported status is the current one; ``as_of`` applies to the dates.
+    The state's reported status is always its latest, whatever ``as_of`` is; ``as_of`` is
+    compared only with the dates.
     """
     license = QualifyingLicense
     status = case(
@@ -152,7 +153,7 @@ def qualifying_license_status_query() -> Select[Any]:
             col(license.state_reported_status) != LicenseStatus.ACTIVE.value,
             col(license.state_reported_status),
         ),
-        # ... and its expiration date (Rule 4 §4.3(c)(11)).
+        # The state also submits the license's expiration date (Rule 4 §4.3(c)(11)).
         (
             and_(col(license.expires_on).is_not(None), AS_OF > col(license.expires_on)),
             LicenseComputedStatus.EXPIRED.value,
@@ -168,18 +169,19 @@ def qualifying_license_status_query() -> Select[Any]:
 
 
 def privilege_status_query() -> Select[Any]:
-    """``(privilege_id, status, status_reason)``, taking the first that applies (ADR-0005, FLOW-06).
+    """``(privilege_id, status, status_reason)``; the status is the first case below that applies.
 
     An adverse action against the qualifying license reaches privileges through the
-    cascade that deactivates them (FLOW-05), not through this query.
+    code that deactivates them when it is reported (ADR-0005), not through this query.
     """
     privilege = Privilege
     is_inactive = col(privilege.administrator_status) == AdministratorStatus.INACTIVE.value
     status = case(
         (is_inactive, PrivilegeComputedStatus.INACTIVE.value),
-        # Pinned to the license expiry in effect when the PA applied; renewal does not move it (Rule 3 §3.5(a)).
+        # ``expires_on`` is the license's expiry date when the PA applied; renewing the license
+        # does not move it (Rule 3 §3.5(a)).
         (AS_OF > col(privilege.expires_on), PrivilegeComputedStatus.EXPIRED.value),
-        # Valid unless terminated pursuant to an adverse action (ML §4.B).
+        # A privilege is valid unless an adverse action terminates it (ML §4.B).
         (
             _in_force(AdverseAction.privilege_id, col(privilege.id)),
             PrivilegeComputedStatus.ENCUMBERED.value,

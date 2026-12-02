@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 class EventType(StrEnum):
-    """Every event the pilot emits. FLOW-07's "Events the pilot builds" table is the source; a test keeps them equal."""
+    """Every type of event the system emits."""
 
     PRACTITIONER_REGISTERED = 'practitioner.registered'
     PRACTITIONER_PROFILE_CHANGED = 'practitioner.profile_changed'
@@ -56,9 +56,9 @@ class OutsideTransactionError(RuntimeError):
 
 
 class DomainEvent(SQLModel, table=True):
-    """A state change, written in the same transaction as the change itself (the transactional outbox, D2).
+    """A state change, written in the same transaction as the change (a transactional outbox).
 
-    ``payload`` carries IDs, never PII. Every event type is listed in FLOW-07's catalogue.
+    ``payload`` carries IDs, never PII. ``type`` is one of ``EventType``.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -107,9 +107,9 @@ async def emit(
     aggregate: SQLModel,
     payload: EventPayload | None = None,
 ) -> DomainEvent:
-    """Write an event in the caller's transaction, beside the change it describes (the outbox, D2).
+    """Write an event in the caller's transaction, beside the change it describes.
 
-    Flushes first, so ``aggregate`` has its key. The caller commits.
+    The session is flushed first, so a new ``aggregate`` has its database key. The caller commits.
     """
     if not session.in_transaction():
         raise OutsideTransactionError(

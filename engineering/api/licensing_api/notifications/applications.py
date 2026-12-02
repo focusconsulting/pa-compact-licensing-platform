@@ -1,7 +1,7 @@
-"""Email for practitioner and application events: FLOW-07's "notify" consumers.
+"""Email for practitioner and application events.
 
-Each event's aggregate is the practitioner or the application. Emails link to sign-in,
-and carry no notes: an information request says only that one is waiting.
+Each event's ``aggregate_id`` is the ID of the practitioner or the application it is about.
+Emails link to sign-in, and carry no notes: an information request says only that one is waiting.
 """
 
 from __future__ import annotations
@@ -64,10 +64,10 @@ async def send_application_submitted(
 async def send_application_info_requested(
     session: AsyncSession, ctx: ChangeContext, event: DomainEvent
 ) -> None:
-    """Tell the PA the state needs more from them, and by when. A link only, never the note (FLOW-07, D15)."""
+    """Tell the PA the state needs more from them, and by when. The email is a link and never quotes the note."""
     application = await _application(session, event)
     pa = await practitioner(session, application.practitioner_id)
-    # The state asks only about an application it received, so opened_at is set (FLOW-06).
+    # The state asks only about an application it received, so opened_at is set.
     opened_at = cast(datetime, application.opened_at)
     context = {
         'first_name': pa.first_name,
@@ -138,8 +138,9 @@ async def send_eligibility_withdrawn(
 ) -> None:
     """Tell the PA, and each remote state where they hold a privilege, that compact eligibility was withdrawn.
 
-    The cascade may already have deactivated those privileges, so a privilege counts if it
-    is active or was deactivated for this reason (Rule 3 §3.9).
+    Withdrawing eligibility deactivates the PA's privileges, which may already have happened, so
+    a remote state is told if its privilege is active or was deactivated for this reason
+    (Rule 3 §3.9).
     """
     application = await _application(session, event)
     pa = await practitioner(session, application.practitioner_id)
