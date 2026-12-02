@@ -177,11 +177,11 @@ _HISTORY_TABLES: Mapping[type[SQLModel], type[HistoryRecord]] = {
 
 
 def snapshot(entity: SQLModel) -> dict[str, Any]:
-    """The entity's tracked fields as JSON values. Take it before changing the entity and pass it to ``write``."""
+    """The entity's tracked fields as JSON values. Take it before changing the entity and pass it to ``write_history``."""
     return entity.model_dump(mode='json', exclude=set(_UNTRACKED))
 
 
-async def write(
+async def write_history(
     session: AsyncSession,
     ctx: ChangeContext,
     entity: SQLModel,

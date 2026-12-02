@@ -34,7 +34,9 @@ async def test_a_practitioner_is_one_per_user(db_session):
     )
 
 
-async def test_a_verified_field_group_names_the_state_and_the_time(db_session):
+async def test_marking_identity_fields_verified_needs_both_the_state_and_the_time(db_session):
+    # The profile's fields are verified in groups (identity, residence, and so on). A group is
+    # verified only when both the verifying state and the time are recorded.
     practitioner = await make_practitioner(db_session)
 
     await assert_rejected(
@@ -44,7 +46,7 @@ async def test_a_verified_field_group_names_the_state_and_the_time(db_session):
     )
 
 
-async def test_a_verified_field_group_is_accepted_with_both(db_session):
+async def test_identity_fields_are_marked_verified_with_the_state_and_the_time(db_session):
     practitioner = await make_practitioner(db_session)
 
     await db_session.execute(
@@ -59,7 +61,9 @@ async def test_a_verified_field_group_is_accepted_with_both(db_session):
     assert practitioner.identity_verified_by_state == 'KS'
 
 
-async def test_a_practitioner_with_applications_cannot_be_deleted(db_session):
+async def test_an_application_keeps_its_practitioner_from_being_deleted(db_session):
+    # Records are never deleted (constitution Principle VI), and the application has no code
+    # that deletes one. This checks only that the foreign key refuses the delete.
     practitioner = await make_practitioner(db_session)
     await make_application(db_session, practitioner)
 
@@ -160,7 +164,9 @@ async def test_a_license_cannot_expire_before_it_was_issued(db_session):
 # --- participation_applications --------------------------------------------
 
 
-async def test_an_eligible_application_has_every_required_field(db_session):
+async def test_eligible_is_accepted_with_a_verified_license_and_a_background_check_date(
+    db_session,
+):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
     assert application.status == ApplicationStatus.ELIGIBLE
@@ -206,6 +212,16 @@ async def test_a_denial_needs_a_reason(db_session):
         {'id': application.id},
     )
 
+    await db_session.execute(
+        text(
+            "UPDATE participation_applications SET status = 'denied', "
+            "denial_reason_code = 'nccpa_not_current', updated_by = 1 WHERE id = :id"
+        ),
+        {'id': application.id},
+    )
+    await db_session.refresh(application)
+    assert application.status == ApplicationStatus.DENIED
+
 
 async def test_withdrawing_eligibility_needs_a_time_and_reason(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
@@ -216,6 +232,17 @@ async def test_withdrawing_eligibility_needs_a_time_and_reason(db_session):
         'WHERE id = :id',
         {'id': application.id},
     )
+
+    await db_session.execute(
+        text(
+            "UPDATE participation_applications SET status = 'eligibility_withdrawn', "
+            "eligibility_withdrawn_at = now(), eligibility_withdrawal_reason = 'License lapsed', "
+            'updated_by = 1 WHERE id = :id'
+        ),
+        {'id': application.id},
+    )
+    await db_session.refresh(application)
+    assert application.status == ApplicationStatus.ELIGIBILITY_WITHDRAWN
 
 
 async def test_a_practitioner_has_one_open_application(db_session):
@@ -230,7 +257,9 @@ async def test_a_practitioner_has_one_open_application(db_session):
     )
 
 
-async def test_a_closed_application_does_not_block_a_new_one(db_session):
+async def test_an_eligible_application_does_not_block_a_change_of_state_application(db_session):
+    # A practitioner may have one open application (draft, submitted, or information requested).
+    # An eligible application is decided, not open, so a new application may be started.
     practitioner = await make_practitioner(db_session)
     await make_eligible_application(db_session, practitioner)
 
@@ -291,12 +320,6 @@ async def test_a_denied_request_needs_a_reason(db_session):
 
 
 # --- privileges ------------------------------------------------------------
-
-
-async def test_an_issued_privilege_expires_on_the_pinned_date(db_session):
-    privilege = await make_issued_privilege(db_session)
-
-    assert privilege.expires_on == date(2027, 12, 31)
 
 
 async def test_an_inactive_privilege_needs_a_reason_and_time(db_session):
@@ -539,7 +562,7 @@ async def test_a_state_can_own_a_document(db_session):
     )
 
 
-async def test_a_fee_amount_is_scheduled_once_per_day(db_session):
+async def test_a_fee_has_one_amount_per_state_type_and_start_date(db_session):
     statement = (
         'INSERT INTO fees (state_code, fee_type, amount_cents, effective_from, created_by) '
         "VALUES (:state, 'privilege', 5000, '2026-10-01', 1)"

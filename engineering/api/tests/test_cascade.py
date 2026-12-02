@@ -17,7 +17,7 @@ from tests.factories import (
     make_submitted_request,
 )
 
-EFFECTIVE = datetime(2026, 9, 1, tzinfo=timezone.utc)
+EFFECTIVE_DATE = datetime(2026, 9, 1, tzinfo=timezone.utc)
 
 
 async def _privileges_in(session, practitioner, *states: str) -> list[Privilege]:
@@ -41,7 +41,7 @@ async def test_every_active_privilege_is_deactivated_with_history_and_an_event(d
         ctx,
         practitioner_id=practitioner.id,
         reason=DeactivationReason.QUALIFYING_LICENSE_ADVERSE_ACTION,
-        effective_at=EFFECTIVE,
+        effective_at=EFFECTIVE_DATE,
         note='Reported by Kansas.',
     )
 
@@ -49,7 +49,7 @@ async def test_every_active_privilege_is_deactivated_with_history_and_an_event(d
     for privilege in deactivated:
         assert privilege.administrator_status == AdministratorStatus.INACTIVE
         assert privilege.deactivation_reason == DeactivationReason.QUALIFYING_LICENSE_ADVERSE_ACTION
-        assert privilege.deactivated_at == EFFECTIVE
+        assert privilege.deactivated_at == EFFECTIVE_DATE
         assert privilege.deactivation_note == 'Reported by Kansas.'
     assert other_practitioner.administrator_status == AdministratorStatus.ACTIVE
 
@@ -61,7 +61,7 @@ async def test_every_active_privilege_is_deactivated_with_history_and_an_event(d
         )
     ).all()
     assert len(rows) == 2
-    assert all(row.effective_at == EFFECTIVE for row in rows)
+    assert all(row.effective_at == EFFECTIVE_DATE for row in rows)
     assert all(row.updated and row.updated['administrator_status'] == 'inactive' for row in rows)
 
     events = (
@@ -83,7 +83,7 @@ async def test_only_the_named_remote_state_is_deactivated(db_session):
         await system_context(db_session),
         practitioner_id=practitioner.id,
         reason=DeactivationReason.STATE_DEACTIVATED,
-        effective_at=EFFECTIVE,
+        effective_at=EFFECTIVE_DATE,
         remote_state_code='MO',
     )
 
@@ -96,7 +96,7 @@ async def test_an_inactive_privilege_keeps_its_first_reason(db_session):
         db_session,
         administrator_status=AdministratorStatus.INACTIVE,
         deactivation_reason=DeactivationReason.STATE_DEACTIVATED,
-        deactivated_at=EFFECTIVE,
+        deactivated_at=EFFECTIVE_DATE,
     )
 
     deactivated = await deactivate_privileges(

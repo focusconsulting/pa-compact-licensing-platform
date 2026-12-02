@@ -101,7 +101,7 @@ class _Demo:
 
     async def add[T: SQLModel](self, row: T) -> T:
         self.session.add(row)
-        await history.write(self.session, self.ctx, row, before=None)
+        await history.write_history(self.session, self.ctx, row, before=None)
         return row
 
     async def user(
@@ -204,7 +204,7 @@ class _Demo:
             before = None if step == ApplicationStatus.SUBMITTED else history.snapshot(row)
             for name, value in {'status': step, **fields}.items():
                 setattr(row, name, value)
-            await history.write(
+            await history.write_history(
                 self.session, self.ctx, row, before=before, effective_at=self.at(offset)
             )
         if status != ApplicationStatus.DRAFT:
@@ -416,7 +416,7 @@ async def _compact(demo: _Demo) -> None:
         before = history.snapshot(state)
         state.is_member, state.member_effective_on, state.is_live = True, demo.day(-365), True
         state.updated_by = demo.ctx.user_id
-        await history.write(demo.session, demo.ctx, state, before=before)
+        await history.write_history(demo.session, demo.ctx, state, before=before)
         fee = Fee(
             state_code=code,
             fee_type=FeeType.PRIVILEGE,

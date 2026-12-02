@@ -47,6 +47,6 @@ async def move(
     for name, value in {'status': to, **fields}.items():
         setattr(application, name, value)
     application.updated_by = ctx.user_id
-    await history.write(session, ctx, application, before=before)
+    await history.write_history(session, ctx, application, before=before)
     if event is not None:
         await emit(session, ctx, event, application)

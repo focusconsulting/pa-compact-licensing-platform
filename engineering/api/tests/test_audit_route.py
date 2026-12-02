@@ -19,7 +19,7 @@ async def _entries(session) -> dict[str, str]:
     admin = await make_user(session, email=_email(), role='compact_admin')
     privilege = await make_issued_privilege(session)
     base = datetime(2026, 10, 1, tzinfo=timezone.utc)
-    # Inserted directly: audit_log.write stamps the current time, and the log is append-only.
+    # Inserted directly: audit_log.write_audit_entry stamps the current time, and the log is append-only.
     session.add_all(
         [
             AuditLogEntry(

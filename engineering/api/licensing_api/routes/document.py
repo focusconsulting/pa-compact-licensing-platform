@@ -324,7 +324,7 @@ async def _upload(
         created_by=ctx.user_id,
     )
     session.add(document)
-    await history.write(session, ctx, document, before=None)
+    await history.write_history(session, ctx, document, before=None)
     await emit(session, ctx, EventType.DOCUMENT_UPLOADED, document)
     await session.commit()
     form = storage.presign_upload(
@@ -359,7 +359,7 @@ async def _audited_link(
     session: AsyncSession, ctx: ChangeContext, storage: Storage, document: Document
 ) -> DocumentDownload:
     link = _link(storage, document)
-    await audit_log.write(session, ctx, 'document.downloaded', document)
+    await audit_log.write_audit_entry(session, ctx, 'document.downloaded', document)
     await session.commit()
     return link
 

@@ -27,6 +27,8 @@ Routes never check a role. To change what a role may do, change `ROLE_PERMISSION
 | `compact_admin` | Commission staff. Read every state, configure the compact, override a privilege | NULL | `read_general`, `read_private`, `compact_admin` |
 | `admin` | The system operator: whoever runs the system for the Commission | NULL | `read_general`, `read_private`, `compact_admin`, `system_admin` |
 
+A user has exactly one role. A person who acts in two capacities, such as a PA who also works for a state board, has a separate account with a separate email address for each, so that every action is recorded against one capacity.
+
 `state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state but change none (constitution Principle VII).
 
 ## Permissions
@@ -120,4 +122,4 @@ caller: Annotated[User, require(Permission.WRITE, state_param='state_code')]
 - **A new permission:** add it to `Permission`, describe it in the Permissions table above, and grant it through a role or a per-state grant.
 - **A new role:** a migration extending the `chk_users_role` constraint, a `Role` member, and an entry in `ROLE_PERMISSIONS`.
 
-`tests/test_permissions.py` fails when these tables and the code disagree. A change to a role or permission is a platform change and needs the technical lead's review.
+`tests/docs/test_roles_and_permissions_doc.py` fails when these tables and the code disagree. A change to a role or permission is a platform change and needs the technical lead's review.

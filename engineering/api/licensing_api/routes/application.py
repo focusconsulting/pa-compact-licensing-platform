@@ -31,7 +31,7 @@ from licensing_api.repo.attestation import (
 )
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
-from licensing_api.repo.document_owner import attach
+from licensing_api.repo.document_owner import attach_document_to_owner
 from licensing_api.repo.domain_event import EventType
 from licensing_api.repo.participation_application import (
     OPEN_APPLICATION_STATUSES,
@@ -333,7 +333,7 @@ async def submit_my_application(
     event = EventType.APPLICATION_RESUBMITTED if resubmitting else EventType.APPLICATION_SUBMITTED
     await move(session, ctx, application, ApplicationStatus.SUBMITTED, event, **fields)
     for document in documents:
-        await attach(
+        await attach_document_to_owner(
             session,
             ctx,
             document,

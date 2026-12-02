@@ -20,7 +20,7 @@ BEGIN
 END
 $$;
 
--- Creates <target>_history, append-only, with the columns that write() in
+-- Creates <target>_history, append-only, with the columns that write_history() in
 -- licensing_api/repo/history.py fills (ADR-0005, ADR-0008).
 CREATE FUNCTION create_history_table(target TEXT) RETURNS void
     LANGUAGE plpgsql AS

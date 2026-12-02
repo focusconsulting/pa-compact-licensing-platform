@@ -62,6 +62,10 @@ def _verify_token(token: str, settings: Settings) -> dict:
 
     if claims.get('token_use') != 'id':
         raise AppError(401, ErrorCode.InvalidToken, ['Expected Cognito ID token'])
+    # A user row is linked to a Cognito account by email on first sign-in (context.py), so the
+    # email must be one Cognito has verified. Cognito sends true; the local mock sends "true".
+    if claims.get('email_verified') not in (True, 'true'):
+        raise AppError(401, ErrorCode.InvalidToken, ['Email is not verified'])
 
     return claims
 

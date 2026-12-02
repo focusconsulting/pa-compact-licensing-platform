@@ -236,7 +236,7 @@ def test_the_timeline_comes_from_history_with_the_state_s_note(
         )
         before = history.snapshot(application)
         application.claimed_license_number = 'PA-9'
-        await history.write(route_db_session, ctx, application, before=before)
+        await history.write_history(route_db_session, ctx, application, before=before)
 
     _call(client, _make)
 
@@ -256,7 +256,7 @@ def test_a_step_shows_on_the_day_it_took_effect(client, auth_header, route_db_se
         before = history.snapshot(application)
         application.status = ApplicationStatus.WITHDRAWN
         application.withdrawn_at = datetime(2026, 10, 5, 15, tzinfo=timezone.utc)
-        await history.write(
+        await history.write_history(
             route_db_session, ctx, application, before=before, effective_at=application.withdrawn_at
         )
         await emit(route_db_session, ctx, EventType.APPLICATION_WITHDRAWN, application)
@@ -328,7 +328,7 @@ async def _privilege(session, practitioner, **overrides):
         session, await make_submitted_request(session, application), **overrides
     )
     ctx = ChangeContext(await system_user_id(session), 'req-dash')
-    await history.write(session, ctx, privilege, before=None)
+    await history.write_history(session, ctx, privilege, before=None)
     await emit(session, ctx, EventType.PRIVILEGE_ISSUED, privilege)
     return privilege, ctx
 
@@ -362,12 +362,12 @@ def test_a_deactivation_shows_on_the_day_it_took_effect_with_its_reason(
         privilege.administrator_status = AdministratorStatus.INACTIVE
         privilege.deactivation_reason = DeactivationReason.STATE_DEACTIVATED
         privilege.deactivated_at = datetime(2026, 9, 1, 16, tzinfo=timezone.utc)
-        await history.write(
+        await history.write_history(
             route_db_session, ctx, privilege, before=before, effective_at=privilege.deactivated_at
         )
         before = history.snapshot(privilege)
         privilege.deactivation_note = 'Moved away.'
-        await history.write(route_db_session, ctx, privilege, before=before)
+        await history.write_history(route_db_session, ctx, privilege, before=before)
         await emit(route_db_session, ctx, EventType.PRIVILEGE_DEACTIVATED, privilege)
 
     _call(client, _make)
