@@ -712,4 +712,4 @@ erDiagram
 
 ## Keeping it current
 
-A PR that adds or changes a migration regenerates this file in the same PR (constitution Principle XI): run `just migrate`, then `just schema-diagram`, from `engineering/api/`.
+A PR that adds or changes a migration updates this file in the same PR (constitution Principle XI).
