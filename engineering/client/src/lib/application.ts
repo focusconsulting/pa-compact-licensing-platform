@@ -115,14 +115,10 @@ export const submitApplication = (
 export const loadUnattached = () =>
   unwrap(api.GET("/api/me/documents/unattached"));
 
-/** Whether the application accepted this attestation at its current version, since the state last asked for information. */
+/** Whether the application accepted this attestation at its current version. While the state waits on information, the API lists only what was accepted since it asked. */
 export function accepted(application: Application, attestation: Attestation) {
-  const since = application.requested_at;
   return application.attestations.some(
-    (a) =>
-      a.code === attestation.code &&
-      a.version === attestation.version &&
-      (!since || new Date(a.accepted_at) > new Date(since)),
+    (a) => a.code === attestation.code && a.version === attestation.version,
   );
 }
 

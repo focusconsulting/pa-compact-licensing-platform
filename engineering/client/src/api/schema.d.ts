@@ -597,8 +597,9 @@ export interface components {
      * @description A participation application as its PA sees it.
      *
      *     ``request_note`` is the SQL's latest request for information, and ``response_note`` the PA's reply.
-     *     While the application waits on information, ``requested_at`` says when the SQL asked and
-     *     ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)).
+     *     While the application waits on information, ``requested_at`` says when the SQL asked,
+     *     ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
+     *     holds only what the PA accepted since the request reached them.
      * @example {
      *       "attestations": [],
      *       "claimed_license_expires_on": "2027-12-31",
