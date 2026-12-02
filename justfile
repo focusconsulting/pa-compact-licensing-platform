@@ -58,8 +58,8 @@ check:
     cd engineering/e2e && pnpm typecheck
 
 # Scanner versions. CI's security workflow runs these recipes, so a local run checks what a pull request will.
-trivy := "docker run --rm -v trivy-cache:/root/.cache -v /var/run/docker.sock:/var/run/docker.sock -v " + justfile_directory() + ":/repo -w /repo aquasec/trivy:0.76.1"
-gitleaks := "docker run --rm -v " + justfile_directory() + ":/repo ghcr.io/gitleaks/gitleaks:v8.30.1"
+trivy := "docker run --rm -v trivy-cache:/root/.cache -v /var/run/docker.sock:/var/run/docker.sock -v " + quote(justfile_directory() + ":/repo") + " -w /repo aquasec/trivy:0.76.1"
+gitleaks := "docker run --rm -v " + quote(justfile_directory() + ":/repo") + " ghcr.io/gitleaks/gitleaks:v8.30.1"
 pip_audit := "uvx pip-audit==2.10.1"
 checkov := "uvx checkov==3.3.30"
 reports := "security-reports"

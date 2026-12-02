@@ -12,7 +12,7 @@ The Figma Parts Library is the USWDS Figma kit, which names a family's base grad
 |---|---|---|
 | Brand | `primary-lighter`, `primary-light`, `primary`, `primary-vivid`, `primary-dark`, `primary-darker` | `$theme-color-primary-*` |
 | Secondary actions | `secondary-lighter`, `secondary-light`, `secondary`, `secondary-dark`, `secondary-darker` | `$theme-color-secondary-*` |
-| Text, borders, surfaces | `base-lightest`, `base-lighter`, `base-light`, `base`, `base-dark`, `base-darker`, `base-darkest`, `ink`, `white` | `$theme-color-base-*`, `$theme-color-ink` |
+| Text, borders, surfaces | `base-lightest`, `base-lighter`, `base-light`, `base`, `base-dark`, `base-darker`, `base-darkest`, `ink`, `white` | `$theme-color-base-*`, `$theme-color-base-ink` |
 | State | `info-*`, `success-*`, `warning-*`, `error-*` (`lighter`, `light`, base, `dark`, `darker`), `emergency` | `$theme-color-{state}-*` |
 
 State colours are not rebranded, so their meaning stays recognisable. The `accent-cool` and `accent-warm` families are unused; a screen that needs one asks first.
@@ -50,7 +50,7 @@ Public Sans for every role, as the default until the Commission supplies its bra
 
 | What | Tokens | Setting |
 |---|---|---|
-| Units | `0`, `05`, `1`, `105`, `2`, `205`, `3`, `4`, `5`, `6`, `8`, `10` | fixed USWDS scale, 8px per unit |
+| Units | `0`, `05`, `1`, `105`, `2`, `205`, `3`, `4`, `5`, `6`, `8`, `10` | fixed USWDS scale, 8px per unit. In Sass, quote the half units: `units('05')`, `units('105')`, `units('205')` |
 | Page gutters | mobile `2`, desktop `4` | `$theme-site-margins-mobile-width`, `$theme-site-margins-width` |
 | Grid gap | mobile `2`, desktop `4` | `$theme-column-gap-mobile`, `$theme-column-gap-desktop` |
 | Field width | `mobile-lg` | `units("mobile-lg")` |
