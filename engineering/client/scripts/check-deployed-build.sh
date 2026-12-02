@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Fails if the static export in out/ contains the development-only list of seeded
 # users (ADR-0020). Run it after a build that leaves NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD
-# empty, as a deploy does: the list's module is then compiled out, and with it the
-# one call only that module makes.
+# empty, as a deploy does. That build leaves out the module that shows the list, and
+# with it the Cognito ListUsers call that only that module makes, which is the text
+# this script searches for.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

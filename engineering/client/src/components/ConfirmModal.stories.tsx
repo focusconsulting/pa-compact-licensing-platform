@@ -35,7 +35,7 @@ function RecordDecision({ isInitiallyOpen }: { isInitiallyOpen?: boolean }) {
   );
 }
 
-/** C5, as drawn. */
+/** The modal open, as the wireframe draws it. */
 export const Open: Story = { render: () => <RecordDecision isInitiallyOpen /> };
 
 export const Closed: Story = { render: () => <RecordDecision /> };

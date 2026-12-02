@@ -10,7 +10,7 @@ export interface StepIndicatorProps {
   steps: string[];
   /** The current step's index, from 0. */
   current: number;
-  /** Defaults to `h2`: the indicator sits above the page's `h1` (B2). */
+  /** Defaults to `h2`: the indicator sits above the page's `h1`, as on wireframe B2. */
   headingLevel?: HeadingLevel;
 }
 
@@ -20,7 +20,10 @@ function stepStatus(index: number, current: number) {
   return "incomplete";
 }
 
-/** Where the user is in a form split into steps (B2, B6). */
+/**
+ * Where the user is in a form split into steps. Drawn as wireframes B2 and B6 in
+ * `engineering/docs/design/wireframe-kit.md`.
+ */
 export default function StepIndicator({
   steps,
   current,

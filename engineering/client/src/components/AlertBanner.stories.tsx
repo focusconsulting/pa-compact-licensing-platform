@@ -11,7 +11,7 @@ const meta: Meta<typeof AlertBanner> = {
 export default meta;
 type Story = StoryObj<typeof AlertBanner>;
 
-/** C6: after recording a decision. */
+/** The banner a reviewer sees after recording a decision. */
 export const Success: Story = {
   args: {
     type: "success",
@@ -26,7 +26,7 @@ export const Success: Story = {
   },
 };
 
-/** C4b: one line, no heading. */
+/** One line, no heading. */
 export const InfoSlim: Story = {
   args: {
     type: "info",

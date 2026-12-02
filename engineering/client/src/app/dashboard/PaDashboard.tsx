@@ -30,7 +30,7 @@ type Summary = Dashboard["applications"][number];
 type Step = Summary["timeline"][number];
 type License = NonNullable<Dashboard["qualifying_license"]>;
 
-/** Withdraw, after the PA confirms in a modal (B-n3a). */
+/** Withdraw, after the PA confirms in a modal. */
 function WithdrawButton({
   state,
   onWithdraw,
@@ -66,7 +66,7 @@ interface HistoryProps {
   stateName: (code: string) => string;
 }
 
-/** Every step of every application the PA has sent, newest first (B-n1h). */
+/** Every step of every application the PA has sent, newest first. */
 function History({ applications, stateName }: HistoryProps) {
   const { t } = useTranslation("application");
   const rows = applications
@@ -110,7 +110,7 @@ interface ApplicationProps {
   onWithdraw: () => Promise<void>;
 }
 
-/** What the state asked for, and by when to resubmit (B-n4). */
+/** What the state asked for, and by when to resubmit. */
 function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
   const { t } = useTranslation("application");
   const asked = application.timeline.findLast(
@@ -147,7 +147,7 @@ function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
   );
 }
 
-/** The PA's application to join (B-n1 under review, B-n3b withdrawn, B-n2 not eligible, B-n4 information requested). */
+/** The PA's application to join: under review, withdrawn, not eligible, or information requested. */
 function ApplicationSection({
   application,
   state,
@@ -224,7 +224,7 @@ interface EligibleProps {
   stateName: (code: string) => string;
 }
 
-/** An eligible PA (C8): their qualifying license and their privileges. */
+/** An eligible PA: their qualifying license and their privileges. */
 function EligibleSection({ dashboard, stateName }: EligibleProps) {
   const { t } = useTranslation(["application", "status"]);
   const license = dashboard.qualifying_license as License;
@@ -317,7 +317,7 @@ export default function PaDashboard() {
     if (toWizard) router.replace("/application");
   }, [toWizard, router]);
 
-  // Only called once loaded, which checked every state the dashboard names.
+  // Called only after loading, which already found a name for every state the dashboard shows.
   const stateName = (code: string) =>
     nameOfState((loaded as { states: State[] }).states, code);
 
