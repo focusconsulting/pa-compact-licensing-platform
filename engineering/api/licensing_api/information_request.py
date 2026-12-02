@@ -1,7 +1,7 @@
 """When a state of qualifying license asked a PA for more, and the last day it must have the answer.
 
-The request's time is read from history, never stored: the application's history row that moved
-it to ``info_requested``. The deadline counts from the application, not the request (Rule 3 §3.7(a)(1)).
+The request is read from history, never stored: the application's history row that moved it to
+``info_requested``. The deadline counts from the application, not the request (Rule 3 §3.7(a)(1)).
 """
 
 from __future__ import annotations
@@ -24,10 +24,16 @@ def resubmit_by(opened_at: datetime, time_zone: ZoneInfo) -> date:
     return add_days(compact_date_at(opened_at, time_zone), RESUBMIT_WITHIN_DAYS)
 
 
-async def requested_at(session: AsyncSession, application_id: int) -> datetime | None:
-    """When the state last asked for information on this application, or None if it never has."""
+async def latest_request(
+    session: AsyncSession, application_id: int
+) -> ParticipationApplicationHistory | None:
+    """The state's latest request for information on this application, or None if it never asked.
+
+    ``took_effect_at`` is when the state asked, as the dashboard dates it. ``changed_at`` is when
+    the request was recorded, on the same clock as the PA's acceptances.
+    """
     statement = (
-        select(col(ParticipationApplicationHistory.changed_at))
+        select(ParticipationApplicationHistory)
         .where(
             col(ParticipationApplicationHistory.entity_id) == application_id,
             col(ParticipationApplicationHistory.updated)['status'].astext

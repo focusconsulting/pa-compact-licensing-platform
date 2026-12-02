@@ -20,7 +20,7 @@ from licensing_api.context import ChangeContext, change_context
 from licensing_api.days import reference_time_zone
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode
-from licensing_api.information_request import requested_at, resubmit_by
+from licensing_api.information_request import latest_request, resubmit_by
 from licensing_api.permissions import Permission, require
 from licensing_api.practitioners import own_practitioner_id
 from licensing_api.repo.application_transition import InvalidTransitionError, move
@@ -35,6 +35,7 @@ from licensing_api.repo.base import utc_now
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
 from licensing_api.repo.document_owner import attach
 from licensing_api.repo.domain_event import EventType
+from licensing_api.repo.history import ParticipationApplicationHistory
 from licensing_api.repo.participation_application import (
     OPEN_APPLICATION_STATUSES,
     ApplicationKind,
@@ -73,8 +74,9 @@ class ApplicationOut(BaseModel):
     """A participation application as its PA sees it.
 
     ``request_note`` is the SQL's latest request for information, and ``response_note`` the PA's reply.
-    While the application waits on information, ``requested_at`` says when the SQL asked and
-    ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)).
+    While the application waits on information, ``requested_at`` says when the SQL asked,
+    ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
+    holds only what the PA accepted since the request reached them.
     """
 
     model_config = ConfigDict(
@@ -435,11 +437,21 @@ async def _find(
     return application
 
 
-async def _since(session: AsyncSession, application: ParticipationApplication) -> datetime | None:
-    """Acceptances before the SQL's latest request don't count toward resubmitting."""
+async def _request(
+    session: AsyncSession, application: ParticipationApplication
+) -> ParticipationApplicationHistory | None:
     if application.status != ApplicationStatus.INFO_REQUESTED:
         return None
-    return await requested_at(session, _id(application))
+    return await latest_request(session, _id(application))
+
+
+async def _since(session: AsyncSession, application: ParticipationApplication) -> datetime | None:
+    """Acceptances recorded before the SQL's latest request was recorded don't count toward resubmitting.
+
+    Not when the request took effect: a backdated request would let earlier acceptances count.
+    """
+    request = await _request(session, application)
+    return request.changed_at if request else None
 
 
 def _require_editable(application: ParticipationApplication) -> None:
@@ -478,14 +490,17 @@ async def _unattached_uploads(
 
 
 async def _out(session: AsyncSession, application: ParticipationApplication) -> ApplicationOut:
+    request = await _request(session, application)
+    statement = select(ParticipationApplicationAttestation).where(
+        col(ParticipationApplicationAttestation.participation_application_id) == application.id
+    )
+    if request is not None:
+        statement = statement.where(
+            col(ParticipationApplicationAttestation.accepted_at) > request.changed_at
+        )
     accepted = (
         await session.scalars(
-            select(ParticipationApplicationAttestation)
-            .where(
-                col(ParticipationApplicationAttestation.participation_application_id)
-                == application.id
-            )
-            .order_by(
+            statement.order_by(
                 col(ParticipationApplicationAttestation.attestation_code),
                 col(ParticipationApplicationAttestation.attestation_version),
             )
@@ -506,7 +521,7 @@ async def _out(session: AsyncSession, application: ParticipationApplication) -> 
     return ApplicationOut.model_validate(
         {
             **application.model_dump(),
-            'requested_at': await _since(session, application),
+            'requested_at': request.took_effect_at if request else None,
             'resubmit_by': resubmit_by(application.opened_at, await reference_time_zone(session))
             if waiting and application.opened_at
             else None,
