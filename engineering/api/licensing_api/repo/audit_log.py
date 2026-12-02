@@ -42,7 +42,7 @@ class AuditLogEntry(SQLModel, table=True):
     request_id: str | None = None
 
 
-async def write(
+async def write_audit_entry(
     session: AsyncSession,
     ctx: ChangeContext,
     action: str,
@@ -52,12 +52,16 @@ async def write(
     after: Mapping[str, Any] | None = None,
     reason: str | None = None,
 ) -> AuditLogEntry:
-    """Record a staff read of private data or a security event on ``entity``, in the caller's transaction.
+    """Write one audit log entry about ``entity``, in the caller's transaction.
 
-    For example ``ssn.revealed``, ``document.downloaded``, ``user.permissions_changed``.
-    A change to a record is not audited: ``history.write`` records it. ``before`` and
-    ``after`` are for security events on rows with no history, such as a permission
-    change, and never hold an SSN or an expunged value (ADR-0007, ADR-0008).
+    The audit log records who read private data and security events, such as
+    ``ssn.revealed``, ``document.downloaded``, and ``user.permissions_changed``. It does not
+    record a change to a record's fields: ``history.write_history`` writes that to the
+    record's history table instead.
+
+    ``before`` and ``after`` are for a security event on a row that has no history table,
+    such as a change to a user's permissions. The caller must not pass an SSN or an expunged
+    value in them (ADR-0007, ADR-0008); this function does not check.
     """
     if not DOTTED_NAME.fullmatch(action):
         raise ValueError(f'Audit action {action!r} must be "<entity>.<verb>" in lower snake case')

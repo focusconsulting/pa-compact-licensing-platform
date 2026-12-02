@@ -8,7 +8,7 @@ from sqlmodel import SQLModel
 import licensing_api.repo  # noqa: F401 -- registers every table model on SQLModel.metadata
 from licensing_api.repo.practitioner import Practitioner
 
-_DATA_MODEL = Path(__file__).parents[2] / 'docs/data-model.md'
+_DATA_MODEL = Path(__file__).parents[3] / 'docs/data-model.md'
 
 _PROVENANCE = ('entered_by', 'verified_by_state', 'verified_at')
 

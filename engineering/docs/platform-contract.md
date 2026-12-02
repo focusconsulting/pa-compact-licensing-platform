@@ -12,16 +12,16 @@ A write validates, then changes its rows, writes a history row and an event, and
 before = history.snapshot(license)
 license.state_reported_status = body.status
 license.updated_by = ctx.user_id
-await history.write(session, ctx, license, before=before)
+await history.write_history(session, ctx, license, before=before)
 await emit(session, ctx, EventType.QUALIFYING_LICENSE_STATUS_CHANGED, license,
            {'qualifying_license_id': license.id})
 await session.commit()
 ```
 
-History records changes; the audit log records access. A change to a record never writes an audit row. `audit_log.write` is for a staff read of private data or a security event:
+History records changes; the audit log records access. A change to a record never writes an audit row. `audit_log.write_audit_entry` is for a staff read of private data or a security event:
 
 ```python
-await audit_log.write(session, ctx, 'ssn.revealed', practitioner, reason=body.reason)
+await audit_log.write_audit_entry(session, ctx, 'ssn.revealed', practitioner, reason=body.reason)
 ```
 
 ### Context
@@ -43,8 +43,8 @@ Request IDs come from `RequestIdMiddleware`: the caller's `X-Request-ID` when it
 |---|---|---|
 | `emit(session, ctx, event_type, aggregate, payload=None) -> DomainEvent` | `repo/domain_event.py` | Raises `OutsideTransactionError` with no open transaction. Payload values are IDs, codes, and dates, never PII. `EventType` lists every event the system emits |
 | `history.snapshot(entity) -> dict` | `repo/history.py` | Take before changing the entity |
-| `history.write(session, ctx, entity, *, before, effective_at=None) -> HistoryRecord \| None` | `repo/history.py` | `before=None` for a new row. Writes nothing when nothing changed. Raises `ValueError` for a model with no history table |
-| `audit_log.write(session, ctx, action, entity, *, before=None, after=None, reason=None) -> AuditLogEntry` | `repo/audit_log.py` | Reads of private data and security events only. `action` is `<entity>.<verb>`. `before`/`after` are for security events on rows with no history, such as a permission change. Never pass an SSN or an expunged value |
+| `history.write_history(session, ctx, entity, *, before, effective_at=None) -> HistoryRecord \| None` | `repo/history.py` | `before=None` for a new row. Writes nothing when nothing changed. Raises `ValueError` for a model with no history table |
+| `audit_log.write_audit_entry(session, ctx, action, entity, *, before=None, after=None, reason=None) -> AuditLogEntry` | `repo/audit_log.py` | Reads of private data and security events only. `action` is `<entity>.<verb>`. `before`/`after` are for security events on rows with no history, such as a permission change. Never pass an SSN or an expunged value |
 | `handler(name, *event_types)` | `events.py` | Decorator returning a frozen `Handler`; `name` is `<owning module>.<what it does>` and never changes while its deliveries exist |
 | `HandlerRegistry(handlers)` | `events.py` | Built by the Worker from a constant tuple; rejects duplicate names |
 | `deactivate_privileges(session, ctx, *, practitioner_id, reason, effective_at, note=None, remote_state_code=None) -> list[Privilege]` | `repo/cascade.py` | Deactivates every active privilege of the practitioner, or only those in one remote state, in the caller's transaction: status, reason, `deactivated_at` (`effective_at`), note, one history row and one `privilege.deactivated` event each. Already inactive privileges keep their first reason |
@@ -193,11 +193,11 @@ Implemented: the Worker process runs `dispatch_events` then `send_pending` until
 
 ### `.6` documents
 
-Builds on `require` (download permission, with record scoping in the query), `ChangeContext`, `history.write` (documents are part of the retained record), and `audit_log.write` (a staff download of a private document is a read that is audited).
+Builds on `require` (download permission, with record scoping in the query), `ChangeContext`, `history.write_history` (documents are part of the retained record), and `audit_log.write_audit_entry` (a staff download of a private document is a read that is audited).
 
 | Function | Module | Contract |
 |---|---|---|
-| `attach(session, ctx, document, *, owner_type, owner_id=None, owner_key=None) -> None` | `repo/document_owner.py` | Gives an unattached document to its owner in the caller's transaction and writes history; the caller emits its own event. Raises `ValueError` if the document is already attached. The caller checks its user may attach it, such as by having uploaded it |
+| `attach_document_to_owner(session, ctx, document, *, owner_type, owner_id=None, owner_key=None) -> None` | `repo/document_owner.py` | Gives an unattached document to its owner in the caller's transaction and writes history; the caller emits its own event. Raises `ValueError` if the document is already attached. The caller checks its user may attach it, such as by having uploaded it |
 | `get_storage` | `dependencies.py` | FastAPI dependency: the documents bucket (`Storage`), built once at start-up ([ADR-0017](../adrs/0017-s3-client.md)) |
 
 Implemented: upload, scan, scoped details, and download, as [Documents](documents.md) describes. `visible_to_practitioner`, `visible_to_state`, and `visible_to_commission` (`repo/document_scope.py`) are the scope conditions every document query uses.

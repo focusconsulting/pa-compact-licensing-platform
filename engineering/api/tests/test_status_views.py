@@ -148,7 +148,13 @@ async def test_an_action_against_the_privilege_encumbers_it_while_in_force(
     db_session, as_of, expected
 ):
     privilege = await make_issued_privilege(db_session)
-    await make_adverse_action(db_session, privilege, effective_until=date(2026, 12, 31))
+    # make_adverse_action starts the action on 1 July 2026 unless told otherwise.
+    await make_adverse_action(
+        db_session,
+        privilege,
+        effective_from=date(2026, 7, 1),
+        effective_until=date(2026, 12, 31),
+    )
 
     assert await _privilege_status(db_session, privilege.id, as_of) == (expected, None)
 
@@ -166,8 +172,11 @@ async def test_expired_takes_precedence_over_encumbered(db_session):
 async def test_an_action_against_the_license_reaches_privileges_only_through_deactivation(
     db_session,
 ):
-    # deactivate_privileges (repo/cascade.py) deactivates the privileges when a license is acted
-    # against; the status function does not work that out from the adverse action itself.
+    # An action against the qualifying license should end the PA's privileges. That is the job
+    # of deactivate_privileges (repo/cascade.py), which marks each privilege inactive when the
+    # action is reported. The status function only reads what is stored on the privilege, so on
+    # its own, with no deactivation recorded, it still reports the privilege as active. This
+    # test records the license action without running deactivate_privileges to show that.
     privilege = await make_issued_privilege(db_session)
     await _license_action(db_session, privilege)
 

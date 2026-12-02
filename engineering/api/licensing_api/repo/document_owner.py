@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from licensing_api.context import ChangeContext
 
 
-async def attach(
+async def attach_document_to_owner(
     session: AsyncSession,
     ctx: ChangeContext,
     document: Document,
@@ -40,4 +40,4 @@ async def attach(
     document.owner_id = owner_id
     document.owner_key = owner_key
     document.updated_by = ctx.user_id
-    await history.write(session, ctx, document, before=before)
+    await history.write_history(session, ctx, document, before=before)

@@ -84,7 +84,7 @@ def test_verify_token_wrong_signature_raises_401(jwks):
 
 
 def test_verify_token_wrong_token_use_raises_401(jwks, _private_key):
-    """access token instead of id token → AppError 401 InvalidToken."""
+    """A token whose ``token_use`` claim is ``access``, not ``id``, is refused with 401 InvalidToken."""
     token = jwt.encode(
         {
             'sub': str(uuid.uuid4()),
@@ -102,6 +102,28 @@ def test_verify_token_wrong_token_use_raises_401(jwks, _private_key):
     assert exc.value.status_code == 401
     assert exc.value.code == ErrorCode.InvalidToken
     assert 'Expected Cognito ID token' in exc.value.details
+
+
+def test_verify_token_unverified_email_raises_401(jwks, _private_key):
+    """An ID token for an email address Cognito has not verified is refused with 401 InvalidToken."""
+    token = jwt.encode(
+        {
+            'sub': str(uuid.uuid4()),
+            'email': 'x@x.com',
+            'email_verified': False,
+            'token_use': 'id',
+            'aud': _TEST_CLIENT_ID,
+        },
+        _private_key,
+        algorithm='RS256',
+        headers={'kid': _TEST_KID},
+    )
+    with patch('licensing_api.auth._get_jwks', return_value=jwks):
+        with pytest.raises(AppError) as exc:
+            _verify_token(token, _settings())
+    assert exc.value.status_code == 401
+    assert exc.value.code == ErrorCode.InvalidToken
+    assert 'Email is not verified' in exc.value.details
 
 
 def test_verify_token_rejects_hmac_signed_with_the_public_key(jwks, _private_key):
