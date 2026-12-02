@@ -32,6 +32,8 @@ locals {
   }
 
   # WAF logs carry every request header, so the ones that hold a session are blanked.
+  # Request sampling is off in every visibility_config below for the same reason: a sampled
+  # request keeps all its headers, and this redaction does not apply to samples.
   waf_redacted_headers = ["authorization", "cookie"]
 }
 
@@ -106,7 +108,7 @@ resource "aws_wafv2_web_acl" "cloudfront" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = "${local.waf_name}-cloudfront-rate-${rule.key}"
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -142,7 +144,7 @@ resource "aws_wafv2_web_acl" "cloudfront" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = "${local.waf_name}-cloudfront-${rule.value}"
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -167,14 +169,14 @@ resource "aws_wafv2_web_acl" "cloudfront" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${local.waf_name}-cloudfront-AWSManagedRulesKnownBadInputsRuleSet"
-      sampled_requests_enabled   = true
+      sampled_requests_enabled   = false
     }
   }
 
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = "${local.waf_name}-cloudfront"
-    sampled_requests_enabled   = true
+    sampled_requests_enabled   = false
   }
 }
 
@@ -206,14 +208,14 @@ resource "aws_wafv2_web_acl" "cognito" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${local.waf_name}-cognito-rate-sign-in"
-      sampled_requests_enabled   = true
+      sampled_requests_enabled   = false
     }
   }
 
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = "${local.waf_name}-cognito"
-    sampled_requests_enabled   = true
+    sampled_requests_enabled   = false
   }
 }
 
