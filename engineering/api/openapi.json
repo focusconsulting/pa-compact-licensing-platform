@@ -134,7 +134,7 @@
         "type": "string"
       },
       "ApplicationOut": {
-        "description": "A participation application as its PA sees it.\n\n``request_note`` is the SQL's latest request for information, and ``response_note`` the PA's reply.\nWhile the application waits on information, ``requested_at`` says when the SQL asked and\n``resubmit_by`` the last day it must have the answer (Rule 3 \u00a73.7(a)(1)).",
+        "description": "A participation application as its PA sees it.\n\n``request_note`` is the SQL's latest request for information, and ``response_note`` the PA's reply.\nWhile the application waits on information, ``requested_at`` says when the SQL asked,\n``resubmit_by`` the last day it must have the answer (Rule 3 \u00a73.7(a)(1)), and ``attestations``\nholds only what the PA accepted since the request reached them.",
         "examples": [
           {
             "attestations": [],

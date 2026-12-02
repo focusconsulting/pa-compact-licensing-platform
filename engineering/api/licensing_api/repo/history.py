@@ -51,6 +51,11 @@ class HistoryRecord(SQLModel):
     updated: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
     removed: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
 
+    @property
+    def took_effect_at(self) -> datetime:
+        """When the change took effect: ``effective_at``, or when it was recorded if that is unset."""
+        return self.effective_at or self.changed_at
+
 
 class PractitionerHistory(HistoryRecord, table=True):
     """Every change to a practitioner."""

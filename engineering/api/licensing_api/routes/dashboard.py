@@ -334,7 +334,7 @@ async def _application(
             ApplicationEvent(
                 kind=_kind(status, timeline, applied_before, row.changed_by == system_user),
                 status=status,
-                at=row.effective_at or row.changed_at,
+                at=row.took_effect_at,
                 note=_request_note(row) if status == ApplicationStatus.INFO_REQUESTED else None,
             )
         )
@@ -426,7 +426,7 @@ async def _privilege_history(
     """
     deactivations: list[tuple[date, str, str | None]] = [
         (
-            compact_date_at(row.effective_at or row.changed_at, time_zone),
+            compact_date_at(row.took_effect_at, time_zone),
             row.updated['administrator_status'],
             row.updated.get('deactivation_reason'),
         )
