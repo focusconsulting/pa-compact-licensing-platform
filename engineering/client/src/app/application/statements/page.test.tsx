@@ -12,6 +12,7 @@ import {
   application,
   failure,
   ok,
+  summaryLinks,
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
@@ -161,12 +162,26 @@ describe("the application's statements and submit step", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "2 answers need fixing" }),
-    ).toBeInTheDocument();
+      await summaryLinks("Complete these items to submit your application:"),
+    ).toEqual([
+      "Check the boxes to agree to the statements.",
+      "Type your full legal name to sign.",
+    ]);
     expect(
       screen.getByRole("group", { name: "Agree to the statements *" }),
-    ).toHaveAccessibleDescription("Tick the statements to agree to them");
-    expect(screen.getByText("Type your full name to sign")).toBeInTheDocument();
+    ).toHaveAccessibleDescription(
+      "Check the boxes to agree to the statements.",
+    );
+    await userEvent.click(
+      screen.getByRole("link", {
+        name: "Check the boxes to agree to the statements.",
+      }),
+    );
+    expect(
+      screen.getByRole("checkbox", {
+        name: "I hold a current NCCPA certification.",
+      }),
+    ).toHaveFocus();
     expect(await bodies(spy, ACCEPT)).toEqual([]);
     expect(await bodies(spy, SUBMIT)).toEqual([]);
     await expectNoAxeViolations(container);
@@ -186,14 +201,11 @@ describe("the application's statements and submit step", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "2 answers need fixing" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Tick the box to confirm you understand"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Tick the statement to agree to it"),
-    ).toBeInTheDocument();
+      await summaryLinks("Complete these items to submit your application:"),
+    ).toEqual([
+      "Check the box to confirm you understand the background check.",
+      "Check the box to agree to the sworn statement.",
+    ]);
   });
 
   it("checks what the PA already accepted, and accepts only what is new", async () => {

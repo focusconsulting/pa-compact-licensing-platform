@@ -12,6 +12,7 @@ import {
   failure,
   ok,
   profile,
+  summaryLinks,
   verifiedByKansas,
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
@@ -78,11 +79,11 @@ async function fillEverything() {
     await screen.findByRole("button", { name: "Start your application" }),
   );
   await userEvent.type(
-    await screen.findByRole("textbox", { name: "Address Line 1 *" }),
+    await screen.findByRole("textbox", { name: "Street address *" }),
     "100 Sample Street",
   );
   await userEvent.type(
-    screen.getByRole("textbox", { name: "City or town *" }),
+    screen.getByRole("textbox", { name: "City *" }),
     "Sample City",
   );
   await userEvent.selectOptions(
@@ -528,17 +529,18 @@ describe("the application's first step", () => {
       await screen.findByRole("button", { name: "Continue" }),
     );
 
-    expect(
-      await screen.findByRole("heading", { name: "3 answers need fixing" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Enter your license number")).toBeInTheDocument();
-    expect(
-      screen.getByText("Enter your license expiration date"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Enter your date of birth")).toBeInTheDocument();
+    expect(await summaryLinks("Complete these items to continue:")).toEqual([
+      "Enter your license number.",
+      "Enter your license expiration date.",
+      "Enter your date of birth.",
+    ]);
     expect(
       screen.getByRole("textbox", { name: "License number *" }),
-    ).toHaveAccessibleDescription("Enter your license number");
+    ).toHaveAccessibleDescription("Enter your license number.");
+    await userEvent.click(
+      screen.getByRole("link", { name: "Enter your date of birth." }),
+    );
+    expect(document.activeElement).toHaveAttribute("id", "dateOfBirthMonth");
     expect(await bodies(spy, "PATCH /api/me/profile")).toEqual([]);
     await expectNoAxeViolations(container);
   });
@@ -552,16 +554,17 @@ describe("the application's first step", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "9 answers need fixing" }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText("Select your state")).toHaveLength(2);
-    expect(screen.getByText("Enter your address line 1")).toBeInTheDocument();
-    expect(screen.getByText("Enter your city or town")).toBeInTheDocument();
-    expect(screen.getByText("Enter your ZIP code")).toBeInTheDocument();
-    expect(
-      screen.getByText("Enter your NCCPA certification number"),
-    ).toBeInTheDocument();
+    expect(await summaryLinks("Complete these items to continue:")).toEqual([
+      "Enter your street address.",
+      "Enter your city.",
+      "Select your state.",
+      "Enter your ZIP code.",
+      "Select your state.",
+      "Enter your license number.",
+      "Enter your license expiration date.",
+      "Enter your date of birth.",
+      "Enter your NCCPA certification number.",
+    ]);
   });
 
   it("asks only for what a resubmission still lets the PA change", async () => {
@@ -598,10 +601,9 @@ describe("the application's first step", () => {
       await screen.findByRole("button", { name: "Continue" }),
     );
 
-    expect(
-      await screen.findByRole("heading", { name: "1 answer needs fixing" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Enter your date of birth")).toBeInTheDocument();
+    expect(await summaryLinks("Complete these items to continue:")).toEqual([
+      "Enter your date of birth.",
+    ]);
   });
 
   it("asks for a last name when another name has only a first name", async () => {
@@ -615,13 +617,13 @@ describe("the application's first step", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "1 answer needs fixing" }),
-    ).toBeInTheDocument();
+    expect(await summaryLinks("Complete these items to continue:")).toEqual([
+      "Enter a last name for the other name, or leave the other name blank.",
+    ]);
     expect(
       screen.getByRole("textbox", { name: /^Last name/ }),
     ).toHaveAccessibleDescription(
-      "Enter a last name for the other name, or leave the other name blank",
+      "Enter a last name for the other name, or leave the other name blank.",
     );
     expect(await bodies(spy, "PATCH /api/me/profile")).toEqual([]);
   });
