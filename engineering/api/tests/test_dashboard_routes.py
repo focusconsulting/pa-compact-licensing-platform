@@ -296,6 +296,44 @@ def test_a_resubmit_and_the_pa_s_withdrawal_are_told_apart(
     assert application['resubmit_by'] is None
 
 
+def test_each_request_keeps_its_own_note_even_when_the_words_repeat(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    notes = ['Upload your NCCPA certificate.', 'Upload your NCCPA certificate.', 'Sign page 2.']
+
+    async def _make():
+        application = await _sent(route_db_session, practitioner)
+        for i, note in enumerate(notes):
+            if i:
+                await _step(
+                    route_db_session,
+                    application,
+                    ApplicationStatus.SUBMITTED,
+                    EventType.APPLICATION_RESUBMITTED,
+                    user_id=practitioner.user_id,
+                )
+            await _step(
+                route_db_session,
+                application,
+                ApplicationStatus.INFO_REQUESTED,
+                EventType.APPLICATION_INFO_REQUESTED,
+                request_note=note,
+            )
+
+    _call(client, _make)
+
+    [application] = _dashboard(client, auth_header, email)['applications']
+    assert [(e['kind'], e['note']) for e in application['timeline']] == [
+        ('applied', None),
+        ('info_requested', notes[0]),
+        ('resubmitted', None),
+        ('info_requested', notes[1]),
+        ('resubmitted', None),
+        ('info_requested', notes[2]),
+    ]
+
+
 def test_a_later_application_is_applied_again_and_the_deadline_withdraws(
     client, auth_header, route_db_session, pa
 ):

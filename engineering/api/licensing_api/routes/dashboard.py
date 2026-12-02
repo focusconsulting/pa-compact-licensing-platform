@@ -337,9 +337,7 @@ async def _application(
                 kind=_kind(status, timeline, applied_before, row.changed_by == system_user),
                 status=status,
                 at=row.effective_at or row.changed_at,
-                note=updated.get('request_note')
-                if status == ApplicationStatus.INFO_REQUESTED
-                else None,
+                note=_request_note(row) if status == ApplicationStatus.INFO_REQUESTED else None,
             )
         )
     denial = (
@@ -365,6 +363,15 @@ async def _application(
         else None,
         timeline=timeline,
     )
+
+
+def _request_note(row: ParticipationApplicationHistory) -> str | None:
+    """The note as this step left it, so each request keeps its own note.
+
+    ``updated`` holds only what changed: a request that repeats the last note's words has the note in ``previous``.
+    """
+    after = {**(row.previous or {}), **(row.updated or {})}
+    return None if 'request_note' in (row.removed or {}) else after.get('request_note')
 
 
 def _kind(
