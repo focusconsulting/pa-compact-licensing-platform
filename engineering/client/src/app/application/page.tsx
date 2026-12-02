@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
 import { DateFields } from "src/components/DateFields";
+import ErrorSummary from "src/components/ErrorSummary";
 import {
   FilePickerField,
   UploadedDocument,
@@ -79,6 +80,24 @@ const REQUIRED = [
 type Required = (typeof REQUIRED)[number];
 /** A required answer that's missing, or another name given without its last name. */
 type Fixable = Required | "otherLastName";
+/** The order the questions come in on the page, which the error summary keeps. */
+const ON_PAGE: Fixable[] = [
+  "residenceLine1",
+  "residenceCity",
+  "residenceRegion",
+  "residenceZip",
+  "sqlStateCode",
+  "licenseNumber",
+  "licenseExpires",
+  "dateOfBirth",
+  "otherLastName",
+  "nccpa",
+];
+/** A date question's summary link goes to its month. */
+const DATES: Partial<Record<Fixable, string>> = {
+  licenseExpires: "licenseExpiresMonth",
+  dateOfBirth: "dateOfBirthMonth",
+};
 
 interface Loaded {
   application?: Application;
@@ -281,7 +300,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
     if (!fixedOtherNames && otherName && !values.otherLastName.trim()) {
       found.push("otherLastName");
     }
-    setMissing(found);
+    setMissing(ON_PAGE.filter((field) => found.includes(field)));
     if (found.length === 0) void save(values);
   };
 
@@ -290,9 +309,12 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
       <Form onSubmit={submit} large noValidate>
         <PageHeading title={t(asked ? "update.title" : "start.title")} />
         {missing.length > 0 && (
-          <AlertBanner
-            type="error"
-            heading={t("fix.count", { count: missing.length })}
+          <ErrorSummary
+            heading={t("fix.continue")}
+            items={missing.map((field) => ({
+              id: DATES[field] ?? field,
+              message: t(`fix.${field}`),
+            }))}
           />
         )}
         {asked ? (
@@ -339,7 +361,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           <span className="usa-hint">{t("start.residenceHint")}</span>
           <TextField
             id="residenceLine1"
-            label={t("address:fields.address.address1Title")}
+            label={t("start.streetAddress")}
             error={fix("residenceLine1")}
           />
           <TextField
@@ -349,7 +371,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           />
           <TextField
             id="residenceCity"
-            label={t("address:fields.address.cityTitle")}
+            label={t("start.city")}
             error={fix("residenceCity")}
           />
           <SelectField
@@ -523,9 +545,9 @@ function StartPage() {
           return;
         }
         if (application) nameOfState(states, application.sql_state_code);
-        for (const { state_code } of Object.values(profile.verified)) {
-          nameOfState(states, state_code);
-        }
+        Object.values(profile.verified).forEach((v) =>
+          nameOfState(states, v.state_code),
+        );
         const [upload] =
           application?.status === "info_requested"
             ? await loadUnattached()

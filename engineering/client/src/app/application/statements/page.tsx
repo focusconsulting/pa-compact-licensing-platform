@@ -8,6 +8,7 @@ import { FormProvider, UseFormReturn, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
+import ErrorSummary from "src/components/ErrorSummary";
 import PageHeading from "src/components/PageHeading";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import StepIndicator from "src/components/StepIndicator";
@@ -164,6 +165,13 @@ function StatementsForm({
 
   const fix = (key: Missing) =>
     missing.includes(key) ? t(MESSAGES[key]) : undefined;
+  /** The input each summary link goes to: the first box of a group. */
+  const inputs: Record<Missing, string> = {
+    statements: `statement-${statements[0].code}`,
+    backgroundCheck: `statement-${BACKGROUND_CHECK}`,
+    sworn: `statement-${SWORN}`,
+    swornName: "swornName",
+  };
 
   const check = (event: FormEvent) => {
     event.preventDefault();
@@ -183,9 +191,12 @@ function StatementsForm({
       <Form onSubmit={check} large noValidate>
         <PageHeading title={t("statements.title")} />
         {missing.length > 0 && (
-          <AlertBanner
-            type="error"
-            heading={t("fix.count", { count: missing.length })}
+          <ErrorSummary
+            heading={t("fix.submit")}
+            items={missing.map((key) => ({
+              id: inputs[key],
+              message: t(MESSAGES[key]),
+            }))}
           />
         )}
         {resubmitting && <p>{t("statements.resubmitIntro")}</p>}

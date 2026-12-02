@@ -19,7 +19,7 @@ test("A PA applies to join, signs the statements, and sees their application und
   });
 
   await test.step("Step 1 keeps their profile, and asks for their state and license", async () => {
-    await expect(page.getByRole("textbox", { name: /Address Line 1/ })).toHaveValue(
+    await expect(page.getByRole("textbox", { name: /Street address/ })).toHaveValue(
       "100 Sample Street",
     );
     await page.getByRole("combobox", { name: "State *", exact: true }).selectOption("KS");
