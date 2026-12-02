@@ -126,7 +126,8 @@ On branch `fix/SCRUM-212-csg-pr5-feedback` (#274):
   - No flow documents are delivered; the tests that read them are in
     `engineering/api/tests/flows/`, which is excluded.
   - How the data model diagram is kept current is undecided. A generator script was written
-    and deliberately left out; it is in commit `b5ddf7a`'s parent history on #270's branch.
+    and deliberately left out; it is at `engineering/api/scripts/schema_diagram.py` in commit
+    `b5ddf7a` on `main`, and removed by `4f92fbe`.
   - The `__tablename__` comment on every model stays.
 - **Left for later from CodeRabbit's review of CSG #4**, with no tickets yet: alarms silent
   after a failed resume; the VPC origin when the load balancer is replaced; the Cognito
