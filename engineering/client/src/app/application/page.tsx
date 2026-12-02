@@ -82,7 +82,7 @@ function defaults({ application, profile }: Loaded): StartValues {
   };
 }
 
-/** A detail the state verified: shown, not editable (PR1). */
+/** A detail the state verified: shown, not editable. */
 function Fixed({ label, value }: { label: string; value: string }) {
   return (
     <div className="margin-top-3">
@@ -92,7 +92,7 @@ function Fixed({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Step 1 of the application (B2): where the PA lives, their state of qualifying license, their license, and details. */
+/** Step 1 of the application: where the PA lives, their state of qualifying license, their license, and details. */
 function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   const { t } = useTranslation(["application", "address", "basic", "status"]);
   const router = useRouter();
@@ -294,7 +294,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   );
 }
 
-/** Before step 1 (B1j): how joining works, and what to have ready. */
+/** Before step 1: how joining works, and what to have ready. */
 function Intro({ onStart }: { onStart: () => void }) {
   const { t } = useTranslation("application");
   const steps = ["step1", "step2", "step3", "step4"] as const;

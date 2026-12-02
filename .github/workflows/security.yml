@@ -1,6 +1,6 @@
 name: Security
 
-# Fails a pull request on any medium, high, or critical finding (SCRUM-75). No path
+# Fails a pull request on any medium, high, or critical finding. No path
 # filter: a new advisory can fail an unchanged dependency, so this runs on every PR,
 # on main, and daily. The scans other than CodeQL are recipes in the root justfile,
 # so `just security` checks locally what this checks. Accepted findings are listed in
@@ -36,7 +36,8 @@ jobs:
           build-mode: none
           queries: security-extended
 
-      # A pull request from a fork gets a read-only token, so its results stay in the run.
+      # A pull request from a fork gets a read-only token, so its results are not uploaded
+      # to GitHub code scanning; they are only checked by the next step.
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}

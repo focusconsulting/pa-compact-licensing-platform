@@ -1,4 +1,4 @@
-"""The persona namespaces every ``/api`` route lives under (backlog D3, F-03).
+"""The persona namespaces every ``/api`` route lives under.
 
 A resource module's router carries no namespace; it is listed here under the
 namespace of the people who call it. ``tests/test_route_access.py`` holds each
@@ -38,9 +38,8 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
 
 # A 422 carries ErrorResponse (errors.validation_error_handler), not FastAPI's default body.
 api = APIRouter(prefix='/api', responses={422: {'model': ErrorResponse}})
-# If we decide to exclude /health routes from /api, that is make them private,
-# include the health.router directly to app. Then update the paths in
-# infrastructure/iac/components/app/opentofu/ecs.tf
+# To serve the health routes outside /api, include health.router on the app directly and update
+# the health check paths in engineering/infrastructure/iac/components/app/opentofu/ecs.tf.
 api.include_router(health.router)
 for prefix, routers in NAMESPACES.items():
     for router in routers:

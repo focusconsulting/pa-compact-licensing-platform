@@ -1,7 +1,7 @@
 """The PA's own profile: the parts of the uniform data set the application's first step collects (Rule 4 §4.3(c)).
 
-Each change writes history and ``practitioner.profile_changed``, and records the PA as the
-group's ``entered_by``; a state's verification stamp stays.
+Each change writes history and the ``practitioner.profile_changed`` event, and records that
+the PA entered the group of fields that changed; a state's verification of that group stays.
 """
 
 from __future__ import annotations
@@ -44,8 +44,9 @@ _GROUPS = {
     'certification': ('nccpa_certification_number',),
 }
 
-# Once a state stamps these groups, only it changes them; the PA keeps changing their address
-# (Rule 4 §4.3(c) is the state's to verify and submit, §4.3(e) has the PA report address changes).
+# Once a state has verified these groups, only the state changes them. The PA can still change
+# their address: under Rule 4 §4.3(c) the state verifies and submits the data, and under §4.3(e)
+# the PA reports address changes.
 _FIXED_ONCE_VERIFIED = {
     'identity': ('date_of_birth', 'other_names'),
     'certification': ('nccpa_certification_number',),
@@ -200,7 +201,7 @@ async def _changes_to_verified(
     """The verified fields ``body`` would change.
 
     Sending a verified field's current value is not a change, and filling in one that is empty is
-    allowed: a state's import can stamp a group before every field in it is known.
+    allowed: a state's import can mark a group verified before every field in it is known.
     """
     changed = []
     for field in _verified_fields(practitioner):

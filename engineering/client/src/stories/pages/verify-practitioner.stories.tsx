@@ -11,7 +11,7 @@ const meta: Meta<typeof Practitioner> = {
 export default meta;
 type Story = StoryObj<typeof Practitioner>;
 
-/** V3: the API's example PA, served by the Prism mock, reached from a search. */
+/** The API's example PA, served by the Prism mock, reached from a search. */
 export const FromResults: Story = {
   parameters: {
     nextjs: {

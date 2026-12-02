@@ -1,7 +1,7 @@
 name: Pause or resume
 
-# `just pause <env>` or `just resume <env>` (engineering/infrastructure/justfile), through
-# the environment's GitHub Environment and its apply role, as deploy.yml does. It shares
+# Runs `just pause <env>` or `just resume <env>` (engineering/infrastructure/justfile) in
+# the environment's GitHub Environment, with its apply role, as deploy.yml does. It shares
 # deploy.yml's concurrency group, so a pause never runs alongside a deploy.
 on:
   workflow_dispatch:

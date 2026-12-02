@@ -68,7 +68,7 @@ Every US jurisdiction: the 50 states, DC, and five territories. Membership and g
 | `is_member` | BOOLEAN | A participating state |
 | `member_effective_on` | DATE, NULL | When membership took effect |
 | `is_live` | BOOLEAN | Accepting applications; only a member can be live |
-| `practice_requirements_url` | TEXT, NULL | Shown to PAs choosing states (S-01) |
+| `practice_requirements_url` | TEXT, NULL | Shown to PAs choosing states |
 | `jurisprudence_requirement`, `supervision_agreement_requirement`, `prescriptive_authority_requirement`, `other_compliance_requirement` | TEXT, CHECK | `none`, `attestation`, or `proof_upload`: what the state requires before issuing (Rule 3 §3.4(c)(3)–(6)) |
 
 Configuration changes are kept in `states_history`, keyed by `state_code` (states have no numeric id), and events and audit rows about a state use `aggregate_key` / `entity_key`. A state's practice-requirements document is a `documents` row with `owner_type = 'state'` and `owner_key` set to the code.

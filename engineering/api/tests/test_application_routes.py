@@ -1,4 +1,4 @@
-"""A PA's application routes: draft, save, attestations, submit, resubmit, withdraw (SCRUM-111)."""
+"""A PA's application routes: draft, save, attestations, submit, resubmit, withdraw."""
 
 from datetime import datetime, timezone
 from uuid import UUID, uuid4

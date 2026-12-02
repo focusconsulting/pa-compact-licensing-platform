@@ -27,8 +27,9 @@ from tests.factories import (
 
 _BUCKET = TEST_SETTINGS.s3_documents_bucket
 
-# Who sees each document, by the callers _world creates. The PA's SQL is KS and they hold a
-# privilege in OK; OK reported the adverse action and CO the SII report. MO holds nothing.
+# Who sees each document, by the callers _world creates. The PA's state of qualifying license is
+# KS and they hold a privilege in OK; OK reported the adverse action and CO the report of
+# significant investigative information. MO holds nothing.
 _EXPECTED = {
     'practitioner': {'pa', 'KS', 'OK', 'commission'},
     'application': {'pa', 'KS', 'commission'},

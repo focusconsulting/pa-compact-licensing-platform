@@ -653,7 +653,7 @@ export interface components {
       | "superseded";
     /**
      * ApplicationSubmit
-     * @description The sworn statement (Q-06), and the PA's unattached uploads to send with the application.
+     * @description The sworn statement, and the PA's unattached uploads to send with the application.
      * @example {
      *       "document_ids": [],
      *       "sworn": true,

@@ -16,7 +16,7 @@ export interface CardActionMenuProps {
 
 /**
  * The staff actions on a license or privilege card, such as Deactivate or
- * Report discipline (crosswalk §4.7). USWDS has no menu, so this is a
+ * Report discipline. USWDS has no menu, so this is a
  * disclosure: a button that shows and hides a list of buttons.
  */
 export default function CardActionMenu({
