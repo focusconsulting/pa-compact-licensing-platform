@@ -107,7 +107,7 @@ function Fixed({ label, value }: { label: string; value: string }) {
 }
 
 /** What the state asked for, when, and by when to resubmit (B14). */
-function Request({
+function InformationRequest({
   application,
   state,
 }: {
@@ -214,7 +214,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
         {asked ? (
           <>
             <PageHeading title={t("update.title")} />
-            <Request application={application} state={state} />
+            <InformationRequest application={application} state={state} />
           </>
         ) : (
           <PageHeading title={t("start.title")} intro={t("start.intro")} />
