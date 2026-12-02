@@ -1,4 +1,4 @@
-"""The Worker process: runs the dispatcher until it is told to stop (D8)."""
+"""The Worker process: runs the dispatcher until it is told to stop."""
 
 import asyncio
 import logging
@@ -140,7 +140,8 @@ async def test_scans_and_deliveries_never_wait_on_each_other(
         return 0
 
     async def step(*args: object, **kwargs: object) -> int:
-        # Twice: one run could come before the stuck step in a shared loop.
+        # Waits for a second run: if both steps shared one loop, this step could still run once
+        # before the stuck step blocked the loop.
         nonlocal runs
         runs += 1
         if runs == 2:

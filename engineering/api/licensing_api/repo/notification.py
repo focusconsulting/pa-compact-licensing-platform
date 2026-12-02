@@ -27,7 +27,7 @@ class NotificationStatus(StrEnum):
 
 
 class Notification(AuditColumns, table=True):
-    """An email the worker sends; requests only write the row (D7).
+    """An email the worker sends; requests only write the row.
 
     ``idempotency_key`` makes a repeated request send once. ``sent_at`` is set
     exactly when ``status`` is ``sent`` (``chk_notifications_sent_at``).
@@ -64,12 +64,12 @@ async def notify(
     context: Mapping[str, Any],
     idempotency_key: str,
 ) -> Notification:
-    """Queue one email for the Worker to send (D7), in the caller's transaction.
+    """Queue one email for the Worker to send, in the caller's transaction.
 
     A repeated ``idempotency_key`` queues nothing and returns the row already queued
     under it, so a handler that runs twice sends once. The address is copied now: the
     rules send to "the e-mail address currently on-file" (Rule 3 §3.5(b)). Called by
-    event handlers, not by routes (FLOW-07).
+    event handlers, not by routes.
     """
     statement = (
         insert(Notification)

@@ -1,6 +1,6 @@
--- Migration: the attestations catalogue, and what a PA accepted on an application (SCRUM-110)
+-- Migration: the attestations catalogue, and what a PA accepted on an application
 -- Created: 2026-11-12
--- Backlog: L-03; Rule 3 §3.3(a), §3.4(a), §3.4(c)
+-- Rules: Rule 3 §3.3(a), §3.4(a), §3.4(c)
 
 -- A wording change is a new version, so an acceptance always names the text the PA read.
 CREATE TABLE attestations (
@@ -76,8 +76,8 @@ CREATE TRIGGER trg_participation_application_attestations_append_only
     BEFORE UPDATE OR DELETE ON participation_application_attestations
     FOR EACH ROW EXECUTE FUNCTION prevent_mutation();
 
--- Drafted from Rule 3 and the model legislation; Commission legal signs off (Q-06).
--- A state's jurisprudence attestation is added when the state configures one (SCRUM-190).
+-- Drafted from Rule 3 and the model legislation; the wording awaits the Commission's legal
+-- review. A state's jurisprudence attestation is added when the state configures one.
 INSERT INTO attestations (code, version, applies_to, sort_order, text, created_by)
 SELECT a.code, 1, a.applies_to, a.sort_order, a.text, u.id
 FROM (VALUES

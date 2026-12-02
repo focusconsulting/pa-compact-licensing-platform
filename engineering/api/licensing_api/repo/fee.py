@@ -12,7 +12,8 @@ from licensing_api.repo.base import AuditColumns
 class FeeType(StrEnum):
     """What a fee is charged for (``fee_type``)."""
 
-    # The SQL and Commission fees to apply for participation (Rule 3 §3.4(a)(7)).
+    # The fees the state of qualifying license and the Commission charge to apply for
+    # participation (Rule 3 §3.4(a)(7)).
     PARTICIPATION = 'participation'
     # The remote state and Commission fees per privilege (Rule 3 §3.4(c)(4)).
     PRIVILEGE = 'privilege'
@@ -20,7 +21,7 @@ class FeeType(StrEnum):
 
 
 class Fee(AuditColumns, table=True):
-    """One amount in the fee schedule. Owner: epic 7 (S-01 writes it); read by epics 8 and 9.
+    """One amount in the fee schedule.
 
     ``state_code`` NULL is the Commission's own fee of that type. Amounts are never
     edited: a new amount is a new row with a later ``effective_from``, and the one

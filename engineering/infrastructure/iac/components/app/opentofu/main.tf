@@ -41,25 +41,13 @@ terraform {
   backend "s3" {}
 }
 
-# All Focus accounts are setup with a default VPC and this module will use that.
-# The VPC's characteristics (e.g. vpc id, subnet cidrs, ...) can be read from the
-# state bucket.
-data "terraform_remote_state" "network" {
-  backend = "s3"
-  config = {
-    bucket = var.tf_state_bucket
-    key    = var.network_state_key
-    region = var.aws_region
-  }
-}
-
 locals {
   # Cognito URLs, if not defined, default to the CloudFront URL.
   cognito_callback_url = coalesce(var.cognito_callback_url, "https://${var.dns_name}")
   cognito_logout_url   = coalesce(var.cognito_logout_url, "https://${var.dns_name}")
 
   # Derive the Route 53 hosted zone name by dropping the first DNS label from dns_name.
-  # e.g. "site.dev-pacompact.aws.focusconsulting.io" → "dev-pacompact.aws.focusconsulting.io"
+  # e.g. "site.staging.example.org" → "staging.example.org"
   hosted_zone_name   = join(".", slice(split(".", var.dns_name), 1, length(split(".", var.dns_name))))
   db_name            = "licensing"
   db_master_username = "postgres"

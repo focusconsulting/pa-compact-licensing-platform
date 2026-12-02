@@ -18,7 +18,7 @@ class User(SQLModel, table=True):
     """A person who can sign in, or the system user that workers and jobs write as.
 
     ``permissions`` maps a state code to the permissions held there, for example
-    ``{"KS": ["write", "read_private"]}`` (D5).
+    ``{"KS": ["write", "read_private"]}``.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.

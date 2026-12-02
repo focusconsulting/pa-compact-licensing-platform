@@ -1,4 +1,4 @@
-"""Scheduled jobs: each run is recorded and logged with its outcome, which alarms watch (D8)."""
+"""Scheduled jobs: each run is recorded and logged with its outcome, which alarms watch."""
 
 import logging
 import re

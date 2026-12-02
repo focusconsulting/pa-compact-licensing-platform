@@ -1,4 +1,4 @@
-"""The attestations catalogue: its seed, its current versions, and what an application accepted (SCRUM-110)."""
+"""The attestations catalogue: its seed, its current versions, and what an application accepted."""
 
 import pytest
 from sqlalchemy import text

@@ -4,8 +4,9 @@
 user pool, so the app signs in with no AWS account. It is local tooling and is
 never deployed.
 
-cognito-local has no SRP, so locally the client signs in with
-`USER_PASSWORD_AUTH`, set by `NEXT_PUBLIC_COGNITO_AUTH_FLOW` in
+cognito-local does not support Secure Remote Password (SRP) sign-in, so
+locally the client signs in with `USER_PASSWORD_AUTH`, set by
+`NEXT_PUBLIC_COGNITO_AUTH_FLOW` in
 `engineering/client/.env`. Deployed clients leave it unset and use SRP, the
 only flow the deployed app client allows
 ([ADR-0010](../../adrs/0010-local-sign-in-uses-password-auth.md)).
