@@ -115,11 +115,7 @@ describe("the application's statements and submit step", () => {
         application({
           status: "info_requested",
           requested_at: "2026-10-19T15:00:00Z",
-          attestations: ATTESTATIONS.map((a) => ({
-            code: a.code,
-            version: a.version,
-            accepted_at: "2026-10-14T15:00:00Z",
-          })),
+          attestations: [],
         }),
       ]),
       "GET /api/me/documents/unattached": ok([{ id: "d1" }]),
