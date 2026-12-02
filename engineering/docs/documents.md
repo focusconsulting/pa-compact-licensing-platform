@@ -18,7 +18,7 @@ one a state submits (Rule 4 §4.3(e)(4)). A document is never deleted.
    clean file starts like its type, and records `clean`, `infected`, or `error`
    with that version. No result within 15 minutes is `error`. Event:
    `document.scanned`. Log: `Document scanned` with `outcome` and `reason`.
-3. **Attach.** The feature that owns the record calls `attach()` in its own
+3. **Attach.** The feature that owns the record calls `attach_document_to_owner()` in its own
    transaction. A document is attached once and never moves.
 4. **Download.** `GET .../documents/{id}/download` returns a link valid for one
    minute to the scanned version, saved as a file. Anything but `clean` is

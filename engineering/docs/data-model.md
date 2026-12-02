@@ -92,7 +92,7 @@ The `conviction` denial reason names a category, not a record; whether naming it
 
 ### `audit_log`
 
-A staff read of private data or a security event, such as a permission change; changes to records are in history, not here. Append-only (ADR-0008); written with `audit_log.write` ([platform contract](platform-contract.md)). Tier: internal; readable by `compact_admin` and `admin`.
+A staff read of private data or a security event, such as a permission change; changes to records are in history, not here. Append-only (ADR-0008); written with `audit_log.write_audit_entry` ([platform contract](platform-contract.md)). Tier: internal; readable by `compact_admin` and `admin`.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -376,7 +376,7 @@ A report that significant investigative information exists (Rule 4 §4.4(c)–(d
 
 ### History tables
 
-`practitioners_history`, `qualifying_licenses_history`, `participation_applications_history`, `fees_history`, `privilege_requests_history`, `privileges_history`, `adverse_actions_history`, and `sii_reports_history`, plus `states_history`, which has `state_code` in place of `entity_id`. Columns: `entity_id`, `changed_at`, `changed_by`, `effective_at`, and `previous`, `updated`, `removed` as JSONB. Append-only (ADR-0008). Written with `history.write` ([platform contract](platform-contract.md)). Tier: the same as the entity's, since history copies its values.
+`practitioners_history`, `qualifying_licenses_history`, `participation_applications_history`, `fees_history`, `privilege_requests_history`, `privileges_history`, `adverse_actions_history`, and `sii_reports_history`, plus `states_history`, which has `state_code` in place of `entity_id`. Columns: `entity_id`, `changed_at`, `changed_by`, `effective_at`, and `previous`, `updated`, `removed` as JSONB. Append-only (ADR-0008). Written with `history.write_history` ([platform contract](platform-contract.md)). Tier: the same as the entity's, since history copies its values.
 
 ## Computed status
 

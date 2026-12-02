@@ -8,10 +8,12 @@ from sqlalchemy.orm import ORMExecuteState, Session
 
 
 class RecordGuard:
-    """Watches one session; ``violations`` names each commit that wrote history and no event.
+    """Checks that every change to a record is announced with an event.
 
-    A history row is how every write shows it changed a record, so a commit with
-    one and no ``domain_events`` row is a change no handler will ever see.
+    It watches one session. Each time the session commits a history row without also writing
+    a ``domain_events`` row, it adds a line to ``violations``. A history row is how every
+    write shows it changed a record, so a commit with one and no event is a change that no
+    handler will ever see.
     """
 
     def __init__(self, session: AsyncSession) -> None:

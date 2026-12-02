@@ -30,6 +30,7 @@ class User(SQLModel, table=True):
     given_name: str | None
     family_name: str | None
     role: str
+    # The state a staff member works for; None for a PA and for Commission users.
     # users and states reference each other (states.created_by); use_alter breaks the cycle
     # so SQLAlchemy can still order inserts.
     state_code: str | None = Field(

@@ -191,7 +191,7 @@ async def save_my_profile(
     if names_changed:
         practitioner.identity_entered_by = ctx.user_id
     practitioner.updated_by = ctx.user_id
-    recorded = await history.write(session, ctx, practitioner, before=before)
+    recorded = await history.write_history(session, ctx, practitioner, before=before)
     if recorded is not None or names_changed:
         await emit(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
     await session.commit()
@@ -264,7 +264,7 @@ async def _replace_other_names(
             snapshot = history.snapshot(name)
             name.removed_at = utc_now()
             name.updated_by = ctx.user_id
-            await history.write(session, ctx, name, before=snapshot)
+            await history.write_history(session, ctx, name, before=snapshot)
             changed = True
     for name in wanted:
         if _key(name) not in kept_keys:
@@ -275,7 +275,7 @@ async def _replace_other_names(
                 **name.model_dump(),
             )
             session.add(row)
-            await history.write(session, ctx, row, before=None)
+            await history.write_history(session, ctx, row, before=None)
             changed = True
     return changed
 

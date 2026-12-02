@@ -98,7 +98,7 @@ async def _check_one(
         document.scan_checked_at = now
         document.scanned_version_id = current.version_id if current else None
         document.updated_by = ctx.user_id
-        await history.write(session, ctx, document, before=before)
+        await history.write_history(session, ctx, document, before=before)
         await emit(session, ctx, EventType.DOCUMENT_SCANNED, document, {'scan_status': status})
         duration_ms = round((time.monotonic() - started) * 1000)
         logger.info(

@@ -190,6 +190,7 @@ def auth_header(_private_key) -> Callable[[str], dict]:
                 'sub': str(uuid.uuid5(uuid.NAMESPACE_URL, email)),
                 'email': email,
                 'token_use': 'id',
+                'email_verified': True,
                 'aud': _TEST_CLIENT_ID,
             },
             _private_key,

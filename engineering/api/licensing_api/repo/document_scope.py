@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, exists, or_, select, true
+from sqlalchemy.orm import Mapped
 from sqlmodel import col
 
 from licensing_api.repo.adverse_action import AdverseAction
@@ -21,8 +22,13 @@ from licensing_api.repo.sii_report import SiiReport
 
 
 def visible_to_practitioner(practitioner_id: int | None, user_id: int) -> ColumnElement[bool]:
-    """A PA's own record: their practitioner, applications, and privilege requests, and what they
-    uploaded that is not attached yet. Never adverse-action or SII documents (ML §8.C)."""
+    """The documents a PA may see: those of their practitioner record, applications, and privilege
+    requests, and what they uploaded that is not attached yet. Never adverse-action or SII
+    documents (ML §8.C).
+
+    ``practitioner_id`` is None for a user who has no practitioner record yet. They see only
+    their own unattached uploads.
+    """
     unattached = and_(col(Document.owner_type).is_(None), col(Document.created_by) == user_id)
     if practitioner_id is None:
         return unattached
@@ -68,7 +74,7 @@ def visible_to_state(state_code: str) -> ColumnElement[bool]:
         ),
         and_(
             col(Document.owner_type) == DocumentOwnerType.PRACTITIONER,
-            _holds(col(Document.owner_id), state_code),
+            _holds_license_or_privilege_in_state(col(Document.owner_id), state_code),
         ),
         _owned_by(
             DocumentOwnerType.PARTICIPATION_APPLICATION,
@@ -85,7 +91,9 @@ def visible_to_state(state_code: str) -> ColumnElement[bool]:
             AdverseAction,
             or_(
                 col(AdverseAction.reporting_state_code) == state_code,
-                _holds(col(AdverseAction.practitioner_id), state_code),
+                _holds_license_or_privilege_in_state(
+                    col(AdverseAction.practitioner_id), state_code
+                ),
             ),
         ),
         _owned_by(
@@ -93,7 +101,7 @@ def visible_to_state(state_code: str) -> ColumnElement[bool]:
             SiiReport,
             or_(
                 col(SiiReport.reporting_state_code) == state_code,
-                _holds(col(SiiReport.practitioner_id), state_code),
+                _holds_license_or_privilege_in_state(col(SiiReport.practitioner_id), state_code),
             ),
         ),
     )
@@ -113,19 +121,25 @@ def _owned_by(
     )
 
 
-def _holds(practitioner_id: Any, state_code: str) -> ColumnElement[bool]:
+def _holds_license_or_privilege_in_state(
+    practitioner_id_column: Mapped[int] | Mapped[int | None], state_code: str
+) -> ColumnElement[bool]:
     """Whether the PA holds a qualifying license or a privilege in the state, as
-    ``notifications.recipients.states_holding`` counts it."""
+    ``notifications.recipients.states_holding`` counts it.
+
+    ``practitioner_id_column`` is the column of the outer query that holds the PA's ID, not
+    one ID: the condition is evaluated for each row of that query.
+    """
     return or_(
         exists(
             select(1).where(
-                col(QualifyingLicense.practitioner_id) == practitioner_id,
+                col(QualifyingLicense.practitioner_id) == practitioner_id_column,
                 col(QualifyingLicense.state_code) == state_code,
             )
         ),
         exists(
             select(1).where(
-                col(Privilege.practitioner_id) == practitioner_id,
+                col(Privilege.practitioner_id) == practitioner_id_column,
                 col(Privilege.remote_state_code) == state_code,
             )
         ),

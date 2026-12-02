@@ -57,7 +57,9 @@ async def deactivate_privileges(
         privilege.deactivated_at = effective_at
         privilege.deactivation_note = note
         privilege.updated_by = ctx.user_id
-        await history.write(session, ctx, privilege, before=before, effective_at=effective_at)
+        await history.write_history(
+            session, ctx, privilege, before=before, effective_at=effective_at
+        )
         await emit(
             session,
             ctx,

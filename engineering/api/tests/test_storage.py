@@ -123,7 +123,9 @@ async def test_the_scan_tag_belongs_to_one_version(storage, caplog):
     assert record.__dict__['duration_ms'] >= 0
 
 
-async def test_the_start_of_a_version_is_read(storage):
+async def test_the_first_bytes_of_an_object_version_are_read(storage):
+    # read_start returns the first bytes of an object: of its current version by default, or of
+    # the version named. The scan uses them to check a file starts like its declared type.
     key = _key()
     _post(storage, key, b'%PDF-1.7 x', declared=10, content_type='application/pdf')
     first = await storage.current_version(key)
