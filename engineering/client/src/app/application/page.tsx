@@ -112,12 +112,21 @@ function defaults({ application, profile, upload }: Loaded): StartValues {
   };
 }
 
-/** A detail the state verified: shown, not editable. */
-function Fixed({ label, value }: { label: string; value: string }) {
+/** A detail the state verified: shown, not editable, with who verified it and when. */
+function Fixed({
+  label,
+  value,
+  verifiedBy,
+}: {
+  label: string;
+  value: string;
+  verifiedBy: string;
+}) {
   return (
     <div className="margin-top-3">
       <p className="text-bold margin-bottom-05">{label}</p>
-      <p className="margin-top-0">{value}</p>
+      <p className="margin-y-0">{value}</p>
+      <p className="usa-hint margin-top-05">{verifiedBy}</p>
     </div>
   );
 }
@@ -180,14 +189,19 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   const { application, profile, states } = loaded;
   const live = states.filter((s) => s.is_live);
   const draft = !application || application.status === "draft";
-  const verified = new Set(profile.verified_fields);
+  const { verified } = profile;
   // A verified field that is still empty stays the PA's to fill in, as the API allows.
   const fixedDateOfBirth =
-    verified.has("date_of_birth") && profile.date_of_birth != null;
+    "date_of_birth" in verified && profile.date_of_birth != null;
   const fixedNccpa =
-    verified.has("nccpa_certification_number") &&
+    "nccpa_certification_number" in verified &&
     profile.nccpa_certification_number != null;
-  const fixedOtherNames = verified.has("other_names");
+  const fixedOtherNames = "other_names" in verified;
+  const verifiedBy = (field: string) =>
+    t("start.verifiedBy", {
+      state: nameOfState(states, verified[field].state_code),
+      date: formatDate(verified[field].verified_at),
+    });
   const asked = application?.status === "info_requested";
   const reply = form.register("responseNote");
   const [missing, setMissing] = useState<Fixable[]>([]);
@@ -382,6 +396,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           <Fixed
             label={t("start.dateOfBirth")}
             value={formatDate(String(profile.date_of_birth))}
+            verifiedBy={verifiedBy("date_of_birth")}
           />
         ) : (
           <DateQuestion
@@ -402,6 +417,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
                     .join(" "),
                 )
                 .join(", ")}
+              verifiedBy={verifiedBy("other_names")}
             />
           )
         ) : (
@@ -434,6 +450,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           <Fixed
             label={t("start.nccpa")}
             value={String(profile.nccpa_certification_number)}
+            verifiedBy={verifiedBy("nccpa_certification_number")}
           />
         ) : (
           <TextField id="nccpa" label={t("start.nccpa")} error={fix("nccpa")} />
@@ -506,6 +523,9 @@ function StartPage() {
           return;
         }
         if (application) nameOfState(states, application.sql_state_code);
+        for (const { state_code } of Object.values(profile.verified)) {
+          nameOfState(states, state_code);
+        }
         const [upload] =
           application?.status === "info_requested"
             ? await loadUnattached()

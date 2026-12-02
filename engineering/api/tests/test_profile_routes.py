@@ -72,7 +72,7 @@ def test_a_new_pa_s_profile_has_only_their_registered_name(client, auth_header, 
         'residence': None,
         'nccpa_certification_number': None,
         'other_names': [],
-        'verified_fields': [],
+        'verified': {},
     }
 
 
@@ -256,11 +256,12 @@ def test_the_profile_lists_what_the_state_verified(client, auth_header, verified
 
     response = client.get(_ME, headers=auth_header(email))
 
-    assert response.json()['data']['verified_fields'] == [
-        'date_of_birth',
-        'other_names',
-        'nccpa_certification_number',
-    ]
+    stamp = {'state_code': 'KS', 'verified_at': '2026-10-20T00:00:00Z'}
+    assert response.json()['data']['verified'] == {
+        'date_of_birth': stamp,
+        'other_names': stamp,
+        'nccpa_certification_number': stamp,
+    }
 
 
 def test_only_the_state_changes_the_nccpa_number_it_verified(
