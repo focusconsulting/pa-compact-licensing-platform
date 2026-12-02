@@ -174,7 +174,7 @@ resource "aws_ecs_task_definition" "api_task" {
         { name = "DB_NAME", value = local.db_name },
         { name = "ENVIRONMENT", value = upper(var.environment_name) },
         { name = "APP_VERSION", value = var.image_tag },
-        { name = "LOG_LEVEL", value = "INFO" },
+        { name = "LOG_LEVEL", value = var.log_level },
         { name = "OTEL_ENABLED", value = "true" },
         { name = "CORS_ORIGINS", value = jsonencode(["https://${var.dns_name}"]) },
         { name = "S3_REGION", value = var.aws_region },

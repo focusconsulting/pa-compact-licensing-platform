@@ -66,7 +66,7 @@ set-paused env paused: (init "app" env)
     out() { (cd {{ iac }}/components/app/opentofu && tofu output -raw "$1"); }
     tag=$(out image_tag)
     repo=$(out repo_name)
-    aws ssm put-parameter --overwrite --type String --name "$(out paused_parameter)" --value {{ paused }} >/dev/null
+    aws ssm put-parameter --region {{ region }} --overwrite --type String --name "$(out paused_parameter)" --value {{ paused }} >/dev/null
     just apply app {{ env }} -auto-approve -var image_tag="$tag" -var repo_name="$repo"
 
 # Format every .tf file
