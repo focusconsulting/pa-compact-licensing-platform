@@ -69,6 +69,26 @@ resource "aws_cloudwatch_metric_alarm" "api_error_rate" {
   }
 }
 
+# The error-rate alarm cannot see a total outage: with no healthy task, the load balancer
+# answers 503 itself and does not count the request. This alarm covers that case.
+resource "aws_cloudwatch_metric_alarm" "api_not_running" {
+  alarm_name          = "${var.environment_name}-${local.application_name}-api-not-running"
+  alarm_description   = "The load balancer has had no healthy API task for two minutes: every API request fails"
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "HealthyHostCount"
+  dimensions          = { LoadBalancer = aws_lb.api_alb.arn_suffix, TargetGroup = aws_lb_target_group.api_target_group.arn_suffix }
+  statistic           = "Minimum"
+  period              = 60
+  evaluation_periods  = 2
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  treat_missing_data  = "breaching"
+  # A paused environment runs no API task, which this alarm treats as breaching.
+  actions_enabled = !local.paused
+  alarm_actions   = [aws_sns_topic.api_alerts.arn]
+  ok_actions      = [aws_sns_topic.api_alerts.arn]
+}
+
 # Slack credentials stored in secrets manager in <env>-slack-tfvar secret.
 # Secret contains JSON with keys: slack_team_id, slack_channel_id
 data "aws_secretsmanager_secret_version" "slack" {

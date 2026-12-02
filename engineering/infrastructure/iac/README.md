@@ -79,8 +79,11 @@ Staging is deployed in one of three ways:
 - Someone runs the `Deploy` workflow by hand (Actions, Run workflow).
 - Someone pushes a `v*-rc*` tag.
 - Someone with staging's AWS credentials runs `just deploy staging` on their
-  own machine. Staging is not kept running all the time, so this is how a
-  developer brings it up when it is needed.
+  own machine.
+
+Staging is not kept running all the time. A deploy does not start a paused
+environment: it stays paused until someone runs `just resume staging` (see
+below).
 
 The workflow and the tags run [`deploy.yml`](../../../.github/workflows/deploy.yml).
 

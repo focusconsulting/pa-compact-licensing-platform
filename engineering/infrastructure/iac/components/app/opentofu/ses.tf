@@ -61,8 +61,10 @@ resource "aws_route53_record" "dmarc" {
 }
 
 # SMTP needs an access key, which a task role cannot provide. The user may send only from
-# the domain's no-reply address. Rotate with `tofu apply -replace=aws_iam_access_key.ses_smtp`,
-# then force a new Worker deployment.
+# the domain's no-reply address. To rotate the key: increase secret_string_wo_version on
+# aws_secretsmanager_secret_version.ses_smtp below, run
+# `tofu apply -replace=aws_iam_access_key.ses_smtp`, then force a new Worker deployment.
+# Without the version increase the secret keeps the old key, and the Worker cannot send.
 resource "aws_iam_user" "ses_smtp" {
   name = "${var.environment_name}-${local.application_name}-ses-smtp"
 }
