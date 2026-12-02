@@ -183,11 +183,14 @@ class _Demo:
         status: ApplicationStatus,
         license: QualifyingLicense | None = None,
         kind: ApplicationKind = ApplicationKind.INITIAL,
+        *,
+        asked_again: bool = False,
     ) -> ParticipationApplication:
         """An application in ``status``, reached one allowed step at a time, each step dated when it took effect.
 
         A draft has no history. From the submit on, each step writes the history row the
-        routes would, so the dashboard's timeline shows every step.
+        routes would, so the dashboard's timeline shows every step. ``asked_again`` adds a
+        reply, a resubmit, and a second request to an ``info_requested`` one.
         """
         row = ParticipationApplication(
             practitioner_id=_id(practitioner),
@@ -200,7 +203,7 @@ class _Demo:
         )
         self.session.add(row)
         await self.session.flush()
-        for step, offset, fields in self._steps(practitioner, status):
+        for step, offset, fields in self._steps(practitioner, status, asked_again):
             before = None if step == ApplicationStatus.SUBMITTED else history.snapshot(row)
             for name, value in {'status': step, **fields}.items():
                 setattr(row, name, value)
@@ -216,7 +219,7 @@ class _Demo:
         return row
 
     def _steps(
-        self, practitioner: Practitioner, status: ApplicationStatus
+        self, practitioner: Practitioner, status: ApplicationStatus, asked_again: bool
     ) -> list[tuple[ApplicationStatus, int, dict[str, Any]]]:
         """The moves from draft to ``status``: each step, days from today, and the fields it sets."""
         if status == ApplicationStatus.DRAFT:
@@ -283,7 +286,28 @@ class _Demo:
                 (ApplicationStatus.SUPERSEDED, -5, {'superseded_at': self.at(-5)}),
             ],
         }
-        return [submitted, *after_submit[status]]
+        steps = [submitted, *after_submit[status]]
+        if asked_again:
+            assert status == ApplicationStatus.INFO_REQUESTED
+            steps += [
+                (
+                    ApplicationStatus.SUBMITTED,
+                    -15,
+                    {
+                        'sworn_at': self.at(-15),
+                        'response_note': 'I uploaded my NCCPA certificate.',
+                    },
+                ),
+                (
+                    ApplicationStatus.INFO_REQUESTED,
+                    -5,
+                    {
+                        'request_note': 'The certificate is cut off. Upload both pages.',
+                        'response_note': None,
+                    },
+                ),
+            ]
+        return steps
 
     async def request(
         self,
@@ -457,6 +481,11 @@ async def _applications(demo: _Demo) -> None:
     ira = await demo.practitioner('Ira', 'Info')
     await demo.license(ira, LicenseComputedStatus.TERMINATED, 'CO')
     await demo.application(ira, ApplicationStatus.INFO_REQUESTED, await demo.license(ira, active))
+
+    ari = await demo.practitioner('Ari', 'Asked-Again')
+    await demo.application(
+        ari, ApplicationStatus.INFO_REQUESTED, await demo.license(ari, active), asked_again=True
+    )
 
     dee = await demo.practitioner('Dee', 'Denied')
     await demo.application(

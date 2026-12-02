@@ -43,6 +43,9 @@ async def move(
     current = ApplicationStatus(application.status)
     if to not in APPLICATION_TRANSITIONS.get(current, frozenset()):
         raise InvalidTransitionError(f'An application that is {current} cannot become {to}')
+    if to == ApplicationStatus.INFO_REQUESTED:
+        # A new request starts without a reply; history keeps the last one.
+        fields = {'response_note': None, **fields}
     before = None if event in _SENT else history.snapshot(application)
     for name, value in {'status': to, **fields}.items():
         setattr(application, name, value)

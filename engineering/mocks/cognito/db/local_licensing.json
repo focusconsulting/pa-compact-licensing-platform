@@ -489,6 +489,28 @@
           "Value": "true"
         }
       ]
+    },
+    "ari.asked-again@demo.example": {
+      "Username": "ari.asked-again@demo.example",
+      "Password": "Local-Passw0rd!",
+      "UserStatus": "CONFIRMED",
+      "Enabled": true,
+      "UserCreateDate": "2026-01-01T00:00:00.000Z",
+      "UserLastModifiedDate": "2026-01-01T00:00:00.000Z",
+      "Attributes": [
+        {
+          "Name": "sub",
+          "Value": "00000000-0000-4000-8000-000000000023"
+        },
+        {
+          "Name": "email",
+          "Value": "ari.asked-again@demo.example"
+        },
+        {
+          "Name": "email_verified",
+          "Value": "true"
+        }
+      ]
     }
   }
 }

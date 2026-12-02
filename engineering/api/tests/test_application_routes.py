@@ -601,9 +601,13 @@ def _asked(client, auth_header, route_db_session, email) -> dict:
         application['id'],
         opened_at=datetime(2026, 10, 14, 15, tzinfo=timezone.utc),
     )
+    _ask(client, route_db_session, application['id'], 'Upload your NCCPA certificate.')
+    return application
 
-    async def _ask():
-        row = await _row(route_db_session, application['id'])
+
+def _ask(client, route_db_session, application_id, note) -> None:
+    async def _move():
+        row = await _row(route_db_session, application_id)
         ctx = ChangeContext(await system_user_id(route_db_session), 'req-ask')
         await move(
             route_db_session,
@@ -611,12 +615,11 @@ def _asked(client, auth_header, route_db_session, email) -> dict:
             row,
             ApplicationStatus.INFO_REQUESTED,
             EventType.APPLICATION_INFO_REQUESTED,
-            request_note='Upload your NCCPA certificate.',
+            request_note=note,
         )
         await route_db_session.commit()
 
-    _db(client, _ask)
-    return application
+    _db(client, _move)
 
 
 def test_a_request_shows_when_the_state_asked_and_the_last_day_to_resubmit(
@@ -679,6 +682,25 @@ def test_a_pa_replies_to_the_state_s_request_and_history_keeps_the_reply(
     assert _histories(client, route_db_session, application['id'])[-1].updated['response_note'] == (
         'Attached my certificate.'
     )
+
+
+def test_a_new_request_starts_without_the_last_reply(client, auth_header, route_db_session, pa):
+    email, _ = pa
+    application = _asked(client, auth_header, route_db_session, email)
+    url = f'{_ME}/{application["id"]}'
+    client.patch(
+        url, json={'response_note': 'Attached my certificate.'}, headers=auth_header(email)
+    )
+    _accept_all(client, auth_header, email, application['id'])
+    client.post(f'{url}/submit', json=_SWORN, headers=auth_header(email))
+
+    _ask(client, route_db_session, application['id'], 'Sign page 2.')
+
+    data = client.get(url, headers=auth_header(email)).json()['data']
+    assert (data['request_note'], data['response_note']) == ('Sign page 2.', None)
+    assert _histories(client, route_db_session, application['id'])[-1].removed == {
+        'response_note': 'Attached my certificate.'
+    }
 
 
 def test_only_a_request_takes_a_reply(client, auth_header, pa):

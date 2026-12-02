@@ -39,6 +39,7 @@ Each practitioner's surname names what they show. Kansas is the state of qualify
 | Dana Draft | `draft` | | `expired` | not barred |
 | Sam Submitted | `submitted` | | `active` | not barred |
 | Ira Info | `info_requested` | | `active`; a CO license `terminated` | not barred |
+| Ari Asked-Again | `info_requested` again, after a reply and a resubmit | | `active` | not barred |
 | Dee Denied | `denied` (NCCPA not current) | | `inactive` | not barred |
 | Wren Withdrawn | `withdrawn` | | `lapsed` | not barred |
 | Sol Superseded | `superseded`, then `eligible` for a change of SQL to MO | | `active` in KS and MO | not barred |
