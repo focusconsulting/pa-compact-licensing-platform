@@ -283,6 +283,44 @@ describe("the PA dashboard", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("keeps an eligible PA's history under their license and privileges (C8)", async () => {
+    answers({
+      ...ELIGIBLE,
+      applications: [
+        summary({
+          status: "eligible",
+          decided_at: "2026-10-20T15:00:00Z",
+          timeline: [
+            {
+              kind: "applied",
+              status: "submitted",
+              at: "2026-10-14T15:00:00Z",
+              note: null,
+            },
+            {
+              kind: "eligible",
+              status: "eligible",
+              at: "2026-10-20T15:00:00Z",
+              note: null,
+            },
+          ],
+        }),
+      ],
+    });
+    render(<PaDashboard />);
+
+    await screen.findByRole("heading", { name: "History" });
+    const headings = screen
+      .getAllByRole("heading")
+      .map((heading) => heading.textContent);
+    expect(headings.indexOf("History")).toBeGreaterThan(
+      headings.indexOf("Your Compact Privileges"),
+    );
+    expect(
+      screen.getByText("Kansas confirmed you're eligible."),
+    ).toBeInTheDocument();
+  });
+
   it("tells a barred PA they can't apply yet, rather than sending them to apply", async () => {
     answers(
       dashboard({
@@ -435,7 +473,7 @@ describe("the PA dashboard", () => {
       screen.getByRole("button", { name: "Withdraw application" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Kansas asked for more information."),
+      screen.getByText("Kansas asked you for more information."),
     ).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
@@ -485,9 +523,9 @@ describe("the PA dashboard", () => {
       .slice(1)
       .map((row) => row.textContent);
     expect(rows).toEqual([
-      "Oct 19, 2026You applied again.",
-      "Oct 16, 2026You withdrew your application.",
-      "Oct 14, 2026You applied.",
+      "Oct 19, 2026You applied again to Kansas to join the PA Compact.",
+      "Oct 16, 2026You withdrew your application from Kansas.",
+      "Oct 14, 2026You applied to Kansas to join the PA Compact.",
     ]);
   });
 
@@ -523,7 +561,7 @@ describe("the PA dashboard", () => {
       await screen.findByText(/Resubmitted on Oct 21, 2026/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("You resubmitted your application."),
+      screen.getByText("You resubmitted your application to Kansas."),
     ).toBeInTheDocument();
   });
 

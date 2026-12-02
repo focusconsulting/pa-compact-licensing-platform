@@ -15,7 +15,7 @@ test.describe("A PA's dashboard", () => {
     await expect(main.getByText(/through Kansas' process/)).toBeVisible();
     await expect(main.getByRole("button", { name: "Withdraw application" })).toBeVisible();
     await expect(main.getByRole("heading", { name: "History" })).toBeVisible();
-    await expect(main.getByText("You applied.")).toBeVisible();
+    await expect(main.getByText("You applied to Kansas to join the PA Compact.")).toBeVisible();
     await expectAccessible(page);
   });
 
@@ -42,8 +42,8 @@ test.describe("A PA's dashboard", () => {
     const main = page.getByRole("main");
     await expect(main.getByText("The certificate is cut off. Upload both pages.")).toBeVisible();
     await expect(main.getByText("Upload your NCCPA certificate.")).toHaveCount(0);
-    await expect(main.getByText("Kansas asked for more information.")).toHaveCount(2);
-    await expect(main.getByText("You resubmitted your application.")).toBeVisible();
+    await expect(main.getByText("Kansas asked you for more information.")).toHaveCount(2);
+    await expect(main.getByText("You resubmitted your application to Kansas.")).toBeVisible();
     await expectAccessible(page);
 
     await main.getByRole("link", { name: "Update your application" }).click();
