@@ -51,7 +51,7 @@ function ReceivedPage() {
     };
   }, [router]);
 
-  // A submitted application with a request on it was resubmitted: the request stays (D15).
+  // A submitted application with a request on it was resubmitted: the request stays.
   const again = received?.application.request_note != null;
   const steps = again
     ? (["again1", "again2", "next3", "next4"] as const)

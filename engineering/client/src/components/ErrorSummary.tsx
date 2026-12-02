@@ -13,7 +13,7 @@ export interface ErrorSummaryProps {
 }
 
 /**
- * What to fix before a form can go on, each item linking to its input (B2e, B6e).
+ * What to fix before a form can go on, each item linking to its input.
  * It takes focus when what it lists changes, so the PA starts from the list.
  */
 export default function ErrorSummary({ heading, items }: ErrorSummaryProps) {

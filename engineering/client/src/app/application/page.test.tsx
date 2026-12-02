@@ -506,7 +506,7 @@ describe("the application's first step", () => {
     ]);
   });
 
-  it("says which answers need fixing, and saves nothing (B2e)", async () => {
+  it("says which answers need fixing, and saves nothing", async () => {
     const spy = answers({
       "GET /api/me/applications": ok([application()]),
       "GET /api/me/profile": ok(

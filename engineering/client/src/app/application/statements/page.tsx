@@ -36,7 +36,7 @@ type ErrorKey =
   "save" | "stateNotLive" | "statementsChanged" | "documentNotClean";
 type Missing = "statements" | "backgroundCheck" | "sworn" | "swornName";
 
-/** What to fix for each missing answer (B6e). */
+/** What to fix for each missing answer. */
 const MESSAGES = {
   statements: "fix.statements",
   backgroundCheck: "fix.understand",
@@ -65,7 +65,7 @@ function Statement({ attestation, form, label }: StatementProps) {
   );
 }
 
-/** Checkboxes with what to fix above them (B6e); the statements also get their group's label. */
+/** Checkboxes with what to fix above them; the statements also get their group's label. */
 function Boxes({
   id,
   error,

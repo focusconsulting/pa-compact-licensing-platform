@@ -631,7 +631,7 @@ def test_a_request_shows_when_the_state_asked_and_the_last_day_to_resubmit(
     data = client.get(f'{_ME}/{application["id"]}', headers=auth_header(email)).json()['data']
 
     assert data['requested_at'] is not None
-    # 60 days from Oct 14 (Rule 3 §3.7(a)(1)), as B-n4 and B12 show.
+    # 60 days from Oct 14 (Rule 3 §3.7(a)(1)).
     assert data['resubmit_by'] == '2026-12-13'
 
 
