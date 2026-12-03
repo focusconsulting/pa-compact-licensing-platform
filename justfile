@@ -50,14 +50,14 @@ mock-api:
 fsmb-docs port="8084":
     docker run --rm --init -p {{port}}:8080 \
         -e URL=https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json \
-        swaggerapi/swagger-ui:v5.17.14
+        swaggerapi/swagger-ui:v5.36.0
 
 # Browse NCCPA's API in Swagger UI on localhost:8085, from the vendored document (engineering/docs/nccpa.md)
 nccpa-docs port="8085":
     docker run --rm --init -p {{port}}:8080 \
         -e SWAGGER_JSON=/spec/nccpa_openapi.json \
         -v "$PWD/engineering/api/tests:/spec:ro" \
-        swaggerapi/swagger-ui:v5.17.14
+        swaggerapi/swagger-ui:v5.36.0
 
 # Run the end-to-end tests against the running system (start it with `just up` first), with a fresh build of the client, as a deploy builds it, served under the deployed Content-Security-Policy
 e2e:
