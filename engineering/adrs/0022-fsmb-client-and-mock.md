@@ -4,7 +4,7 @@ status: proposed
 date: 2026-11-12
 ---
 
-# ADR-0020: The FSMB Client and Its Local Mock
+# ADR-0022: The FSMB Client and Its Local Mock
 
 ## Status
 
@@ -16,7 +16,7 @@ Proposed
 
 ## Context
 
-The Commission expects a PA's record to start from FSMB and NCCPA data (SCRUM-31). Of FSMB's Physician Data Center (PDC) API ([pdc-api](https://github.com/fsmb/pdc-api)) the system needs one call, `GET /v1/rosters/{customerKey}/members/{fid}/reports/current/data`: a roster member's current PDC report, with names, birth date, education, licenses, NPI, ABMS, AOA, DEA, and board orders. FSMB authenticates it with OAuth2 client credentials ([api-docs](https://github.com/fsmb/api-docs/blob/master/docs/authentication.md)), and the bearer expires.
+The Commission expects a PA's record to start from FSMB and NCCPA data. Of FSMB's Physician Data Center (PDC) API ([pdc-api](https://github.com/fsmb/pdc-api)) the system needs one call, `GET /v1/rosters/{customerKey}/members/{fid}/reports/current/data`: a roster member's current PDC report, with names, birth date, education, licenses, NPI, ABMS, AOA, DEA, and board orders. FSMB authenticates it with OAuth2 client credentials ([api-docs](https://github.com/fsmb/api-docs/blob/master/docs/authentication.md)), and the bearer expires.
 
 Principle IV requires a local stand-in that the app reaches through its production client, as maildev stands in for SES. FSMB has a demo server, but it needs FSMB-issued credentials, and they arrive only after the data-sharing agreement. Local runs and CI must have none. The stand-in has to:
 
@@ -25,6 +25,8 @@ Principle IV requires a local stand-in that the app reaches through its producti
 - answer `204` (no report yet), `404`, `400`, `401`, and a server error, so the client's handling of each is exercised.
 
 FSMB's OpenAPI document has no examples and does not describe `/connect/token`.
+
+The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a PA doesn't know. FSMB's Physician Search returns it from a name narrowed by birth date, SSN last four, NPI, or license number, and Add Member puts that FID on the Commission's roster before a report can be generated ([fsmb.md](../docs/fsmb.md#finding-a-pas-fid)). This decision covers only reading the report; search and enrolment come later, on the same client.
 
 ## Decision
 

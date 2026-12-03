@@ -5,7 +5,7 @@ Medical Boards' Physician Data Center (PDC) API: identity, education,
 licenses, NPI, certifications, DEA registrations, and board orders. The client
 is [`licensing_api/fsmb.py`](../api/licensing_api/fsmb.py). Why it is built
 this way, and why the local stand-in is WireMock, is in
-[ADR-0020](../adrs/0020-fsmb-client-and-mock.md).
+[ADR-0022](../adrs/0022-fsmb-client-and-mock.md).
 
 FSMB's own documentation:
 
@@ -40,6 +40,25 @@ Authorization: Bearer {access_token}
 - The bearer comes from `POST {FSMB_API_URL}/connect/token`, a form with
   `grant_type=client_credentials`, the client ID and secret, and
   `scope=pdc.member_read`.
+
+### Finding a PA's FID
+
+A PA doesn't know their FID, and nothing in the uniform data set holds it.
+FSMB gives it in three steps, none of them built yet:
+
+1. **Search.** `POST /v1/rosters/{customerKey}/search` takes `name` (required)
+   and narrows on `birthDate`, `ssnLastFour`, `npi`, `licenseNumber`,
+   `medicalSchool`, `graduationYear`, and `degree`. It answers `200` with each
+   match's `fid` and `name`, or `204` for no match. Everything it needs is in
+   the PA's record already.
+2. **Enrol.** `POST /v1/rosters/{customerKey}/members` with the `fid` puts the
+   PA on the Commission's roster (`409` if already there).
+3. **Report.** `POST .../members/{fid}/reports` asks FSMB to generate one;
+   until it does, the call above answers `204`.
+
+Enrolling and generating need `pdc.member_write`, and FSMB may charge per
+report (`.../invoice`). Search can return several people, so the caller must
+take an FID only on one match, and store it on the practitioner once found.
 
 ### The report
 
