@@ -109,7 +109,7 @@ async def make_application(
 async def make_eligible_application(
     session: AsyncSession, practitioner: Practitioner, **overrides: Any
 ) -> ParticipationApplication:
-    """An application the SQL has decided eligible, with every field that decision requires (FLOW-02)."""
+    """An eligible application, with every field an eligible decision requires."""
     system_id = await system_user_id(session)
     license = await make_qualifying_license(session, practitioner)
     decided = datetime(2026, 6, 1, tzinfo=timezone.utc)

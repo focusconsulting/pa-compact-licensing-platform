@@ -10,7 +10,7 @@ const meta: Meta<typeof HistoryTimeline> = {
 export default meta;
 type Story = StoryObj<typeof HistoryTimeline>;
 
-/** C6b. Given in any order; shown newest first. */
+/** The events are given in any order and shown newest first. */
 export const Application: Story = {
   args: {
     events: [

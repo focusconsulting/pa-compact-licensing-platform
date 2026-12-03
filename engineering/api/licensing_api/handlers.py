@@ -1,7 +1,7 @@
-"""The handlers the Worker runs (FLOW-07).
+"""The handlers the Worker runs.
 
-Removing one dead-letters its undelivered rows (ADR-0012), so a handler is removed only
-once it has none.
+When a handler is removed, the Worker gives up on the events still waiting for it and marks
+them dead-lettered (ADR-0012), so a handler is removed only once no events are waiting for it.
 """
 
 from licensing_api.events import Handler

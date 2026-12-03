@@ -1,4 +1,4 @@
-# The documents bucket (backlog D9, F-12; engineering/docs/documents.md). Browsers upload
+# The documents bucket (engineering/docs/documents.md). Browsers upload
 # and download through presigned links the API signs; GuardDuty scans each version
 # (guardduty.tf), and the bucket refuses to serve any version not tagged clean.
 
@@ -50,8 +50,10 @@ resource "aws_s3_bucket_ownership_controls" "documents" {
   }
 }
 
-# Versioned: an upload form can be posted again until it expires, so downloads serve only
-# the version the Worker saw scanned. The UI never reuses a key; each file is a new document.
+# The bucket keeps every version of an object. A browser could reuse an upload link,
+# until the link expires, to replace a file after it was scanned. Downloads therefore
+# serve only the exact version that was scanned. In normal use every uploaded file gets
+# its own object key, so an object has one version.
 resource "aws_s3_bucket_versioning" "documents" {
   bucket = aws_s3_bucket.documents.id
   versioning_configuration {
@@ -70,7 +72,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "documents" {
   }
 }
 
-# How long a document is kept is a records decision, not made here: nothing expires.
+# Documents are never deleted automatically. How long to keep them is a
+# records-retention decision that has not been made.
 resource "aws_s3_bucket_lifecycle_configuration" "documents" {
   bucket = aws_s3_bucket.documents.id
 

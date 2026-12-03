@@ -1,9 +1,9 @@
 name: Deploy
 
-# `just deploy <env>` (engineering/infrastructure/justfile) through the environment's
-# GitHub Environment, whose variables name the AWS role to assume. staging deploys when
-# someone runs this workflow (decided 2026-10-28: not yet on every merge to main);
-# release.yml calls it for staging and prod from tags.
+# Runs `just deploy <env>` (engineering/infrastructure/justfile) in the environment's
+# GitHub Environment, whose variables name the AWS role to assume. Staging deploys when
+# someone runs this workflow by hand, not on every merge to main; release.yml calls
+# this workflow for staging and prod from tags.
 on:
   workflow_call:
     inputs:
@@ -60,7 +60,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: engineering/client/pnpm-lock.yaml
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}

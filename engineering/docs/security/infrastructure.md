@@ -2,8 +2,7 @@
 
 What protects the running system, and how to operate it. The code is the
 `app` component under
-[`engineering/infrastructure/iac/`](../../infrastructure/iac/README.md);
-the plan that built it is SCRUM-84.
+[`engineering/infrastructure/iac/`](../../infrastructure/iac/README.md).
 
 ## Encryption at rest
 
@@ -78,12 +77,10 @@ so access to documents is on record outside the application as well as in its
 audit log. It records management events (who called which AWS API) when
 `cloudtrail_management_events` is on.
 
-In the staging account that variable is off, because Focus's baseline trail,
-`focus-baseline-dev-pacompact`, already records management events there. Know
-what that trail does not cover: it records writes only, in `us-east-1` only,
-and delivers to a central Focus bucket outside the account. An environment
-that must show who read what in AWS, or activity in other regions, turns the
-variable on.
+Turn the variable off only where another trail in the account already records
+management events, since a second copy is charged per event. Know what that
+other trail covers first: an environment that must show who read what in AWS,
+or activity in every region, keeps the variable on.
 
 Request logs elsewhere: the web firewalls log to `aws-waf-logs-<env>-licensing-*`
 with the `Authorization` and `Cookie` headers redacted.

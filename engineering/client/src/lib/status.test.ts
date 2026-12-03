@@ -11,7 +11,8 @@ const { components } = JSON.parse(
 ) as { components: { schemas: Record<string, { enum: string[] }> } };
 const values = (schema: string): string[] => components.schemas[schema].enum;
 
-// Labels each status needs: its own, and (privilege) a FLOW-06 qualifier, which `encumbered` lacks.
+// Labels each status needs: its own, and for a privilege the line shown after its tag, which
+// `encumbered` lacks.
 const EXPECTED: Record<keyof typeof status, string[]> = {
   application: values("ApplicationStatus"),
   privilegeRequest: values("PrivilegeRequestStatus"),

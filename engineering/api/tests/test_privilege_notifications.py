@@ -1,4 +1,4 @@
-"""Privilege, payment, and qualifying license events email the PA, the states, and the Commission (FLOW-07)."""
+"""Privilege, payment, and qualifying license events email the PA, the states, and the Commission."""
 
 from datetime import datetime, timezone
 
@@ -170,7 +170,8 @@ async def test_a_license_change_tells_the_pa_and_each_remote_state_whose_privile
 ):
     pa = await make_practitioner(db_session, correspondence_email='pat@demo.example')
     application = await make_eligible_application(db_session, pa)
-    # OK's privilege is active; MO's the cascade just deactivated; CO's ended for another reason.
+    # OK's privilege is active; MO's was just deactivated because of this license; CO's ended
+    # for another reason.
     for state, overrides in (
         ('OK', {}),
         (

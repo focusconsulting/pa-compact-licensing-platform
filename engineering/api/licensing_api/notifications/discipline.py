@@ -1,4 +1,4 @@
-"""Email for adverse action and significant investigative information events (FLOW-07).
+"""Email for adverse action and significant investigative information events.
 
 Every state where the PA holds a license or privilege is told, except the state that
 reported: it already knows. Staff email says only which state reported and links to sign-in.

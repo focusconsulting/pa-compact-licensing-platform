@@ -1,4 +1,4 @@
-"""The relationship predicates: which PAs a state may see (ADR-0020)."""
+"""The relationship predicates: which PAs a state may see (ADR-0021)."""
 
 from datetime import date, datetime, timezone
 

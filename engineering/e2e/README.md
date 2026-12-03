@@ -30,10 +30,10 @@ step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
 
 ## Writing tests
 
-- One spec per user flow in [`product/context/flows/`](../../product/context/flows/),
-  golden path and at least one error path.
+- One spec per user flow: the path where everything succeeds, and at least one
+  error path.
 - `test.describe`, `test`, and `test.step` titles are written for a
-  non-technical reader; the product manager reviews them at story acceptance.
+  non-technical reader; the product manager reviews them.
 - Import `test` and `expect` from [`tests/fixtures.ts`](tests/fixtures.ts) and
   call `expectAccessible(page)` on every page the test reaches.
 - Sign in as a user from

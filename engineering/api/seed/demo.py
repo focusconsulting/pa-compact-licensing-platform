@@ -1,7 +1,7 @@
-"""Demo data for sprint reviews: a practitioner for every application, request, privilege, and license status.
+"""Demo data: a practitioner for every application, request, privilege, and license status.
 
-Run by ``just seed demo`` on a migrated database. Local tooling, never a migration
-(constitution Principle IV), and outside the image (``.dockerignore``). Dates count
+Run by ``just seed demo`` on a migrated database. It is local tooling, never a migration
+(constitution Principle IV), and ``.dockerignore`` keeps it out of the image. Dates count
 from ``compact_today()``, so each status holds on the day it runs. Rows get
 history but no events, so no email goes out. ``docs/demo.md`` lists who to sign in as.
 """
@@ -101,7 +101,7 @@ class _Demo:
 
     async def add[T: SQLModel](self, row: T) -> T:
         self.session.add(row)
-        await history.write(self.session, self.ctx, row, before=None)
+        await history.write_history(self.session, self.ctx, row, before=None)
         return row
 
     async def user(
@@ -183,11 +183,14 @@ class _Demo:
         status: ApplicationStatus,
         license: QualifyingLicense | None = None,
         kind: ApplicationKind = ApplicationKind.INITIAL,
+        *,
+        asked_again: bool = False,
     ) -> ParticipationApplication:
-        """An application in ``status``, reached step by step as FLOW-06 allows, each step dated when it took effect.
+        """An application in ``status``, reached one allowed step at a time, each step dated when it took effect.
 
         A draft has no history. From the submit on, each step writes the history row the
-        routes would, so the dashboard's timeline shows every step.
+        routes would, so the dashboard's timeline shows every step. ``asked_again`` adds a
+        reply, a resubmit, and a second request to an ``info_requested`` one.
         """
         row = ParticipationApplication(
             practitioner_id=_id(practitioner),
@@ -200,11 +203,11 @@ class _Demo:
         )
         self.session.add(row)
         await self.session.flush()
-        for step, offset, fields in self._steps(practitioner, status):
+        for step, offset, fields in self._steps(practitioner, status, asked_again):
             before = None if step == ApplicationStatus.SUBMITTED else history.snapshot(row)
             for name, value in {'status': step, **fields}.items():
                 setattr(row, name, value)
-            await history.write(
+            await history.write_history(
                 self.session, self.ctx, row, before=before, effective_at=self.at(offset)
             )
         if status != ApplicationStatus.DRAFT:
@@ -216,7 +219,7 @@ class _Demo:
         return row
 
     def _steps(
-        self, practitioner: Practitioner, status: ApplicationStatus
+        self, practitioner: Practitioner, status: ApplicationStatus, asked_again: bool
     ) -> list[tuple[ApplicationStatus, int, dict[str, Any]]]:
         """The moves from draft to ``status``: each step, days from today, and the fields it sets."""
         if status == ApplicationStatus.DRAFT:
@@ -283,7 +286,28 @@ class _Demo:
                 (ApplicationStatus.SUPERSEDED, -5, {'superseded_at': self.at(-5)}),
             ],
         }
-        return [submitted, *after_submit[status]]
+        steps = [submitted, *after_submit[status]]
+        if asked_again:
+            assert status == ApplicationStatus.INFO_REQUESTED
+            steps += [
+                (
+                    ApplicationStatus.SUBMITTED,
+                    -15,
+                    {
+                        'sworn_at': self.at(-15),
+                        'response_note': 'I uploaded my NCCPA certificate.',
+                    },
+                ),
+                (
+                    ApplicationStatus.INFO_REQUESTED,
+                    -5,
+                    {
+                        'request_note': 'The certificate is cut off. Upload both pages.',
+                        'response_note': None,
+                    },
+                ),
+            ]
+        return steps
 
     async def request(
         self,
@@ -416,7 +440,7 @@ async def _compact(demo: _Demo) -> None:
         before = history.snapshot(state)
         state.is_member, state.member_effective_on, state.is_live = True, demo.day(-365), True
         state.updated_by = demo.ctx.user_id
-        await history.write(demo.session, demo.ctx, state, before=before)
+        await history.write_history(demo.session, demo.ctx, state, before=before)
         fee = Fee(
             state_code=code,
             fee_type=FeeType.PRIVILEGE,
@@ -457,6 +481,11 @@ async def _applications(demo: _Demo) -> None:
     ira = await demo.practitioner('Ira', 'Info')
     await demo.license(ira, LicenseComputedStatus.TERMINATED, 'CO')
     await demo.application(ira, ApplicationStatus.INFO_REQUESTED, await demo.license(ira, active))
+
+    ari = await demo.practitioner('Ari', 'Asked-Again')
+    await demo.application(
+        ari, ApplicationStatus.INFO_REQUESTED, await demo.license(ari, active), asked_again=True
+    )
 
     dee = await demo.practitioner('Dee', 'Denied')
     await demo.application(
@@ -515,7 +544,8 @@ async def _discipline(demo: _Demo) -> None:
         demo, 'Lex', 'License-Action', LicenseComputedStatus.ENCUMBERED
     )
     await demo.adverse_action(lex, 'KS', -15, license=lex_license)
-    # The cascade's result, set directly: deactivate_privileges would emit events (FLOW-05).
+    # The privilege is made inactive directly, as deactivate_privileges would leave it; calling
+    # that function would emit events, and events send email.
     await demo.privilege(
         await demo.request(lex_app, lex_license, 'OK', PrivilegeRequestStatus.ISSUED),
         PrivilegeComputedStatus.INACTIVE,

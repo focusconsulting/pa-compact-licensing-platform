@@ -1,4 +1,4 @@
-# The account's audit trail (SCRUM-84): who called which AWS API, and every read and
+# The account's audit trail: who called which AWS API, and every read and
 # write of an uploaded document, recorded outside the application as well as in it
 # (Rule 4 §4.5).
 

@@ -1,4 +1,4 @@
-"""Which PAs a state is related to, and so may see (Rule 4 §4.6(a), ADR-0020).
+"""Which PAs a state is related to, and so may see (Rule 4 §4.6(a), ADR-0021).
 
 Each predicate is an ``EXISTS`` correlated on ``practitioner_id``, a column of the route's
 query naming the PA, so a record outside the caller's state is never loaded and answers ``404``

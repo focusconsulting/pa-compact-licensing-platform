@@ -1,4 +1,4 @@
-# Where access logs and the audit trail land (SCRUM-84): one private bucket per
+# Where access logs and the audit trail land: one private bucket per
 # environment, with a prefix per source.
 
 locals {

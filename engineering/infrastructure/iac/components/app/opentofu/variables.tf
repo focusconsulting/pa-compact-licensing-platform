@@ -1,12 +1,17 @@
-variable "tf_state_bucket" {
-  description = "The state bucket this environment's components and its network bootstrap state live in"
+variable "vpc_id" {
+  description = "The VPC the load balancer, the tasks, and the database run in. The module creates no network."
   type        = string
 }
 
-variable "network_state_key" {
-  description = "Key in tf_state_bucket of the bootstrap state that exports vpc_id and private_subnet_ids"
+variable "private_subnet_ids" {
+  description = "Private subnets of vpc_id, in at least two availability zones, with a route to the internet through a NAT: the tasks fetch images and secrets and verify Cognito tokens over it."
+  type        = list(string)
+}
+
+variable "jumpbox_security_group_id" {
+  description = "Security group of a jumpbox allowed to reach the tasks and the database, where the account has one"
   type        = string
-  default     = "bootstrap/network/default/terraform.tfstate"
+  default     = null
 }
 
 variable "aws_region" {
@@ -66,7 +71,7 @@ variable "image_tag" {
 
 variable "dns_name" {
   type        = string
-  description = "Fully-qualified domain name for the site (e.g. site.dev-pacompact.aws.focusconsulting.io). This assumes there already exists a Route 53 hosted zone for the parent domain in this account and a wildcard certificate that will cover this dns name."
+  description = "Fully-qualified domain name for the site (e.g. site.staging.example.org). This assumes there already exists a Route 53 hosted zone for the parent domain in this account and a wildcard certificate that will cover this dns name."
 }
 
 variable "acm_certificate_arn" {
@@ -119,7 +124,7 @@ variable "cognito_logout_url" {
 }
 
 variable "commission_ops_email" {
-  description = "The Commission mailbox for operational notifications (open question Q-14); empty sends none"
+  description = "The Commission mailbox for operational notifications; empty sends none"
   type        = string
   default     = ""
 }

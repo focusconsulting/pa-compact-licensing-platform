@@ -1,6 +1,5 @@
--- Migration: document scans and history (SCRUM-81)
+-- Migration: document scans and history
 -- Created: 2026-11-05
--- Backlog: D9 (documents), F-12
 
 -- When the malware scan's result was recorded, and when the Worker last looked
 -- for one; both NULL until then.

@@ -1,8 +1,9 @@
 name: ZAP
 
-# A nightly passive OWASP ZAP baseline scan of staging, the only deployed environment
-# (SCRUM-75). It fails on a medium or high alert not marked IGNORE in .zap/rules.tsv,
-# and keeps one open issue with the latest report for triage before sprint acceptance.
+# A nightly passive OWASP ZAP baseline scan of a deployed environment. The address to
+# scan is the repository variable ZAP_TARGET_URL; with no variable, the scan is skipped.
+# It fails on a medium or high alert not marked IGNORE in .zap/rules.tsv, and keeps one
+# open issue with the latest report, so the alerts can be reviewed.
 on:
   schedule:
     - cron: "41 7 * * *"
@@ -13,6 +14,7 @@ permissions:
 
 jobs:
   baseline:
+    if: vars.ZAP_TARGET_URL != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -20,9 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: zaproxy/action-baseline@6c5a007541891231cd9e0ddec25d4f25c59c9874 # v0.15.0
+      - uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with:
-          target: https://site.dev-pacompact.aws.focusconsulting.io
+          target: ${{ vars.ZAP_TARGET_URL }}
           docker_name: ghcr.io/zaproxy/zaproxy:2.17.0
           rules_file_name: .zap/rules.tsv
           issue_title: "ZAP baseline: staging"

@@ -75,6 +75,6 @@ async def list_attestations(
 async def list_states(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[StateOut]]:
-    """Public: membership and go-live are published configuration (Q-03)."""
+    """Public: membership and go-live are published configuration."""
     states = (await session.scalars(select(State).order_by(col(State.name)))).all()
     return Data(data=[StateOut.model_validate(s) for s in states])
