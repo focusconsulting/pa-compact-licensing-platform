@@ -398,10 +398,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
             error={fix("sqlStateCode")}
           />
         ) : (
-          <>
-            <p>{state}</p>
-            <p>{t("update.anotherState")}</p>
-          </>
+          <p>{state}</p>
         )}
         <h2>{t("start.licenseHeading")}</h2>
         <TextField

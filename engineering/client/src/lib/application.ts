@@ -128,11 +128,3 @@ export function accepted(application: Application, attestation: Attestation) {
 
 /** The signed-in PA's license, applications, privileges, and next step. */
 export const loadDashboard = () => unwrap(api.GET("/api/me/dashboard"));
-
-/** Withdraws an application the state has received and not decided. */
-export const withdrawApplication = (id: string) =>
-  unwrap(
-    api.POST("/api/me/applications/{application_id}/withdraw", {
-      params: { path: { application_id: id } },
-    }),
-  );

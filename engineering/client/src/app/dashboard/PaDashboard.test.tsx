@@ -1,5 +1,4 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -82,21 +81,18 @@ const ELIGIBLE = dashboard({
   },
 });
 
-const WITHDRAW = `POST /api/me/applications/${APPLICATION_ID}/withdraw`;
-
 function answers(shown: Dashboard | Response | Response[], overrides = {}) {
   const answer =
     shown instanceof Response || Array.isArray(shown) ? shown : ok(shown);
   return routeFetch({
     "GET /api/me/dashboard": answer,
     "GET /api/public/states": ok(STATES),
-    [WITHDRAW]: ok(summary({ status: "withdrawn" })),
     ...overrides,
   });
 }
 
 describe("the PA dashboard", () => {
-  it("shows an application under review, with the way to withdraw it", async () => {
+  it("shows an application under review, with no way to withdraw it", async () => {
     answers(dashboard());
     const { container } = render(<PaDashboard />);
 
@@ -114,88 +110,63 @@ describe("the PA dashboard", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Withdraw application" }),
+      screen.queryByRole("button", { name: "Withdraw application" }),
+    ).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("says why the state withdrew an application it asked about, and how to apply again", async () => {
+    answers(
+      dashboard({
+        applications: [
+          summary({
+            status: "withdrawn",
+            withdrawn_at: "2026-12-14T15:00:00Z",
+            resubmit_by: "2026-12-13",
+            timeline: [
+              {
+                kind: "applied",
+                status: "submitted",
+                at: "2026-10-14T15:00:00Z",
+              },
+              {
+                kind: "info_requested",
+                status: "info_requested",
+                at: "2026-10-19T15:00:00Z",
+                note: "Upload your NCCPA certificate.",
+              },
+              {
+                kind: "withdrawn_by_state",
+                status: "withdrawn",
+                at: "2026-12-14T15:00:00Z",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const { container } = render(<PaDashboard />);
+
+    expect(
+      await screen.findByText(/Withdrawn on Dec 14, 2026/),
+    ).toBeInTheDocument();
+    const reasons = screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(reasons).toEqual([
+      "Kansas asked you for more information on Oct 19, 2026.",
+      "You didn't send it by Dec 13, 2026, 60 days after Kansas received your application, so Kansas withdrew your application as incomplete.",
+      "To apply for PA Compact eligibility again, submit a new application.",
+    ]);
+    expect(
+      screen.getByText(
+        "Kansas withdrew your application as incomplete after 60 days.",
+      ),
     ).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
-  it("withdraws after the PA confirms, then says so", async () => {
-    const spy = answers([
-      ok(dashboard()),
-      ok(
-        dashboard({
-          applications: [
-            summary({
-              status: "withdrawn",
-              withdrawn_at: "2026-10-16T15:00:00Z",
-            }),
-          ],
-        }),
-      ),
-    ]);
-    render(<PaDashboard />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Withdraw application" }),
-    );
-
-    expect(screen.getByRole("dialog")).toHaveAccessibleName(
-      "Withdraw your application to join the PA Compact?",
-    );
-    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
-      "Kansas will stop reviewing it. To join later, you'll need to apply again.",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Yes, withdraw application" }),
-    );
-
-    expect(
-      await screen.findByText("Application withdrawn"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "You withdrew your application on Oct 16, 2026. PA Compact emailed you and Kansas.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Withdrawn on Oct 16, 2026/)).toBeInTheDocument();
-    const withdrawals = spy.mock.calls.filter(
-      ([r]) => (r as Request).method === "POST",
-    );
-    expect(withdrawals).toHaveLength(1);
-  });
-
-  it("does not withdraw when the PA cancels", async () => {
-    const spy = answers(dashboard());
-    render(<PaDashboard />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Withdraw application" }),
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(spy.mock.calls.some(([r]) => (r as Request).method === "POST")).toBe(
-      false,
-    );
-  });
-
-  it("says when the application could not be withdrawn", async () => {
-    answers(dashboard(), { [WITHDRAW]: failure("INVALID_TRANSITION") });
-    render(<PaDashboard />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Withdraw application" }),
-    );
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Yes, withdraw application" }),
-    );
-
-    expect(
-      await screen.findByText(
-        "We couldn't withdraw your application. Try again.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("shows a withdrawn application without the alert on a later visit", async () => {
+  it("tells a PA who withdrew how to apply again", async () => {
     answers(
       dashboard({
         applications: [
@@ -210,10 +181,12 @@ describe("the PA dashboard", () => {
 
     expect(
       await screen.findByText(
-        "Kansas has stopped reviewing it. To join the PA Compact later, apply again.",
+        "To apply for PA Compact eligibility again, submit a new application.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Application withdrawn")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/asked you for more information on/),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a decision of not eligible, with how to appeal", async () => {
@@ -456,8 +429,11 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Information requested")).toBeInTheDocument();
     expect(
+      screen.getByText("Read Kansas' note, then update your application."),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText(
-        "Kansas needs more information. Update your application and resubmit it by Dec 13, 2026. If Kansas doesn't have it by then, your application is withdrawn.",
+        "You must resubmit it by Dec 13, 2026. If Kansas doesn't have all the requested materials by then, your application is incomplete and Kansas can withdraw it.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -470,8 +446,8 @@ describe("the PA dashboard", () => {
       screen.getByRole("link", { name: "Update your application" }),
     ).toHaveAttribute("href", "/application");
     expect(
-      screen.getByRole("button", { name: "Withdraw application" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Withdraw application" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText("Kansas asked you for more information."),
     ).toBeInTheDocument();
