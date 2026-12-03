@@ -22,7 +22,17 @@ just fsmb-docs        # from the repo root; then open http://localhost:8084
 
 Swagger UI reads FSMB's document from the demo server each time, so it shows
 what FSMB publishes today. "Try it out" calls FSMB's demo server and needs
-FSMB-issued credentials. To try calls with no credentials, use the mock (below).
+FSMB-issued credentials.
+
+To try the call with no credentials, point Swagger UI at the mock instead:
+
+```bash
+just fsmb-try         # from the repo root, with the mock running; then open http://localhost:8086
+```
+
+Click **Authorize** (the local credentials are filled in), then **Execute**.
+The page shows only the one call, with a FID from the
+[mock's table](../mocks/fsmb/README.md#reports) filled in.
 
 ## The one call
 

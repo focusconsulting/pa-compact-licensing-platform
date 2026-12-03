@@ -7,7 +7,7 @@ is never deployed.
 
 It accepts only the local credentials in
 [`engineering/api/.env.example`](../../api/.env.example) and issues the bearer
-`local-nccpa-token`.
+`local-nccpa-token`. `just nccpa-try` (repo root) calls it from Swagger UI.
 
 ## PAs
 
