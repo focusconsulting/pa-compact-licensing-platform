@@ -66,7 +66,7 @@ The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a
 ## Consequences
 
 - New local tooling: `wiremock/wiremock:3.13.2`, pinned by digest in `engineering/mocks/fsmb/Dockerfile`. No new Python dependency.
-- `just fsmb-docs` runs `swaggerapi/swagger-ui:v5.17.14` against FSMB's live document, so it shows what FSMB publishes now.
+- `just fsmb-docs` runs `swaggerapi/swagger-ui:v5.36.0` against FSMB's live document, so it shows what FSMB publishes now.
 - Every FSMB call logs `FSMB call` with `operation`, `status_code`, `outcome` (`ok`, `missing`, `failed`), and `duration_ms` (Principle VIII). FIDs and report contents are never logged, and `httpx`'s own request logging is raised to `WARNING` because it logs URLs.
 - The OpenAPI document governs where FSMB's own sample report disagrees with it: `licenses[].issuerName` is at most 5 characters, though the sample sends state names, and ABMS certifications require three fields the sample leaves out. The document is the starting point, not the final word: when real demo reports differ from it, the models follow the reports, and each difference is recorded with its evidence in `DEVIATIONS` in `test_fsmb_openapi.py`, which frees only that property from the document. A rejected body logs `FSMB body rejected` with each field's path and reason, and `just fsmb-check <fid>` checks one report by hand, so differences surface without exposing report data.
 - Dates stay the document's `date-time` in the models; code that stores a calendar date takes `.date()` (Principle XIII).

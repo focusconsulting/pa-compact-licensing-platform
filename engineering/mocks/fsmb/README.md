@@ -7,7 +7,7 @@ never deployed.
 
 It accepts only the local credentials in
 [`engineering/api/.env.example`](../../api/.env.example) and issues the bearer
-`local-fsmb-token`.
+`local-fsmb-token`. `just fsmb-try` (repo root) calls it from Swagger UI.
 
 ## Reports
 

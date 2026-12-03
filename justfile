@@ -50,14 +50,32 @@ mock-api:
 fsmb-docs port="8084":
     docker run --rm --init -p {{port}}:8080 \
         -e URL=https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json \
-        swaggerapi/swagger-ui:v5.17.14
+        swaggerapi/swagger-ui:v5.36.0
 
 # Browse NCCPA's API in Swagger UI on localhost:8085, from the vendored document (engineering/docs/nccpa.md)
 nccpa-docs port="8085":
     docker run --rm --init -p {{port}}:8080 \
         -e SWAGGER_JSON=/spec/nccpa_openapi.json \
         -v "$PWD/engineering/api/tests:/spec:ro" \
-        swaggerapi/swagger-ui:v5.17.14
+        swaggerapi/swagger-ui:v5.36.0
+
+# Call fsmb-mock from Swagger UI on localhost:8086: Authorize, then "Try it out" (engineering/docs/fsmb.md)
+fsmb-try port="8086": (_try "fsmb" port "8083" "pdc.member_read")
+
+# Call nccpa-mock from Swagger UI on localhost:8087: Authorize, then "Try it out" (engineering/docs/nccpa.md)
+nccpa-try port="8087": (_try "nccpa" port "8082")
+
+_try name port mock-port scopes="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    spec=$(mktemp -d)
+    trap 'rm -rf "$spec"' EXIT
+    python3 engineering/mocks/try_document.py {{ name }} http://localhost:{{ mock-port }} > "$spec/openapi.json"
+    docker run --rm --init -p {{ port }}:8080 -v "$spec:/spec:ro" \
+        -e SWAGGER_JSON=/spec/openapi.json -e TRY_IT_OUT_ENABLED=true -e DOC_EXPANSION=full \
+        -e OAUTH_CLIENT_ID=local-{{ name }}-client -e OAUTH_CLIENT_SECRET=local-{{ name }}-secret \
+        -e OAUTH_SCOPES={{ scopes }} \
+        swaggerapi/swagger-ui:v5.36.0
 
 # Run the end-to-end tests against the running system (start it with `just up` first), with a fresh build of the client, as a deploy builds it, served under the deployed Content-Security-Policy
 e2e:

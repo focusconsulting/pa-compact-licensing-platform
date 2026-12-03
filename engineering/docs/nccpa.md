@@ -29,6 +29,16 @@ sends no CORS headers, so Swagger UI can't read the live one; `just
 nccpa-openapi` refreshes the copy. The document also covers the CME API and
 the certification search and PDF report, none of which the system calls.
 
+To try the call against the mock:
+
+```bash
+just nccpa-try        # from the repo root, with the mock running; then open http://localhost:8087
+```
+
+Click **Authorize** (the local credentials are filled in), then **Execute**.
+The page shows only `/CertificationStatus`, with a PA ID from the
+[mock's table](../mocks/nccpa/README.md#pas) filled in.
+
 ## The one call
 
 ```http
