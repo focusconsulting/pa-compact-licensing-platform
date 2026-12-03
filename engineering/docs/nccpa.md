@@ -4,7 +4,7 @@ The system reads a PA's current board certification from NCCPA's Board
 Certification Status API: whether they are certified, and since and until
 when. The client is
 [`licensing_api/nccpa.py`](../api/licensing_api/nccpa.py). Why it is built
-this way is in [ADR-0021](../adrs/0021-nccpa-client-and-mock.md).
+this way is in [ADR-0023](../adrs/0023-nccpa-client-and-mock.md).
 
 NCCPA's own documentation:
 
