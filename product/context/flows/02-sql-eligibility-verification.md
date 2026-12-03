@@ -4,14 +4,14 @@ flow-id: FLOW-02
 title: SQL eligibility verification (Phase 1, state side)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-11-16
+last-revised: 2026-12-03
 sources:
   - product/context/research-corpus/sources/pa-compact-model-legislation.md
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
   - product/context/research-corpus/sources/pa-draft-rules-2_3_5.md
   - product/context/research-corpus/sources/rules-committee-feb-9-2026-minutes-amended-approved.md
   - product/context/research-corpus/sources/minutes-august-25-2025-rules-committee-amended-approved.md
-rules-cited: [R4 §4.3(c), R4 §4.3(e), ML §4.A, ML §8.B.4, R2r §2.1, R3r §3.4(a)(4), R3r §3.4(b), R3r §3.6, R3r §3.8(a), R5 §5.2(g), R5 §5.3(c), R5 §5.3(e), R5 §5.6(a)]
+rules-cited: [R4 §4.3(c), R4 §4.3(e), ML §4.A, ML §8.B.4, R2r §2.1, R3r §3.4(a)(4), R3r §3.4(b), R3r §3.6, R3r §3.7(a)(1), R3r §3.8(a), R3r §3.9(b), R4 §4.6(a), R5 §5.2(g), R5 §5.3(c), R5 §5.3(e), R5 §5.6(a)]
 tickets: [L-01, L-03, L-04, L-05, L-06]
 decisions: [D2, D9, D15]
 open-questions: [Q-04, Q-07, Q-08]
@@ -67,7 +67,7 @@ sequenceDiagram
 
     note over SQL,SS: CBC happens outside the system (fingerprints via state process, PL 92-544)
     SQL->>API: POST .../applications/{id}/cbc-completed {date}
-    API->>DB: cbc_completed_at only — no result stored
+    API->>DB: cbc_completed_on only — no result stored
 
     opt Missing info (D15: note + resubmit)
         SQL->>API: POST .../applications/{id}/request-info {request_note}
@@ -91,10 +91,39 @@ sequenceDiagram
     note over API,Worker: Scheduled job (L-06) — 60 days after opened_at still submitted or info_requested → withdrawn, PA must reapply and pay again [R3r §3.6]. (A 45-day reminder is deferred, §5.1.)
 ```
 
+## Review actions
+
+Each action is taken by a user with `write` in the application's `sql_state_code`, in one transaction that writes history. The route paths in the diagram are a sketch; the build fixes them.
+
+| Action | Allowed while | Requires | Sets | Event |
+|---|---|---|---|---|
+| Verify license and confirm identity | `submitted`, `info_requested` | — | Links the license through the license-record service, as the PA's own (`source=manual` when the SQL enters it here); `qualifying_license_id`, `license_verified_at/by`; the license's `verified_by/at`; `verified_by_state/at` on all five profile groups [R4 §4.3(c)] | None: history only, plus the license-record service's own events |
+| Record background-check completion | `submitted`, `info_requested` | A date not after today | `cbc_completed_on`, never a result [R5 §5.2(g)] | None: history only |
+| Attach a verification document | `submitted`, `info_requested` | The SQL's own upload, scanned clean | Attaches it to the application [R5 §5.3(e)(4)] | None: document history |
+| Request information | `submitted` | A note | `info_requested`, `request_note` | `application.info_requested` |
+| Decide eligible | `submitted` | License verified, background check completed | `eligible`, `decided_at/by`, the PA's `current_sql_state_code` | `application.eligible` |
+| Deny | `submitted` | An `eligibility` reason, never criminal history [ML §8.B.4] | `denied`, the reason, `decided_at/by` | `application.denied` |
+| Withdraw eligibility | `eligible` | A reason | `eligibility_withdrawn`, and every privilege deactivated with reason `eligibility_withdrawn` in the same transaction [R3r §3.9(b)] | `application.eligibility_withdrawn`, and `privilege.deactivated` per privilege |
+| Withdraw at 60 days (job) | `info_requested` | 60 days after `opened_at` with no resubmission [R3r §3.7(a)(1)] | `withdrawn`, `withdrawn_at` | `application.withdrawn` |
+
+Verifying and recording the background check emit no event because nothing reacts to them: no email and no cascade. The PA's timeline reads them from history.
+
+## License records
+
+Every license, entered by SQL staff (L-01) or ingested by upload or API (L-02), goes through one license-record service, so the on-file record is the same whichever route wrote it, and the case view labels it with its `source`.
+
+- **Found by state and number.** A license is matched on its state and license number and created if new. The service never creates a PA.
+- **Linked on one exact match.** It links the license to a PA when the match keys identify exactly one: the NPI, or the legal first and last name, date of birth, and SSN last four together. When both are given they must agree. No match, several, or a disagreement leaves the license unlinked until the SQL links it while verifying.
+- **Never moved.** A linked license is not relinked to another PA by a later write.
+- **The stamp stays.** A later write keeps the SQL's verification, as a PA's profile edit does; history shows what changed since.
+- **Events.** `qualifying_license.recorded` when a license is created or first linked, `.status_changed` when the state-reported status changes, `.renewed` when the expiry moves later (FLOW-07).
+
+Linking opens the PA's record to the license's state (R4 §4.6(a)), which is why a match must be unique and exact. The NPI is self-entered and never verified, so the SQL checks the link on the case view before verifying.
+
 ## Guardrails the tickets enforce
 
 - Only users with `write` on the SQL state can act; other states see nothing about this application (R5 §5.6(a)).
-- `decision` requires `license_verified_at` and `cbc_completed_at`.
+- `decision` requires `license_verified_at` and `cbc_completed_on`.
 - The verdict is immutable; the only later transition is **withdraw eligibility** (FLOW-05).
 - The PA's "under investigation" attestation is about the SQL only (Feb 9 2026 minutes) and is cross-checked against open SII the SQL has on file.
 - Denial reasons exclude criminal history record information (ML §8.B.4).

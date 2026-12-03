@@ -69,13 +69,23 @@ Every US jurisdiction: the 50 states, DC, and five territories. Membership and g
 | `member_effective_on` | DATE, NULL | When membership took effect |
 | `is_live` | BOOLEAN | Accepting applications; only a member can be live |
 | `practice_requirements_url` | TEXT, NULL | Shown to PAs choosing states |
+| `practice_requirements_document_id` | FK `documents`, NULL | The state's current practice-requirements document, in place of a URL: at most one of the two is set. Not built yet |
 | `jurisprudence_requirement`, `supervision_agreement_requirement`, `prescriptive_authority_requirement`, `other_compliance_requirement` | TEXT, CHECK | `none`, `attestation`, or `proof_upload`: what the state requires before issuing (Rule 3 §3.4(c)(3)–(6)) |
 
-Configuration changes are kept in `states_history`, keyed by `state_code` (states have no numeric id), and events and audit rows about a state use `aggregate_key` / `entity_key`. A state's practice-requirements document is a `documents` row with `owner_type = 'state'` and `owner_key` set to the code.
+Configuration changes are kept in `states_history`, keyed by `state_code` (states have no numeric id), and events and audit rows about a state use `aggregate_key` / `entity_key`. A state's practice-requirements document is a `documents` row with `owner_type = 'state'` and `owner_key` set to the code; earlier documents stay attached when a new one becomes current. A requirement set to `attestation` is met by the state's own current `privilege` attestation, with `state_code` set and the code `<requirement>_<state>`, such as `jurisprudence_ks` (the attestation key is `(code, version)`, so each state has its own code).
 
 ### `state_contacts`
 
-The mailboxes a state wants notifications sent to: `state_code`, `purpose`, `email`, unique per state, purpose, and address. `purpose` is `applications` (as state of qualifying license), `privileges` (as remote state), or `discipline` (adverse actions and SII). A state with no contact for a purpose gets no email for it. Changes are kept in `state_contacts_history`. Tier: internal.
+The people and mailboxes a state, or the Commission, wants reached. Changes are kept in `state_contacts_history`. Tier: internal, except `administrator` rows, which every state and Commission user sees in the member-contacts directory.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `state_code` | FK `states`, NULL | NULL is the Commission. Not built yet: the column is required today |
+| `purpose` | TEXT CHECK | `applications` (as state of qualifying license), `privileges` (as remote state), `discipline` (adverse actions and SII), and, not built yet, `reports` (report recipients) and `administrator` (the state's licensing administrators) |
+| `email` | TEXT | |
+| `name`, `role`, `phone` | TEXT, NULL | Required for `administrator`. Not built yet |
+
+Unique per state, purpose, and address, with the Commission's rows counted as one state (`NULLS NOT DISTINCT`). A state with no contact for a purpose gets no email for it; the Commission falls back to `COMMISSION_OPS_EMAIL` ([Notifications](notifications.md#recipients)).
 
 ### Lookup tables
 
@@ -218,17 +228,17 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 
 | Column | Type | Meaning |
 |---|---|---|
-| `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first |
+| `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first. Linked by `record_license` on an exact, unique match, or by the state of qualifying license when it verifies the license. Never moves to another practitioner |
 | `state_code`, `license_number` | FK `states`, TEXT | Unique together |
 | `state_reported_status` | TEXT CHECK | `active`, `expired`, `lapsed`, `inactive`, `terminated`; reinstatement returns to `active` |
 | `status_effective_on` | DATE | When the reported status took effect |
 | `issued_on`, `expires_on` | DATE | `issued_on` ≤ `expires_on` |
 | `is_unrestricted` | BOOLEAN | Only a full and unrestricted license qualifies (Rule 3 §3.4(a)(2)) |
 | `terminated_on` | DATE, NULL | Voluntary termination by the PA (Rule 3 §3.5(a), §3.6(a)) |
-| `source` | TEXT CHECK | `manual`, `upload`, `api` |
-| `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together |
+| `source` | TEXT CHECK | `manual`, `upload`, `api`: the route of the latest write; history keeps each one |
+| `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together, only by the state of qualifying license verifying the license; a later write keeps them |
 
-Whether a license is in effect on a given day is computed, not stored.
+Every write goes through `record_license` ([platform contract](platform-contract.md#license-records-and-fees)). Whether a license is in effect on a given day is computed, not stored. Each history row is classified as a renewal, deactivation, reinstatement, or other change by `classify_license_change`.
 
 ### `participation_applications`
 
@@ -299,6 +309,8 @@ The versioned fee schedule. Tier: public.
 | `fee_type` | TEXT CHECK | `participation` (the SQL and Commission fees to apply, Rule 3 §3.4(a)(7)), `privilege` (the remote state and Commission fees per privilege, §3.4(c)(4)), `renewal` (A-05) |
 | `amount_cents` | INTEGER | Zero or more |
 | `effective_from` | DATE | A new amount is a new row; the amount in force on a day is the latest on or before it. One row per state (or the Commission), type, and date |
+
+The amount in force is read with `fee_in_force` ([platform contract](platform-contract.md#license-records-and-fees)). With no row the Commission's fee is $0, since Rule 6 has set none; a state needs a privilege fee in force to go live.
 
 Changes are kept in `fees_history`.
 

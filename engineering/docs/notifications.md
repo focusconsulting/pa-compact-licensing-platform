@@ -14,7 +14,9 @@ Outside PROD, every email's subject starts with the environment, such as `[DEV]`
 
 - **The PA**: their correspondence email (Rule 4 §4.3(c)(8)), or their sign-in email when they gave none. The address is copied when the email is queued.
 - **A state**: the addresses in `state_contacts` for that state and a purpose: `applications` (as state of qualifying license), `privileges` (as remote state), or `discipline`. A state with no contact for a purpose gets no email for it.
-- **The Commission**: `COMMISSION_OPS_EMAIL`. The Commission has not yet chosen the mailbox; while the setting is empty, the Commission gets no email.
+- **The Commission**: its own `state_contacts` rows (those with no state) for the purpose, and `COMMISSION_OPS_EMAIL` while it has none. The Commission has not yet chosen the mailbox, and its rows are not built yet; while the setting is empty, the Commission gets no email.
+
+The `reports` and `administrator` contacts receive no event email: the first is for reports, the second is the member-contacts directory.
 
 Email to states and the Commission never names the practitioner: it says what happened and links to sign-in, where the reader sees only the records their permissions allow. Email to the PA never carries a state's information-request note or anything about SII (ML §8.C).
 
@@ -41,7 +43,7 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | `adverse_action.reported` / `.lifted` | `send_adverse_action` | `adverse_action_reported` / `_lifted` | `discipline` of every other state where the PA holds a license or privilege: `adverse_action_reported_staff` / `_lifted_staff` | same template (Rule 5 §5.6(b)) |
 | `sii.flagged` / `.closed` | `send_sii` | never (ML §8.C) | `discipline` of every other state where the PA holds a license or privilege: `sii_flagged_state` / `sii_closed_state` | |
 
-`practitioner.profile_changed` and `practitioner.email_change_requested` send no notification: other code acts on them, to copy a profile change to the records that hold it and to verify a new email address. `tests/test_event_catalogue.py` fails when an event type has neither a handler nor a named owner, or no test.
+`practitioner.profile_changed` and `practitioner.email_change_requested` send no notification: other code acts on them, to copy a profile change to the records that hold it and to verify a new email address. `qualifying_license.recorded` and `qualifying_license.renewed` send none either: history records them, and the PA's dashboard reads the license itself. `tests/test_event_catalogue.py` fails when an event type has neither a handler nor a named owner, or no test.
 
 Each handler's handler name is `notifications.<handler>`, which keys its delivery rows and must not change while they exist ([data model](data-model.md#domain_events-and-domain_event_deliveries)).
 
