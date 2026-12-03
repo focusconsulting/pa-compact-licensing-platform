@@ -20,7 +20,7 @@ class ContactPurpose(StrEnum):
 
 
 class StateContact(AuditColumns, table=True):
-    """A mailbox a state wants one purpose's notifications sent to (FLOW-07). Tier: internal."""
+    """A mailbox a state wants one purpose's notifications sent to. Tier: internal."""
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'state_contacts'  # type: ignore[assignment]

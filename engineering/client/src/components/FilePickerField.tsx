@@ -23,9 +23,9 @@ export interface UploadedDocument {
 export interface FilePickerFieldProps {
   id: string;
   label: string;
-  /** What the document is, such as `nccpa_certificate`; free text until Q-07. */
+  /** What the document is, such as `nccpa_certificate`; free text until the Commission decides which documents it requires. */
   kind: string;
-  /** Whose documents it joins; the PA's own unless a state's. */
+  /** Where the upload goes: the signed-in PA's own documents by default, or a state's. */
   target?: UploadTarget;
   accept?: string;
   hint?: string;

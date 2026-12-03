@@ -7,7 +7,7 @@ export interface EmptyStateProps {
   action?: ReactNode;
 }
 
-/** Stands in for a list or section with nothing in it yet (C8, C6). */
+/** Stands in for a list or section with nothing in it yet. */
 export default function EmptyState({ children, action }: EmptyStateProps) {
   return (
     <div className="margin-bottom-4">

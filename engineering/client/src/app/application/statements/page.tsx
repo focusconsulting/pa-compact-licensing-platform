@@ -1,13 +1,14 @@
 "use client";
 
-import { Button, Checkbox, Form } from "@trussworks/react-uswds";
+import { Button, Checkbox, Fieldset, Form } from "@trussworks/react-uswds";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import { FormProvider, UseFormReturn, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
+import ErrorSummary from "src/components/ErrorSummary";
 import PageHeading from "src/components/PageHeading";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import StepIndicator from "src/components/StepIndicator";
@@ -21,6 +22,7 @@ import {
   loadApplications,
   loadAttestations,
   loadStates,
+  loadUnattached,
   openApplication,
   nameOfState,
   submitApplication,
@@ -30,7 +32,17 @@ const BACKGROUND_CHECK = "background_check";
 const SWORN = "truthfulness";
 
 type Values = Record<string, boolean | string>;
-type ErrorKey = "save" | "stateNotLive" | "statementsChanged";
+type ErrorKey =
+  "save" | "stateNotLive" | "statementsChanged" | "documentNotClean";
+type Missing = "statements" | "backgroundCheck" | "sworn" | "swornName";
+
+/** What to fix for each missing answer. */
+const MESSAGES = {
+  statements: "fix.statements",
+  backgroundCheck: "fix.understand",
+  sworn: "fix.statement",
+  swornName: "fix.swornName",
+} as const;
 
 interface StatementProps {
   attestation: Attestation;
@@ -40,9 +52,7 @@ interface StatementProps {
 
 /** One required checkbox, accepting an attestation. */
 function Statement({ attestation, form, label }: StatementProps) {
-  const { ref, name, onChange, onBlur } = form.register(attestation.code, {
-    required: true,
-  });
+  const { ref, name, onChange, onBlur } = form.register(attestation.code);
   return (
     <Checkbox
       id={`statement-${attestation.code}`}
@@ -55,6 +65,35 @@ function Statement({ attestation, form, label }: StatementProps) {
   );
 }
 
+/** Checkboxes with what to fix above them; the statements also get their group's label. */
+function Boxes({
+  id,
+  error,
+  legend,
+  children,
+}: {
+  id: string;
+  error?: string;
+  legend?: string;
+  children: ReactNode;
+}) {
+  if (!error) return children;
+  return (
+    <div className="usa-form-group usa-form-group--error">
+      <Fieldset
+        legend={legend}
+        legendStyle="default"
+        aria-describedby={`${id}Error`}
+      >
+        <span className="usa-error-message" id={`${id}Error`}>
+          {error}
+        </span>
+        {children}
+      </Fieldset>
+    </div>
+  );
+}
+
 interface StatementsFormProps {
   application: Application;
   attestations: Attestation[];
@@ -62,7 +101,7 @@ interface StatementsFormProps {
   onChanged: () => void;
 }
 
-/** Step 2 of the application (B6): each statement, the background check, and the sworn statement. */
+/** Step 2 of the application, or of resubmitting it: each statement, the background check, and the sworn statement. */
 function StatementsForm({
   application,
   attestations,
@@ -72,9 +111,12 @@ function StatementsForm({
   const { t } = useTranslation("application");
   const router = useRouter();
   const form = useForm<Values>({
-    defaultValues: Object.fromEntries(
-      attestations.map((a) => [a.code, accepted(application, a)]),
-    ),
+    defaultValues: {
+      ...Object.fromEntries(
+        attestations.map((a) => [a.code, accepted(application, a)]),
+      ),
+      swornName: "",
+    },
   });
   const [error, setError] = useState<ErrorKey | null>(null);
   const statements = attestations.filter(
@@ -82,6 +124,8 @@ function StatementsForm({
   );
   const backgroundCheck = attestations.find((a) => a.code === BACKGROUND_CHECK);
   const sworn = attestations.find((a) => a.code === SWORN);
+  const resubmitting = application.status === "info_requested";
+  const [missing, setMissing] = useState<Missing[]>([]);
 
   async function submit(values: Values) {
     setError(null);
@@ -97,7 +141,12 @@ function StatementsForm({
             ),
           ),
       );
-      await submitApplication(application.id, String(values.swornName));
+      const uploads = resubmitting ? await loadUnattached() : [];
+      await submitApplication(
+        application.id,
+        String(values.swornName),
+        uploads.map((d) => d.id),
+      );
       router.push("/application/received");
     } catch (e) {
       const code = e instanceof ApplicationError ? e.code : null;
@@ -105,15 +154,52 @@ function StatementsForm({
         setError("statementsChanged");
         onChanged();
       } else {
-        setError(code === "STATE_NOT_LIVE" ? "stateNotLive" : "save");
+        const keys: Record<string, ErrorKey> = {
+          STATE_NOT_LIVE: "stateNotLive",
+          DOCUMENT_NOT_CLEAN: "documentNotClean",
+        };
+        setError(keys[String(code)] ?? "save");
       }
     }
   }
 
+  const fix = (key: Missing) =>
+    missing.includes(key) ? t(MESSAGES[key]) : undefined;
+  /** The input each summary link goes to: the first box of a group. */
+  const inputs: Record<Missing, string> = {
+    statements: `statement-${statements[0].code}`,
+    backgroundCheck: `statement-${BACKGROUND_CHECK}`,
+    sworn: `statement-${SWORN}`,
+    swornName: "swornName",
+  };
+
+  const check = (event: FormEvent) => {
+    event.preventDefault();
+    const values = form.getValues();
+    const ticked = (a?: Attestation) => !a || values[a.code] === true;
+    const found: Missing[] = [];
+    if (!statements.every(ticked)) found.push("statements");
+    if (!ticked(backgroundCheck)) found.push("backgroundCheck");
+    if (!ticked(sworn)) found.push("sworn");
+    if (!String(values.swornName).trim()) found.push("swornName");
+    setMissing(found);
+    if (found.length === 0) void submit(values);
+  };
+
   return (
     <FormProvider {...form}>
-      <Form onSubmit={form.handleSubmit(submit)} large>
+      <Form onSubmit={check} large noValidate>
         <PageHeading title={t("statements.title")} />
+        {missing.length > 0 && (
+          <ErrorSummary
+            heading={t("fix.submit")}
+            items={missing.map((key) => ({
+              id: inputs[key],
+              message: t(MESSAGES[key]),
+            }))}
+          />
+        )}
+        {resubmitting && <p>{t("statements.resubmitIntro")}</p>}
         {error && (
           <AlertBanner type="error" heading={t("errors.heading")}>
             {t(`errors.${error}`)}
@@ -121,34 +207,48 @@ function StatementsForm({
         )}
         <p className="text-base">{t("required")}</p>
         <h2>{t("statements.heading")}</h2>
-        {statements.map((attestation) => (
-          <Statement
-            key={attestation.code}
-            attestation={attestation}
-            form={form}
-          />
-        ))}
+        <Boxes
+          id="statements"
+          legend={`${t("fix.statementsGroup")} *`}
+          error={fix("statements")}
+        >
+          {statements.map((attestation) => (
+            <Statement
+              key={attestation.code}
+              attestation={attestation}
+              form={form}
+            />
+          ))}
+        </Boxes>
         {backgroundCheck && (
           <>
             <h2>{t("statements.backgroundHeading")}</h2>
             <p>{t("statements.backgroundCheck", { state: stateName })}</p>
-            <Statement
-              attestation={backgroundCheck}
-              form={form}
-              label={t("statements.understand")}
-            />
+            <Boxes id="backgroundCheck" error={fix("backgroundCheck")}>
+              <Statement
+                attestation={backgroundCheck}
+                form={form}
+                label={t("statements.understand")}
+              />
+            </Boxes>
           </>
         )}
         {sworn && (
           <>
             <h2>{t("statements.swornHeading")}</h2>
-            <Statement attestation={sworn} form={form} />
+            <Boxes id="sworn" error={fix("sworn")}>
+              <Statement attestation={sworn} form={form} />
+            </Boxes>
           </>
         )}
-        <TextField id="swornName" label={t("statements.swornName")} />
+        <TextField
+          id="swornName"
+          label={t("statements.swornName")}
+          error={fix("swornName")}
+        />
         <div className="margin-top-4 display-flex flex-align-center">
           <Button type="submit" className="margin-top-0">
-            {t("statements.submit")}
+            {t(resubmitting ? "statements.resubmit" : "statements.submit")}
           </Button>
           <Link href="/application" className="usa-link margin-left-3">
             {t("statements.back")}

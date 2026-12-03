@@ -1,4 +1,4 @@
-"""Recording each document's malware scan, from the tag GuardDuty writes (backlog D9, F-12).
+"""Recording each document's malware scan, from the tag GuardDuty writes on its S3 object.
 
 The Worker runs ``check_document_scans`` in a loop of its own. A document stays ``pending`` until
 its current version carries a result; only ``clean`` documents can ever be downloaded.
@@ -98,7 +98,7 @@ async def _check_one(
         document.scan_checked_at = now
         document.scanned_version_id = current.version_id if current else None
         document.updated_by = ctx.user_id
-        await history.write(session, ctx, document, before=before)
+        await history.write_history(session, ctx, document, before=before)
         await emit(session, ctx, EventType.DOCUMENT_SCANNED, document, {'scan_status': status})
         duration_ms = round((time.monotonic() - started) * 1000)
         logger.info(
@@ -119,13 +119,15 @@ async def _result(
     status = _TAG_RESULTS.get(current.scan_status, ScanStatus.ERROR)
     if status is not ScanStatus.CLEAN:
         return status, current.scan_status.lower()
-    # Fail closed: downloads serve only the recorded version, so clean needs one.
+    # Downloads serve only the version recorded here, so a document with no version ID cannot be
+    # marked clean.
     if not current.version_id:
         return ScanStatus.ERROR, 'unversioned'
     start = await storage.read_start(
         document.storage_key, _START_BYTES, version_id=current.version_id
     )
-    # Empty when the version vanished after its tag was read; an empty CSV would otherwise pass.
+    # ``start`` is empty when the version was deleted after its tag was read. Without this check,
+    # an empty file would pass as a CSV.
     if not start:
         return ScanStatus.ERROR, 'missing'
     if not matches_type(document.content_type, start):

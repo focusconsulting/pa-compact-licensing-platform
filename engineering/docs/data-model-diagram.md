@@ -1,13 +1,13 @@
 # Data Model Diagram
 
-The PA Compact Data System's schema as of migration `20261007_110000_data_model_core_entities_b`: every table, every column, and every foreign key. It was generated from the database those migrations build, so it shows the schema as it is, not as planned. What each table and column means is in the [data dictionary](data-model.md).
+The PA Compact Data System's schema as of migration `20261112_110000_practitioner_other_names`: every table, every column, and every foreign key. It was generated from the database the migrations build, so it shows the schema as it is, not as planned. What each table and column means is in the [data dictionary](data-model.md).
 
-There are two diagrams so the relationships stay legible. Together they show all 112 foreign keys:
+There are two diagrams so the relationships stay legible. Together they show all 132 foreign keys:
 
-1. **The domain model**: 32 tables with their columns, and the 63 relationships between them.
-2. **Audit columns**: the 49 relationships from each table's `created_by`, `updated_by`, or `changed_by` to `users` ([ADR-0005](../adrs/0005-data-model-conventions.md)).
+1. **The domain model**: 40 tables with their columns, and the 72 relationships between them.
+2. **Audit columns**: the 60 relationships from each table's `created_by`, `updated_by`, or `changed_by` to `users` ([ADR-0005](../adrs/0005-data-model-conventions.md)).
 
-Left out: yoyo's migration bookkeeping tables and the local-only `test` table. The three status views, `v_qualifying_license_status`, `v_privilege_status`, and `v_compact_eligibility`, have no foreign keys; they are described under "Computed status" in the dictionary.
+Left out: the migration tool's own bookkeeping tables. The three status views, `v_qualifying_license_status`, `v_privilege_status`, and `v_compact_eligibility`, have no foreign keys; they are described under "Computed status" in the dictionary.
 
 **Reading the relationships.** The parent is on the left and the label is the foreign-key column in the child.
 
@@ -63,6 +63,19 @@ erDiagram
         jsonb updated
         jsonb removed
     }
+    attestations {
+        text code PK
+        integer version PK
+        text applies_to
+        char state_code FK
+        smallint sort_order
+        text text
+        timestamptz retired_at
+        timestamptz created_at
+        bigint created_by FK
+        timestamptz updated_at
+        bigint updated_by FK
+    }
     audit_log {
         bigint id PK
         timestamptz occurred_at
@@ -100,6 +113,20 @@ erDiagram
         bigint created_by FK
         timestamptz updated_at
         bigint updated_by FK
+        timestamptz scanned_at
+        timestamptz scan_checked_at
+        text scanned_version_id
+        text uploaded_in_state FK
+    }
+    documents_history {
+        bigint id PK
+        bigint entity_id FK
+        timestamptz changed_at
+        bigint changed_by FK
+        timestamptz effective_at
+        jsonb previous
+        jsonb updated
+        jsonb removed
     }
     domain_event_deliveries {
         uuid event_id PK,FK
@@ -109,6 +136,7 @@ erDiagram
         timestamptz handled_at
         timestamptz dead_lettered_at
         timestamptz created_at
+        timestamptz next_attempt_at
     }
     domain_events {
         bigint id PK
@@ -121,6 +149,7 @@ erDiagram
         bigint actor_user_id FK
         text request_id
         timestamptz occurred_at
+        timestamptz dispatched_at
     }
     fees {
         bigint id PK
@@ -144,6 +173,14 @@ erDiagram
         jsonb updated
         jsonb removed
     }
+    job_runs {
+        bigint id PK
+        text job
+        timestamptz started_at
+        timestamptz finished_at
+        text outcome
+        text error
+    }
     notifications {
         bigint id PK
         uuid public_id UK
@@ -156,6 +193,17 @@ erDiagram
         integer attempts
         text last_error
         timestamptz sent_at
+        timestamptz created_at
+        bigint created_by FK
+        timestamptz updated_at
+        bigint updated_by FK
+        timestamptz next_attempt_at
+    }
+    participation_application_attestations {
+        bigint participation_application_id PK,FK
+        text attestation_code PK,FK
+        integer attestation_version PK,FK
+        timestamptz accepted_at
         timestamptz created_at
         bigint created_by FK
         timestamptz updated_at
@@ -188,8 +236,33 @@ erDiagram
         bigint created_by FK
         timestamptz updated_at
         bigint updated_by FK
+        text sworn_name
+        timestamptz sworn_at
     }
     participation_applications_history {
+        bigint id PK
+        bigint entity_id FK
+        timestamptz changed_at
+        bigint changed_by FK
+        timestamptz effective_at
+        jsonb previous
+        jsonb updated
+        jsonb removed
+    }
+    practitioner_other_names {
+        bigint id PK
+        bigint practitioner_id FK
+        text first_name
+        text middle_name
+        text last_name
+        text name_suffix
+        timestamptz removed_at
+        timestamptz created_at
+        bigint created_by FK
+        timestamptz updated_at
+        bigint updated_by FK
+    }
+    practitioner_other_names_history {
         bigint id PK
         bigint entity_id FK
         timestamptz changed_at
@@ -436,6 +509,26 @@ erDiagram
         jsonb updated
         jsonb removed
     }
+    state_contacts {
+        bigint id PK
+        text state_code FK
+        text purpose
+        text email
+        timestamptz created_at
+        bigint created_by FK
+        timestamptz updated_at
+        bigint updated_by FK
+    }
+    state_contacts_history {
+        bigint id PK
+        bigint entity_id FK
+        timestamptz changed_at
+        bigint changed_by FK
+        timestamptz effective_at
+        jsonb previous
+        jsonb updated
+        jsonb removed
+    }
     states {
         char code PK
         text name UK
@@ -477,17 +570,21 @@ erDiagram
         bigint updated_by FK
         jsonb permissions
     }
-
     adverse_actions ||--o{ adverse_action_npdb_categories : "adverse_action_id"
     adverse_actions ||--o{ adverse_actions_history : "entity_id"
+    attestations ||--o{ participation_application_attestations : "attestation_code, attestation_version"
     documents |o--o{ adverse_actions : "order_document_id"
+    documents ||--o{ documents_history : "entity_id"
     documents |o--o{ sii_reports : "public_complaint_document_id"
     domain_events ||--o{ domain_event_deliveries : "event_id"
     fees ||--o{ fees_history : "entity_id"
+    participation_applications ||--o{ participation_application_attestations : "participation_application_id"
     participation_applications ||--o{ participation_applications_history : "entity_id"
     participation_applications ||--o{ privilege_requests : "participation_application_id"
+    practitioner_other_names ||--o{ practitioner_other_names_history : "entity_id"
     practitioners ||--o{ adverse_actions : "practitioner_id"
     practitioners ||--o{ participation_applications : "practitioner_id"
+    practitioners ||--o{ practitioner_other_names : "practitioner_id"
     practitioners ||--o| practitioner_ssn : "practitioner_id"
     practitioners ||--o{ practitioners_history : "entity_id"
     practitioners ||--o{ privilege_requests : "practitioner_id"
@@ -511,7 +608,10 @@ erDiagram
     ref_npdb_categories ||--o{ adverse_action_npdb_categories : "npdb_category_code"
     ref_sex |o--o{ practitioners : "sex_code"
     sii_reports ||--o{ sii_reports_history : "entity_id"
+    state_contacts ||--o{ state_contacts_history : "entity_id"
     states ||--o{ adverse_actions : "reporting_state_code"
+    states |o--o{ attestations : "state_code"
+    states |o--o{ documents : "uploaded_in_state"
     states |o--o{ fees : "state_code"
     states ||--o{ participation_applications : "sql_state_code"
     states |o--o{ practitioners : "certification_verified_by_state"
@@ -525,6 +625,7 @@ erDiagram
     states ||--o{ privileges : "remote_state_code"
     states ||--o{ qualifying_licenses : "state_code"
     states ||--o{ sii_reports : "reporting_state_code"
+    states ||--o{ state_contacts : "state_code"
     states ||--o{ states_history : "state_code"
     states |o--o{ users : "state_code"
     users |o--o{ audit_log : "actor_user_id"
@@ -552,18 +653,26 @@ erDiagram
     users ||--o{ adverse_actions : "created_by"
     users ||--o{ adverse_actions : "updated_by"
     users ||--o{ adverse_actions_history : "changed_by"
+    users ||--o{ attestations : "created_by"
+    users ||--o{ attestations : "updated_by"
     users ||--o{ compact_settings : "created_by"
     users ||--o{ compact_settings : "updated_by"
     users ||--o{ documents : "created_by"
     users ||--o{ documents : "updated_by"
+    users ||--o{ documents_history : "changed_by"
     users ||--o{ fees : "created_by"
     users ||--o{ fees : "updated_by"
     users ||--o{ fees_history : "changed_by"
     users ||--o{ notifications : "created_by"
     users ||--o{ notifications : "updated_by"
+    users ||--o{ participation_application_attestations : "created_by"
+    users ||--o{ participation_application_attestations : "updated_by"
     users ||--o{ participation_applications : "created_by"
     users ||--o{ participation_applications : "updated_by"
     users ||--o{ participation_applications_history : "changed_by"
+    users ||--o{ practitioner_other_names : "created_by"
+    users ||--o{ practitioner_other_names : "updated_by"
+    users ||--o{ practitioner_other_names_history : "changed_by"
     users ||--o{ practitioner_ssn : "created_by"
     users ||--o{ practitioner_ssn : "updated_by"
     users ||--o{ practitioners : "created_by"
@@ -591,6 +700,9 @@ erDiagram
     users ||--o{ sii_reports : "created_by"
     users ||--o{ sii_reports : "updated_by"
     users ||--o{ sii_reports_history : "changed_by"
+    users ||--o{ state_contacts : "created_by"
+    users ||--o{ state_contacts : "updated_by"
+    users ||--o{ state_contacts_history : "changed_by"
     users ||--o{ states : "created_by"
     users ||--o{ states : "updated_by"
     users ||--o{ states_history : "changed_by"

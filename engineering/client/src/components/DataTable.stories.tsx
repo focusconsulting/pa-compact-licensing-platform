@@ -22,7 +22,7 @@ const meta: Meta<typeof DataTable<Detail>> = {
 export default meta;
 type Story = StoryObj<typeof DataTable<Detail>>;
 
-/** C4's license details. */
+/** The license details of an application under review. */
 export const LicenseDetails: Story = {
   args: {
     caption: "License details",

@@ -17,7 +17,7 @@ class ProofRequirement(StrEnum):
 
 
 class State(AuditColumns, table=True):
-    """A US jurisdiction. Every jurisdiction exists; membership and go-live are configuration (Q-03).
+    """A US jurisdiction. Every one has a row; ``is_member`` and ``is_live`` say which take part.
 
     A state can be live only while it is a member (``chk_states_live_requires_member``).
     """

@@ -83,7 +83,9 @@ data "aws_cloudfront_origin_request_policy" "all_viewer" {
 # CloudFront VPC Origins automatically creates and manages a security group in the account.
 # We make it available as a data source for other resources
 data "aws_security_group" "cloudfront_vpc_origin" {
-  name       = "CloudFront-VPCOrigins-Service-SG"
+  name = "CloudFront-VPCOrigins-Service-SG"
+  # Each VPC that has a VPC origin has a group with this name.
+  vpc_id     = var.vpc_id
   depends_on = [aws_cloudfront_vpc_origin.alb_origin]
 }
 
@@ -308,13 +310,9 @@ resource "aws_cloudfront_distribution" "frontend_distribution" {
     }
   }
 
-  # Return index.html for 404s so Next.js client-side routing works on direct URL navigation
-  custom_error_response {
-    error_code            = 404
-    response_code         = 200
-    response_page_path    = "/index.html"
-    error_caching_min_ttl = 0
-  }
+  # No custom error response: one would apply to the whole distribution, so it would also
+  # replace the API's 404 responses, which callers rely on. The page_html function already
+  # maps each page's address to its file.
 
   restrictions {
     geo_restriction {

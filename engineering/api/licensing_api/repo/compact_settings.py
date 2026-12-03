@@ -11,8 +11,7 @@ class CompactSettings(AuditColumns, table=True):
     """The single row of compact-wide configuration.
 
     ``time_zone`` is the reference time zone that decides which calendar day an
-    instant falls on, for every status and day count (ADR-0006). Later epics add
-    the Commission fee and similar settings here.
+    instant falls on, for every status and day count (ADR-0006).
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.

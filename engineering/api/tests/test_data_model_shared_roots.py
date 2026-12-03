@@ -1,4 +1,4 @@
-"""Shared roots and conventions from the F-02 phase 1 migration (ADR-0005 to ADR-0008)."""
+"""The tables every other table refers to, and the column conventions (ADR-0005 to ADR-0008)."""
 
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
@@ -90,7 +90,10 @@ async def test_audit_log_rejects_update_and_delete(db_session):
     await assert_rejected(db_session, 'DELETE FROM audit_log WHERE id = :id', {'id': entry.id})
 
 
-async def test_audit_log_can_change_inside_an_expungement_transaction(db_session):
+async def test_audit_log_can_be_redacted_only_in_a_transaction_marked_as_expungement(db_session):
+    # Expungement is the one case where stored values are redacted (ADR-0008). A transaction
+    # marks itself as an expungement with SET LOCAL app.expunge = 'on'; the test above shows
+    # that any other transaction is refused.
     entry = AuditLogEntry(action='test.created', entity_type='test', reason='to be expunged')
     db_session.add(entry)
     await db_session.flush()
@@ -153,6 +156,7 @@ async def test_every_jurisdiction_is_present_and_none_is_a_member_yet(db_session
 
 
 async def test_a_state_must_be_a_member_to_go_live(db_session):
+    # No state is a member in a newly migrated database (the test above), Kansas included.
     await assert_rejected(db_session, "UPDATE states SET is_live = TRUE WHERE code = 'KS'")
 
 

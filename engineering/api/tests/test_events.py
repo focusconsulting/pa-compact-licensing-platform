@@ -1,9 +1,7 @@
-"""The outbox write and handler declarations (D2, FLOW-07, ADR-0009)."""
+"""Storing an event with the change that caused it, and handler declarations (ADR-0009)."""
 
-import re
 import uuid
 from datetime import date
-from pathlib import Path
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,30 +18,6 @@ from licensing_api.repo.domain_event import (
 )
 from licensing_api.repo.state import State
 from tests.factories import make_issued_privilege, make_user, system_user_id
-
-_FLOW_07 = Path(__file__).parents[3] / 'product/context/flows/07-domain-event-catalogue.md'
-
-
-def _pilot_event_names() -> set[str]:
-    """Event names in FLOW-07's pilot table; ``a.b`` / ``.c`` is shorthand for ``a.b`` and ``a.c``."""
-    section = _FLOW_07.read_text().split('## Events the pilot builds')[1].split('\n## ')[0]
-    names: set[str] = set()
-    for row in section.splitlines():
-        if not row.startswith('| `'):
-            continue
-        entity = ''
-        for token in re.findall(r'`([a-z_.]+)`', row.split('|')[1]):
-            if token.startswith('.'):
-                names.add(entity + token)
-            else:
-                entity = token.split('.')[0]
-                names.add(token)
-    return names
-
-
-def test_event_types_match_the_flow_07_catalogue():
-    assert {event.value for event in EventType} == _pilot_event_names()
-
 
 # Append-only: every event type a release has emitted. Stored events keep their type forever.
 _SHIPPED_EVENT_TYPES = frozenset(

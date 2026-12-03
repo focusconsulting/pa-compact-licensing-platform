@@ -1,4 +1,4 @@
-"""Moving a participation application between statuses (FLOW-06).
+"""Moving a participation application between statuses.
 
 Its own module because ``history`` imports the application model.
 """
@@ -21,8 +21,9 @@ if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
     from licensing_api.context import ChangeContext
 
-# The application as the PA sends it: history starts when the SQL receives it, so these
-# moves record the whole application rather than what changed since the last history row.
+# The events for a PA sending their application. An application's history starts when its
+# state of qualifying license receives it, so these moves record the whole application, not
+# only what changed since the last history row.
 _SENT = frozenset({EventType.APPLICATION_SUBMITTED, EventType.APPLICATION_RESUBMITTED})
 
 
@@ -42,10 +43,13 @@ async def move(
     current = ApplicationStatus(application.status)
     if to not in APPLICATION_TRANSITIONS.get(current, frozenset()):
         raise InvalidTransitionError(f'An application that is {current} cannot become {to}')
+    if to == ApplicationStatus.INFO_REQUESTED:
+        # A new request starts without a reply; history keeps the last one.
+        fields = {'response_note': None, **fields}
     before = None if event in _SENT else history.snapshot(application)
     for name, value in {'status': to, **fields}.items():
         setattr(application, name, value)
     application.updated_by = ctx.user_id
-    await history.write(session, ctx, application, before=before)
+    await history.write_history(session, ctx, application, before=before)
     if event is not None:
         await emit(session, ctx, event, application)

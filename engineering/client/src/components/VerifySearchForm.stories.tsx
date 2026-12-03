@@ -11,15 +11,15 @@ const meta: Meta<typeof VerifySearchForm> = {
 export default meta;
 type Story = StoryObj<typeof VerifySearchForm>;
 
-/** V1: both names are required. */
+/** Wireframe V1: both names are required. */
 export const ByName: Story = {};
 
-/** V1n: one field, with the number's format as its hint. */
+/** The search by privilege number: one field, with the number's format as its hint. */
 export const ByNumber: Story = {
   args: { search: { privilege_number: "PA-OK-000123" } },
 };
 
-/** V2: above its results, the form shows the search that found them. */
+/** Wireframe V2: above its results, the form shows the search that found them. */
 export const Filled: Story = {
   args: { search: { first_name: "Jordan", last_name: "Sample" } },
 };

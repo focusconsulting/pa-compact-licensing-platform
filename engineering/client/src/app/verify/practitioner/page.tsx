@@ -24,7 +24,7 @@ type Problem = "missing" | "limited" | "load";
 /** The statuses that mean no such PA is listed: unknown, or not an id at all. */
 const MISSING = new Set([404, 422]);
 
-/** One PA's public record (V3, V3i): their name, state of qualifying license, and a card per privilege. */
+/** One PA's public record: their name, state of qualifying license, and a card per privilege. */
 function Practitioner() {
   const { t } = useTranslation("verify");
   const params = useSearchParams();
@@ -121,9 +121,9 @@ function Practitioner() {
   );
 }
 
-/** A PA's page in public verification, reached from a search result (FLOW-08). */
+/** A PA's page in public verification, reached from a search result. */
 export default function Page() {
-  // A static export needs the boundary around anything that reads the address's query.
+  // A static export needs <Suspense> around anything that reads the address's query string.
   return (
     <Suspense>
       <Practitioner />

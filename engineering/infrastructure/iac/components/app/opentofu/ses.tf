@@ -1,8 +1,10 @@
-# Email from the Worker through SES's SMTP interface (backlog D7, ADR-0014), sent from
-# no-reply@<environment's hosted zone> with DKIM, SPF on a custom MAIL FROM domain, and DMARC.
+# Email. The Worker sends it through SES's SMTP interface, from
+# no-reply@<environment's hosted zone>. The DNS records below (DKIM, SPF, and DMARC)
+# let a receiving mail server confirm that the mail really came from this domain.
 #
-# A new account's SES is in the sandbox: it sends only to verified addresses until
-# production access is requested for the account, outside OpenTofu.
+# In a new AWS account, SES sends only to email addresses the account has verified.
+# To send to anyone, request "production access" for SES in the AWS console. OpenTofu
+# cannot make that request.
 
 locals {
   email_domain     = local.hosted_zone_name
@@ -59,8 +61,10 @@ resource "aws_route53_record" "dmarc" {
 }
 
 # SMTP needs an access key, which a task role cannot provide. The user may send only from
-# the domain's no-reply address. Rotate with `tofu apply -replace=aws_iam_access_key.ses_smtp`,
-# then force a new Worker deployment.
+# the domain's no-reply address. To rotate the key: increase secret_string_wo_version on
+# aws_secretsmanager_secret_version.ses_smtp below, run
+# `tofu apply -replace=aws_iam_access_key.ses_smtp`, then force a new Worker deployment.
+# Without the version increase the secret keeps the old key, and the Worker cannot send.
 resource "aws_iam_user" "ses_smtp" {
   name = "${var.environment_name}-${local.application_name}-ses-smtp"
 }

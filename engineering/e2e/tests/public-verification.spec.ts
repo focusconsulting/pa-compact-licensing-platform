@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 
 // Reads the PAs `just seed demo` creates (engineering/docs/demo.md) and changes none of
-// them. Nobody signs in: FLOW-08 is for anyone.
+// them. Nobody signs in: public verification is for anyone.
 test.describe("Looking up a PA's Compact Privileges, with no account", () => {
   test("Anyone finds a PA by name and sees that their privilege is active", async ({
     page,
@@ -83,7 +83,8 @@ test.describe("Looking up a PA's Compact Privileges, with no account", () => {
       await page.goto(`/verify?first_name=${first}&last_name=${last}`);
       await page.getByRole("link", { name: `${first} ${last}` }).click();
 
-      // The card, not the page: one demo PA's surname is itself a reason.
+      // Checks the privilege's card, not the whole page: the page also shows the PA's name,
+      // and one demo PA's surname (Encumbered) is itself one of the words looked for.
       const card = page.getByRole("listitem").filter({ hasText: "Oklahoma" });
       await expect(card.getByText("Inactive", { exact: true })).toBeVisible();
       await expect(card).not.toContainText(/suspen|adverse|encumber|deactivat|disciplin|expir/i);

@@ -1,5 +1,7 @@
-# EventBridge Scheduler starts each job in licensing_api/jobs.py as a one-off ECS task
-# (backlog D8). engineering/api/tests/test_jobs.py fails when a job has no schedule here.
+# EventBridge Scheduler starts each scheduled job in licensing_api/jobs.py as an ECS
+# task that stops when the job finishes. The jobs run as ECS tasks, not Lambda
+# functions, because they are part of the API's code and reuse its container image.
+# A test, engineering/api/tests/test_jobs.py, fails when a job has no schedule here.
 
 locals {
   # Schedule expressions are UTC.
@@ -68,12 +70,13 @@ resource "aws_scheduler_schedule" "job" {
     role_arn = aws_iam_role.scheduler.arn
 
     ecs_parameters {
-      # Without a revision, the latest one runs, so a deploy reaches the next run.
+      # The task definition is named without a revision number, so each run uses the
+      # latest revision and a deploy takes effect on the next run.
       task_definition_arn = aws_ecs_task_definition.jobs_task.arn_without_revision
       launch_type         = "FARGATE"
 
       network_configuration {
-        subnets          = data.terraform_remote_state.network.outputs.private_subnet_ids
+        subnets          = var.private_subnet_ids
         security_groups  = [aws_security_group.ecs_sg.id]
         assign_public_ip = false
       }
@@ -86,7 +89,8 @@ resource "aws_scheduler_schedule" "job" {
       }]
     })
 
-    # Retries a failure to start the task, never a job that ran and failed: that alarms instead.
+    # Retry only when the task fails to start. A job that starts and then fails is not
+    # retried; an alarm reports it.
     retry_policy {
       maximum_retry_attempts = 2
     }
