@@ -1,0 +1,47 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPathTemplate": "/v2/rosters/{customerKey}/search",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer local-fsmb-token"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.name == 'Pat Common')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "metadata": {
+        "page": 1,
+        "pageSize": 25,
+        "totalItems": 2
+      },
+      "items": [
+        {
+          "fid": "999999923",
+          "name": "Pat Common",
+          "practitionerType": "PA"
+        },
+        {
+          "fid": "999999931",
+          "name": "Pat Common",
+          "alternateNames": [
+            {
+              "fullName": "Patricia Common"
+            }
+          ],
+          "practitionerType": "PA"
+        }
+      ]
+    }
+  }
+}

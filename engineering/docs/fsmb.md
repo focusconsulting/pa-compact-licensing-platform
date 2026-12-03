@@ -2,8 +2,9 @@
 
 The system reads a practitioner's current report from the Federation of State
 Medical Boards' Physician Data Center (PDC) API: identity, education,
-licenses, NPI, certifications, DEA registrations, and board orders. The client
-is [`licensing_api/fsmb.py`](../api/licensing_api/fsmb.py). Why it is built
+licenses, NPI, certifications, DEA registrations, and board orders. It finds
+the practitioner's FID, which addresses the report, with FSMB's Physician
+Search. The client is [`licensing_api/fsmb.py`](../api/licensing_api/fsmb.py). Why it is built
 this way, and why the local stand-in is WireMock, is in
 [ADR-0022](../adrs/0022-fsmb-client-and-mock.md).
 
@@ -12,7 +13,9 @@ FSMB's own documentation:
 - [Get Current Report Data](https://github.com/fsmb/pdc-api/blob/main/docs/members-v1/get-current-report-data.md)
   and the [PDC report definition](https://github.com/fsmb/pdc-api/blob/main/docs/definitions/report.md)
 - [Getting started](https://github.com/fsmb/api-docs): authentication, errors, terminology
-- [OpenAPI document](https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json)
+- [Physician Search v2](https://github.com/fsmb/pdc-api/blob/main/docs/search-v2/search.md)
+- OpenAPI documents: [v1](https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json)
+  (reports) and [v2](https://services-pdc-demo.fsmb.org/swagger/v2/swagger.json) (search)
 
 ## Browse the API
 
@@ -34,7 +37,7 @@ Click **Authorize** (the local credentials are filled in), then **Execute**.
 The page shows only the one call, with a FID from the
 [mock's table](../mocks/fsmb/README.md#reports) filled in.
 
-## The one call
+## Reading a report
 
 ```http
 GET {FSMB_API_URL}/v1/rosters/{customerKey}/members/{fid}/reports/current/data
@@ -50,23 +53,60 @@ Authorization: Bearer {access_token}
   (`pdc.member_write`).
 - The bearer comes from `POST {FSMB_API_URL}/connect/token`, a form with
   `grant_type=client_credentials`, the client ID and secret, and
-  `scope=pdc.member_read`.
+  `scope=pdc.member_read pdc.search`: reading reports and searching. FSMB's
+  credentials must allow both, or every call fails at the grant.
 
 ### Finding a PA's FID
 
 A PA doesn't know their FID, and nothing in the uniform data set holds it.
-FSMB's Physician Search finds it, and is not built yet:
+`search` finds it with FSMB's
+[Physician Search v2](https://github.com/fsmb/pdc-api/blob/main/docs/search-v2/search.md);
+v1 is deprecated.
 
-- `POST /v1/rosters/{customerKey}/search` takes `name` (required) and narrows
-  on `birthDate`, `ssnLastFour`, `npi`, `licenseNumber`, `medicalSchool`,
-  `graduationYear`, and `degree`, most of which the PA's record already holds.
-- It answers `200` with each match's `fid` and `name`, or `204` for no match.
-  Search can return several people, so the caller takes an FID only on exactly
-  one match, and stores it on the practitioner once found.
+```http
+POST {FSMB_API_URL}/v2/rosters/{customerKey}/search
+Authorization: Bearer {access_token}
 
-Search only finds the FID. Reading the report still needs the PA on the
-Commission's roster with a report generated; the system does neither, so
-until both have happened the report call answers `404` or `204`.
+{"name": "Alexa Wood Checkey", "birthDate": "1988-09-02", "practitionerType": "PA"}
+```
+
+- `name` (3 to 160 characters) is required, with at least one of
+  `birthDate`, `npi`, or `licenseNumber`. `licenseState` (the full state
+  name), `medicalSchool`, and `graduationYear` narrow it further; FSMB asks
+  for as much as the caller has. The client always sends
+  `practitionerType: PA` and leaves out what it wasn't given.
+- The client refuses a search with none of the three, or with a value that
+  breaks FSMB's constraints, before calling, with a `ValueError` that names the
+  fields, never their values.
+- FSMB answers `200` with the first page of physicians who may match. An
+  empty page is no match. It doesn't say how it orders them, so
+  `single_match` takes an FID only when exactly one physician matched: taking
+  the wrong one would attach another person's record. Several, or none, is
+  `None`, and the caller has to find the PA another way.
+- Search never adds anyone to the roster.
+
+Nothing calls `search` yet. The caller stores the FID it finds on the
+practitioner (`practitioners.fsmb_fid`, not built yet). Reading the report
+still needs the PA on the Commission's roster with a report generated; the
+system does neither, so until both have happened the report call answers
+`404` or `204`.
+
+#### Where FSMB contradicts itself
+
+The models follow the written documentation and its examples where they
+disagree with the v2 OpenAPI document:
+
+- The document says the `200` is one `{fid, name}`. The documentation and
+  every example send a paged list, `{metadata: {page, pageSize, totalItems},
+  items: [...]}`. `test_the_search_response_still_differs_from_the_written_documentation`
+  fails when FSMB changes either.
+- The documentation defines each result's `name` as an object,
+  `{"fullName": ...}`, but every example sends a string. The model takes a
+  string; if FSMB sends the object, `FSMB body rejected` names
+  `items.0.name`, and the model changes as in
+  [Recording a difference](#recording-a-difference).
+- The documentation allows `practitionerType` up to 5 characters, the
+  document 2. The request follows the document; `PA` fits both.
 
 ### The report
 
@@ -154,11 +194,12 @@ For each rejected field:
 
 ```bash
 cd engineering/api
-just fsmb-openapi                    # refresh tests/fsmb_openapi.json
+just fsmb-openapi                    # refresh tests/fsmb_openapi.json (v1) and fsmb_openapi_search.json (v2)
 just test tests/test_fsmb_openapi.py # fails on each field, constraint, or response that changed
 ```
 
-The same test checks that every report the mock serves fits the models.
+The same test checks that every report and search result the mock serves fits
+the models.
 
 ## Environments
 
@@ -174,14 +215,15 @@ other services run outside requests (constitution Principle VI).
 
 | Setting | Purpose |
 |---|---|
-| `FSMB_API_URL` | Base URL for both the token and report calls |
+| `FSMB_API_URL` | Base URL for the token, report, and search calls |
 | `FSMB_CLIENT_ID`, `FSMB_CLIENT_SECRET` | Client credentials FSMB issues; from Secrets Manager in AWS |
 | `FSMB_CUSTOMER_KEY` | The roster path segment; `me` |
 
 ### Setting the credentials in AWS
 
 OpenTofu creates `<environment>-fsmb-credentials` with empty values and never
-holds the real ones. When FSMB issues credentials (contact `pdc@fsmb.org`):
+holds the real ones. When FSMB issues credentials (contact `pdc@fsmb.org`;
+ask for the `pdc.member_read` and `pdc.search` scopes):
 
 ```bash
 aws secretsmanager put-secret-value --secret-id staging-fsmb-credentials \
@@ -199,18 +241,24 @@ hand:
 
 ```bash
 FSMB_BEARER=$(curl -s -X POST localhost:8083/connect/token \
-  -d 'grant_type=client_credentials&client_id=local-fsmb-client&client_secret=local-fsmb-secret&scope=pdc.member_read' \
+  -d 'grant_type=client_credentials&client_id=local-fsmb-client&client_secret=local-fsmb-secret&scope=pdc.member_read pdc.search' \
   | jq -r .access_token)
 
 curl -s localhost:8083/v1/rosters/me/members/999999915/reports/current/data \
   -H "Authorization: Bearer $FSMB_BEARER"
+
+curl -s -X POST localhost:8083/v2/rosters/me/search \
+  -H "Authorization: Bearer $FSMB_BEARER" -H 'Content-Type: application/json' \
+  -d '{"name": "Alexa Wood Checkey", "birthDate": "1988-09-02"}'
 ```
 
 ## Use the client
 
 ```python
+from datetime import date
+
 from licensing_api.config import settings
-from licensing_api.fsmb import REPORT_NOT_READY, BoardActionStatus, create_fsmb_client
+from licensing_api.fsmb import REPORT_NOT_READY, BoardActionStatus, create_fsmb_client, single_match
 
 fsmb = create_fsmb_client(settings)  # one per process: it caches the bearer
 report = await fsmb.get_current_report('999999915')
@@ -220,6 +268,9 @@ elif report is None:
     ...  # not on the Commission's roster
 elif report.board_action_status is BoardActionStatus.ALERTED:
     ...  # report.board_orders says what the boards did
+
+results = await fsmb.search(name='Alexa Wood Checkey', birth_date=date(1988, 9, 2))
+fid = single_match(results)  # None unless exactly one physician matched
 await fsmb.aclose()
 ```
 
@@ -233,6 +284,10 @@ await fsmb.aclose()
 | A body with a missing, malformed, or unknown field | Raises `FsmbError` naming the fields, never their values |
 | An FID that is not nine digits | Raises `ValueError` with no call |
 
+`search` returns `FsmbPhysicianSearchResults` on `200`, retries a `401` once
+with a new bearer like a report, and raises `FsmbError` on any other status or
+a body that doesn't fit. A search it refuses raises `ValueError` with no call.
+
 ## Security impact assessment
 
 - **Data and tier.** A report is PII (name, other names, birth date, NPI, DEA
@@ -240,22 +295,29 @@ await fsmb.aclose()
   information (board orders, with free-text comments). Board orders, and
   anything derived from them that is not a public adverse action, are in the
   States and Commission tier: never shown to the PA or the public.
+- **Outbound.** A search sends FSMB the PA's name and at least one of their
+  birth date, NPI, or license number, plus whatever narrows it. That is PII
+  leaving the system, to the party that holds the same physician's record; the
+  data-sharing agreement with FSMB has to cover it. Search never adds anyone
+  to the roster.
 - **Flow.** FSMB → the Worker or a job, over TLS with a bearer scoped to
-  `pdc.member_read`. Nothing calls the client yet. The ticket that does decides
+  `pdc.member_read pdc.search`. Nothing calls the client yet. The ticket that does decides
   which fields are stored, and stores no more than the uniform data set and
   eligibility checks need.
 - **Protection.** The client ID and secret live in Secrets Manager, readable
   only by the ECS execution role. The bearer is held in memory and never
   logged.
 - **Logging.** Each call logs `FSMB call` with `operation`
-  (`grant` or `get_current_report`), `status_code`, `outcome`
-  (`ok`, `not_ready`, `missing`, `failed`), and `duration_ms`. The FID and
-  report contents are never logged. `httpx`'s request log includes URLs, so it
+  (`grant`, `get_current_report`, or `search`), `status_code`, `outcome`
+  (`ok`, `not_ready`, `missing`, `failed`), and `duration_ms`. The FID,
+  report contents, search inputs, and search results are never logged. `httpx`'s request log includes URLs, so it
   is raised to `WARNING`. A rejected body raises an error that names the
   fields, not their values, and drops the Pydantic error that would carry them.
 - **What could go wrong.** Real reports differ from FSMB's document, or FSMB
   adds a field, and lookups fail until the model follows: the cost of
   rejecting unknown fields (Principle VII). `FSMB body rejected` says which
-  fields, so the fix is quick (above). A report for
-  the wrong person is avoided because the FID addresses the member directly;
-  matching an applicant to an FID is the caller's job.
+  fields, so the fix is quick (above). The worst failure is a wrong FID,
+  which would attach another physician's identity and board orders to the PA:
+  `single_match` takes one only when FSMB found exactly one physician, and
+  once found, the FID addresses the member directly. Searches that find
+  several or none leave the PA without an FID rather than guessing.

@@ -152,3 +152,63 @@ def test_every_report_the_mock_serves_follows_the_document(stub):
 
     if response['status'] == 200:
         fsmb.FsmbReport.model_validate(response['jsonBody'])
+
+
+# Search: FSMB's v2 document, vendored in fsmb_openapi_search.json.
+
+_SEARCH_SPEC = json.loads((Path(__file__).parent / 'fsmb_openapi_search.json').read_text())
+_SEARCH_SCHEMAS: dict[str, Any] = _SEARCH_SPEC['components']['schemas']
+_SEARCH_PATH = '/v2/rosters/{customerKey}/search'
+# The v2 document declares Date as an empty schema; v1's says what it is.
+_DATE = {'type': 'string', 'format': 'date'}
+
+
+def _search_prop(prop: dict) -> dict:
+    variants = [p for p in prop.get('oneOf', [prop]) if p.get('type') != 'null']
+    (variant,) = variants
+    return _DATE if variant.get('$ref', '').endswith('/Date') else variant
+
+
+def test_the_search_request_has_exactly_the_documented_fields_and_required_fields():
+    model = fsmb.FsmbPhysicianSearchRequest
+    spec = _SEARCH_SCHEMAS['PhysicianSearchRequest']
+
+    assert {f.alias for f in model.model_fields.values()} == set(spec['properties'])
+    required = {f.alias for f in model.model_fields.values() if f.is_required()}
+    assert required == set(spec['required'])
+
+
+def test_the_search_request_takes_null_and_has_the_documented_types_and_constraints():
+    model = fsmb.FsmbPhysicianSearchRequest
+    spec = _SEARCH_SCHEMAS['PhysicianSearchRequest']['properties']
+    properties = model.model_json_schema(by_alias=True)['properties']
+
+    for field in model.model_fields.values():
+        takes_null = NoneType in get_args(field.annotation)
+        assert takes_null == _spec_nullable(spec[field.alias]), field.alias
+    for alias, prop in spec.items():
+        assert _model_shape(properties[alias]) == _spec_shape(_search_prop(prop)), alias
+
+
+def test_the_search_response_still_differs_from_the_written_documentation():
+    # FSMB's written documentation and examples answer a paged list, which the models follow;
+    # the OpenAPI document says one {fid, name}. When this fails FSMB has changed one of them:
+    # check which, and hold FsmbPhysicianSearchResults to the document if it now agrees.
+    responses = _SEARCH_SPEC['paths'][_SEARCH_PATH]['post']['responses']
+    schema = responses['200']['content']['application/json']['schema']
+
+    assert schema == {'$ref': '#/components/schemas/SearchResult'}
+    assert set(responses) == {'200', '400', '401'}
+
+
+_MOCK_SEARCHES = sorted(
+    (Path(__file__).parents[2] / 'mocks' / 'fsmb' / 'mappings').glob('search-*.json')
+)
+
+
+@pytest.mark.parametrize('stub', _MOCK_SEARCHES, ids=[p.stem for p in _MOCK_SEARCHES])
+def test_every_search_the_mock_answers_follows_the_written_documentation(stub):
+    response = json.loads(stub.read_text())['response']
+
+    if response['status'] == 200:
+        fsmb.FsmbPhysicianSearchResults.model_validate(response['jsonBody'])

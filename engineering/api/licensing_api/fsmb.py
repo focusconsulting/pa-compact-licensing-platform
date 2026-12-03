@@ -1,10 +1,12 @@
-"""FSMB's Physician Data Center (PDC) API: a roster member's current PDC report, by FID.
+"""FSMB's Physician Data Center (PDC) API: a roster member's current PDC report by FID, and a search
+for a physician's FID.
 
 FSMB authenticates with OAuth2 client credentials (docs/fsmb.md). The bearer is cached per client,
 fetched again a minute before FSMB says it expires, and fetched again once when FSMB answers 401
-to it. The report models follow FSMB's OpenAPI document, which tests/fsmb_openapi.json vendors and
-tests/test_fsmb_openapi.py holds them to: its fields, required fields, nullability, and string
-constraints, and no field it does not name.
+to it. The report models and the search request follow FSMB's OpenAPI documents, which
+tests/fsmb_openapi*.json vendor and tests/test_fsmb_openapi.py holds them to: their fields, required
+fields, nullability, and string constraints, and no field they do not name. The search results
+follow FSMB's written documentation instead, because the OpenAPI document disagrees with it.
 """
 
 from __future__ import annotations
@@ -13,9 +15,9 @@ import asyncio
 import logging
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import Enum, StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
@@ -34,7 +36,9 @@ from licensing_api.config import Settings
 
 logger = logging.getLogger(__name__)
 
-SCOPE = 'pdc.member_read'
+SCOPE = 'pdc.member_read pdc.search'
+# The system's practitioners are all PAs; FSMB's search also covers MDs and DOs.
+PRACTITIONER_TYPE = 'PA'
 _FID = re.compile(r'\d{9}')
 _EXPIRY_MARGIN_SECONDS = 60
 
@@ -326,6 +330,67 @@ class FsmbReport(_FsmbBody):
     board_orders: list[FsmbReportBoardOrder] | None = None
 
 
+class FsmbPhysicianSearchRequest(_FsmbBody):
+    """What a search sends: a name, and at least one of birth date, NPI, or license number."""
+
+    # Built by the client from its own arguments, so it takes their Python names too.
+    model_config = ConfigDict(validate_by_name=True)
+
+    name: Annotated[str, StringConstraints(min_length=3, max_length=160)] | None
+    birth_date: date | None = None
+    npi: Annotated[str, StringConstraints(pattern=r'^\d{10}$')] | None = None
+    license_number: Annotated[str, StringConstraints(max_length=16)] | None = None
+    license_state: Annotated[str, StringConstraints(max_length=25)] | None = None
+    medical_school: Annotated[str, StringConstraints(max_length=100)] | None = None
+    graduation_year: Annotated[str, StringConstraints(pattern=r'^\d{4}$')] | None = None
+    practitioner_type: Annotated[str, StringConstraints(max_length=2)] | None = None
+
+
+class FsmbPhysicianName(_FsmbBody):
+    """One of a search result's other names."""
+
+    full_name: Annotated[str, StringConstraints(max_length=160)]
+
+
+class FsmbPhysicianSearchResult(_FsmbBody):
+    """A physician who may match the search."""
+
+    fid: Annotated[str, StringConstraints(pattern=r'^\d{9}$')]
+    # FSMB's definition makes this a PhysicianName object; every example FSMB gives sends a string.
+    name: Annotated[str, StringConstraints(max_length=160)]
+    alternate_names: list[FsmbPhysicianName] | None = None
+    npi: Annotated[str, StringConstraints(pattern=r'^\d{10}$')] | None = None
+    medical_school: Annotated[str, StringConstraints(max_length=100)] | None = None
+    graduation_year: Annotated[str, StringConstraints(pattern=r'^\d{4}$')] | None = None
+    practitioner_type: Annotated[str, StringConstraints(max_length=5)] | None = None
+
+
+class FsmbPageMetadata(_FsmbBody):
+    """Which page of results this is, and how many there are in all."""
+
+    page: Annotated[int, Field(ge=1)]
+    page_size: Annotated[int, Field(ge=0)]
+    total_items: Annotated[int, Field(ge=0)]
+
+
+class FsmbPhysicianSearchResults(_FsmbBody):
+    """The first page of physicians who may match; FSMB doesn't say how it orders them."""
+
+    metadata: FsmbPageMetadata
+    items: list[FsmbPhysicianSearchResult]
+
+
+def single_match(results: FsmbPhysicianSearchResults) -> str | None:
+    """The FID when the search found exactly one physician, otherwise None.
+
+    FSMB doesn't rank its matches, so several can't be told apart, and taking the wrong FID would
+    attach another physician's record.
+    """
+    if results.metadata.total_items == 1 and len(results.items) == 1:
+        return results.items[0].fid
+    return None
+
+
 class _Grant(BaseModel):
     """FSMB's ``/connect/token`` response."""
 
@@ -351,6 +416,7 @@ class FsmbClient:
             'scope': SCOPE,
         }
         self._roster_path = f'/v1/rosters/{quote(customer_key, safe="")}/members'
+        self._search_path = f'/v2/rosters/{quote(customer_key, safe="")}/search'
         self._bearer_expires_at = 0.0
         self._bearer: str | None = None
         self._bearer_lock = asyncio.Lock()
@@ -363,11 +429,7 @@ class FsmbClient:
         if not _FID.fullmatch(fid):
             raise ValueError('An FID is nine digits.')
         path = f'{self._roster_path}/{fid}/reports/current/data'
-        bearer = await self._current_bearer()
-        response = await self._send('get_current_report', 'GET', path, bearer=bearer)
-        if response.status_code == 401:
-            bearer = await self._current_bearer(rejected=bearer)
-            response = await self._send('get_current_report', 'GET', path, bearer=bearer)
+        response = await self._authorized('get_current_report', 'GET', path)
         if response.status_code == 204:
             return REPORT_NOT_READY
         if response.status_code == 404:
@@ -375,6 +437,48 @@ class FsmbClient:
         if response.status_code != 200:
             raise FsmbError(f'FSMB answered {response.status_code} to a report request.')
         return _parse(FsmbReport, response)
+
+    async def search(
+        self,
+        *,
+        name: str,
+        birth_date: date | None = None,
+        npi: str | None = None,
+        license_number: str | None = None,
+        license_state: str | None = None,
+        medical_school: str | None = None,
+        graduation_year: str | None = None,
+    ) -> FsmbPhysicianSearchResults:
+        """PAs who may match: the first page of FSMB's v2 Physician Search. It never adds anyone to
+        the roster. ``single_match`` takes an FID from the results only when one PA matched.
+
+        Raises ``ValueError``, without calling FSMB, when none of birth date, NPI, and license
+        number is given or a value breaks FSMB's constraints; the message names the fields, never
+        their values.
+        """
+        if birth_date is None and npi is None and license_number is None:
+            raise ValueError('A search needs a birth date, an NPI, or a license number.')
+        try:
+            criteria = FsmbPhysicianSearchRequest(
+                name=name,
+                birth_date=birth_date,
+                npi=npi,
+                license_number=license_number,
+                license_state=license_state,
+                medical_school=medical_school,
+                graduation_year=graduation_year,
+                practitioner_type=PRACTITIONER_TYPE,
+            )
+        except ValidationError as error:
+            fields = ', '.join(
+                f'{".".join(map(str, e["loc"]))} ({e["type"]})' for e in error.errors()
+            )
+            raise ValueError(f'FSMB would refuse this search: {fields}.') from None
+        body = criteria.model_dump(mode='json', by_alias=True, exclude_none=True)
+        response = await self._authorized('search', 'POST', self._search_path, json=body)
+        if response.status_code != 200:
+            raise FsmbError(f'FSMB answered {response.status_code} to a search.')
+        return _parse(FsmbPhysicianSearchResults, response)
 
     async def aclose(self) -> None:
         """Close the connection pool."""
@@ -398,6 +502,17 @@ class FsmbClient:
             self._bearer = grant.bearer
             return self._bearer
 
+    async def _authorized(
+        self, operation: str, method: str, path: str, *, json: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        """Call with the current bearer, and once more with a new one if FSMB answers 401."""
+        bearer = await self._current_bearer()
+        response = await self._send(operation, method, path, bearer=bearer, json=json)
+        if response.status_code == 401:
+            bearer = await self._current_bearer(rejected=bearer)
+            response = await self._send(operation, method, path, bearer=bearer, json=json)
+        return response
+
     async def _send(
         self,
         operation: str,
@@ -406,12 +521,13 @@ class FsmbClient:
         *,
         bearer: str | None = None,
         data: dict[str, str] | None = None,
+        json: dict[str, Any] | None = None,
     ) -> httpx.Response:
         headers = {'Authorization': f'Bearer {bearer}'} if bearer else None
         log: dict[str, object] = {'operation': operation}
         started = time.monotonic()
         try:
-            response = await self._http.request(method, path, headers=headers, data=data)
+            response = await self._http.request(method, path, headers=headers, data=data, json=json)
         except httpx.HTTPError as error:
             log['duration_ms'] = round((time.monotonic() - started) * 1000)
             logger.warning(

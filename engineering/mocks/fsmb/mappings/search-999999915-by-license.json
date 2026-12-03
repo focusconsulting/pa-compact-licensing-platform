@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPathTemplate": "/v2/rosters/{customerKey}/search",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer local-fsmb-token"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.name == 'Philip James Testman' && @.licenseNumber == 'TEST2222')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "metadata": {
+        "page": 1,
+        "pageSize": 25,
+        "totalItems": 1
+      },
+      "items": [
+        {
+          "fid": "999999915",
+          "name": "Philip James Testman",
+          "medicalSchool": "West Virginia University School of Medicine",
+          "practitionerType": "PA"
+        }
+      ]
+    }
+  }
+}

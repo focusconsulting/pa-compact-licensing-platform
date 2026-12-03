@@ -16,7 +16,7 @@ Proposed
 
 ## Context
 
-The Commission expects a PA's record to start from FSMB and NCCPA data. Of FSMB's Physician Data Center (PDC) API ([pdc-api](https://github.com/fsmb/pdc-api)) the system needs one call, `GET /v1/rosters/{customerKey}/members/{fid}/reports/current/data`: a roster member's current PDC report, with names, birth date, education, licenses, NPI, ABMS, AOA, DEA, and board orders. FSMB authenticates it with OAuth2 client credentials ([api-docs](https://github.com/fsmb/api-docs/blob/master/docs/authentication.md)), and the bearer expires.
+The Commission expects a PA's record to start from FSMB and NCCPA data. Of FSMB's Physician Data Center (PDC) API ([pdc-api](https://github.com/fsmb/pdc-api)) the system needs two calls. The first is `GET /v1/rosters/{customerKey}/members/{fid}/reports/current/data`: a roster member's current PDC report, with names, birth date, education, licenses, NPI, ABMS, AOA, DEA, and board orders. The second, `POST /v2/rosters/{customerKey}/search`, finds the FID that addresses the report. FSMB authenticates both with OAuth2 client credentials ([api-docs](https://github.com/fsmb/api-docs/blob/master/docs/authentication.md)), and the bearer expires.
 
 Principle IV requires a local stand-in that the app reaches through its production client, as maildev stands in for SES. FSMB has a demo server, but it needs FSMB-issued credentials, and they arrive only after the data-sharing agreement. Local runs and CI must have none. The stand-in has to:
 
@@ -26,7 +26,7 @@ Principle IV requires a local stand-in that the app reaches through its producti
 
 FSMB's OpenAPI document has no examples and does not describe `/connect/token`.
 
-The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a PA doesn't know. FSMB's Physician Search returns it from a name narrowed by birth date, SSN last four, NPI, or license number ([fsmb.md](../docs/fsmb.md#finding-a-pas-fid)). The system is read-only on FSMB: it searches and reads, and never adds members to the roster or generates reports. This decision covers only reading the report; search comes later, on the same client.
+The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a PA doesn't know. FSMB's Physician Search (v2; v1 is deprecated) returns it from a name and a birth date, NPI, or license number ([fsmb.md](../docs/fsmb.md#finding-a-pas-fid)). Its written documentation and its OpenAPI document disagree on the response. The system is read-only on FSMB: it searches and reads, and never adds members to the roster or generates reports.
 
 ## Decision
 
@@ -34,6 +34,8 @@ The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a
 2. **[WireMock](https://wiremock.org/docs/) as the local FSMB**, built from the pinned `wiremock/wiremock:3.13.2` image with JSON stubs in `engineering/mocks/fsmb/mappings/`. Docker Compose runs it as `fsmb-mock`, so `just infra`, `just up`, and CI start it.
 3. **Settings decide which FSMB the client reaches**: `FSMB_API_URL` is the mock locally and in CI, FSMB's demo server in staging, and production in prod. The client ID and secret come from Secrets Manager in AWS.
 4. **The Worker and jobs get the settings, and the API does not.** Principle VI keeps calls to other services out of requests.
+5. **Search follows FSMB's written documentation, not its v2 OpenAPI document**, where they disagree: the documentation and its examples answer a paged list of matches, the document one `{fid, name}`. The list lets the caller refuse an ambiguous search, and a wrong FID would attach another physician's disciplinary record, so `single_match` takes an FID only when exactly one physician matched. The request still follows the document (`tests/fsmb_openapi_search.json`), and a test fails when FSMB changes the response in either.
+6. **One bearer for both scopes**, `pdc.member_read pdc.search`. Credentials without search fail at the grant, for reports too, which surfaces the misconfiguration at once rather than on the first search.
 
 ## Pros and cons
 
