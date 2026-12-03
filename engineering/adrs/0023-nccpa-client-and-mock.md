@@ -4,7 +4,7 @@ status: proposed
 date: 2026-11-12
 ---
 
-# ADR-0021: The NCCPA Client and Its Local Mock
+# ADR-0023: The NCCPA Client and Its Local Mock
 
 ## Status
 
@@ -24,17 +24,17 @@ NCCPA's OpenAPI document has no examples, no `servers`, and no security scheme, 
 
 ## Decision
 
-Follow [ADR-0020](0020-fsmb-client-and-mock.md) for FSMB:
+Follow [ADR-0022](0022-fsmb-client-and-mock.md) for FSMB:
 
 1. **A hand-written client over `httpx`** (`licensing_api/nccpa.py`). It caches the bearer in memory, fetches it again before expiry or once after a `401`, and validates every body with a Pydantic model that mirrors the document's `CertificationStatusResponse`, rejecting any field it doesn't name (Principle VII). `certificationStatus` is held to the three values the document's description lists, though its schema says only `string`. The document is vendored in `tests/nccpa_openapi.json` and `tests/test_nccpa_openapi.py` fails when the model, or a response the mock serves, departs from it.
 2. **The client sends only the PA ID**, though NCCPA's `id` also takes an SSN. The system never holds a PA's SSN for this.
 3. **An unknown PA is `404`**, returned as `None`. The document doesn't say; this is to confirm with NCCPA.
 4. **WireMock as the local NCCPA**, from the same pinned `wiremock/wiremock:3.13.2` image, with JSON stubs in `engineering/mocks/nccpa/mappings/`. Compose runs it as `nccpa-mock` on port 8082, the port SCRUM-161 reserved. Response templating echoes the requested PA ID, so any ID ending `0` or `9` answers.
-5. **`NCCPA_API_URL` decides which NCCPA the client reaches.** The OpenTofu variable, secret, and Worker settings wait for the sandbox URL and credentials; they will follow ADR-0020's pattern, on the Worker and jobs only (Principle VI).
+5. **`NCCPA_API_URL` decides which NCCPA the client reaches.** The OpenTofu variable, secret, and Worker settings wait for the sandbox URL and credentials; they will follow ADR-0022's pattern, on the Worker and jobs only (Principle VI).
 
 ## Pros and cons
 
-The tooling choice is ADR-0020's. What differs here:
+The tooling choice is ADR-0022's. What differs here:
 
 ### Echoing the PA ID with response templating (chosen)
 
