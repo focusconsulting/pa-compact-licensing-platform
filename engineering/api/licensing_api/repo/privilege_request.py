@@ -10,9 +10,9 @@ from licensing_api.repo.base import AuditColumns, TimestampTZ
 
 
 class PrivilegeRequestStatus(StrEnum):
-    """A privilege request's states (FLOW-06).
+    """A privilege request's states.
 
-    ``withdrawn`` replaces FLOW-06's ``abandoned``: Rule 3 §3.7(b)(1) says an
+    A request the PA does not complete becomes ``withdrawn``: Rule 3 §3.7(b)(1) says an
     incomplete request is "deemed incomplete and to have been withdrawn".
     """
 
@@ -29,7 +29,7 @@ OPEN_REQUEST_STATUSES = frozenset(
 
 
 class PrivilegeRequest(AuditColumns, table=True):
-    """A PA's request for a compact privilege in one remote state (FLOW-03). Owner: epic 8.
+    """A PA's request for a compact privilege in one remote state.
 
     ``ql_expires_on_snapshot`` is the qualifying license's expiry when the PA
     applied; the privilege, if issued, expires that day whatever happens to the

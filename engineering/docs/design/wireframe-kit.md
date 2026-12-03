@@ -26,7 +26,7 @@ The records waiting on someone. C3 · Applications to review ([`3538:36550`](htt
 2. One section per group of records: `h2`, then a Table whose first column links to the case
 3. For bulk actions (C3b): a select Checkbox per row, a confirm Checkbox, and the Button
 
-The backlog's QueueList adds a filter chip and an age column; neither is drawn yet.
+QueueList is planned to gain a filter chip and an age column; neither is drawn yet.
 
 ### Case view
 

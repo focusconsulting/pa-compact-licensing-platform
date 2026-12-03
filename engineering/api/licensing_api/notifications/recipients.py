@@ -1,4 +1,4 @@
-"""Who an event's email goes to, and queueing it once per recipient (FLOW-07).
+"""Who an event's email goes to, and queueing it once per recipient.
 
 Email to states and the Commission names no practitioner: it says what happened and links
 to sign-in, where the reader sees only the records in their scope.

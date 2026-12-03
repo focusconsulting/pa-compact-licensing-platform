@@ -1,4 +1,4 @@
-"""Scheduled jobs: ``python -m licensing_api.jobs run <name>`` runs one, once, as its own ECS task (D8).
+"""Scheduled jobs: ``python -m licensing_api.jobs run <name>`` runs one, once, as its own ECS task.
 
 EventBridge Scheduler starts the task in AWS; locally, ``just job <name>`` does.
 """

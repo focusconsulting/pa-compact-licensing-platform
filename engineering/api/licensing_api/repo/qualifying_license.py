@@ -10,7 +10,7 @@ from licensing_api.repo.base import AuditColumns, TimestampTZ
 
 
 class LicenseStatus(StrEnum):
-    """The status the issuing state reports (FLOW-05). Reinstatement returns a license to ``active``."""
+    """The status the issuing state reports. Reinstatement returns a license to ``active``."""
 
     ACTIVE = 'active'
     EXPIRED = 'expired'
@@ -28,10 +28,10 @@ class LicenseSource(StrEnum):
 
 
 class QualifyingLicense(AuditColumns, table=True):
-    """A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Owner: epic 7.
+    """A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)).
 
     ``state_reported_status`` is what the state says; whether the license is in
-    effect on a given day is computed (F-02 phase 3). ``terminated_on`` records a
+    effect on a given day is computed (``repo/status.py``). ``terminated_on`` records a
     voluntary termination by the PA (Rule 3 §3.5(a), §3.6(a)).
     """
 

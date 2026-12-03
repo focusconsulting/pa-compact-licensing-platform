@@ -1,4 +1,4 @@
-"""Response shapes, page_query(), and paginate() (backlog D3). Every /api route answers with Data, Paged, or no body."""
+"""Response shapes, page_query(), and paginate(). Every /api route answers with Data, Paged, or no body."""
 
 from typing import Annotated
 

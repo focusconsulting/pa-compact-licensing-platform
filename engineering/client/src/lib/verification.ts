@@ -5,7 +5,7 @@ export type HolderSummary = components["schemas"]["PrivilegeHolderSummary"];
 export type Holder = components["schemas"]["PrivilegeHolder"];
 export type ResultsPage = components["schemas"]["Page"];
 
-/** The two searches public verification takes, and no others (FLOW-08). */
+/** The two searches public verification takes, and no others. */
 export type Search =
   { first_name: string; last_name: string } | { privilege_number: string };
 

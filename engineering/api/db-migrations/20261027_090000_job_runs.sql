@@ -1,6 +1,5 @@
--- Migration: job runs (SCRUM-80)
+-- Migration: job runs
 -- Created: 2026-10-27
--- Backlog: D8 (scheduled jobs run as ECS tasks)
 
 -- One row per run of a scheduled job. A run whose task died before it finished
 -- keeps a NULL outcome.

@@ -2,7 +2,7 @@
 
 The names screens may use for colour, type, spacing, and radius. A token is a USWDS theme token, written as USWDS writes it: `"primary-dark"`, spacing `2`, type `"lg"`, radius `"md"`. It is set through its `$theme-*` setting in [`_uswds-theme.scss`](../../client/src/styles/_uswds-theme.scss) and read through USWDS functions and mixins (`color()`, `units()`, `u-*`, `typeset()`, `radius()`). Project SCSS holds no hex, `px`, or font-weight literal. The only names the project adds are the five status-tag tones.
 
-Values are USWDS defaults, as placeholders, until the Commission's brand assets arrive (Q-09 in [`mvp-ticket-breakdown.md`](../../../product/backlog/mvp-ticket-breakdown.md#6-sprint-1--questions-for-the-client)). A new value changes a setting, not a name. Storybook's Design/Theme stories render every token with its current value.
+Values are USWDS defaults, as placeholders, until the Commission's brand assets arrive. A new value changes a setting, not a name. Storybook's Design/Theme stories render every token with its current value.
 
 The Figma Parts Library is the USWDS Figma kit, which names a family's base grade `medium`: Figma's `theme/color/primary/medium` is `primary` here.
 
@@ -12,7 +12,7 @@ The Figma Parts Library is the USWDS Figma kit, which names a family's base grad
 |---|---|---|
 | Brand | `primary-lighter`, `primary-light`, `primary`, `primary-vivid`, `primary-dark`, `primary-darker` | `$theme-color-primary-*` |
 | Secondary actions | `secondary-lighter`, `secondary-light`, `secondary`, `secondary-dark`, `secondary-darker` | `$theme-color-secondary-*` |
-| Text, borders, surfaces | `base-lightest`, `base-lighter`, `base-light`, `base`, `base-dark`, `base-darker`, `base-darkest`, `ink`, `white` | `$theme-color-base-*`, `$theme-color-ink` |
+| Text, borders, surfaces | `base-lightest`, `base-lighter`, `base-light`, `base`, `base-dark`, `base-darker`, `base-darkest`, `ink`, `white` | `$theme-color-base-*`, `$theme-color-base-ink` |
 | State | `info-*`, `success-*`, `warning-*`, `error-*` (`lighter`, `light`, base, `dark`, `darker`), `emergency` | `$theme-color-{state}-*` |
 
 State colours are not rebranded, so their meaning stays recognisable. The `accent-cool` and `accent-warm` families are unused; a screen that needs one asks first.
@@ -35,7 +35,7 @@ A grade difference of 50 or more passes WCAG AA for text ([USWDS color](https://
 
 ## Type
 
-Public Sans for every role, Q-09's default.
+Public Sans for every role, as the default until the Commission supplies its brand.
 
 | What | Tokens | Setting |
 |---|---|---|
@@ -50,7 +50,7 @@ Public Sans for every role, Q-09's default.
 
 | What | Tokens | Setting |
 |---|---|---|
-| Units | `0`, `05`, `1`, `105`, `2`, `205`, `3`, `4`, `5`, `6`, `8`, `10` | fixed USWDS scale, 8px per unit |
+| Units | `0`, `05`, `1`, `105`, `2`, `205`, `3`, `4`, `5`, `6`, `8`, `10` | fixed USWDS scale, 8px per unit. In Sass, quote the half units: `units('05')`, `units('105')`, `units('205')` |
 | Page gutters | mobile `2`, desktop `4` | `$theme-site-margins-mobile-width`, `$theme-site-margins-width` |
 | Grid gap | mobile `2`, desktop `4` | `$theme-column-gap-mobile`, `$theme-column-gap-desktop` |
 | Field width | `mobile-lg` | `units("mobile-lg")` |

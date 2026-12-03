@@ -1,6 +1,6 @@
 """History tables: one append-only row per change to an entity (ADR-0005, ADR-0008).
 
-Rows can only be redacted, inside an expungement transaction.
+A row is never changed or deleted, except that an expungement may redact values in it.
 """
 
 from __future__ import annotations
@@ -31,7 +31,8 @@ if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
     from licensing_api.context import ChangeContext
 
-# Keys and audit columns: the history row records them itself.
+# The keys and audit columns, which a snapshot leaves out: the history row has its own
+# entity key, time, and user.
 _UNTRACKED = frozenset({'id', 'public_id', 'created_at', 'created_by', 'updated_at', 'updated_by'})
 
 
@@ -49,6 +50,11 @@ class HistoryRecord(SQLModel):
     previous: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
     updated: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
     removed: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
+
+    @property
+    def took_effect_at(self) -> datetime:
+        """When the change took effect: ``effective_at``, or when it was recorded if that is unset."""
+        return self.effective_at or self.changed_at
 
 
 class PractitionerHistory(HistoryRecord, table=True):
@@ -124,7 +130,7 @@ class SiiReportHistory(HistoryRecord, table=True):
 
 
 class StateHistory(HistoryRecord, table=True):
-    """Changes to a state's configuration (S-01). Keyed by ``state_code``: states have no numeric id."""
+    """Changes to a state's configuration. Keyed by ``state_code``: states have no numeric id."""
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'states_history'  # type: ignore[assignment]
@@ -176,11 +182,11 @@ _HISTORY_TABLES: Mapping[type[SQLModel], type[HistoryRecord]] = {
 
 
 def snapshot(entity: SQLModel) -> dict[str, Any]:
-    """The entity's tracked fields as JSON values. Take it before changing the entity and pass it to ``write``."""
+    """The entity's tracked fields as JSON values. Take it before changing the entity and pass it to ``write_history``."""
     return entity.model_dump(mode='json', exclude=set(_UNTRACKED))
 
 
-async def write(
+async def write_history(
     session: AsyncSession,
     ctx: ChangeContext,
     entity: SQLModel,
