@@ -5,10 +5,19 @@ from datetime import date, datetime, timezone
 import pytest
 from sqlmodel import col, select
 
-from licensing_api.repo.participation_application import ApplicationStatus
+from licensing_api.repo.participation_application import (
+    ApplicationStatus,
+    ParticipationApplication,
+)
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
-from licensing_api.repo.scope import holds_license_in, is_remote_for, is_sql_for, related_to
+from licensing_api.repo.qualifying_license import QualifyingLicense
+from licensing_api.repo.scope import (
+    holds_license_in,
+    is_remote_for,
+    is_sql_for,
+    related_to,
+)
 from tests.factories import (
     make_application,
     make_eligible_application,
@@ -117,6 +126,11 @@ async def test_a_predicate_scopes_a_query_correlated_through_another_table(db_se
         )
         for practitioner in (related, unrelated)
     ]
+    await make_submitted_request(
+        db_session,
+        await make_eligible_application(db_session, await make_practitioner(db_session)),
+        remote_state_code='MO',
+    )
 
     rows = await db_session.scalars(
         select(PrivilegeRequest.id).where(
@@ -126,3 +140,42 @@ async def test_a_predicate_scopes_a_query_correlated_through_another_table(db_se
     )
 
     assert set(rows.all()) == {requests[0].id}
+
+
+async def _relate_by_application(session, practitioner):
+    await make_application(
+        session, practitioner, sql_state_code='MO', status=ApplicationStatus.SUBMITTED, opened_at=AT
+    )
+
+
+async def _relate_by_request(session, practitioner):
+    await make_submitted_request(
+        session, await make_eligible_application(session, practitioner), remote_state_code='MO'
+    )
+
+
+async def _relate_by_license(session, practitioner):
+    await make_qualifying_license(session, practitioner, state_code='MO')
+
+
+@pytest.mark.parametrize(
+    ('predicate', 'table', 'relate'),
+    [
+        (is_sql_for, ParticipationApplication, _relate_by_application),
+        (is_remote_for, PrivilegeRequest, _relate_by_request),
+        (holds_license_in, QualifyingLicense, _relate_by_license),
+    ],
+)
+async def test_a_predicate_scopes_a_query_on_its_own_table(db_session, predicate, table, relate):
+    related, unrelated = [await make_practitioner(db_session) for _ in range(2)]
+    await relate(db_session, related)
+    await make_submitted_request(db_session, await make_eligible_application(db_session, unrelated))
+
+    rows = await db_session.scalars(
+        select(table.practitioner_id).where(
+            predicate('MO', col(table.practitioner_id)),
+            col(table.practitioner_id).in_([related.id, unrelated.id]),
+        )
+    )
+
+    assert set(rows.all()) == {related.id}

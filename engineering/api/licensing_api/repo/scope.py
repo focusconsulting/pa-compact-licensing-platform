@@ -3,13 +3,15 @@
 Each predicate is an ``EXISTS`` correlated on ``practitioner_id``, a column of the route's
 query naming the PA, so a record outside the caller's state is never loaded and answers ``404``
 (constitution Principle II). The column must belong to a table in that query's ``FROM``:
-otherwise SQLAlchemy adds the table to the subquery instead, and every row matches. A
+otherwise SQLAlchemy adds the table to the subquery instead, and every row matches. Each
+subquery reads an alias, so it still correlates when that query reads the same table. A
 relationship, once formed, persists: denial, withdrawal, and expiry keep it.
 """
 
 from __future__ import annotations
 
 from sqlalchemy import ColumnElement, exists, or_, select
+from sqlalchemy.orm import aliased
 from sqlmodel import col
 
 from licensing_api.repo.participation_application import (
@@ -22,11 +24,12 @@ from licensing_api.repo.qualifying_license import QualifyingLicense
 
 def is_sql_for(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
     """The PA has applied with ``state_code`` as their state of qualifying license, past a draft."""
+    application = aliased(ParticipationApplication)
     return exists(
         select(1).where(
-            col(ParticipationApplication.practitioner_id) == practitioner_id,
-            col(ParticipationApplication.sql_state_code) == state_code.upper(),
-            col(ParticipationApplication.status) != ApplicationStatus.DRAFT,
+            col(application.practitioner_id) == practitioner_id,
+            col(application.sql_state_code) == state_code.upper(),
+            col(application.status) != ApplicationStatus.DRAFT,
         )
     )
 
@@ -37,21 +40,23 @@ def is_remote_for(state_code: str, practitioner_id: ColumnElement[int]) -> Colum
     ``submitted_at``, not status: an unpaid request can be withdrawn without the state ever
     receiving it (FLOW-06).
     """
+    request = aliased(PrivilegeRequest)
     return exists(
         select(1).where(
-            col(PrivilegeRequest.practitioner_id) == practitioner_id,
-            col(PrivilegeRequest.remote_state_code) == state_code.upper(),
-            col(PrivilegeRequest.submitted_at).is_not(None),
+            col(request.practitioner_id) == practitioner_id,
+            col(request.remote_state_code) == state_code.upper(),
+            col(request.submitted_at).is_not(None),
         )
     )
 
 
 def holds_license_in(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
     """A qualifying license in ``state_code`` is linked to the PA, whatever its status."""
+    license = aliased(QualifyingLicense)
     return exists(
         select(1).where(
-            col(QualifyingLicense.practitioner_id) == practitioner_id,
-            col(QualifyingLicense.state_code) == state_code.upper(),
+            col(license.practitioner_id) == practitioner_id,
+            col(license.state_code) == state_code.upper(),
         )
     )
 
