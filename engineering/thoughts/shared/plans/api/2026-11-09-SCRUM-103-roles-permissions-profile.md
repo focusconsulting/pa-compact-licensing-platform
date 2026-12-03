@@ -16,7 +16,7 @@ This plan fixes what the epic 5 tracks build against: the role × route-family p
 ## Decisions (agreed 2026-11-09)
 
 1. A `/states/{state_code}` route needs standing in that state: home `state_code`, or any grant there. Commission users read states through `/commission`.
-2. Relationships are SQLAlchemy predicates in `repo/scope.py`: `is_sql_for`, `is_remote_for`, `holds_license_in`, `related_to`.
+2. Relationships are SQLAlchemy predicates in `repo/scope.py`: `has_applied_through`, `has_submitted_privilege_request_to`, `holds_license_in`, `related_to`.
 3. A relationship persists once a non-draft application or a paid request forms it.
 4. A Commission user's `read_ssn` is held under the `*` key, for `compact_admin` only.
 

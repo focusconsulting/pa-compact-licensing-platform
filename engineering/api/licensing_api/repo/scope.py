@@ -22,8 +22,13 @@ from licensing_api.repo.privilege_request import PrivilegeRequest
 from licensing_api.repo.qualifying_license import QualifyingLicense
 
 
-def is_sql_for(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
-    """The PA has applied with ``state_code`` as their state of qualifying license, past a draft."""
+def has_applied_through(
+    state_code: str, practitioner_id: ColumnElement[int]
+) -> ColumnElement[bool]:
+    """The PA has applied with ``state_code`` as their state of qualifying license, past a draft.
+
+    Withdrawal or denial since does not undo it: the state still needs the record (ADR-0021).
+    """
     application = aliased(ParticipationApplication)
     return exists(
         select(1).where(
@@ -34,11 +39,13 @@ def is_sql_for(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnEl
     )
 
 
-def is_remote_for(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
-    """The PA has paid for a privilege request in ``state_code``; every privilege comes from one.
+def has_submitted_privilege_request_to(
+    state_code: str, practitioner_id: ColumnElement[int]
+) -> ColumnElement[bool]:
+    """The PA has submitted a privilege request to ``state_code``; every privilege comes from one.
 
-    ``submitted_at``, not status: an unpaid request can be withdrawn without the state ever
-    receiving it (FLOW-06).
+    Payment approval submits it. ``submitted_at``, not status: an unpaid request can be
+    withdrawn without the state ever receiving it (FLOW-06).
     """
     request = aliased(PrivilegeRequest)
     return exists(
@@ -64,7 +71,7 @@ def holds_license_in(state_code: str, practitioner_id: ColumnElement[int]) -> Co
 def related_to(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
     """Any relationship: the PAs whose uniform data set ``state_code`` may see."""
     return or_(
-        is_sql_for(state_code, practitioner_id),
-        is_remote_for(state_code, practitioner_id),
+        has_applied_through(state_code, practitioner_id),
+        has_submitted_privilege_request_to(state_code, practitioner_id),
         holds_license_in(state_code, practitioner_id),
     )

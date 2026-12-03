@@ -131,8 +131,8 @@ A route that needs two permissions, such as the Commission SSN reveal, declares 
 
 | Predicate | True when |
 |---|---|
-| `is_sql_for(state_code, practitioner_id)` | A participation application names the state as `sql_state_code` and has left `draft` |
-| `is_remote_for(state_code, practitioner_id)` | A privilege request names the state as `remote_state_code` and has been paid for (`submitted_at` is set): an unpaid request withdrawn after 60 days never reached the state |
+| `has_applied_through(state_code, practitioner_id)` | A participation application names the state as `sql_state_code` and has left `draft` |
+| `has_submitted_privilege_request_to(state_code, practitioner_id)` | A privilege request names the state as `remote_state_code` and has been submitted (`submitted_at` is set), which payment approval does: an unpaid request withdrawn after 60 days never reached the state |
 | `holds_license_in(state_code, practitioner_id)` | A qualifying license in the state is linked to the practitioner |
 | `related_to(state_code, practitioner_id)` | Any of the three: the PAs whose uniform data set the state may see (Rule 4 §4.6(a)) |
 

@@ -13,9 +13,9 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.scope import (
+    has_applied_through,
+    has_submitted_privilege_request_to,
     holds_license_in,
-    is_remote_for,
-    is_sql_for,
     related_to,
 )
 from tests.factories import (
@@ -54,10 +54,10 @@ async def test_a_state_is_the_sql_once_an_application_leaves_draft(
     practitioner = await make_practitioner(db_session)
     await make_application(db_session, practitioner, sql_state_code='NE', status=status, **fields)
 
-    assert await _matching(db_session, is_sql_for('ne', PA), practitioner) == (
+    assert await _matching(db_session, has_applied_through('ne', PA), practitioner) == (
         {practitioner.id} if related else set()
     )
-    assert await _matching(db_session, is_sql_for('KS', PA), practitioner) == set()
+    assert await _matching(db_session, has_applied_through('KS', PA), practitioner) == set()
 
 
 async def test_a_state_is_remote_once_the_request_is_paid_and_after_it_is_withdrawn(db_session):
@@ -76,11 +76,16 @@ async def test_a_state_is_remote_once_the_request_is_paid_and_after_it_is_withdr
         await make_submitted_request(db_session, application, **fields)
 
     candidates = (unpaid, paid, withdrawn, abandoned)
-    assert await _matching(db_session, is_remote_for('ok', PA), *candidates) == {
+    assert await _matching(
+        db_session, has_submitted_privilege_request_to('ok', PA), *candidates
+    ) == {
         paid.id,
         withdrawn.id,
     }
-    assert await _matching(db_session, is_remote_for('MO', PA), *candidates) == set()
+    assert (
+        await _matching(db_session, has_submitted_privilege_request_to('MO', PA), *candidates)
+        == set()
+    )
 
 
 async def test_a_state_holding_a_license_is_related_whatever_its_status(db_session):
@@ -161,8 +166,8 @@ async def _relate_by_license(session, practitioner):
 @pytest.mark.parametrize(
     ('predicate', 'table', 'relate'),
     [
-        (is_sql_for, ParticipationApplication, _relate_by_application),
-        (is_remote_for, PrivilegeRequest, _relate_by_request),
+        (has_applied_through, ParticipationApplication, _relate_by_application),
+        (has_submitted_privilege_request_to, PrivilegeRequest, _relate_by_request),
         (holds_license_in, QualifyingLicense, _relate_by_license),
     ],
 )

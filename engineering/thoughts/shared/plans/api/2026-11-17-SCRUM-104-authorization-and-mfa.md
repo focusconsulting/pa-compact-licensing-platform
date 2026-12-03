@@ -18,16 +18,16 @@ SCRUM-104 makes the API enforce the permission matrix SCRUM-103 agreed, and requ
 1. Authorisation ships first; TOTP follows in stacked PRs under this ticket.
 2. The branch stacks on SCRUM-103 (#193) and retargets to `main` when it merges.
 3. A grant outside what the role may be granted (`GRANTABLE`) matches nothing. Without this, a stray `{"KS": ["compact_admin"]}` would pass `/commission` routes.
-4. `is_remote_for` keys on `submitted_at`, not status: FLOW-06 lets an unpaid request be withdrawn, and the state never received it. ADR-0020 and the contract are corrected.
+4. `has_submitted_privilege_request_to` keys on `submitted_at`, not status: FLOW-06 lets an unpaid request be withdrawn, and the state never received it. ADR-0020 and the contract are corrected.
 5. The API asserts MFA from the ID token's `amr` claim (Cognito: `["pwd", "otp", "mfa"]` for a TOTP sign-in). Cognito documents `amr` as rolling out gradually, so the pools also set `mfa_configuration = "ON"`.
 
 ## PR 1: enforce the matrix (this branch)
 
 - `licensing_api/permissions.py`: `require` checks standing for a `state_param` route; `held_permissions` reads `*` grants when no state is named; `GRANTABLE` limits grants per role.
-- `licensing_api/repo/scope.py`: `is_sql_for`, `is_remote_for`, `holds_license_in`, `related_to`.
+- `licensing_api/repo/scope.py`: `has_applied_through`, `has_submitted_privilege_request_to`, `holds_license_in`, `related_to`.
 - `tests/test_permissions.py`: the role × endpoint test, driven from the matrix in `roles-and-permissions.md`; standing; Commission grants; a permission change and a deactivation take effect on the next request.
 - `tests/test_scope.py`: each predicate, including drafts, unpaid requests, and persistence after withdrawal.
-- Docs: the `require` contract, the grant rule, and the `is_remote_for` wording.
+- Docs: the `require` contract, the grant rule, and the `has_submitted_privilege_request_to` wording.
 
 ### Success criteria
 
