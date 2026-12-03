@@ -1,8 +1,9 @@
 """The FSMB client: against fsmb-mock for FSMB's answers, and a stub transport for the bearer's lifecycle."""
 
+import json
 import logging
 from collections.abc import AsyncGenerator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -13,8 +14,10 @@ from licensing_api.fsmb import (
     BoardActionStatus,
     FsmbClient,
     FsmbError,
+    FsmbPhysicianSearchResults,
     FsmbReport,
     create_fsmb_client,
+    single_match,
 )
 from tests.conftest import TEST_SETTINGS
 
@@ -135,7 +138,7 @@ def _stubbed(
     return FsmbClient(http, client_id='id', client_secret='secret', customer_key=customer_key)
 
 
-async def test_the_grant_sends_the_client_credentials_for_the_member_scope():
+async def test_the_grant_sends_the_client_credentials_for_the_member_and_search_scopes():
     fsmb = _Fsmb(_grant('first'), accepted={'first'})
 
     await _stubbed(fsmb).get_current_report(_ALERTED)
@@ -145,7 +148,7 @@ async def test_the_grant_sends_the_client_credentials_for_the_member_scope():
         'grant_type': 'client_credentials',
         'client_id': 'id',
         'client_secret': 'secret',
-        'scope': 'pdc.member_read',
+        'scope': 'pdc.member_read pdc.search',
     }
     assert 'Authorization' not in fsmb.grant_requests[0].headers
 
@@ -259,3 +262,135 @@ async def test_a_malformed_grant_raises():
 
     with pytest.raises(FsmbError, match='_Grant the client rejects: access_token'):
         await _stubbed(no_bearer).get_current_report(_ALERTED)
+
+
+# Search: against fsmb-mock for FSMB's answers, and a stub transport for what the mock doesn't produce.
+
+
+async def test_a_search_by_name_and_birth_date_finds_the_one_pa(fsmb):
+    results = await fsmb.search(name='Alexa Wood Checkey', birth_date=date(1988, 9, 2))
+
+    assert single_match(results) == '999999907'
+
+
+async def test_a_search_by_name_and_license_number_finds_the_one_pa(fsmb):
+    results = await fsmb.search(name='Philip James Testman', license_number='TEST2222')
+
+    assert single_match(results) == _ALERTED
+
+
+async def test_several_matches_give_no_fid(fsmb):
+    results = await fsmb.search(name='Pat Common', npi='1234567890')
+
+    assert [r.fid for r in results.items] == ['999999923', '999999931']
+    assert single_match(results) is None
+
+
+async def test_no_match_gives_no_fid(fsmb):
+    results = await fsmb.search(name='Robert Finaling', birth_date=date(1944, 1, 6))
+
+    assert (results.metadata.total_items, results.items) == (0, [])
+    assert single_match(results) is None
+
+
+def test_one_result_on_a_page_of_several_matches_gives_no_fid():
+    results = FsmbPhysicianSearchResults.model_validate(
+        {
+            'metadata': {'page': 1, 'pageSize': 1, 'totalItems': 2},
+            'items': [{'fid': '999999907', 'name': 'Alexa Wood Checkey'}],
+        }
+    )
+
+    assert single_match(results) is None
+
+
+def _searched(answer: httpx.Response) -> tuple[FsmbClient, list[httpx.Request]]:
+    requests: list[httpx.Request] = []
+
+    def fsmb(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return _grant('first') if request.url.path == '/connect/token' else answer
+
+    return _stubbed(fsmb), requests
+
+
+_NO_MATCH = {'metadata': {'page': 1, 'pageSize': 25, 'totalItems': 0}, 'items': []}
+
+
+async def test_a_search_sends_only_what_it_was_given_as_a_pa_search():
+    client, requests = _searched(httpx.Response(200, json=_NO_MATCH))
+
+    await client.search(
+        name='Alexa Wood Checkey', birth_date=date(1988, 9, 2), graduation_year='2014'
+    )
+
+    search = requests[-1]
+    assert (search.method, search.url.path) == ('POST', '/v2/rosters/me/search')
+    assert json.loads(search.content) == {
+        'name': 'Alexa Wood Checkey',
+        'birthDate': '1988-09-02',
+        'graduationYear': '2014',
+        'practitionerType': 'PA',
+    }
+
+
+async def test_a_search_without_birth_date_npi_or_license_number_is_refused_before_calling():
+    client, requests = _searched(httpx.Response(200, json=_NO_MATCH))
+
+    with pytest.raises(ValueError, match='birth date, an NPI, or a license number'):
+        await client.search(name='Alexa Wood Checkey', medical_school='Somewhere')
+
+    assert requests == []
+
+
+async def test_a_search_fsmb_would_refuse_is_refused_before_calling_without_its_values():
+    client, requests = _searched(httpx.Response(200, json=_NO_MATCH))
+
+    with pytest.raises(ValueError) as raised:
+        await client.search(name='Al', npi='98765')
+
+    assert str(raised.value) == (
+        'FSMB would refuse this search: name (string_too_short), npi (string_pattern_mismatch).'
+    )
+    assert '98765' not in str(raised.value) and raised.value.__cause__ is None
+    assert requests == []
+
+
+async def test_a_search_with_a_rejected_bearer_is_retried_once():
+    fsmb = _Fsmb(_grant('first'), _grant('second'), accepted={'second'}, report=_NO_MATCH)
+
+    results = await _stubbed(fsmb).search(name='Robert Finaling', npi='1234567890')
+
+    assert results.items == []
+    assert len(fsmb.grant_requests) == 2
+
+
+async def test_a_refused_search_raises():
+    client, _ = _searched(httpx.Response(400, json={'title': 'Bad Request'}))
+
+    with pytest.raises(FsmbError, match='400 to a search'):
+        await client.search(name='Robert Finaling', npi='1234567890')
+
+
+async def test_a_result_named_as_an_object_is_rejected():
+    # FSMB's definition, unlike its examples; docs/fsmb.md says what to do if FSMB sends it.
+    item = {'fid': '999999907', 'name': {'fullName': 'Alexa Wood Checkey'}}
+    body = {**_NO_MATCH, 'metadata': {**_NO_MATCH['metadata'], 'totalItems': 1}, 'items': [item]}
+    client, _ = _searched(httpx.Response(200, json=body))
+
+    with pytest.raises(FsmbError, match=r'items\.0\.name \(string_type\)'):
+        await client.search(name='Alexa Wood Checkey', birth_date=date(1988, 9, 2))
+
+
+async def test_a_search_is_logged_without_who_was_searched_for(fsmb, caplog):
+    caplog.set_level(logging.INFO, logger='licensing_api.fsmb')
+
+    await fsmb.search(name='Alexa Wood Checkey', birth_date=date(1988, 9, 2))
+
+    (log,) = [r for r in caplog.records if r.__dict__.get('operation') == 'search']
+    assert (log.__dict__['status_code'], log.__dict__['outcome']) == (200, 'ok')
+    assert (
+        'Checkey' not in caplog.text
+        and '1988' not in caplog.text
+        and '999999907' not in caplog.text
+    )
