@@ -624,7 +624,7 @@ def _ask(client, route_db_session, application_id, note, effective_at=None) -> N
             before = history.snapshot(row)
             row.status = ApplicationStatus.INFO_REQUESTED
             row.request_note = note
-            await history.write(
+            await history.write_history(
                 route_db_session, ctx, row, before=before, effective_at=effective_at
             )
             await emit(route_db_session, ctx, EventType.APPLICATION_INFO_REQUESTED, row)
