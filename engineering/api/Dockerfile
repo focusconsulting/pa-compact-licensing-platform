@@ -43,6 +43,9 @@ RUN apk upgrade --no-cache zlib libcrypto3 libssl3 && \
     addgroup -g 1000 python && \
     adduser -u 1000 -G python -D python
 
+# BusyBox 1.37.0-r32 (CVE-2026-140044), also released after the pinned base image was built.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
+
 RUN mkdir /app && chown python:python /app
 WORKDIR /app
 
