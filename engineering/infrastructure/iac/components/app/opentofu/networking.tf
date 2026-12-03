@@ -1,16 +1,20 @@
 locals {
-  # The account's bootstrap repo exports the jumpbox's security group when it creates
-  # one (create_jumpbox); states applied before that output existed have none.
-  jumpbox_sg_ids = compact([try(data.terraform_remote_state.network.outputs.jumpbox_security_group_id, null)])
+  jumpbox_sg_ids = compact([var.jumpbox_security_group_id])
+  # Every CIDR block of the VPC, not only its first: the private subnets may be in a
+  # block that was added to the VPC later.
+  vpc_cidr_blocks = [
+    for association in data.aws_vpc.main.cidr_block_associations :
+    association.cidr_block if association.state == "associated"
+  ]
 }
 
 # Each group allows only the ports in use, in both directions. Rules stay inline so the
 # group's rule set is exactly what is written here: a rule removed from this file is
-# removed from AWS. Egress to another group is by the VPC's CIDR, because two groups
+# removed from AWS. Egress to another group is by the VPC's CIDR blocks, because two groups
 # cannot name each other in inline rules; the receiving group's ingress rule names the
 # sending group, which is what restricts the connection.
 data "aws_vpc" "main" {
-  id = data.terraform_remote_state.network.outputs.vpc_id
+  id = var.vpc_id
 }
 
 # Security Group for the internal Application Load Balancer
@@ -20,14 +24,14 @@ data "aws_vpc" "main" {
 # by SG membership, not source IP.
 resource "aws_security_group" "alb_sg" {
   description = "${var.environment_name}-${local.application_name}-alb-sg"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
 
   egress {
     description = "API port on the tasks"
     from_port   = 8000
     to_port     = 8000
     protocol    = "tcp"
-    cidr_blocks = [data.aws_vpc.main.cidr_block]
+    cidr_blocks = local.vpc_cidr_blocks
   }
 
   tags = {
@@ -51,7 +55,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
 # The API, the Worker, and the scheduled jobs. Only accepts traffic on port 8000 from the ALB
 resource "aws_security_group" "ecs_sg" {
   description = "${var.environment_name}-${local.application_name}-ecs-sg"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
 
   ingress {
     description     = "API port from ALB"
@@ -77,7 +81,7 @@ resource "aws_security_group" "ecs_sg" {
     from_port   = local.db_port
     to_port     = local.db_port
     protocol    = "tcp"
-    cidr_blocks = [data.aws_vpc.main.cidr_block]
+    cidr_blocks = local.vpc_cidr_blocks
   }
 
   # AWS APIs (ECR, Secrets Manager, SSM, CloudWatch, X-Ray, S3) and Cognito's JWKS have
@@ -108,7 +112,7 @@ resource "aws_security_group" "ecs_sg" {
 # Only accepts PostgreSQL traffic from ECS tasks
 resource "aws_security_group" "rds_sg" {
   description = "${var.environment_name}-${local.application_name}-rds-sg"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
 
   ingress {
     description     = "PostgreSQL from ECS"

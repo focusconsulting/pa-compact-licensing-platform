@@ -1,4 +1,4 @@
-"""history.write and audit_log.write (ADR-0005, ADR-0008, ADR-0009)."""
+"""history.write_history and audit_log.write_audit_entry (ADR-0005, ADR-0008, ADR-0009)."""
 
 from datetime import datetime, timezone
 
@@ -15,7 +15,9 @@ from tests.factories import make_issued_privilege, make_user, system_user_id
 async def test_history_records_a_new_row(db_session):
     privilege = await make_issued_privilege(db_session)
 
-    row = await history.write(db_session, await system_context(db_session), privilege, before=None)
+    row = await history.write_history(
+        db_session, await system_context(db_session), privilege, before=None
+    )
 
     assert isinstance(row, PrivilegeHistory)
     assert row.entity_id == privilege.id
@@ -34,7 +36,7 @@ async def test_history_records_the_fields_that_changed(db_session):
     effective = datetime(2026, 8, 1, tzinfo=timezone.utc)
 
     privilege.deactivation_note = 'Reported by the state.'
-    row = await history.write(
+    row = await history.write_history(
         db_session,
         ChangeContext(user.id, 'req-2'),
         privilege,
@@ -55,7 +57,7 @@ async def test_history_records_a_field_cleared_to_null(db_session):
     before = history.snapshot(privilege)
 
     privilege.deactivation_note = None
-    row = await history.write(
+    row = await history.write_history(
         db_session, await system_context(db_session), privilege, before=before
     )
 
@@ -67,7 +69,7 @@ async def test_history_records_a_field_cleared_to_null(db_session):
 async def test_history_writes_nothing_when_nothing_changed(db_session):
     privilege = await make_issued_privilege(db_session)
 
-    row = await history.write(
+    row = await history.write_history(
         db_session, await system_context(db_session), privilege, before=history.snapshot(privilege)
     )
 
@@ -86,7 +88,9 @@ async def test_history_keys_a_state_by_code(db_session):
     before = history.snapshot(state)
 
     state.practice_requirements_url = 'https://example.gov/ks'
-    row = await history.write(db_session, await system_context(db_session), state, before=before)
+    row = await history.write_history(
+        db_session, await system_context(db_session), state, before=before
+    )
 
     assert isinstance(row, StateHistory)
     assert row.state_code == 'KS'
@@ -97,14 +101,14 @@ async def test_history_rejects_an_entity_without_a_history_table(db_session):
     user = await make_user(db_session)
 
     with pytest.raises(ValueError, match='no history table'):
-        await history.write(db_session, await system_context(db_session), user, before=None)
+        await history.write_history(db_session, await system_context(db_session), user, before=None)
 
 
 async def test_audit_records_an_action_on_a_numbered_row(db_session):
     user = await make_user(db_session)
     privilege = await make_issued_privilege(db_session)
 
-    entry = await audit_log.write(
+    entry = await audit_log.write_audit_entry(
         db_session,
         ChangeContext(user.id, 'req-3'),
         'privilege.deactivated',
@@ -131,7 +135,7 @@ async def test_audit_records_an_action_on_a_state_by_code(db_session):
     state = await db_session.get(State, 'KS')
     assert state is not None
 
-    entry = await audit_log.write(
+    entry = await audit_log.write_audit_entry(
         db_session, await system_context(db_session), 'state.configured', state
     )
 
@@ -145,4 +149,6 @@ async def test_audit_rejects_an_action_that_is_not_entity_dot_verb(db_session):
     assert state is not None
 
     with pytest.raises(ValueError, match='<entity>.<verb>'):
-        await audit_log.write(db_session, await system_context(db_session), 'Revealed SSN', state)
+        await audit_log.write_audit_entry(
+            db_session, await system_context(db_session), 'Revealed SSN', state
+        )

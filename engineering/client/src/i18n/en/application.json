@@ -9,6 +9,8 @@
     "intro": "Your state of qualifying license reviews your application. You'll get an email when it decides.",
     "residence": "Primary residence address",
     "residenceHint": "Where you live. It can be in a different state from your license. Legal papers can be sent to you here by mail.",
+    "streetAddress": "Street address",
+    "city": "City",
     "sqlHeading": "Your state of qualifying license",
     "state": "State",
     "stateHint": "A state in the compact where you hold a full and unrestricted PA license. If there's more than one, choose any of them.",
@@ -19,7 +21,8 @@
     "detailsHeading": "Your details",
     "otherNames": "Other names you use or have used (optional)",
     "nccpa": "NCCPA certification number",
-    "continue": "Continue"
+    "continue": "Continue",
+    "verifiedBy": "Verified by {{state}} on {{date}}"
   },
   "statements": {
     "title": "Statements and submit",
@@ -30,7 +33,9 @@
     "swornHeading": "Sworn statement",
     "swornName": "Type your full legal name",
     "submit": "Submit application",
-    "back": "Back"
+    "back": "Back",
+    "resubmitIntro": "You're resubmitting, so agree to the statements and sign again.",
+    "resubmit": "Resubmit application"
   },
   "received": {
     "heading": "Application received",
@@ -38,8 +43,12 @@
     "nextHeading": "What happens next",
     "next1": "{{state}} checks your license against its records.",
     "next2": "To join the PA Compact, submit to a criminal background check, including fingerprints, through {{state, possessive}} process within 60 days of applying.",
-    "next3": "If {{state}} needs more information, {{state}} will contact you.",
-    "next4": "If {{state}} confirms you're eligible, PA Compact will email you. Then you can apply for Compact Privileges to practice in other states, and pay their fees."
+    "next3": "If {{state}} needs more information, PA Compact will email you.",
+    "next4": "If {{state}} confirms you're eligible, PA Compact will email you. Then you can apply for Compact Privileges to practice in other states, and pay their fees.",
+    "resubmittedHeading": "Application resubmitted",
+    "resubmitted": "You resubmitted it on {{date}}. {{state}} will review it again.",
+    "again1": "{{state}} reviews your application again.",
+    "again2": "If you haven't yet, submit to a criminal background check through {{state, possessive}} process within 60 days of your application."
   },
   "errors": {
     "heading": "There is a problem",
@@ -47,7 +56,7 @@
     "save": "We couldn't save your answers. Try again.",
     "stateNotLive": "That state isn't taking applications. Choose another state.",
     "statementsChanged": "A statement changed since you read it. Read the statements again and check each one.",
-    "otherNameLastName": "Enter a last name for the other name, or leave the other name blank.",
+    "documentNotClean": "We're still checking your upload for viruses. Try again in a minute.",
     "withdraw": "We couldn't withdraw your application. Try again."
   },
   "intro": {
@@ -88,6 +97,55 @@
     "verified": "Verified by {{state}}, {{date}}",
     "privilegesHeading": "Your Compact Privileges",
     "noPrivileges": "You don't have any Compact Privileges yet. A Compact Privilege lets you practice as a PA in another state in the compact, under that state's laws. To get one, you choose the states, meet any requirements they have, and pay their fees.",
-    "barred": "You can't apply to join the PA Compact yet. A license or Compact Privilege of yours is limited or restricted by an adverse action, or was in the last 2 years."
+    "barred": "You can't apply to join the PA Compact yet. A license or Compact Privilege of yours is limited or restricted by an adverse action, or was in the last 2 years.",
+    "askedOn": "{{state}} asked on {{date}}",
+    "resubmitBy": "{{state}} needs more information. Update your application and resubmit it by {{date}}. If {{state}} doesn't have it by then, your application is withdrawn.",
+    "noteHeading": "{{state, possessive}} note",
+    "update": "Update your application",
+    "historyHeading": "History",
+    "historyDate": "Date",
+    "historyWhat": "What happened",
+    "history": {
+      "applied": "You applied to {{state}} to join the PA Compact.",
+      "applied_again": "You applied again to {{state}} to join the PA Compact.",
+      "resubmitted": "You resubmitted your application to {{state}}.",
+      "info_requested": "{{state}} asked you for more information.",
+      "withdrawn_by_pa": "You withdrew your application from {{state}}.",
+      "withdrawn_by_deadline": "PA Compact withdrew your application to {{state}} after 60 days without an update.",
+      "eligible": "{{state}} confirmed you're eligible.",
+      "denied": "{{state}} decided you're not eligible.",
+      "eligibility_withdrawn": "{{state}} withdrew your eligibility.",
+      "superseded": "A new state of qualifying license replaced this application."
+    },
+    "resubmittedOn": "Resubmitted on {{date}}"
+  },
+  "update": {
+    "title": "Update your application",
+    "alertHeading": "{{state}} needs more information",
+    "askedOn": "Asked on {{asked}}. Resubmit by {{due}}.",
+    "reply": "Your reply to {{state}}",
+    "replyHint": "Answer {{state, possessive}} note here, upload a document, or both.",
+    "upload": "Upload a document",
+    "uploadHint": "Only if {{state, possessive}} note asks for one. One file: PDF, Word, PNG or JPEG.",
+    "anotherState": "To apply through another state, withdraw this application and apply again."
+  },
+  "fix": {
+    "continue": "Complete these items to continue:",
+    "submit": "Complete these items to submit your application:",
+    "residenceLine1": "Enter your street address.",
+    "residenceCity": "Enter your city.",
+    "residenceRegion": "Select your state.",
+    "residenceZip": "Enter your ZIP code.",
+    "sqlStateCode": "Select your state.",
+    "licenseNumber": "Enter your license number.",
+    "licenseExpires": "Enter your license expiration date.",
+    "dateOfBirth": "Enter your date of birth.",
+    "nccpa": "Enter your NCCPA certification number.",
+    "otherLastName": "Enter a last name for the other name, or leave the other name blank.",
+    "statementsGroup": "Agree to the statements",
+    "statements": "Check the boxes to agree to the statements.",
+    "statement": "Check the box to agree to the sworn statement.",
+    "understand": "Check the box to confirm you understand the background check.",
+    "swornName": "Type your full legal name to sign."
   }
 }

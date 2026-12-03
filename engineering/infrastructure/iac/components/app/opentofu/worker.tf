@@ -1,6 +1,8 @@
-# The Worker and scheduled jobs (backlog D8): the API's image with another command.
-# The Worker delivers events, sends email, and records malware scans; each job is a one-off task EventBridge
-# Scheduler starts (scheduler.tf).
+# The Worker and the scheduled jobs. Both run the API's container image with a
+# different start command, so there is one image to build and deploy.
+# The Worker is a background process that runs all the time: it delivers events,
+# sends email, and records malware scans. Each scheduled job is a task that EventBridge Scheduler starts, and that
+# stops when the job finishes (scheduler.tf).
 
 locals {
   worker_container_name = "${local.application_name}-worker"
@@ -66,7 +68,8 @@ resource "aws_ecs_task_definition" "worker_task" {
       readonlyRootFilesystem = true
       environment            = local.worker_environment
       secrets                = local.worker_secrets
-      # ECS sends SIGTERM, then SIGKILL after this; the Worker finishes the delivery in hand first.
+      # Seconds ECS waits, after asking the Worker to stop, before it kills the Worker.
+      # The Worker uses the time to finish the event it is delivering.
       stopTimeout = 60
       logConfiguration = {
         logDriver = "awslogs"
@@ -116,11 +119,12 @@ resource "aws_ecs_service" "worker_service" {
   cluster         = aws_ecs_cluster.app_cluster.id
   task_definition = aws_ecs_task_definition.worker_task.arn
   launch_type     = "FARGATE"
-  # Two Workers are safe (SKIP LOCKED); one carries the pilot's volume with room to spare.
+  # One Worker is enough for the expected volume. More could run at the same time
+  # without delivering an event twice, because a Worker locks each event it takes.
   desired_count = local.paused ? 0 : 1
 
   network_configuration {
-    subnets          = data.terraform_remote_state.network.outputs.private_subnet_ids
+    subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs_sg.id]
     assign_public_ip = false
   }

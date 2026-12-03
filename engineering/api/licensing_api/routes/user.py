@@ -36,7 +36,8 @@ class CurrentUser(BaseModel):
     role: str
     state_code: str | None
     is_active: bool
-    # Held in their own state, for showing navigation. Routes still check every request.
+    # The permissions the user holds in their own state, for the client to show navigation.
+    # Every route still checks permissions itself.
     permissions: list[Permission]
 
 
@@ -48,6 +49,7 @@ class CurrentUser(BaseModel):
 async def get_me(caller: Annotated[User, require()]) -> Data[CurrentUser]:
     """Return the signed-in caller's profile."""
     held = held_permissions(caller, caller.state_code)
-    # ``User.permissions`` is the grants map, so the profile is built from a dict, not the row.
+    # ``User.permissions`` maps each state to the permissions held there, not the list this
+    # response returns, so the response is built from a dict with ``permissions`` replaced.
     profile = caller.model_dump() | {'permissions': [p for p in Permission if p in held]}
     return Data(data=CurrentUser.model_validate(profile))

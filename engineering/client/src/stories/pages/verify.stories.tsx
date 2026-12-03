@@ -11,10 +11,10 @@ const meta: Meta<typeof Verify> = {
 export default meta;
 type Story = StoryObj<typeof Verify>;
 
-/** V1: the search alone. */
+/** The search form alone, before any search. */
 export const Search: Story = {};
 
-/** V2: the API's example result, served by the Prism mock. */
+/** The API's example result, served by the Prism mock. */
 export const Results: Story = {
   parameters: {
     nextjs: {

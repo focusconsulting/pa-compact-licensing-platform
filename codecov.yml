@@ -16,7 +16,7 @@ coverage:
           - api
           - client
         informational: true
-        target: 100% # engineering constitution; the RFP/SOW floor is 90%
+        target: 100% # the engineering constitution's target; the RFP and SOW require at least 90%
         threshold: 5%
         base: auto
       api:

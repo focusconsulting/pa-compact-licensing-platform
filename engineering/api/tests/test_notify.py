@@ -1,4 +1,4 @@
-"""notify() queues an email once per idempotency key (D7)."""
+"""notify() queues an email once per idempotency key."""
 
 from sqlalchemy import func, select
 

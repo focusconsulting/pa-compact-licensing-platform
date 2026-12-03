@@ -1,4 +1,4 @@
-"""The attestations catalogue: its seed, its current versions, and what an application accepted (SCRUM-110)."""
+"""The attestations catalogue: its seed, its current versions, and what an application accepted."""
 
 import pytest
 from sqlalchemy import text
@@ -15,7 +15,8 @@ from licensing_api.repo.attestation import (
 )
 from tests.factories import assert_rejected, make_application, make_practitioner, system_user_id
 
-_PARTICIPATION = [
+# The codes of the statements a PA must accept to apply to participate in the compact.
+_PARTICIPATION_STATEMENT_CODES = [
     'service_of_process',
     'no_pending_investigation',
     'background_check',
@@ -27,7 +28,9 @@ async def _context(session) -> ChangeContext:
     return ChangeContext(await system_user_id(session), 'req-attest')
 
 
-async def _current(session, applies_to=AttestationAppliesTo.PARTICIPATION) -> list[Attestation]:
+async def _current_attestations(
+    session, applies_to=AttestationAppliesTo.PARTICIPATION
+) -> list[Attestation]:
     return list((await session.scalars(current_attestations(applies_to))).all())
 
 
@@ -55,11 +58,15 @@ async def _application_id(session) -> int:
 
 
 async def test_the_seed_asks_for_each_participation_attestation_in_order(db_session):
-    assert [a.code for a in await _current(db_session)] == _PARTICIPATION
+    assert [
+        a.code for a in await _current_attestations(db_session)
+    ] == _PARTICIPATION_STATEMENT_CODES
 
 
 async def test_the_seed_asks_for_supervision_and_prescribing_compliance_on_a_privilege(db_session):
-    codes = [a.code for a in await _current(db_session, AttestationAppliesTo.PRIVILEGE)]
+    codes = [
+        a.code for a in await _current_attestations(db_session, AttestationAppliesTo.PRIVILEGE)
+    ]
 
     assert codes == ['supervision_compliance', 'prescribing_compliance']
 
@@ -67,7 +74,7 @@ async def test_the_seed_asks_for_supervision_and_prescribing_compliance_on_a_pri
 async def test_a_new_version_becomes_current(db_session):
     await _add_version(db_session, 'service_of_process', 2)
 
-    current = {a.code: a.version for a in await _current(db_session)}
+    current = {a.code: a.version for a in await _current_attestations(db_session)}
 
     assert current['service_of_process'] == 2
 
@@ -77,7 +84,7 @@ async def test_a_retired_attestation_is_no_longer_asked_for(db_session):
     attestation.retired_at = attestation.created_at
     await db_session.flush()
 
-    assert 'background_check' not in [a.code for a in await _current(db_session)]
+    assert 'background_check' not in [a.code for a in await _current_attestations(db_session)]
 
 
 async def test_a_state_s_own_attestation_is_not_asked_of_every_state(db_session):
@@ -89,7 +96,9 @@ async def test_a_state_s_own_attestation_is_not_asked_of_every_state(db_session)
         state_code='KS',
     )
 
-    codes = [a.code for a in await _current(db_session, AttestationAppliesTo.PRIVILEGE)]
+    codes = [
+        a.code for a in await _current_attestations(db_session, AttestationAppliesTo.PRIVILEGE)
+    ]
 
     assert 'ks_jurisprudence' not in codes
 
@@ -118,16 +127,18 @@ async def test_an_attestation_s_wording_cannot_be_rewritten(db_session, column):
 
 
 async def test_an_application_with_nothing_accepted_is_out_of_date_on_every_code(db_session):
+    # A code is "out of date" when the application has not accepted the current version of its
+    # statement: either it never accepted the statement, or it accepted an earlier wording.
     application_id = await _application_id(db_session)
 
-    assert await out_of_date_codes(db_session, application_id) == _PARTICIPATION
+    assert await out_of_date_codes(db_session, application_id) == _PARTICIPATION_STATEMENT_CODES
 
 
 async def test_accepting_every_current_version_leaves_nothing_out_of_date(db_session):
     application_id = await _application_id(db_session)
     ctx = await _context(db_session)
 
-    for attestation in await _current(db_session):
+    for attestation in await _current_attestations(db_session):
         await accept_participation(db_session, ctx, application_id, attestation)
 
     assert await out_of_date_codes(db_session, application_id) == []
@@ -136,7 +147,7 @@ async def test_accepting_every_current_version_leaves_nothing_out_of_date(db_ses
 async def test_a_stale_version_is_out_of_date(db_session):
     application_id = await _application_id(db_session)
     ctx = await _context(db_session)
-    for attestation in await _current(db_session):
+    for attestation in await _current_attestations(db_session):
         await accept_participation(db_session, ctx, application_id, attestation)
 
     await _add_version(db_session, 'no_pending_investigation', 2)

@@ -1,8 +1,9 @@
 import { demoPa, expect, signIn, test } from "./fixtures";
 
-// Submits an application for Ned Bar-Ended, whose bar has ended and who has none yet. Run it on
-// a fresh `just seed demo`: once Ned has applied, a second run finds his application under review.
-// A retry would start from wherever the failed run left Ned, so it can't pass; report the first failure.
+// Submits an application for Ned Bar-Ended, a demo PA who is no longer barred from applying and
+// has no application yet. Run it on a fresh `just seed demo`: once Ned has applied, a second run
+// finds his application under review. A retry would start from wherever the failed run left Ned,
+// so it can't pass; report the first failure.
 test.describe.configure({ retries: 0 });
 test("A PA applies to join, signs the statements, and sees their application under review", async ({
   page,
@@ -18,7 +19,7 @@ test("A PA applies to join, signs the statements, and sees their application und
   });
 
   await test.step("Step 1 keeps their profile, and asks for their state and license", async () => {
-    await expect(page.getByRole("textbox", { name: /Address Line 1/ })).toHaveValue(
+    await expect(page.getByRole("textbox", { name: /Street address/ })).toHaveValue(
       "100 Sample Street",
     );
     await page.getByRole("combobox", { name: "State *", exact: true }).selectOption("KS");

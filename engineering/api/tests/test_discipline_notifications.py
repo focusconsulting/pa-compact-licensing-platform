@@ -1,4 +1,4 @@
-"""Adverse action and SII events email every other state the PA holds a license or privilege in (FLOW-07)."""
+"""Adverse action and SII events email every other state the PA holds a license or privilege in."""
 
 from datetime import date
 

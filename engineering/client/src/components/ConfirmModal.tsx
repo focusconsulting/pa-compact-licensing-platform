@@ -17,15 +17,15 @@ export interface ConfirmModalProps {
   /** What confirming will do. */
   children: ReactNode;
   confirmLabel: string;
-  /** Defaults to "Go back", as C5 draws it. */
+  /** Defaults to "Go back", as the wireframe draws it. */
   cancelLabel?: string;
   onConfirm: () => void;
   isInitiallyOpen?: boolean;
 }
 
 /**
- * Asks before an action that can't be undone (C5). As drawn, it has no close
- * button: the user confirms or goes back.
+ * Asks before an action that can't be undone. As the wireframe draws it, it has no
+ * close button: the user confirms or goes back.
  */
 export default function ConfirmModal({
   id,
