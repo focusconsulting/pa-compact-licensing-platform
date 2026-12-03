@@ -2,7 +2,7 @@ import { demoPa, expect, signIn, test } from "./fixtures";
 
 // Reads the PAs `just seed demo` creates (engineering/docs/demo.md) and changes none of them.
 test.describe("A PA's dashboard", () => {
-  test("An application under review says when it was sent, and offers to withdraw it", async ({
+  test("An application under review says when it was sent, with no way to withdraw it", async ({
     page,
     expectAccessible,
   }) => {
@@ -13,7 +13,7 @@ test.describe("A PA's dashboard", () => {
     await expect(main.getByText("Under review")).toBeVisible();
     await expect(main.getByText(/Sent to Kansas on/)).toBeVisible();
     await expect(main.getByText(/through Kansas' process/)).toBeVisible();
-    await expect(main.getByRole("button", { name: "Withdraw application" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Withdraw application" })).toHaveCount(0);
     await expect(main.getByRole("heading", { name: "History" })).toBeVisible();
     await expect(main.getByText("You applied to Kansas to join the PA Compact.")).toBeVisible();
     await expectAccessible(page);
@@ -29,7 +29,9 @@ test.describe("A PA's dashboard", () => {
     await expect(main.getByText("Information requested")).toBeVisible();
     await expect(main.getByRole("heading", { name: "Kansas' note" })).toBeVisible();
     await expect(main.getByText("Upload your NCCPA certificate.")).toBeVisible();
+    await expect(main.getByText(/Kansas can withdraw it\./)).toBeVisible();
     await expect(main.getByRole("link", { name: "Update your application" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Withdraw application" })).toHaveCount(0);
     await expectAccessible(page);
   });
 
@@ -59,11 +61,18 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
-  test("A withdrawn application says when", async ({ page, expectAccessible }) => {
+  test("An application the state withdrew says when, why, and how to apply again", async ({
+    page,
+    expectAccessible,
+  }) => {
     await signIn(page, demoPa("wren.withdrawn"));
 
     const main = page.getByRole("main");
     await expect(main.getByText(/Withdrawn on/)).toBeVisible();
+    await expect(main.getByText(/so Kansas withdrew your application as incomplete\./)).toBeVisible();
+    await expect(
+      main.getByText("Kansas withdrew your application as incomplete after 60 days."),
+    ).toBeVisible();
     await expectAccessible(page);
   });
 
