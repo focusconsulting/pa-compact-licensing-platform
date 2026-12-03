@@ -9,6 +9,8 @@ from licensing_api.repo.domain_event import EventType
 _CONSUMED_ELSEWHERE = {
     EventType.PRACTITIONER_PROFILE_CHANGED: 'the change is copied to every state the PA is in',
     EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED: 'the verification code is sent',
+    EventType.QUALIFYING_LICENSE_RECORDED: 'history only',
+    EventType.QUALIFYING_LICENSE_RENEWED: 'history only',
     EventType.DOCUMENT_UPLOADED: 'history only',
     EventType.DOCUMENT_SCANNED: 'history only',
 }
