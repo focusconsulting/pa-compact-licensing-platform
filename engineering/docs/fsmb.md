@@ -35,8 +35,9 @@ Authorization: Bearer {access_token}
   else before calling.
 - `customerKey` is `me`, the roster the client credentials belong to.
 - FSMB answers only for members of the Commission's roster. A `404` means
-  "not on our roster, or no report", not "no such physician". Adding members
-  to the roster and generating reports (`pdc.member_write`) are not built.
+  "not on our roster, or no report", not "no such physician". The system is
+  read-only on FSMB: it never adds members to the roster or generates reports
+  (`pdc.member_write`).
 - The bearer comes from `POST {FSMB_API_URL}/connect/token`, a form with
   `grant_type=client_credentials`, the client ID and secret, and
   `scope=pdc.member_read`.
@@ -44,21 +45,18 @@ Authorization: Bearer {access_token}
 ### Finding a PA's FID
 
 A PA doesn't know their FID, and nothing in the uniform data set holds it.
-FSMB gives it in three steps, none of them built yet:
+FSMB's Physician Search finds it, and is not built yet:
 
-1. **Search.** `POST /v1/rosters/{customerKey}/search` takes `name` (required)
-   and narrows on `birthDate`, `ssnLastFour`, `npi`, `licenseNumber`,
-   `medicalSchool`, `graduationYear`, and `degree`. It answers `200` with each
-   match's `fid` and `name`, or `204` for no match. Everything it needs is in
-   the PA's record already.
-2. **Enrol.** `POST /v1/rosters/{customerKey}/members` with the `fid` puts the
-   PA on the Commission's roster (`409` if already there).
-3. **Report.** `POST .../members/{fid}/reports` asks FSMB to generate one;
-   until it does, the call above answers `204`.
+- `POST /v1/rosters/{customerKey}/search` takes `name` (required) and narrows
+  on `birthDate`, `ssnLastFour`, `npi`, `licenseNumber`, `medicalSchool`,
+  `graduationYear`, and `degree`, most of which the PA's record already holds.
+- It answers `200` with each match's `fid` and `name`, or `204` for no match.
+  Search can return several people, so the caller takes an FID only on exactly
+  one match, and stores it on the practitioner once found.
 
-Enrolling and generating need `pdc.member_write`, and FSMB may charge per
-report (`.../invoice`). Search can return several people, so the caller must
-take an FID only on one match, and store it on the practitioner once found.
+Search only finds the FID. Reading the report still needs the PA on the
+Commission's roster with a report generated; the system does neither, so
+until both have happened the report call answers `404` or `204`.
 
 ### The report
 

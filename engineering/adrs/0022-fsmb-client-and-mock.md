@@ -26,7 +26,7 @@ Principle IV requires a local stand-in that the app reaches through its producti
 
 FSMB's OpenAPI document has no examples and does not describe `/connect/token`.
 
-The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a PA doesn't know. FSMB's Physician Search returns it from a name narrowed by birth date, SSN last four, NPI, or license number, and Add Member puts that FID on the Commission's roster before a report can be generated ([fsmb.md](../docs/fsmb.md#finding-a-pas-fid)). This decision covers only reading the report; search and enrolment come later, on the same client.
+The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a PA doesn't know. FSMB's Physician Search returns it from a name narrowed by birth date, SSN last four, NPI, or license number ([fsmb.md](../docs/fsmb.md#finding-a-pas-fid)). The system is read-only on FSMB: it searches and reads, and never adds members to the roster or generates reports. This decision covers only reading the report; search comes later, on the same client.
 
 ## Decision
 
