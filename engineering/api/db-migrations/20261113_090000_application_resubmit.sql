@@ -1,6 +1,6 @@
--- Migration: the PA's reply to an information request, and accepting statements again to resubmit (SCRUM-111)
+-- Migration: the PA's reply to an information request, and accepting statements again to resubmit
 -- Created: 2026-11-13
--- Backlog: L-03; Rule 3 §3.7(a)(1)
+-- Rules: Rule 3 §3.7(a)(1)
 
 -- What the PA wrote back to the state's request_note. History keeps each version sent.
 ALTER TABLE participation_applications
