@@ -90,9 +90,7 @@ Add `QUALIFYING_LICENSE_RECORDED = 'qualifying_license.recorded'` and `QUALIFYIN
 
 **File:** `engineering/docs/notifications.md`. Add the two events to the "send no notification" sentence.
 
-**File (new):** `engineering/api/tests/docs/test_event_catalogue_doc.py`
-
-It fails when FLOW-07's "Events the pilot builds" table and `EventType` differ. It reads every backticked `<aggregate>.<verb>` in the table's first column, expands `a.b` / `.c` to `a.b` and `a.c`, and drops the `(60 / 30 / 7)` qualifier. It works the way `test_application_transitions.py` reads FLOW-06.
+No new test: `tests/flows/test_flows_match_the_code.py::test_event_types_match_the_flow_07_catalogue` already fails when FLOW-07's pilot table and `EventType` differ (SCRUM-212 moved it out of what is delivered).
 
 ### 2. The license-record service
 
@@ -156,7 +154,7 @@ Recipients: the Commission's are its `state_contacts` rows for the purpose. Whil
 
 **File:** `engineering/docs/roles-and-permissions.md`
 
-Confirm the `/states/{st}/settings` and `member-contacts` rows cover practice requirements and administrator contacts. Add `/commission/settings` (`compact_admin`: fees, go-live, Commission recipients) if the matrix lacks it.
+No change: the matrix already has `/states/{st}/settings` (fees, proofs, contacts, practice requirements), `/states/{st}/member-contacts`, and `/commission/settings`.
 
 ### 4. Review actions
 
@@ -200,9 +198,9 @@ None in this PR. The SCRUM-115 migration is additive: nullable columns, a looser
 ## Verification
 
 - `cd engineering/api && just lint`
-- `cd engineering/api && just test-coverage` (the new doc test fails if FLOW-07 and `EventType` differ)
+- `cd engineering/api && just test-coverage` (`tests/flows` fails if FLOW-07 and `EventType` differ)
 - `pre-commit run --files <changed files>`
-- Manual: delete the `qualifying_license.renewed` row from FLOW-07, and `test_event_catalogue_doc.py` fails.
+- Manual: delete the `qualifying_license.renewed` row from FLOW-07, and `test_event_types_match_the_flow_07_catalogue` fails.
 
 ## Follow-ups (Jira, linked to SCRUM-114)
 
