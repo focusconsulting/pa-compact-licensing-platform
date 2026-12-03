@@ -224,13 +224,15 @@ class _Demo:
         """The moves from draft to ``status``: each step, days from today, and the fields it sets."""
         if status == ApplicationStatus.DRAFT:
             return []
+        # A withdrawn application was sent earlier, so its 60 days ran out before the state withdrew it.
+        opened = -75 if status == ApplicationStatus.WITHDRAWN else -60
         submitted = (
             ApplicationStatus.SUBMITTED,
-            -60,
+            opened,
             {
-                'opened_at': self.at(-60),
+                'opened_at': self.at(opened),
                 'sworn_name': f'{practitioner.legal_first_name} {practitioner.legal_last_name}',
-                'sworn_at': self.at(-60),
+                'sworn_at': self.at(opened),
             },
         )
         eligible = (
@@ -267,7 +269,12 @@ class _Demo:
                 )
             ],
             ApplicationStatus.WITHDRAWN: [
-                (ApplicationStatus.WITHDRAWN, -50, {'withdrawn_at': self.at(-50)})
+                (
+                    ApplicationStatus.INFO_REQUESTED,
+                    -70,
+                    {'request_note': 'Upload your NCCPA certificate.'},
+                ),
+                (ApplicationStatus.WITHDRAWN, -14, {'withdrawn_at': self.at(-14)}),
             ],
             ApplicationStatus.ELIGIBLE: [eligible],
             ApplicationStatus.ELIGIBILITY_WITHDRAWN: [
