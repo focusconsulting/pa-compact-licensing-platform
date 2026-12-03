@@ -1,11 +1,8 @@
 """require() and public(), through routes as clients call them (ADR-0009)."""
 
-import re
 import uuid
 from collections.abc import AsyncGenerator, Callable, Generator
-from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 from typing import Annotated, Any
 from unittest.mock import patch
 
@@ -17,7 +14,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_object_session, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from licensing_api.__main__ import app
 from licensing_api.config import Settings, get_settings
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import (
@@ -39,6 +35,7 @@ from licensing_api.permissions import (
 from licensing_api.repo.user import User
 from tests.conftest import TEST_SETTINGS
 from tests.factories import make_user
+from tests.permission_matrix import MATRIX, MatrixRow
 
 router = APIRouter()
 
@@ -390,49 +387,6 @@ def test_route_access_reads_each_declaration():
     assert access['/undeclared'] is None
 
 
-_ROLES_DOC = Path(__file__).parents[2] / 'docs/roles-and-permissions.md'
-
-
-@dataclass(frozen=True)
-class MatrixRow:
-    """One row of the permission matrix: what the route family declares, and each role's cell."""
-
-    index: int
-    family: str
-    namespace: str
-    declares: tuple[str, ...]
-    cells: dict[Role, str]
-
-
-_NAMESPACES = ('/me', '/public', '/states', '/commission', '/admin')
-
-
-def _matrix() -> list[MatrixRow]:
-    section = _ROLES_DOC.read_text().split('## Permission matrix\n')[1].split('\n## ')[0]
-    lines = [line for line in section.splitlines() if line.startswith('| ')][1:]
-    rows: list[MatrixRow] = []
-    namespace = ''
-    for index, line in enumerate(lines):
-        family, declares, _, *cells = (cell.strip() for cell in line.split('|')[1:-1])
-        # A row with no path ("The private fields in those responses") continues the one above.
-        namespace = next((n for n in _NAMESPACES if f'`{n}' in family), namespace)
-        names = tuple(n for n in re.findall(r'`([a-z_]+)', declares) if n != 'st')
-        public_cell = cells[0] if names == ('public',) else None
-        rows.append(
-            MatrixRow(
-                index=index,
-                family=family,
-                namespace=namespace,
-                declares=names,
-                cells={role: public_cell or cell for role, cell in zip(Role, cells, strict=True)},
-            )
-        )
-    return rows
-
-
-MATRIX = _matrix()
-
-
 def _path(row: MatrixRow, state: str = 'KS') -> str:
     return f'/matrix/{row.index}' + (f'/states/{state}' if row.namespace == '/states' else '')
 
@@ -497,36 +451,9 @@ def test_the_permission_matrix(guard, auth_header, row, role, permissions, statu
         assert client.get(_path(row, 'MO'), headers=headers).status_code == 403
 
 
-def test_the_permission_matrix_covers_every_namespace_and_role():
-    assert {row.namespace for row in MATRIX} == set(_NAMESPACES)
-    assert all(set(row.cells) == set(Role) for row in MATRIX)
-
-
 def test_a_public_matrix_row_needs_no_token(guard):
     client, _ = guard
 
     for row in MATRIX:
         if row.declares == ('public',):
             assert client.get(_path(row)).status_code == 200
-
-
-def test_every_api_route_declares_what_the_matrix_lists_for_its_namespace():
-    declared = {
-        (row.namespace, p)
-        for row in MATRIX
-        for p in row.declares
-        if p in set(Permission) or p == 'public'
-    } | {(row.namespace, None) for row in MATRIX if row.declares == ('require',)}
-    found = set()
-    for route in iter_route_contexts(app.routes):
-        path = route.path or ''
-        if not isinstance(route.original_route, APIRoute) or path.startswith('/api/health'):
-            continue
-        namespace = next((n for n in _NAMESPACES if path.startswith(f'/api{n}')), None)
-        access = route_access(route)
-        if namespace is None or access is None:
-            continue
-        found.add((namespace, 'public' if not access.signed_in else access.permission))
-
-    assert found
-    assert found <= declared

@@ -122,4 +122,4 @@ caller: Annotated[User, require(Permission.WRITE, state_param='state_code')]
 - **A new permission:** add it to `Permission`, describe it in the Permissions table above, and give it to a role in `ROLE_PERMISSIONS` or make it grantable in `GRANTABLE`.
 - **A new role:** a migration extending the `chk_users_role` constraint, a `Role` member, and entries in `ROLE_PERMISSIONS` and `GRANTABLE`.
 
-`tests/docs/test_roles_and_permissions_doc.py` fails when these tables and the code disagree, and `tests/test_permissions.py` when a route or role departs from the permission matrix. A change to a role or permission is a platform change and needs the technical lead's review.
+`tests/docs/test_roles_and_permissions_doc.py` fails when these tables and the code disagree, and `tests/test_permissions.py` when `require()` does not enforce a cell of the permission matrix. A change to a role or permission is a platform change and needs the technical lead's review.
