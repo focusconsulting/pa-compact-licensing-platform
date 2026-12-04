@@ -77,6 +77,10 @@ No emulator both enrols an authenticator app at sign-in and issues `amr` (cognit
 - First, with `just up dev` and a DEV user enrolled in TOTP, check that DEV's ID token carries `amr` (decision, 2026-11-17). If it doesn't, the check falls back to the pool's MFA setting.
 - Tokens from cognito-local carry no `amr`, so local sign-in against the mock needs its own answer when the API requires it (ADR-0025, Consequences).
 
+### Success criteria
+
+- [ ] Manually test part 2's enrolment and code steps against DEV
+
 ## What We're NOT Doing
 
 - Staff provisioning and `reset-mfa` (SCRUM-105); PA registration and the PA pool (SCRUM-106).
