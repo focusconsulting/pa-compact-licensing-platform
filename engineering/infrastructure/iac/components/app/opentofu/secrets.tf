@@ -3,10 +3,11 @@ resource "aws_secretsmanager_secret" "cognito_config" {
   kms_key_id = aws_kms_key.data.arn
 }
 
-# Every secret value here is write-only (secret_string_wo), so the provider
-# refreshes these versions with ListSecretVersionIds and never GetSecretValue:
-# the plan role on pull requests can read neither. A write-only value is not
-# compared, so changing one takes effect only when its _wo_version goes up.
+# Every secret value in this module is write-only (secret_string_wo): OpenTofu sends
+# the value to AWS and never reads it back. The read-only role that plans pull
+# requests therefore needs no permission to read secrets. Because a write-only value
+# is never compared with what is stored, a change to one takes effect only when its
+# secret_string_wo_version number is increased.
 resource "aws_secretsmanager_secret_version" "cognito_config_version" {
   secret_id                = aws_secretsmanager_secret.cognito_config.id
   secret_string_wo_version = 1
@@ -43,4 +44,19 @@ resource "aws_secretsmanager_secret_version" "db_credentials_version" {
     username = var.db_username
     password = random_password.db_master.result
   })
+}
+
+# FSMB issues the PDC client ID and secret; they are never in OpenTofu or its state. This version
+# holds empty values so the Worker starts before they arrive. Set the real ones with
+#   aws secretsmanager put-secret-value --secret-id <environment>-fsmb-credentials \
+#     --secret-string '{"client_id":"...","client_secret":"..."}'
+# then force a new Worker deployment. OpenTofu never compares a write-only value, so it keeps them.
+resource "aws_secretsmanager_secret" "fsmb_credentials" {
+  name = "${var.environment_name}-fsmb-credentials"
+}
+
+resource "aws_secretsmanager_secret_version" "fsmb_credentials_placeholder" {
+  secret_id                = aws_secretsmanager_secret.fsmb_credentials.id
+  secret_string_wo_version = 1
+  secret_string_wo         = jsonencode({ client_id = "", client_secret = "" })
 }

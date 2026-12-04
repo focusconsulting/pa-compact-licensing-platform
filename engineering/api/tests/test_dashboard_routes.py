@@ -1,4 +1,4 @@
-"""The PA's dashboard: what it shows, read from the database, and why an action is unavailable (SCRUM-112)."""
+"""The PA's dashboard: what it shows, read from the database, and why an action is unavailable."""
 
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
@@ -236,14 +236,135 @@ def test_the_timeline_comes_from_history_with_the_state_s_note(
         )
         before = history.snapshot(application)
         application.claimed_license_number = 'PA-9'
-        await history.write(route_db_session, ctx, application, before=before)
+        await history.write_history(route_db_session, ctx, application, before=before)
 
     _call(client, _make)
 
     [application] = _dashboard(client, auth_header, email)['applications']
-    assert [(e['status'], e['note']) for e in application['timeline']] == [
-        ('submitted', None),
-        ('info_requested', 'Upload your NCCPA certificate.'),
+    assert [(e['kind'], e['status'], e['note']) for e in application['timeline']] == [
+        ('applied', 'submitted', None),
+        ('info_requested', 'info_requested', 'Upload your NCCPA certificate.'),
+    ]
+    # Midnight UTC on Oct 1 is Sep 30 in the compact's time zone; 60 days on (Rule 3 §3.7(a)(1)).
+    assert application['resubmit_by'] == '2026-11-29'
+
+
+async def _step(session, application, to, event, user_id=None, **fields):
+    ctx = ChangeContext(user_id or await system_user_id(session), 'req-dash')
+    await move(session, ctx, application, to, event, **fields)
+
+
+def test_a_resubmit_and_the_pa_s_withdrawal_are_told_apart(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _make():
+        application = await _sent(route_db_session, practitioner)
+        await _step(
+            route_db_session,
+            application,
+            ApplicationStatus.INFO_REQUESTED,
+            EventType.APPLICATION_INFO_REQUESTED,
+            request_note='Upload your NCCPA certificate.',
+        )
+        await _step(
+            route_db_session,
+            application,
+            ApplicationStatus.SUBMITTED,
+            EventType.APPLICATION_RESUBMITTED,
+            user_id=practitioner.user_id,
+        )
+        await _step(
+            route_db_session,
+            application,
+            ApplicationStatus.WITHDRAWN,
+            EventType.APPLICATION_WITHDRAWN,
+            user_id=practitioner.user_id,
+            withdrawn_at=_OPENED,
+        )
+
+    _call(client, _make)
+
+    [application] = _dashboard(client, auth_header, email)['applications']
+    assert [e['kind'] for e in application['timeline']] == [
+        'applied',
+        'info_requested',
+        'resubmitted',
+        'withdrawn_by_pa',
+    ]
+    assert application['resubmit_by'] is None
+
+
+def test_each_request_keeps_its_own_note_even_when_the_words_repeat(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    notes = ['Upload your NCCPA certificate.', 'Upload your NCCPA certificate.', 'Sign page 2.']
+
+    async def _make():
+        application = await _sent(route_db_session, practitioner)
+        for i, note in enumerate(notes):
+            if i:
+                await _step(
+                    route_db_session,
+                    application,
+                    ApplicationStatus.SUBMITTED,
+                    EventType.APPLICATION_RESUBMITTED,
+                    user_id=practitioner.user_id,
+                )
+            await _step(
+                route_db_session,
+                application,
+                ApplicationStatus.INFO_REQUESTED,
+                EventType.APPLICATION_INFO_REQUESTED,
+                request_note=note,
+            )
+
+    _call(client, _make)
+
+    [application] = _dashboard(client, auth_header, email)['applications']
+    assert [(e['kind'], e['note']) for e in application['timeline']] == [
+        ('applied', None),
+        ('info_requested', notes[0]),
+        ('resubmitted', None),
+        ('info_requested', notes[1]),
+        ('resubmitted', None),
+        ('info_requested', notes[2]),
+    ]
+
+
+def test_a_later_application_is_applied_again_and_the_deadline_withdraws(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _make():
+        first = await _sent(route_db_session, practitioner)
+        await _step(
+            route_db_session,
+            first,
+            ApplicationStatus.INFO_REQUESTED,
+            EventType.APPLICATION_INFO_REQUESTED,
+            request_note='Upload your NCCPA certificate.',
+        )
+        await _step(
+            route_db_session,
+            first,
+            ApplicationStatus.WITHDRAWN,
+            EventType.APPLICATION_WITHDRAWN,
+            withdrawn_at=_OPENED,
+        )
+        await _sent(route_db_session, practitioner)
+
+    _call(client, _make)
+
+    latest, first = _dashboard(client, auth_header, email)['applications']
+    assert [e['kind'] for e in latest['timeline']] == ['applied_again']
+    assert [e['kind'] for e in first['timeline']] == [
+        'applied',
+        'info_requested',
+        'withdrawn_by_deadline',
     ]
 
 
@@ -256,7 +377,7 @@ def test_a_step_shows_on_the_day_it_took_effect(client, auth_header, route_db_se
         before = history.snapshot(application)
         application.status = ApplicationStatus.WITHDRAWN
         application.withdrawn_at = datetime(2026, 10, 5, 15, tzinfo=timezone.utc)
-        await history.write(
+        await history.write_history(
             route_db_session, ctx, application, before=before, effective_at=application.withdrawn_at
         )
         await emit(route_db_session, ctx, EventType.APPLICATION_WITHDRAWN, application)
@@ -328,7 +449,7 @@ async def _privilege(session, practitioner, **overrides):
         session, await make_submitted_request(session, application), **overrides
     )
     ctx = ChangeContext(await system_user_id(session), 'req-dash')
-    await history.write(session, ctx, privilege, before=None)
+    await history.write_history(session, ctx, privilege, before=None)
     await emit(session, ctx, EventType.PRIVILEGE_ISSUED, privilege)
     return privilege, ctx
 
@@ -362,12 +483,12 @@ def test_a_deactivation_shows_on_the_day_it_took_effect_with_its_reason(
         privilege.administrator_status = AdministratorStatus.INACTIVE
         privilege.deactivation_reason = DeactivationReason.STATE_DEACTIVATED
         privilege.deactivated_at = datetime(2026, 9, 1, 16, tzinfo=timezone.utc)
-        await history.write(
+        await history.write_history(
             route_db_session, ctx, privilege, before=before, effective_at=privilege.deactivated_at
         )
         before = history.snapshot(privilege)
         privilege.deactivation_note = 'Moved away.'
-        await history.write(route_db_session, ctx, privilege, before=before)
+        await history.write_history(route_db_session, ctx, privilege, before=before)
         await emit(route_db_session, ctx, EventType.PRIVILEGE_DEACTIVATED, privilege)
 
     _call(client, _make)

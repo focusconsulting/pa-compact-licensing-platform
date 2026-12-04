@@ -1,8 +1,8 @@
 # Platform Contract
 
-The functions every feature calls to record a change and declare a route, and the signatures the epic 2 tracks implement. Decided in [ADR-0009](../adrs/0009-route-authorization-and-change-context.md); planned in the [contract step plan](../thoughts/shared/plans/api/2026-10-14-SCRUM-77-platform-contract.md). Changing a signature here is a platform change: it needs the tech lead's review.
+The functions every feature calls to record a change and declare a route, and their signatures. Decided in [ADR-0009](../adrs/0009-route-authorization-and-change-context.md). Changing a signature here is a platform change: it needs the technical lead's review.
 
-This page is not for business logic. How an application, privilege request, or privilege moves, and who may move it, lives in the [flows](../../product/context/flows/), which are the source of truth; code links to them rather than restating them here.
+This page is not for business logic. How an application, privilege request, or privilege moves, and who may move it, is not described here.
 
 ## Recording a change
 
@@ -12,16 +12,16 @@ A write validates, then changes its rows, writes a history row and an event, and
 before = history.snapshot(license)
 license.state_reported_status = body.status
 license.updated_by = ctx.user_id
-await history.write(session, ctx, license, before=before)
+await history.write_history(session, ctx, license, before=before)
 await emit(session, ctx, EventType.QUALIFYING_LICENSE_STATUS_CHANGED, license,
            {'qualifying_license_id': license.id})
 await session.commit()
 ```
 
-History records changes; the audit log records access. A change to a record never writes an audit row. `audit_log.write` is for a staff read of private data or a security event:
+History records changes; the audit log records access. A change to a record never writes an audit row. `audit_log.write_audit_entry` is for a staff read of private data or a security event:
 
 ```python
-await audit_log.write(session, ctx, 'ssn.revealed', practitioner, reason=body.reason)
+await audit_log.write_audit_entry(session, ctx, 'ssn.revealed', practitioner, reason=body.reason)
 ```
 
 ### Context
@@ -41,10 +41,10 @@ Request IDs come from `RequestIdMiddleware`: the caller's `X-Request-ID` when it
 
 | Function | Module | Contract |
 |---|---|---|
-| `emit(session, ctx, event_type, aggregate, payload=None) -> DomainEvent` | `repo/domain_event.py` | Raises `OutsideTransactionError` with no open transaction. Payload values are IDs, codes, and dates, never PII. `EventType` lists FLOW-07's pilot events; adding one means adding a row there |
+| `emit(session, ctx, event_type, aggregate, payload=None) -> DomainEvent` | `repo/domain_event.py` | Raises `OutsideTransactionError` with no open transaction. Payload values are IDs, codes, and dates, never PII. `EventType` lists every event the system emits |
 | `history.snapshot(entity) -> dict` | `repo/history.py` | Take before changing the entity |
-| `history.write(session, ctx, entity, *, before, effective_at=None) -> HistoryRecord \| None` | `repo/history.py` | `before=None` for a new row. Writes nothing when nothing changed. Raises `ValueError` for a model with no history table |
-| `audit_log.write(session, ctx, action, entity, *, before=None, after=None, reason=None) -> AuditLogEntry` | `repo/audit_log.py` | Reads of private data and security events only. `action` is `<entity>.<verb>`. `before`/`after` are for security events on rows with no history, such as a permission change. Never pass an SSN or an expunged value |
+| `history.write_history(session, ctx, entity, *, before, effective_at=None) -> HistoryRecord \| None` | `repo/history.py` | `before=None` for a new row. Writes nothing when nothing changed. Raises `ValueError` for a model with no history table |
+| `audit_log.write_audit_entry(session, ctx, action, entity, *, before=None, after=None, reason=None) -> AuditLogEntry` | `repo/audit_log.py` | Reads of private data and security events only. `action` is `<entity>.<verb>`. `before`/`after` are for security events on rows with no history, such as a permission change. Never pass an SSN or an expunged value |
 | `handler(name, *event_types)` | `events.py` | Decorator returning a frozen `Handler`; `name` is `<owning module>.<what it does>` and never changes while its deliveries exist |
 | `HandlerRegistry(handlers)` | `events.py` | Built by the Worker from a constant tuple; rejects duplicate names |
 | `deactivate_privileges(session, ctx, *, practitioner_id, reason, effective_at, note=None, remote_state_code=None) -> list[Privilege]` | `repo/cascade.py` | Deactivates every active privilege of the practitioner, or only those in one remote state, in the caller's transaction: status, reason, `deactivated_at` (`effective_at`), note, one history row and one `privilege.deactivated` event each. Already inactive privileges keep their first reason |
@@ -71,7 +71,7 @@ A handler that needs strict order for one aggregate cannot be built on this disp
 Stored events keep their type forever, and the dispatcher does not run a handler for an event whose type is no longer in `EventType`: it logs `outcome=dead_lettered` and moves on. So a rename or removal takes two releases:
 
 1. Add the new type, emit it instead of the old one, and subscribe handlers to both. The old type stays in `EventType`.
-2. Once every event of the old type is delivered, remove it from `EventType` and FLOW-07, and add it to `_RETIRED_EVENT_TYPES` in `tests/test_events.py`. Ship a migration that stops the release while any are still in flight:
+2. Once every event of the old type is delivered, remove it from `EventType`, and add it to `_RETIRED_EVENT_TYPES` in `tests/test_events.py`. Ship a migration that stops the release while any are still in flight:
 
 ```sql
 DO $$
@@ -127,14 +127,14 @@ A route that needs two permissions, such as the Commission SSN reveal, declares 
 
 ### Relationships
 
-`licensing_api/repo/scope.py` (SCRUM-104). Each predicate is a `ColumnElement[bool]` correlated on `practitioners.id`, for use as `select(Practitioner).where(related_to(st))` or inside an `EXISTS`. A relationship, once formed, persists: denials, withdrawals, and expiry do not end it ([ADR-0020](../adrs/0020-state-standing-and-relationship-scoping.md)).
+`licensing_api/repo/scope.py`. Each predicate is a `ColumnElement[bool]` correlated on the `practitioner_id` column it is given, which must belong to a table in the query's `FROM`: `select(Practitioner).where(related_to(st, Practitioner.id))`, or `select(PrivilegeRequest).where(related_to(st, PrivilegeRequest.practitioner_id))`. Given a column from any other table, SQLAlchemy adds that table to the subquery, and every row matches. A relationship, once formed, persists: denials, withdrawals, and expiry do not end it ([ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md)).
 
 | Predicate | True when |
 |---|---|
-| `is_sql_for(state_code)` | A participation application names the state as `sql_state_code` and has left `draft` |
-| `is_remote_for(state_code)` | A privilege request names the state as `remote_state_code` and has been paid for (`submitted_at` is set): an unpaid request withdrawn after 60 days never reached the state |
-| `holds_license_in(state_code)` | A qualifying license in the state is linked to the practitioner |
-| `related_to(state_code)` | Any of the three: the PAs whose uniform data set the state may see (Rule 4 §4.6(a)) |
+| `has_applied_through(state_code, practitioner_id)` | A participation application names the state as `sql_state_code` and has left `draft` |
+| `has_submitted_privilege_request_to(state_code, practitioner_id)` | A privilege request names the state as `remote_state_code` and has been submitted (`submitted_at` is set), which payment approval does: an unpaid request withdrawn after 60 days never reached the state |
+| `holds_license_in(state_code, practitioner_id)` | A qualifying license in the state is linked to the practitioner |
+| `related_to(state_code, practitioner_id)` | Any of the three: the PAs whose uniform data set the state may see (Rule 4 §4.6(a)) |
 
 An action on one record checks that record's state column, not `related_to`. A Kansas user can read a PA whose SQL is Kansas and who holds a privilege in Missouri, but can decide only the application whose `sql_state_code` is `KS`.
 
@@ -193,11 +193,11 @@ Implemented: the Worker process runs `dispatch_events` then `send_pending` until
 
 ### `.6` documents
 
-Builds on `require` (download permission, with record scoping in the query), `ChangeContext`, `history.write` (documents are part of the retained record), and `audit_log.write` (a staff download of a private document is a read that is audited).
+Builds on `require` (download permission, with record scoping in the query), `ChangeContext`, `history.write_history` (documents are part of the retained record), and `audit_log.write_audit_entry` (a staff download of a private document is a read that is audited).
 
 | Function | Module | Contract |
 |---|---|---|
-| `attach(session, ctx, document, *, owner_type, owner_id=None, owner_key=None) -> None` | `repo/document_owner.py` | Gives an unattached document to its owner in the caller's transaction and writes history; the caller emits its own event. Raises `ValueError` if the document is already attached. The caller checks its user may attach it, such as by having uploaded it |
+| `attach_document_to_owner(session, ctx, document, *, owner_type, owner_id=None, owner_key=None) -> None` | `repo/document_owner.py` | Gives an unattached document to its owner in the caller's transaction and writes history; the caller emits its own event. Raises `ValueError` if the document is already attached. The caller checks its user may attach it, such as by having uploaded it |
 | `get_storage` | `dependencies.py` | FastAPI dependency: the documents bucket (`Storage`), built once at start-up ([ADR-0017](../adrs/0017-s3-client.md)) |
 
 Implemented: upload, scan, scoped details, and download, as [Documents](documents.md) describes. `visible_to_practitioner`, `visible_to_state`, and `visible_to_commission` (`repo/document_scope.py`) are the scope conditions every document query uses.

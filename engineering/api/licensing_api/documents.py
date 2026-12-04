@@ -1,4 +1,4 @@
-"""What may be uploaded as a document (backlog D9, F-12).
+"""What may be uploaded as a document.
 
 The API checks a request against these limits, the bucket's POST policy enforces the
 declared size and type, and the scan step checks the file's first bytes match its type.
@@ -10,7 +10,7 @@ import codecs
 from datetime import timedelta
 from enum import StrEnum
 
-# 20 MiB: the ticket's 20 MB upload fits, and 21 MB does not.
+# 20 MiB, so a 20 MB upload fits and a 21 MB upload does not.
 MAX_BYTES = 20 * 1024 * 1024
 
 # Long enough for 20 MiB on a slow connection; the link only uploads to one new key.

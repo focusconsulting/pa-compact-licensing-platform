@@ -17,13 +17,13 @@ class AdverseActionTarget(StrEnum):
 
 
 class AdverseAction(AuditColumns, table=True):
-    """Discipline a state reports against a qualifying license or one privilege (Rule 4 §4.4(a)-(b)). Owner: epic 9.
+    """Discipline a state reports against a qualifying license or one privilege (Rule 4 §4.4(a)-(b)).
 
     Exactly one of ``qualifying_license_id`` and ``privilege_id`` is set, matching
     ``against``. The report carries a summary, an order document, or both. An
     action is in force from ``effective_from`` through ``effective_until``
     (inclusive), or indefinitely while that is NULL. ``is_public = false`` keeps it
-    out of public verification. Tier: states and Commission, except public actions.
+    out of public verification. Only state and Commission users see an action that is not public.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -48,7 +48,7 @@ class AdverseAction(AuditColumns, table=True):
 
 
 class AdverseActionNpdbCategory(AuditColumns, table=True):
-    """An optional NPDB basis-for-action category on an adverse action (Q-17)."""
+    """An optional NPDB basis-for-action category on an adverse action."""
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'adverse_action_npdb_categories'  # type: ignore[assignment]

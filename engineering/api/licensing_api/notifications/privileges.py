@@ -1,7 +1,8 @@
-"""Email for privilege, payment, and qualifying license events: FLOW-07's "notify" consumers.
+"""Email for privilege, payment, and qualifying license events.
 
-A request or payment event's aggregate is the privilege request; an issue, deactivation,
-or expiry event's is the privilege; a license event's is the qualifying license.
+Each event's ``aggregate_id`` is the ID of the row it is about: the privilege request for a
+request or payment event, the privilege for an issue, deactivation, or expiry event, and the
+qualifying license for a license event.
 """
 
 from __future__ import annotations
@@ -27,7 +28,8 @@ from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.state_contact import ContactPurpose
 
-# Deactivations the license cascade makes, so a state learns of the change that ended its privilege.
+# The reasons recorded when a change to the qualifying license deactivates a privilege. A remote
+# state whose privilege was deactivated this way is still told of the license change.
 _LICENSE_DEACTIVATIONS = (
     DeactivationReason.QUALIFYING_LICENSE_INACTIVE,
     DeactivationReason.QUALIFYING_LICENSE_TERMINATED,
@@ -146,7 +148,8 @@ async def send_license_status_changed(
 ) -> None:
     """Tell the PA, and each remote state whose privilege rests on this license, its new status.
 
-    A privilege counts if it is active or the cascade has just deactivated it for this license.
+    A remote state is told if its privilege is active or was deactivated because of this
+    license's status.
     """
     license = await aggregate(session, QualifyingLicense, event)
     if license.practitioner_id is None:

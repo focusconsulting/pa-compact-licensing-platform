@@ -29,7 +29,8 @@ export interface VerifySearchFormProps {
 }
 
 /**
- * Public verification's search (V1, V1n): both names, or a privilege number.
+ * Public verification's search: both names, or a privilege number. Drawn as
+ * wireframe V1 in `engineering/docs/design/wireframe-kit.md`.
  * The browser stops an empty or malformed search; the API decides what matches.
  */
 export default function VerifySearchForm({

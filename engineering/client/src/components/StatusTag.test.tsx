@@ -19,7 +19,7 @@ const AnyStatusTag = StatusTag as (props: {
   view?: StatusView;
 }) => React.JSX.Element;
 
-// Every status of every kind, from the contract the API's enums are checked against.
+// Every status of every kind, from `STATUS_TONES`, which must list every status the API documents.
 const EVERY = (Object.keys(STATUS_TONES) as StatusKind[]).flatMap((kind) =>
   Object.entries(STATUS_TONES[kind]).map(([status, tone]) => ({
     kind,

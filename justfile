@@ -20,7 +20,7 @@ install:
     cd engineering/api && uv sync
     cd engineering/client && pnpm install
 
-# Start the local services in the background (Postgres, maildev, RustFS, the malware scanner, Cognito mock) and wait until ready
+# Start the local services in the background (Postgres, maildev, RustFS, the malware scanner, Cognito mock, FSMB mock, NCCPA mock) and wait until ready
 services:
     {{ compose }} --profile scanner up -d --wait --build
     {{ compose }} run --rm rustfs-init >/dev/null
@@ -46,6 +46,37 @@ mock-api:
         -v "$PWD/engineering/api/openapi.json:/openapi.json:ro" \
         stoplight/prism:5.15.10 mock -m false -h 0.0.0.0 /openapi.json
 
+# Browse FSMB's PDC API in Swagger UI on localhost:8084, its document read live from FSMB (engineering/docs/fsmb.md)
+fsmb-docs port="8084":
+    docker run --rm --init -p {{port}}:8080 \
+        -e URL=https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json \
+        swaggerapi/swagger-ui:v5.36.0
+
+# Browse NCCPA's API in Swagger UI on localhost:8085, from the vendored document (engineering/docs/nccpa.md)
+nccpa-docs port="8085":
+    docker run --rm --init -p {{port}}:8080 \
+        -e SWAGGER_JSON=/spec/nccpa_openapi.json \
+        -v "$PWD/engineering/api/tests:/spec:ro" \
+        swaggerapi/swagger-ui:v5.36.0
+
+# Call fsmb-mock from Swagger UI on localhost:8086: Authorize, then "Try it out" (engineering/docs/fsmb.md)
+fsmb-try port="8086": (_try "fsmb" port "8083" "pdc.member_read")
+
+# Call nccpa-mock from Swagger UI on localhost:8087: Authorize, then "Try it out" (engineering/docs/nccpa.md)
+nccpa-try port="8087": (_try "nccpa" port "8082")
+
+_try name port mock-port scopes="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    spec=$(mktemp -d)
+    trap 'rm -rf "$spec"' EXIT
+    python3 engineering/mocks/try_document.py {{ name }} http://localhost:{{ mock-port }} > "$spec/openapi.json"
+    docker run --rm --init -p {{ port }}:8080 -v "$spec:/spec:ro" \
+        -e SWAGGER_JSON=/spec/openapi.json -e TRY_IT_OUT_ENABLED=true -e DOC_EXPANSION=full \
+        -e OAUTH_CLIENT_ID=local-{{ name }}-client -e OAUTH_CLIENT_SECRET=local-{{ name }}-secret \
+        -e OAUTH_SCOPES={{ scopes }} \
+        swaggerapi/swagger-ui:v5.36.0
+
 # Run the end-to-end tests against the running system (start it with `just up` first), with a fresh build of the client, as a deploy builds it, served under the deployed Content-Security-Policy
 e2e:
     cd engineering/client && NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD="" pnpm build && scripts/check-deployed-build.sh
@@ -58,8 +89,8 @@ check:
     cd engineering/e2e && pnpm typecheck
 
 # Scanner versions. CI's security workflow runs these recipes, so a local run checks what a pull request will.
-trivy := "docker run --rm -v trivy-cache:/root/.cache -v /var/run/docker.sock:/var/run/docker.sock -v " + justfile_directory() + ":/repo -w /repo aquasec/trivy:0.76.1"
-gitleaks := "docker run --rm -v " + justfile_directory() + ":/repo ghcr.io/gitleaks/gitleaks:v8.30.1"
+trivy := "docker run --rm -v trivy-cache:/root/.cache -v /var/run/docker.sock:/var/run/docker.sock -v " + quote(justfile_directory() + ":/repo") + " -w /repo aquasec/trivy:0.76.1"
+gitleaks := "docker run --rm -v " + quote(justfile_directory() + ":/repo") + " ghcr.io/gitleaks/gitleaks:v8.30.1"
 pip_audit := "uvx pip-audit==2.10.1"
 checkov := "uvx checkov==3.3.30"
 reports := "security-reports"
@@ -87,7 +118,7 @@ scan-image:
 scan-secrets:
     {{ gitleaks }} git /repo --redact --no-banner
 
-# Checkov over the OpenTofu, workflows, and Dockerfiles: reported, never failing, until SCRUM-84 hardens the infrastructure
+# Checkov over the OpenTofu, workflows, and Dockerfiles: reported, never failing
 scan-iac:
     {{ checkov }} --directory . --framework terraform github_actions dockerfile \
         --skip-path node_modules --skip-path .terraform --soft-fail --compact --quiet --output github_failed_only

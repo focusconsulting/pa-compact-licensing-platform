@@ -9,7 +9,7 @@ from sqlmodel import col, select
 from licensing_api.context import ChangeContext
 from licensing_api.documents import MAX_BYTES
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
-from licensing_api.repo.document_owner import attach
+from licensing_api.repo.document_owner import attach_document_to_owner
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.history import DocumentHistory
 from tests.factories import make_practitioner, make_user
@@ -218,7 +218,7 @@ async def test_attach_gives_a_document_to_its_owner_once(db_session):
     db_session.add(document)
     await db_session.flush()
 
-    await attach(
+    await attach_document_to_owner(
         db_session,
         ctx,
         document,
@@ -234,6 +234,6 @@ async def test_attach_gives_a_document_to_its_owner_once(db_session):
     assert (document.owner_type, document.owner_id) == ('practitioner', practitioner.id)
     assert histories[-1].updated == {'owner_type': 'practitioner', 'owner_id': practitioner.id}
     with pytest.raises(ValueError, match='already attached'):
-        await attach(
+        await attach_document_to_owner(
             db_session, ctx, document, owner_type=DocumentOwnerType.PRACTITIONER, owner_id=1
         )

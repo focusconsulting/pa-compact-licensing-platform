@@ -23,7 +23,8 @@ export type StatusTagProps = {
   };
 }[StatusKind];
 
-// Widened for lookup: the props already tie each status to its kind, which TypeScript loses once destructured.
+// Typed loosely so that a status of any kind can be looked up. The props already tie each status
+// to its kind, but TypeScript loses that once they are destructured.
 const TONES = STATUS_TONES as Record<StatusKind, Record<string, StatusTone>>;
 const PILLS = PILL as Record<keyof typeof PILL, Record<string, Pill>>;
 

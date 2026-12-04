@@ -22,7 +22,9 @@ from licensing_api.repo.status import (
 )
 
 DOCUMENT = Path(__file__).parents[1] / 'openapi.json'
-# A route that returns one of these emits the same schema under the same name.
+# The status enums the client labels. Each is added to the document even when no route returns
+# it yet. When a route does return one, FastAPI emits the same schema under the same name, so
+# nothing is duplicated.
 STATUS_ENUMS = (
     ApplicationStatus,
     PrivilegeRequestStatus,

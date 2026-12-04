@@ -11,8 +11,8 @@ const meta: Meta<typeof StepIndicator> = {
 export default meta;
 type Story = StoryObj<typeof StepIndicator>;
 
-/** B2. */
+/** The first of two steps, as on wireframe B2. */
 export const FirstStep: Story = { args: { current: 0 } };
 
-/** B6. */
+/** The last step, as on wireframe B6. */
 export const LastStep: Story = { args: { current: 1 } };

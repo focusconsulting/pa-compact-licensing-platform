@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from sqlalchemy import DateTime, inspect
 from sqlmodel import Field, SQLModel
 
-# '<owning module>.<what>' in lower snake case: handler names (data dictionary, domain_events) and audit actions.
+# '<owning module>.<what>' in lower snake case: handler names (the domain_events section of
+# engineering/docs/data-model.md) and audit actions.
 DOTTED_NAME = re.compile(r'[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*')
 
 

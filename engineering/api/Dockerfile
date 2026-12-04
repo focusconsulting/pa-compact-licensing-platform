@@ -1,5 +1,5 @@
 # Build stage — install dependencies using uv
-FROM ghcr.io/astral-sh/uv:0.13.8-python3.13-alpine@sha256:f2d6278d0821c35881b010ddbf75825049661a98dbfdf61bbd1407e8dd544d00 AS build
+FROM ghcr.io/astral-sh/uv:0.13.10-python3.13-alpine@sha256:6e3e7a0061d007bf3d7f1b24c258b62f384ef14fbe2df673493d2b53e88b526b AS build
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -14,7 +14,7 @@ RUN uv sync --frozen --no-dev
 
 
 # Dev
-FROM ghcr.io/astral-sh/uv:0.13.8-python3.13-alpine@sha256:f2d6278d0821c35881b010ddbf75825049661a98dbfdf61bbd1407e8dd544d00 AS dev
+FROM ghcr.io/astral-sh/uv:0.13.10-python3.13-alpine@sha256:6e3e7a0061d007bf3d7f1b24c258b62f384ef14fbe2df673493d2b53e88b526b AS dev
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -36,12 +36,15 @@ FROM python:3.13.18-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d
 
 # The app runs from the venv; the base image's pip, with its vendored urllib3,
 # msgpack, and setuptools, would only add unpatched packages to scans.
-# Fixes the pinned base image predates: zlib 1.4 (CVE-2026-4738) and OpenSSL
-# 3.5.9-r1 (CVE-2026-107496).
+# The upgrade installs two fixes released after the pinned base image was built:
+# zlib 1.4 (CVE-2026-4738) and OpenSSL 3.5.9-r1 (CVE-2026-107496).
 RUN apk upgrade --no-cache zlib libcrypto3 libssl3 && \
     python -m pip uninstall -y pip && \
     addgroup -g 1000 python && \
     adduser -u 1000 -G python -D python
+
+# BusyBox 1.37.0-r32 (CVE-2026-140044), also released after the pinned base image was built.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
 
 RUN mkdir /app && chown python:python /app
 WORKDIR /app

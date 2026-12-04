@@ -16,7 +16,7 @@ export interface DataTableProps<T> {
 }
 
 /**
- * A bordered USWDS table of records, as C3 and C4 draw them. The first column
+ * A bordered USWDS table of records, as the wireframes draw them. The first column
  * heads each row, so a screen reader names the record with every cell; it is
  * styled as a plain cell, as drawn.
  */

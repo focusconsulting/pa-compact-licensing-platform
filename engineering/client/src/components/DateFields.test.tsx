@@ -7,9 +7,8 @@ import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
 describe("DateFields component", () => {
-  // DateFields labels are " Month", " Day", " Year" (name prefix + label joined with space)
-  // When no name is provided, the prefix is undefined, so labels become "undefined Month" etc.
-  // Actually looking at the code: [name, t("month")].join(" ") where name is optional
+  // Each input's label is the optional `name` followed by "Month", "Day", or "Year", so these
+  // tests match on that last word.
 
   it("renders month, day, and year inputs", () => {
     renderWithForm(<DateFields id="some-id" />);

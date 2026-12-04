@@ -1,14 +1,14 @@
-"""The PA's dashboard: their license, applications, privileges, and what they can do next (SCRUM-112).
+"""The PA's dashboard: their license, applications, privileges, and what they can do next.
 
 Every timeline is read from history rows, never from events, and every status is the one the
-database stores or computes on read (D1).
+database stores or computes on read.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -25,6 +25,7 @@ from licensing_api.days import (
     reference_time_zone,
 )
 from licensing_api.dependencies import get_db_session
+from licensing_api.information_request import resubmit_by
 from licensing_api.permissions import Permission, require
 from licensing_api.practitioners import own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
@@ -43,7 +44,7 @@ from licensing_api.repo.status import (
     PrivilegeStatus,
     QualifyingLicenseStatus,
 )
-from licensing_api.repo.user import User
+from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
 from licensing_api.responses import Data, example
 
 me = APIRouter(prefix='/dashboard')
@@ -74,9 +75,27 @@ class Action(BaseModel):
     reasons: list[UnavailableReason]
 
 
+class EventKind(StrEnum):
+    """What a step was, for the PA to read: worked out from history, never stored."""
+
+    APPLIED = 'applied'
+    # The first submit of an application after an earlier one was submitted.
+    APPLIED_AGAIN = 'applied_again'
+    RESUBMITTED = 'resubmitted'
+    INFO_REQUESTED = 'info_requested'
+    WITHDRAWN_BY_PA = 'withdrawn_by_pa'
+    # Withdrawn by the system user: the 60 days ran out (Rule 3 §3.7(a)(1)).
+    WITHDRAWN_BY_DEADLINE = 'withdrawn_by_deadline'
+    ELIGIBLE = 'eligible'
+    DENIED = 'denied'
+    ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
+    SUPERSEDED = 'superseded'
+
+
 class ApplicationEvent(BaseModel):
     """One step in an application's history. ``note`` is the state's request when it asked for information."""
 
+    kind: EventKind
     status: ApplicationStatus
     at: datetime
     note: str | None = None
@@ -95,6 +114,9 @@ class ApplicationSummary(BaseModel):
     withdrawn_at: datetime | None
     denial_reason: str | None
     denial_reason_detail: str | None
+    resubmit_by: date | None = Field(
+        description='While information is requested, the last day the state must have it'
+    )
     timeline: list[ApplicationEvent]
 
 
@@ -143,7 +165,8 @@ _EXAMPLE_APPLICATION = ApplicationSummary(
     withdrawn_at=None,
     denial_reason=None,
     denial_reason_detail=None,
-    timeline=[ApplicationEvent(status=ApplicationStatus.SUBMITTED, at=_AT)],
+    resubmit_by=None,
+    timeline=[ApplicationEvent(kind=EventKind.APPLIED, status=ApplicationStatus.SUBMITTED, at=_AT)],
 )
 _EXAMPLE_ACTION = Action(
     kind=ActionKind.APPLY_FOR_PRIVILEGES,
@@ -194,14 +217,32 @@ async def get_my_dashboard(
         ).all()
     )
     barred = await session.get(CompactEligibility, practitioner_id)
+    system_user = (
+        await session.scalars(select(col(User.id)).where(col(User.email) == SYSTEM_USER_EMAIL))
+    ).one()
+    time_zone = await reference_time_zone(session)
     return Data(
         data=Dashboard(
             qualifying_license=await _license(session, applications),
-            applications=[await _application(session, a) for a in applications],
+            applications=[
+                await _application(
+                    session,
+                    a,
+                    applied_before=_applied_before(applications, i),
+                    system_user=system_user,
+                    time_zone=time_zone,
+                )
+                for i, a in enumerate(applications)
+            ],
             privileges=await _privileges(session, practitioner_id),
             primary_action=_primary_action(applications, barred is not None and barred.is_barred),
         )
     )
+
+
+def _applied_before(applications: list[ParticipationApplication], index: int) -> bool:
+    """Whether the PA sent any application older than ``applications[index]``; an unsent draft has no ``opened_at``."""
+    return any(older.opened_at for older in applications[index + 1 :])
 
 
 def _primary_action(applications: list[ParticipationApplication], barred: bool) -> Action:
@@ -220,8 +261,7 @@ def _primary_action(applications: list[ParticipationApplication], barred: bool) 
         elif ApplicationStatus.INFO_REQUESTED in statuses:
             pending = UnavailableReason.INFORMATION_REQUESTED
         else:
-            # Includes a PA whose eligibility a state withdrew: they may apply again straight away
-            # (FLOW-01, "What the PA's dashboard offers next").
+            # Includes a PA whose eligibility a state withdrew: they may apply again straight away.
             reasons = [UnavailableReason.TWO_YEAR_BAR] if barred else []
             return Action(
                 kind=ActionKind.APPLY_FOR_PARTICIPATION, available=not reasons, reasons=reasons
@@ -243,7 +283,8 @@ async def _license(
     if not linked:
         return None
     application = linked[0]
-    # A foreign key holds the license, and its status view has a row for every license.
+    # Exactly one row: a foreign key guarantees the license exists, and the status view has a row
+    # for every license.
     license, status = (
         await session.execute(
             select(QualifyingLicense, QualifyingLicenseStatus.status)
@@ -264,7 +305,12 @@ async def _license(
 
 
 async def _application(
-    session: AsyncSession, application: ParticipationApplication
+    session: AsyncSession,
+    application: ParticipationApplication,
+    *,
+    applied_before: bool,
+    system_user: int,
+    time_zone: ZoneInfo,
 ) -> ApplicationSummary:
     rows = (
         await session.scalars(
@@ -276,10 +322,22 @@ async def _application(
             )
         )
     ).all()
-    # A step dated apart from when it was recorded, such as the day the state reviewed it, shows on that day.
-    timeline = [
-        _application_event(row.effective_at or row.changed_at, row.updated or {}) for row in rows
-    ]
+    # A step can carry its own date, such as the day the state reviewed the application. The
+    # timeline shows that date rather than when the step was recorded.
+    timeline: list[ApplicationEvent] = []
+    for row in rows:
+        updated = row.updated or {}
+        if 'status' not in updated:
+            continue
+        status = ApplicationStatus(updated['status'])
+        timeline.append(
+            ApplicationEvent(
+                kind=_kind(status, timeline, applied_before, row.changed_by == system_user),
+                status=status,
+                at=row.took_effect_at,
+                note=_request_note(row) if status == ApplicationStatus.INFO_REQUESTED else None,
+            )
+        )
     denial = (
         await session.get(RefDenialReason, application.denial_reason_code)
         if application.denial_reason_code
@@ -296,17 +354,36 @@ async def _application(
         withdrawn_at=application.withdrawn_at,
         denial_reason=denial.label if denial else None,
         denial_reason_detail=application.denial_reason_detail,
-        timeline=[event for event in timeline if event is not None],
+        resubmit_by=resubmit_by(application.opened_at, time_zone)
+        if application.status == ApplicationStatus.INFO_REQUESTED and application.opened_at
+        else None,
+        timeline=timeline,
     )
 
 
-def _application_event(at: datetime, updated: dict[str, Any]) -> ApplicationEvent | None:
-    """A history row that changed the status is a step; one that changed only other fields is not."""
-    if 'status' not in updated:
-        return None
-    status = ApplicationStatus(updated['status'])
-    note = updated.get('request_note') if status == ApplicationStatus.INFO_REQUESTED else None
-    return ApplicationEvent(status=status, at=at, note=note)
+def _request_note(row: ParticipationApplicationHistory) -> str | None:
+    """The note as this step left it, so each request keeps its own note.
+
+    ``updated`` holds only what changed: a request that repeats the last note's words has the note in ``previous``.
+    """
+    after = {**(row.previous or {}), **(row.updated or {})}
+    return None if 'request_note' in (row.removed or {}) else after.get('request_note')
+
+
+def _kind(
+    status: ApplicationStatus,
+    earlier: list[ApplicationEvent],
+    applied_before: bool,
+    by_system: bool,
+) -> EventKind:
+    """A submit is the first, a repeat, or a resubmit; a withdrawal is the PA's or the deadline's."""
+    if status == ApplicationStatus.SUBMITTED:
+        if earlier:
+            return EventKind.RESUBMITTED
+        return EventKind.APPLIED_AGAIN if applied_before else EventKind.APPLIED
+    if status == ApplicationStatus.WITHDRAWN:
+        return EventKind.WITHDRAWN_BY_DEADLINE if by_system else EventKind.WITHDRAWN_BY_PA
+    return EventKind(status.value)
 
 
 async def _privileges(session: AsyncSession, practitioner_id: int) -> list[PrivilegeSummary]:
@@ -342,14 +419,14 @@ async def _privileges(session: AsyncSession, practitioner_id: int) -> list[Privi
 async def _privilege_history(
     session: AsyncSession, privilege: Privilege, today: date, time_zone: ZoneInfo
 ) -> list[PrivilegeEvent]:
-    """Each day the privilege's status changed, by the precedence ``v_privilege_status`` uses (FLOW-06).
+    """Each day the privilege's status changed, by the precedence ``v_privilege_status`` uses.
 
     The status comes from more than its history rows: an adverse action against the privilege
     encumbers it while in force, and expiry is a date passing, which writes no row.
     """
     deactivations: list[tuple[date, str, str | None]] = [
         (
-            compact_date_at(row.effective_at or row.changed_at, time_zone),
+            compact_date_at(row.took_effect_at, time_zone),
             row.updated['administrator_status'],
             row.updated.get('deactivation_reason'),
         )

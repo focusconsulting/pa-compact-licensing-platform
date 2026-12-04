@@ -13,11 +13,14 @@ export interface PrivilegeCardProps {
   status: StatusByKind["privilege"];
   /** ISO dates. */
   activeFrom: string;
-  /** Absent on public verification unless the privilege is active (FLOW-08); an expired one then says only "Expired". */
+  /**
+   * The expiry date. Absent on public verification unless the privilege is active; an expired
+   * one then says only "Expired".
+   */
   expires?: string | null;
   /** Staff see the computed status; defaults to the public pill. */
   view?: StatusView;
-  /** Off on public verification, which says no more than "Inactive" about an inactive privilege (FLOW-08). */
+  /** Off on public verification, which says no more than "Inactive" about an inactive privilege. */
   inactiveQualifier?: boolean;
   discipline?: string;
   detailsHref?: string;
@@ -26,9 +29,8 @@ export interface PrivilegeCardProps {
 }
 
 /**
- * A compact privilege, after CompactConnect's PrivilegeCard (crosswalk §3.3).
- * The status's FLOW-06 qualifier follows its tag; a past expiry is red.
- */
+ * A compact privilege, after CompactConnect's PrivilegeCard. A line of detail
+ * follows the status tag; a past expiry is red. */
 export default function PrivilegeCard({
   state,
   number,

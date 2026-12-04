@@ -26,7 +26,7 @@ const meta: Meta<typeof VerifyResults> = {
 export default meta;
 type Story = StoryObj<typeof VerifyResults>;
 
-/** V2: two PAs share a name; the suffix and the states tell them apart. */
+/** Wireframe V2: two PAs share a name; the suffix and the states tell them apart. */
 export const Results: Story = {
   args: {
     holders: [
@@ -43,7 +43,7 @@ export const Results: Story = {
   },
 };
 
-/** V2e: a misspelling and a PA with no privilege look the same, so the message covers both. */
+/** A misspelling and a PA with no privilege look the same, so the message covers both. */
 export const NoMatch: Story = {
   args: {
     search: { first_name: "Jordan", last_name: "Sampel" },

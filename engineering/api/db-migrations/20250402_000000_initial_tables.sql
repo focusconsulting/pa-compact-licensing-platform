@@ -1,2 +1,1 @@
--- Initial tables migration
--- Add table definitions here
+-- An empty first migration. The tables are created by the migrations that follow.

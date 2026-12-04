@@ -15,7 +15,9 @@ resource "aws_cloudwatch_log_group" "api_logs" {
   kms_key_id        = aws_kms_key.data.arn
 }
 
-# CloudWatch Log Group for ADOT EMF metrics (explicit retention; avoids auto-created group with no expiry)
+# CloudWatch log group for the metrics written by the ADOT collector (the AWS Distro for
+# OpenTelemetry, which runs beside the API). Created here so that it has a retention
+# period; the group AWS would create on its own keeps logs forever.
 resource "aws_cloudwatch_log_group" "api_metrics" {
   name              = "/ecs/${local.application_name}/${var.environment_name}/api/metrics"
   retention_in_days = 365
@@ -45,7 +47,7 @@ resource "aws_iam_role_policy_attachment" "ecs_task_execution_policy" {
 # Allow the execution role to read DB credentials from Secrets Manager and ADOT config from SSM
 resource "aws_iam_policy" "ecs_secrets_policy" {
   name        = "${var.environment_name}-ecs-secrets-policy"
-  description = "Allow ECS tasks to read DB, Cognito, and SES SMTP secrets and ADOT config"
+  description = "Allow ECS tasks to read DB, Cognito, SES SMTP, and FSMB secrets and ADOT config"
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -56,6 +58,7 @@ resource "aws_iam_policy" "ecs_secrets_policy" {
           aws_secretsmanager_secret.db_credentials.arn,
           aws_secretsmanager_secret.cognito_config.arn,
           aws_secretsmanager_secret.ses_smtp.arn,
+          aws_secretsmanager_secret.fsmb_credentials.arn,
         ]
       },
       {
@@ -172,7 +175,7 @@ resource "aws_ecs_task_definition" "api_task" {
         { name = "DB_NAME", value = local.db_name },
         { name = "ENVIRONMENT", value = upper(var.environment_name) },
         { name = "APP_VERSION", value = var.image_tag },
-        { name = "LOG_LEVEL", value = "INFO" },
+        { name = "LOG_LEVEL", value = var.log_level },
         { name = "OTEL_ENABLED", value = "true" },
         { name = "CORS_ORIGINS", value = jsonencode(["https://${var.dns_name}"]) },
         { name = "S3_REGION", value = var.aws_region },
@@ -207,8 +210,8 @@ resource "aws_ecs_task_definition" "api_task" {
         # not whether dependencies are reachable. Using /ready here causes ECS to
         # kill and restart tasks whenever the DB is slow, creating restart loops
         # and slow deployments. The ALB /ready check gates traffic separately.
-        # The API serves TLS with a certificate it makes at start (ADR-0019,
-        # licensing_api/serve.py); the check trusts exactly that certificate.
+        # The API serves TLS with a certificate it makes at start
+        # (licensing_api/serve.py); the check trusts exactly that certificate.
         command     = ["CMD-SHELL", "python -c \"import ssl, urllib.request; urllib.request.urlopen('https://localhost:8000/api/health/live', context=ssl.create_default_context(cafile='/dev/shm/licensing-api-tls/cert.pem'))\""]
         interval    = 30
         timeout     = 5
@@ -256,7 +259,7 @@ resource "aws_lb" "api_alb" {
   internal           = true
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb_sg.id]
-  subnets            = data.terraform_remote_state.network.outputs.private_subnet_ids
+  subnets            = var.private_subnet_ids
 
   drop_invalid_header_fields = true
   enable_deletion_protection = var.deletion_protection
@@ -287,9 +290,9 @@ resource "aws_lb_target_group" "api_target_group" {
   # Target group names are capped at 32 characters; "staging-licensing-api-target-group" is 34.
   name = "${var.environment_name}-${local.application_name}-api-https"
   port = 8000
-  # The load balancer encrypts to the task but does not validate its certificate (ADR-0019).
+  # The load balancer encrypts to the task but does not validate its certificate.
   protocol    = "HTTPS"
-  vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
+  vpc_id      = var.vpc_id
   target_type = "ip"
 
   health_check {
@@ -316,7 +319,7 @@ resource "aws_ecs_service" "api_service" {
   launch_type     = "FARGATE"                                                       # Use Fargate for serverless compute
 
   network_configuration {
-    subnets          = data.terraform_remote_state.network.outputs.private_subnet_ids
+    subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs_sg.id]
     assign_public_ip = false
   }
