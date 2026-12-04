@@ -71,6 +71,7 @@ No emulator both enrols an authenticator app at sign-in and issues `amr` (cognit
 ## PR 4: require TOTP
 
 - `iac/components/app/opentofu/cognito.tf`: `mfa_configuration = "ON"` with `software_token_mfa_configuration`. The PA pool (SCRUM-106) is created the same way.
+- `cognito.tf`: set the web client's `auth_session_validity` to 15 minutes (Cognito's default is 3), so a new user has time to install an authenticator app and scan the code before the sign-in session lapses. Part 2 sends the user back to sign in when it does.
 - `licensing_api/auth.py`: refuse a token whose `amr` lacks `mfa` with `401 MFA_REQUIRED`, and check `iss`.
 - An ADR for authentication: TOTP everywhere, asserted from `amr`.
 - AC: a token without the MFA claim gets 401.
