@@ -21,7 +21,9 @@ SCRUM-104 makes the API enforce the permission matrix SCRUM-103 agreed, and requ
 4. `has_submitted_privilege_request_to` keys on `submitted_at`, not status: FLOW-06 lets an unpaid request be withdrawn, and the state never received it. ADR-0021 and the contract are corrected.
 5. The API asserts MFA from the ID token's `amr` claim (Cognito: `["pwd", "otp", "mfa"]` for a TOTP sign-in). Cognito documents `amr` as rolling out gradually, so the pools also set `mfa_configuration = "ON"`.
 
-## PR 1: enforce the matrix (this branch)
+## PR 1: enforce the matrix
+
+Merged in #237.
 
 - `licensing_api/permissions.py`: `require` checks standing for a `state_param` route; `held_permissions` reads `*` grants when no state is named; `GRANTABLE` limits grants per role.
 - `licensing_api/repo/scope.py`: `has_applied_through`, `has_submitted_privilege_request_to`, `holds_license_in`, `related_to`.
@@ -36,18 +38,49 @@ SCRUM-104 makes the API enforce the permission matrix SCRUM-103 agreed, and requ
 
 ## PR 2: the client answers TOTP challenges
 
-`client/src/lib/auth.ts` handles `mfaSetup` (associate a software token, show the secret as a QR code, verify the first code) and `totpRequired`. The login page gains the two steps. These are inert while the pool has MFA off.
+Branch `feature/SCRUM-104-totp-client` (#240), against `main` now PR 1 has merged.
 
-## PR 3: a local Cognito that does TOTP and issues `amr`
+- `client/src/lib/auth.ts`: one set of challenge callbacks serves `signIn` and `completeNewPassword`, so a new user goes from setting a password straight to enrolment. `mfaSetup` associates a software token and resolves with its secret; `verifyTotpSetup` confirms the first code; `answerTotp` answers `totpRequired`; `totpUri` builds the `otpauth://` link.
+- `AuthContext`: `completeNewPassword` returns the next step; `verifyTotpSetup` and `answerTotp` sign the user in.
+- Login page: an enrolment step (a QR code of the `otpauth://` URI, the link itself, and the setup key grouped in fours) and a code step.
 
-cognito-local supports TOTP only partly and never issues `amr`. Constitution Principle IV rules out a local bypass, so the local stack needs a stand-in that does. The candidates are a newer cognito-local, Magnito, moto, or a small mock of our own. That choice needs an ADR that supersedes part of ADR-0010. Seeded users get TOTP secrets, so `just up` and Playwright can sign in.
+These steps stay inert while the pool has MFA off.
+
+The QR code uses `qrcode.react` ([ADR-0024](../../../../adrs/0024-qrcode-react-for-totp-enrolment.md)); the PR names it for the Commission's consent (SOW §7.5).
+
+### Success criteria
+
+- [x] `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test:coverage` at 100%
+
+## PR 3: try TOTP locally against the DEV pool
+
+Branch `feature/SCRUM-104-local-totp` (#241), stacked on PR 2.
+
+No emulator both enrols an authenticator app at sign-in and issues `amr` (cognito-local refuses `AssociateSoftwareToken` with a session; see ADR-0025). Decision (2026-11-17): local sign-in stays on cognito-local with password auth and no TOTP, and `just up dev` points the local API, Worker, and client at DEV's real pool.
+
+- `engineering/infrastructure/justfile`: `cognito-env <env>` prints the Cognito settings from the app component's outputs.
+- Root `justfile`: `up` takes an optional environment and exports those settings before starting the apps.
+- ADR-0025, which amends ADR-0010; the README and the mock's README.
+
+### Success criteria
+
+- [x] A failed `cognito-env` stops `just up dev` before anything starts
+- [x] Exported settings override the `.env` files for `uv run`, uvicorn, and Next.js
+- [ ] `just up dev` signs in against DEV (needs DEV credentials)
 
 ## PR 4: require TOTP
 
 - `iac/components/app/opentofu/cognito.tf`: `mfa_configuration = "ON"` with `software_token_mfa_configuration`. The PA pool (SCRUM-106) is created the same way.
+- `cognito.tf`: set the web client's `auth_session_validity` to 15 minutes (Cognito's default is 3), so a new user has time to install an authenticator app and scan the code before the sign-in session lapses. Part 2 sends the user back to sign in when it does.
 - `licensing_api/auth.py`: refuse a token whose `amr` lacks `mfa` with `401 MFA_REQUIRED`, and check `iss`.
 - An ADR for authentication: TOTP everywhere, asserted from `amr`.
 - AC: a token without the MFA claim gets 401.
+- First, with `just up dev` and a DEV user enrolled in TOTP, check that DEV's ID token carries `amr` (decision, 2026-11-17). If it doesn't, the check falls back to the pool's MFA setting.
+- Tokens from cognito-local carry no `amr`, so local sign-in against the mock needs its own answer when the API requires it (ADR-0025, Consequences).
+
+### Success criteria
+
+- [ ] Manually test part 2's enrolment and code steps against DEV
 
 ## What We're NOT Doing
 
