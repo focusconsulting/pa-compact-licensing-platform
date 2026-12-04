@@ -442,7 +442,7 @@
                 "type": "null"
               }
             ],
-            "description": "While information is requested, the last day the state must have it",
+            "description": "Once the state has asked for information, while the request is open or after the state withdrew the application, the last day the state must have it",
             "title": "Resubmit By"
           },
           "sql_state_code": {
@@ -1347,7 +1347,7 @@
           "resubmitted",
           "info_requested",
           "withdrawn_by_pa",
-          "withdrawn_by_deadline",
+          "withdrawn_by_state",
           "eligible",
           "denied",
           "eligibility_withdrawn",

@@ -44,7 +44,7 @@ from licensing_api.repo.status import (
     PrivilegeStatus,
     QualifyingLicenseStatus,
 )
-from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
+from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 
 me = APIRouter(prefix='/dashboard')
@@ -84,8 +84,9 @@ class EventKind(StrEnum):
     RESUBMITTED = 'resubmitted'
     INFO_REQUESTED = 'info_requested'
     WITHDRAWN_BY_PA = 'withdrawn_by_pa'
-    # Withdrawn by the system user: the 60 days ran out (Rule 3 §3.7(a)(1)).
-    WITHDRAWN_BY_DEADLINE = 'withdrawn_by_deadline'
+    # Withdrawn by anyone but the PA: the state, which may withdraw an incomplete application
+    # (Rule 3 §3.7(a)(1)). Nothing withdraws one by itself.
+    WITHDRAWN_BY_STATE = 'withdrawn_by_state'
     ELIGIBLE = 'eligible'
     DENIED = 'denied'
     ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
@@ -115,7 +116,10 @@ class ApplicationSummary(BaseModel):
     denial_reason: str | None
     denial_reason_detail: str | None
     resubmit_by: date | None = Field(
-        description='While information is requested, the last day the state must have it'
+        description=(
+            'Once the state has asked for information, while the request is open or after the '
+            'state withdrew the application, the last day the state must have it'
+        )
     )
     timeline: list[ApplicationEvent]
 
@@ -217,9 +221,6 @@ async def get_my_dashboard(
         ).all()
     )
     barred = await session.get(CompactEligibility, practitioner_id)
-    system_user = (
-        await session.scalars(select(col(User.id)).where(col(User.email) == SYSTEM_USER_EMAIL))
-    ).one()
     time_zone = await reference_time_zone(session)
     return Data(
         data=Dashboard(
@@ -229,7 +230,7 @@ async def get_my_dashboard(
                     session,
                     a,
                     applied_before=_applied_before(applications, i),
-                    system_user=system_user,
+                    pa_user=caller.id,
                     time_zone=time_zone,
                 )
                 for i, a in enumerate(applications)
@@ -309,7 +310,7 @@ async def _application(
     application: ParticipationApplication,
     *,
     applied_before: bool,
-    system_user: int,
+    pa_user: int | None,
     time_zone: ZoneInfo,
 ) -> ApplicationSummary:
     rows = (
@@ -332,7 +333,7 @@ async def _application(
         status = ApplicationStatus(updated['status'])
         timeline.append(
             ApplicationEvent(
-                kind=_kind(status, timeline, applied_before, row.changed_by == system_user),
+                kind=_kind(status, timeline, applied_before, by_pa=row.changed_by == pa_user),
                 status=status,
                 at=row.took_effect_at,
                 note=_request_note(row) if status == ApplicationStatus.INFO_REQUESTED else None,
@@ -355,7 +356,7 @@ async def _application(
         denial_reason=denial.label if denial else None,
         denial_reason_detail=application.denial_reason_detail,
         resubmit_by=resubmit_by(application.opened_at, time_zone)
-        if application.status == ApplicationStatus.INFO_REQUESTED and application.opened_at
+        if application.opened_at and _asked(application, timeline)
         else None,
         timeline=timeline,
     )
@@ -370,19 +371,31 @@ def _request_note(row: ParticipationApplicationHistory) -> str | None:
     return None if 'request_note' in (row.removed or {}) else after.get('request_note')
 
 
+def _asked(application: ParticipationApplication, timeline: list[ApplicationEvent]) -> bool:
+    """The state's request is open, or the state withdrew an application it had asked about."""
+    if application.status == ApplicationStatus.INFO_REQUESTED:
+        return True
+    return (
+        bool(timeline)
+        and timeline[-1].kind == EventKind.WITHDRAWN_BY_STATE
+        and any(step.kind == EventKind.INFO_REQUESTED for step in timeline)
+    )
+
+
 def _kind(
     status: ApplicationStatus,
     earlier: list[ApplicationEvent],
     applied_before: bool,
-    by_system: bool,
+    *,
+    by_pa: bool,
 ) -> EventKind:
-    """A submit is the first, a repeat, or a resubmit; a withdrawal is the PA's or the deadline's."""
+    """A submit is the first, a repeat, or a resubmit; a withdrawal is the PA's or the state's."""
     if status == ApplicationStatus.SUBMITTED:
         if earlier:
             return EventKind.RESUBMITTED
         return EventKind.APPLIED_AGAIN if applied_before else EventKind.APPLIED
     if status == ApplicationStatus.WITHDRAWN:
-        return EventKind.WITHDRAWN_BY_DEADLINE if by_system else EventKind.WITHDRAWN_BY_PA
+        return EventKind.WITHDRAWN_BY_PA if by_pa else EventKind.WITHDRAWN_BY_STATE
     return EventKind(status.value)
 
 

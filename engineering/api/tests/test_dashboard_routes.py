@@ -334,7 +334,7 @@ def test_each_request_keeps_its_own_note_even_when_the_words_repeat(
     ]
 
 
-def test_a_later_application_is_applied_again_and_the_deadline_withdraws(
+def test_a_later_application_is_applied_again_and_the_state_withdraws_the_first(
     client, auth_header, route_db_session, pa
 ):
     email, practitioner = pa
@@ -364,8 +364,10 @@ def test_a_later_application_is_applied_again_and_the_deadline_withdraws(
     assert [e['kind'] for e in first['timeline']] == [
         'applied',
         'info_requested',
-        'withdrawn_by_deadline',
+        'withdrawn_by_state',
     ]
+    assert first['resubmit_by'] == '2026-11-29'
+    assert latest['resubmit_by'] is None
 
 
 def test_a_step_shows_on_the_day_it_took_effect(client, auth_header, route_db_session, pa):

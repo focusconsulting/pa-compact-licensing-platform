@@ -1,17 +1,12 @@
 "use client";
 
-import {
-  CardGroup,
-  ModalRef,
-  ModalToggleButton,
-} from "@trussworks/react-uswds";
+import { CardGroup } from "@trussworks/react-uswds";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
-import ConfirmModal from "src/components/ConfirmModal";
 import DataTable from "src/components/DataTable";
 import PageHeading from "src/components/PageHeading";
 import PrivilegeCard from "src/components/PrivilegeCard";
@@ -22,44 +17,12 @@ import {
   loadDashboard,
   loadStates,
   nameOfState,
-  withdrawApplication,
 } from "src/lib/application";
 import { formatDate } from "src/lib/dates";
 
 type Summary = Dashboard["applications"][number];
 type Step = Summary["timeline"][number];
 type License = NonNullable<Dashboard["qualifying_license"]>;
-
-/** Withdraw, after the PA confirms in a modal. */
-function WithdrawButton({
-  state,
-  onWithdraw,
-}: {
-  state: string;
-  onWithdraw: () => Promise<void>;
-}) {
-  const { t } = useTranslation("application");
-  const modalRef = useRef<ModalRef>(null);
-  return (
-    <>
-      <ModalToggleButton modalRef={modalRef} opener outline>
-        {t("dashboard.withdraw")}
-      </ModalToggleButton>
-      <ConfirmModal
-        id="withdraw-application"
-        modalRef={modalRef}
-        heading={t("dashboard.withdrawHeading")}
-        confirmLabel={t("dashboard.withdrawConfirm")}
-        cancelLabel={t("dashboard.withdrawCancel")}
-        onConfirm={() => {
-          void onWithdraw();
-        }}
-      >
-        {t("dashboard.withdrawBody", { state })}
-      </ConfirmModal>
-    </>
-  );
-}
 
 interface HistoryProps {
   applications: Summary[];
@@ -107,11 +70,10 @@ function History({ applications, stateName }: HistoryProps) {
 interface ApplicationProps {
   application: Summary;
   state: string;
-  onWithdraw: () => Promise<void>;
 }
 
 /** What the state asked for, and by when to resubmit. */
-function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
+function InfoRequested({ application, state }: ApplicationProps) {
   const { t } = useTranslation("application");
   const asked = application.timeline.findLast(
     (step) => step.kind === "info_requested",
@@ -125,12 +87,15 @@ function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
           date: formatDate(asked.at),
         })}
       </p>
-      <p>
-        {t("dashboard.resubmitBy", {
-          state,
-          date: formatDate(String(application.resubmit_by)),
-        })}
-      </p>
+      <ul className="usa-list">
+        <li>{t("dashboard.readNote", { state })}</li>
+        <li>
+          {t("dashboard.resubmitBy", {
+            state,
+            date: formatDate(String(application.resubmit_by)),
+          })}
+        </li>
+      </ul>
       <div className="bg-base-lightest border-1px border-base-lighter radius-md padding-2 margin-bottom-3">
         <h3 className="margin-top-0">
           {t("dashboard.noteHeading", { state })}
@@ -140,19 +105,41 @@ function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
       <Link href="/application" className="usa-button">
         {t("dashboard.update")}
       </Link>
-      <div className="margin-top-2">
-        <WithdrawButton state={state} onWithdraw={onWithdraw} />
-      </div>
     </>
   );
 }
 
+/** Why the application was withdrawn, and how to apply again. The API gives `resubmit_by` only when the state withdrew one it had asked about. */
+function Withdrawn({ application, state }: ApplicationProps) {
+  const { t } = useTranslation("application");
+  const asked = application.timeline.findLast(
+    (step) => step.kind === "info_requested",
+  ) as Step;
+  return (
+    <ul className="usa-list">
+      {application.resubmit_by && (
+        <>
+          <li>
+            {t("dashboard.withdrawnAsked", {
+              state,
+              date: formatDate(asked.at),
+            })}
+          </li>
+          <li>
+            {t("dashboard.withdrawnIncomplete", {
+              state,
+              date: formatDate(String(application.resubmit_by)),
+            })}
+          </li>
+        </>
+      )}
+      <li>{t("dashboard.applyAgain")}</li>
+    </ul>
+  );
+}
+
 /** The PA's application to join: under review, withdrawn, not eligible, or information requested. */
-function ApplicationSection({
-  application,
-  state,
-  onWithdraw,
-}: ApplicationProps) {
+function ApplicationSection({ application, state }: ApplicationProps) {
   const { t } = useTranslation("application");
   const date = (value?: string | null) => formatDate(String(value));
   const heading = (
@@ -170,11 +157,7 @@ function ApplicationSection({
     return (
       <>
         {heading}
-        <InfoRequested
-          application={application}
-          state={state}
-          onWithdraw={onWithdraw}
-        />
+        <InfoRequested application={application} state={state} />
       </>
     );
   }
@@ -203,11 +186,10 @@ function ApplicationSection({
         <>
           <p>{t("dashboard.reviewChecks", { state })}</p>
           <p>{t("dashboard.reviewEmail", { state })}</p>
-          <WithdrawButton state={state} onWithdraw={onWithdraw} />
         </>
       )}
       {application.status === "withdrawn" && (
-        <p>{t("dashboard.withdrawnText", { state })}</p>
+        <Withdrawn application={application} state={state} />
       )}
       {application.status === "denied" && (
         <>
@@ -280,10 +262,7 @@ export default function PaDashboard() {
     dashboard: Dashboard;
     states: State[];
   } | null>(null);
-  const [version, setVersion] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [withdrew, setWithdrew] = useState(false);
-  const [withdrawFailed, setWithdrawFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -302,7 +281,7 @@ export default function PaDashboard() {
     return () => {
       current = false;
     };
-  }, [version]);
+  }, []);
 
   const applications = loaded?.dashboard.applications ?? [];
   const eligible = applications.find((a) => a.status === "eligible");
@@ -321,17 +300,6 @@ export default function PaDashboard() {
   const stateName = (code: string) =>
     nameOfState((loaded as { states: State[] }).states, code);
 
-  async function withdraw(id: string) {
-    setWithdrawFailed(false);
-    try {
-      await withdrawApplication(id);
-      setWithdrew(true);
-      setVersion((v) => v + 1);
-    } catch {
-      setWithdrawFailed(true);
-    }
-  }
-
   return (
     <div className="usa-section">
       <div className="grid-container">
@@ -340,22 +308,6 @@ export default function PaDashboard() {
             {failed && (
               <AlertBanner type="error" heading={t("errors.heading")}>
                 {t("errors.load")}
-              </AlertBanner>
-            )}
-            {withdrawFailed && (
-              <AlertBanner type="error" heading={t("errors.heading")}>
-                {t("errors.withdraw")}
-              </AlertBanner>
-            )}
-            {withdrew && shown?.status === "withdrawn" && (
-              <AlertBanner
-                type="success"
-                heading={t("dashboard.withdrawnHeading")}
-              >
-                {t("dashboard.withdrawnAlert", {
-                  date: formatDate(String(shown.withdrawn_at)),
-                  state: stateName(shown.sql_state_code),
-                })}
               </AlertBanner>
             )}
             {loaded && !shown && !toWizard && (
@@ -376,7 +328,6 @@ export default function PaDashboard() {
                   <ApplicationSection
                     application={shown}
                     state={stateName(shown.sql_state_code)}
-                    onWithdraw={() => withdraw(shown.id)}
                   />
                 )}
                 <History applications={applications} stateName={stateName} />

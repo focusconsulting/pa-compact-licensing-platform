@@ -56,8 +56,7 @@
     "save": "We couldn't save your answers. Try again.",
     "stateNotLive": "That state isn't taking applications. Choose another state.",
     "statementsChanged": "A statement changed since you read it. Read the statements again and check each one.",
-    "documentNotClean": "We're still checking your upload for viruses. Try again in a minute.",
-    "withdraw": "We couldn't withdraw your application. Try again."
+    "documentNotClean": "We're still checking your upload for viruses. Try again in a minute."
   },
   "intro": {
     "title": "Join the PA Compact",
@@ -80,15 +79,10 @@
     "sent": "Sent to {{state}} on {{date}}",
     "reviewChecks": "{{state}} checks your license. If you haven't yet, submit to a criminal background check through {{state, possessive}} process within 60 days of your application.",
     "reviewEmail": "PA Compact will email you when {{state}} decides. Once you're eligible, you can apply for Compact Privileges to practice in other states.",
-    "withdraw": "Withdraw application",
-    "withdrawHeading": "Withdraw your application to join the PA Compact?",
-    "withdrawBody": "{{state}} will stop reviewing it. To join later, you'll need to apply again.",
-    "withdrawConfirm": "Yes, withdraw application",
-    "withdrawCancel": "Cancel",
-    "withdrawnHeading": "Application withdrawn",
-    "withdrawnAlert": "You withdrew your application on {{date}}. PA Compact emailed you and {{state}}.",
     "withdrawnOn": "Withdrawn on {{date}}",
-    "withdrawnText": "{{state}} has stopped reviewing it. To join the PA Compact later, apply again.",
+    "withdrawnAsked": "{{state}} asked you for more information on {{date}}.",
+    "withdrawnIncomplete": "You didn't send it by {{date}}, 60 days after {{state}} received your application, so {{state}} withdrew your application as incomplete.",
+    "applyAgain": "To apply for PA Compact eligibility again, submit a new application.",
     "decidedOn": "{{state}} decided on {{date}}",
     "deniedAppeal": "{{state}} found you not eligible. You can appeal to {{state}} under its law. To find out how and by when, contact {{state}}.",
     "deniedAgain": "You can apply again through {{state}} or another state where you hold a license.",
@@ -99,7 +93,8 @@
     "noPrivileges": "You don't have any Compact Privileges yet. A Compact Privilege lets you practice as a PA in another state in the compact, under that state's laws. To get one, you choose the states, meet any requirements they have, and pay their fees.",
     "barred": "You can't apply to join the PA Compact yet. A license or Compact Privilege of yours is limited or restricted by an adverse action, or was in the last 2 years.",
     "askedOn": "{{state}} asked on {{date}}",
-    "resubmitBy": "{{state}} needs more information. Update your application and resubmit it by {{date}}. If {{state}} doesn't have it by then, your application is withdrawn.",
+    "readNote": "Read {{state, possessive}} note, then update your application.",
+    "resubmitBy": "You must resubmit it by {{date}}. If {{state}} doesn't have all the requested materials by then, your application is incomplete and {{state}} can withdraw it.",
     "noteHeading": "{{state, possessive}} note",
     "update": "Update your application",
     "historyHeading": "History",
@@ -111,7 +106,7 @@
       "resubmitted": "You resubmitted your application to {{state}}.",
       "info_requested": "{{state}} asked you for more information.",
       "withdrawn_by_pa": "You withdrew your application from {{state}}.",
-      "withdrawn_by_deadline": "PA Compact withdrew your application to {{state}} after 60 days without an update.",
+      "withdrawn_by_state": "{{state}} withdrew your application as incomplete after 60 days.",
       "eligible": "{{state}} confirmed you're eligible.",
       "denied": "{{state}} decided you're not eligible.",
       "eligibility_withdrawn": "{{state}} withdrew your eligibility.",
@@ -126,8 +121,7 @@
     "reply": "Your reply to {{state}}",
     "replyHint": "Answer {{state, possessive}} note here, upload a document, or both.",
     "upload": "Upload a document",
-    "uploadHint": "Only if {{state, possessive}} note asks for one. One file: PDF, Word, PNG or JPEG.",
-    "anotherState": "To apply through another state, withdraw this application and apply again."
+    "uploadHint": "Only if {{state, possessive}} note asks for one. One file: PDF, Word, PNG or JPEG."
   },
   "fix": {
     "continue": "Complete these items to continue:",
