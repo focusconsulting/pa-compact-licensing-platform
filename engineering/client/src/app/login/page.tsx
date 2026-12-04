@@ -13,7 +13,7 @@ import {
 } from "@trussworks/react-uswds";
 import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "src/contexts/AuthContext";
-import { SignInResult, totpUri } from "src/lib/auth";
+import { SignInResult, isSessionExpired, totpUri } from "src/lib/auth";
 
 // The local Cognito mock's shared password. A build for a deployed environment
 // leaves it empty, so that build contains neither the list of seeded users to sign in
@@ -36,6 +36,16 @@ function ErrorAlert({ error }: { error: string | null }) {
       <AlertHeading level="h2">Error</AlertHeading>
       <AlertText>{error}</AlertText>
     </Alert>
+  );
+}
+
+function StartOver({ onClick }: { onClick: () => void }) {
+  return (
+    <p className="margin-top-3">
+      <Button type="button" unstyled onClick={onClick}>
+        Start over
+      </Button>
+    </p>
   );
 }
 
@@ -78,6 +88,31 @@ export default function LoginPage() {
     }
   }
 
+  // Back to the sign-in form, keeping the email.
+  function startOver(message: string | null) {
+    setChallenge(null);
+    setPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setCode("");
+    setError(message);
+  }
+
+  // Each challenge lives in Cognito's sign-in session; once that lapses, no
+  // answer can succeed, so the user is sent back to sign in again.
+  const answerChallenge = (
+    action: () => Promise<void>,
+    fallbackError: string,
+  ) =>
+    submit(async () => {
+      try {
+        await action();
+      } catch (err: unknown) {
+        if (!isSessionExpired(err)) throw err;
+        startOver("Your sign-in timed out. Sign in again.");
+      }
+    }, fallbackError);
+
   const signInWith = (as: string, withPassword: string) =>
     submit(
       async () => proceed(await signIn(as, withPassword)),
@@ -105,7 +140,7 @@ export default function LoginPage() {
       setError("Passwords do not match");
       return undefined;
     }
-    return submit(
+    return answerChallenge(
       async () =>
         proceed(
           await completeNewPassword(
@@ -120,7 +155,7 @@ export default function LoginPage() {
 
   function handleCode(e: React.FormEvent, pending: TotpChallenge) {
     e.preventDefault();
-    return submit(async () => {
+    return answerChallenge(async () => {
       if (pending.type === "totpSetupRequired") {
         await verifyTotpSetup(pending.user, code);
       } else {
@@ -168,6 +203,7 @@ export default function LoginPage() {
                   {isSubmitting ? "Saving…" : "Set password"}
                 </Button>
               </Form>
+              <StartOver onClick={() => startOver(null)} />
             </div>
           </div>
         </div>
@@ -239,6 +275,7 @@ export default function LoginPage() {
                   {isSubmitting ? "Checking…" : "Continue"}
                 </Button>
               </Form>
+              <StartOver onClick={() => startOver(null)} />
             </div>
           </div>
         </div>

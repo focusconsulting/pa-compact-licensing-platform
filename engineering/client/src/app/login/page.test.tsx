@@ -381,6 +381,87 @@ describe("LoginPage", () => {
       expect(await screen.findByText("Code not accepted")).toBeInTheDocument();
     });
 
+    const expired = Object.assign(new Error("Invalid session for the user."), {
+      code: "NotAuthorizedException",
+    });
+
+    it("sends the user back to sign in when the session has expired", async () => {
+      const { user } = await signInTo({
+        type: "totpSetupRequired",
+        user: {},
+        secret: SECRET,
+      });
+      mockVerifyTotpSetup.mockRejectedValue(expired);
+
+      await enterCode(user);
+
+      expect(
+        await screen.findByText("Your sign-in timed out. Sign in again."),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /Sign in/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("textbox", { name: /Email address/i }),
+      ).toHaveValue("kim@example.com");
+      expect(document.getElementById("password")).toHaveValue("");
+    });
+
+    it("sends the user back to sign in when the session expires while setting a password", async () => {
+      const { user } = await signInTo({
+        type: "newPasswordRequired",
+        user: {},
+        userAttributes: {},
+      });
+      mockCompleteNewPassword.mockRejectedValue(expired);
+
+      await user.type(
+        await screen.findByLabelText(/New password/),
+        "NewPass123!",
+      );
+      await user.type(
+        screen.getByLabelText(/Confirm new password/),
+        "NewPass123!",
+      );
+      await user.click(screen.getByRole("button", { name: /Set password/i }));
+
+      expect(
+        await screen.findByText("Your sign-in timed out. Sign in again."),
+      ).toBeInTheDocument();
+    });
+
+    it("starts over from the code step", async () => {
+      const { user } = await signInTo({ type: "totpRequired", user: {} });
+      mockAnswerTotp.mockRejectedValue(new Error("Invalid code received"));
+      await enterCode(user);
+      await screen.findByText(/Invalid code received/i);
+
+      await user.click(screen.getByRole("button", { name: /Start over/i }));
+
+      expect(
+        screen.getByRole("heading", { name: /Sign in/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Invalid code received/i),
+      ).not.toBeInTheDocument();
+    });
+
+    it("starts over from the set-password step", async () => {
+      const { user } = await signInTo({
+        type: "newPasswordRequired",
+        user: {},
+        userAttributes: {},
+      });
+
+      await user.click(
+        await screen.findByRole("button", { name: /Start over/i }),
+      );
+
+      expect(
+        screen.getByRole("heading", { name: /Sign in/i }),
+      ).toBeInTheDocument();
+    });
+
     it("has no axe violations on the setup step", async () => {
       const { container } = await signInTo({
         type: "totpSetupRequired",
