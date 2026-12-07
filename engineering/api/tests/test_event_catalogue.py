@@ -13,6 +13,7 @@ _CONSUMED_ELSEWHERE = {
     EventType.QUALIFYING_LICENSE_RENEWED: 'history only',
     EventType.DOCUMENT_UPLOADED: 'history only',
     EventType.DOCUMENT_SCANNED: 'history only',
+    EventType.STATE_CONFIGURED: 'history only',
 }
 
 

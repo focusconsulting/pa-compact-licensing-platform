@@ -4,7 +4,7 @@ flow-id: FLOW-07
 title: Domain event catalogue (F-05 contract)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-03
+last-revised: 2026-12-07
 sources:
   - product/context/research-corpus/sources/pa-draft-rules-2_3_5.md
   - product/context/research-corpus/sources/minutes-august-25-2025-rules-committee-amended-approved.md
@@ -48,6 +48,7 @@ The producer writes the event in the same transaction as the change (transaction
 | `adverse_action.reported` / `.lifted` | A-02 | cascade; notify PA, all states with QL/privilege, Commission [R5 §5.6(b)]; metrics (reporting timeliness) |
 | `sii.flagged` / `.closed` | A-02 | notify states with QL/privilege only — never the PA [ML §8.C] |
 | `document.uploaded` / `.scanned` | F-12 | history only; D-01 lists documents |
+| `state.configured` | S-01 (a state's settings, contacts, or fee changed) | history only |
 
 Every producer above also writes a history row; history is the consumer that makes the record "include all changes" (R5 §5.3(e)) and feeds the dashboard timelines (L-04, D-01), which are rendered from history rows, not from stored events.
 

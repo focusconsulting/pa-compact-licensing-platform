@@ -68,6 +68,80 @@
         "title": "ActionKind",
         "type": "string"
       },
+      "AdministratorIn": {
+        "additionalProperties": false,
+        "description": "The state's contact for other member states and the Commission.",
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "title": "AdministratorIn",
+        "type": "object"
+      },
+      "AdministratorOut": {
+        "description": "A state's contact for other member states and the Commission.",
+        "examples": [
+          {
+            "email": "licensing@ks.example",
+            "name": "Kai Kansas",
+            "phone": "555-0100"
+          }
+        ],
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "title": "AdministratorOut",
+        "type": "object"
+      },
       "ApplicationCreate": {
         "additionalProperties": false,
         "description": "The state the PA designates as their state of qualifying license (Rule 3 \u00a73.4(a)(2)).",
@@ -1006,6 +1080,18 @@
         "title": "Data[ProfileOut]",
         "type": "object"
       },
+      "Data_StateSettingsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StateSettingsOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[StateSettingsOut]",
+        "type": "object"
+      },
       "Data_StatusOut_": {
         "properties": {
           "data": {
@@ -1064,6 +1150,22 @@
           "data"
         ],
         "title": "Data[list[DocumentOut]]",
+        "type": "object"
+      },
+      "Data_list_MemberContactOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MemberContactOut"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[list[MemberContactOut]]",
         "type": "object"
       },
       "Data_list_StateOut__": {
@@ -1386,6 +1488,47 @@
           "status"
         ],
         "title": "LiveResp",
+        "type": "object"
+      },
+      "MemberContactOut": {
+        "description": "One member state in the contacts directory; ``contact`` is None until the state adds one.",
+        "examples": [
+          {
+            "contact": {
+              "email": "licensing@ks.example",
+              "name": "Kai Kansas",
+              "phone": "555-0100"
+            },
+            "state_code": "KS",
+            "state_name": "Kansas"
+          }
+        ],
+        "properties": {
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdministratorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "state_name": {
+            "title": "State Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state_code",
+          "state_name",
+          "contact"
+        ],
+        "title": "MemberContactOut",
         "type": "object"
       },
       "OtherName": {
@@ -1969,6 +2112,16 @@
         "title": "ProfileUpdate",
         "type": "object"
       },
+      "ProofRequirement": {
+        "description": "What a remote state requires for one proof before it issues a privilege (Rule 3 \u00a73.4(c)(3)-(6)).",
+        "enum": [
+          "none",
+          "attestation",
+          "proof_upload"
+        ],
+        "title": "ProofRequirement",
+        "type": "string"
+      },
       "PublicPrivilege": {
         "additionalProperties": false,
         "description": "A privilege as the public sees it: no reason for its status, and nothing about discipline.\n\n``expires_on`` is None unless the privilege is active: a date still ahead beside\n``inactive`` would show the privilege was ended early.",
@@ -2262,6 +2415,292 @@
           "name"
         ],
         "title": "StateRef",
+        "type": "object"
+      },
+      "StateSettingsIn": {
+        "additionalProperties": false,
+        "description": "Everything on a state's settings form. Saving replaces each email list with the one given;\na null ``privilege_fee_cents`` leaves the fee as it is.",
+        "properties": {
+          "administrator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdministratorIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applications_emails": {
+            "default": [],
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Applications Emails",
+            "type": "array"
+          },
+          "discipline_emails": {
+            "default": [],
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Discipline Emails",
+            "type": "array"
+          },
+          "jurisprudence_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "other_compliance_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "practice_requirements_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "pattern": "^https://\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Requirements Url"
+          },
+          "prescriptive_authority_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "privilege_fee_cents": {
+            "anyOf": [
+              {
+                "description": "US cents",
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privilege Fee Cents"
+          },
+          "privileges_emails": {
+            "default": [],
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Privileges Emails",
+            "type": "array"
+          },
+          "supervision_agreement_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          }
+        },
+        "required": [
+          "jurisprudence_requirement",
+          "supervision_agreement_requirement",
+          "prescriptive_authority_requirement",
+          "other_compliance_requirement"
+        ],
+        "title": "StateSettingsIn",
+        "type": "object"
+      },
+      "StateSettingsOut": {
+        "description": "A state's settings, with the privilege fee in force today (None until one is set).",
+        "examples": [
+          {
+            "administrator": {
+              "email": "licensing@ks.example",
+              "name": "Kai Kansas",
+              "phone": "555-0100"
+            },
+            "applications_emails": [
+              "licensing@ks.example"
+            ],
+            "discipline_emails": [
+              "enforcement@ks.example"
+            ],
+            "jurisprudence_requirement": "attestation",
+            "other_compliance_requirement": "none",
+            "practice_requirements_url": "https://ks.example/pa-practice",
+            "prescriptive_authority_requirement": "none",
+            "privilege_fee_cents": 10000,
+            "privileges_emails": [
+              "privileges@ks.example"
+            ],
+            "status": {
+              "accepts_sql_applications": true,
+              "code": "KS",
+              "is_live": true,
+              "is_member": true,
+              "member_effective_on": "2026-01-01",
+              "name": "Kansas"
+            },
+            "supervision_agreement_requirement": "none"
+          }
+        ],
+        "properties": {
+          "administrator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdministratorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applications_emails": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Applications Emails",
+            "type": "array"
+          },
+          "discipline_emails": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Discipline Emails",
+            "type": "array"
+          },
+          "jurisprudence_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "other_compliance_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "practice_requirements_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Requirements Url"
+          },
+          "prescriptive_authority_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "privilege_fee_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privilege Fee Cents"
+          },
+          "privileges_emails": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Privileges Emails",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StateStatusOut"
+          },
+          "supervision_agreement_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          }
+        },
+        "required": [
+          "status",
+          "privilege_fee_cents",
+          "jurisprudence_requirement",
+          "supervision_agreement_requirement",
+          "prescriptive_authority_requirement",
+          "other_compliance_requirement",
+          "practice_requirements_url",
+          "applications_emails",
+          "privileges_emails",
+          "discipline_emails",
+          "administrator"
+        ],
+        "title": "StateSettingsOut",
+        "type": "object"
+      },
+      "StateStatusOut": {
+        "description": "A state's standing in the compact, which only the Commission changes.",
+        "examples": [
+          {
+            "accepts_sql_applications": true,
+            "code": "KS",
+            "is_live": true,
+            "is_member": true,
+            "member_effective_on": "2026-01-01",
+            "name": "Kansas",
+            "sql_applications_note": null
+          }
+        ],
+        "properties": {
+          "accepts_sql_applications": {
+            "title": "Accepts Sql Applications",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "is_live": {
+            "title": "Is Live",
+            "type": "boolean"
+          },
+          "is_member": {
+            "title": "Is Member",
+            "type": "boolean"
+          },
+          "member_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Effective On"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sql_applications_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql Applications Note"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "is_member",
+          "member_effective_on",
+          "is_live",
+          "accepts_sql_applications",
+          "sql_applications_note"
+        ],
+        "title": "StateStatusOut",
         "type": "object"
       },
       "StatusOut": {
@@ -3960,6 +4399,167 @@
           }
         ],
         "summary": "Download A State'S Document",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/member-contacts": {
+      "get": {
+        "description": "Every member state's contact for other states, by state name. Staff in member states and the Commission see it; PAs and the public cannot.",
+        "operationId": "List_member_state_contacts_api_states__state_code__member_contacts_get",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_list_MemberContactOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Member State Contacts",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/settings": {
+      "get": {
+        "description": "The state's fee in force today, what a PA must provide, its practice requirements link, who gets its emails, and its contact for other states.",
+        "operationId": "Get_my_state_s_settings_api_states__state_code__settings_get",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StateSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get My State'S Settings",
+        "tags": [
+          "states"
+        ]
+      },
+      "put": {
+        "description": "Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept.",
+        "operationId": "Save_my_state_s_settings_api_states__state_code__settings_put",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StateSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StateSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save My State'S Settings",
         "tags": [
           "states"
         ]

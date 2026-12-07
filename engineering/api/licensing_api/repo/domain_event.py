@@ -47,6 +47,7 @@ class EventType(StrEnum):
     SII_CLOSED = 'sii.closed'
     DOCUMENT_UPLOADED = 'document.uploaded'
     DOCUMENT_SCANNED = 'document.scanned'
+    STATE_CONFIGURED = 'state.configured'
 
 
 # IDs, codes, and dates only: an event is read by every handler and kept forever, so it never carries PII.
