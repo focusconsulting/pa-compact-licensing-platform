@@ -113,10 +113,14 @@ Verifying and recording the background check emit no event because nothing react
 Every license, entered by SQL staff (L-01) or ingested by upload or API (L-02), goes through one license-record service, so the on-file record is the same whichever route wrote it, and the case view labels it with its `source`.
 
 - **Found by state and number.** A license is matched on its state and license number and created if new. The service never creates a PA.
-- **Linked on one exact match.** It links the license to a PA when the match keys identify exactly one: the NPI, or the legal first and last name, date of birth, and SSN last four together. When both are given they must agree. No match, several, or a disagreement leaves the license unlinked until the SQL links it while verifying.
+- **Linked on one exact match.** It links the license to a PA when the match keys identify exactly one: the NPI, or the legal first and last name, date of birth, and SSN last four together. When the NPI and the name, birth date, and SSN digits are all given, they must name the same PA. No match, several, or a disagreement leaves the license unlinked until the SQL links it while verifying.
 - **Never moved.** A linked license is not relinked to another PA by a later write.
 - **The stamp stays.** A later write keeps the SQL's verification, as a PA's profile edit does; history shows what changed since.
+- **Who may write.** A user with `write` in the license's state, or that state's own system sending licenses by API.
+- **Source.** `source` records how the latest change arrived: `manual` (entered by state staff), `upload`, or `api`. History keeps each one.
 - **Events.** `qualifying_license.recorded` when a license is created or first linked, `.status_changed` when the state-reported status changes, `.renewed` when the expiry moves later (FLOW-07).
+- **Kind of change.** Each history row is labelled a renewal (expiry moved later), deactivation (status left `active`, or the PA terminated the license), reinstatement (status returned to `active`), or other, so the code that reacts to a license change can tell a renewal from a deactivation.
+- **Holding a change.** When a state's upload would change a license that has an active privilege, the upload decides whether to apply it now or wait. The license-record service always applies what it is given.
 
 Linking opens the PA's record to the license's state (R4 §4.6(a)), which is why a match must be unique and exact. The NPI is self-entered and never verified, so the SQL checks the link on the case view before verifying.
 

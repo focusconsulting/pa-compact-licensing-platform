@@ -220,7 +220,7 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 
 | Column | Type | Meaning |
 |---|---|---|
-| `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first. Linked by `record_license` on an exact, unique match, or by the state of qualifying license when it verifies the license. Never moves to another practitioner |
+| `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first |
 | `state_code`, `license_number` | FK `states`, TEXT | Unique together, since each state has one PA licensing board issuing the numbers |
 | `state_reported_status` | TEXT CHECK | `active`, `expired`, `lapsed`, `inactive`, `terminated`; reinstatement returns to `active` |
 | `status_effective_on` | DATE | When the reported status took effect |
@@ -230,7 +230,7 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 | `source` | TEXT CHECK | `manual`, `upload`, `api`: how the latest change arrived (entered by state staff, uploaded in a file, or sent through the API). History keeps each one |
 | `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together, only when the state of qualifying license verifies the license; a later update to the license keeps them |
 
-Every write goes through `record_license` ([platform contract](platform-contract.md#license-records-and-fees)). Whether a license is in effect on a given day is computed, not stored. `classify_license_change` labels each history row a renewal, deactivation, reinstatement, or other change, so the code that reacts to a license change can tell a renewal from a deactivation.
+Whether a license is in effect on a given day is computed, not stored.
 
 ### `participation_applications`
 
@@ -301,8 +301,6 @@ The versioned fee schedule. Tier: public.
 | `fee_type` | TEXT CHECK | `participation` (the SQL and Commission fees to apply, Rule 3 §3.4(a)(7)), `privilege` (the remote state and Commission fees per privilege, §3.4(c)(4)), `renewal` (A-05) |
 | `amount_cents` | INTEGER | Zero or more |
 | `effective_from` | DATE | A new amount is a new row; the amount in force on a day is the latest on or before it. One row per state (or the Commission), type, and date |
-
-The amount in force is read with `fee_in_force` ([platform contract](platform-contract.md#license-records-and-fees)). With no row the Commission's fee is $0, since Rule 6 has set none; a state needs a privilege fee in force to go live.
 
 Changes are kept in `fees_history`.
 

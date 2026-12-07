@@ -45,7 +45,7 @@ Defaults taken without a separate decision:
 - **VI (the record is the audit trail):** every service write is one history row plus the events in decision 2, in the caller's transaction. Verify license and record the background-check date are history only (decision 3). Each event type is listed in FLOW-07 and has a named owner (`tests/test_event_catalogue.py`).
 - **VII (least privilege):** auto-linking forms `holds_license_in`, which opens a PA's private record to that state. The match requires exactly one PA on keys that all agree; see the Security Impact Assessment.
 - **IX (plans link to specs):** this plan links the spec and flows. The rule citations go in FLOW-02 and the data model, where the rules are transcribed.
-- **XI (prose earns its keep):** the review actions go in FLOW-02, the fields in the data model, and only cross-epic function signatures in the platform contract. Engineering docs cite no tickets or backlog files (SCRUM-212).
+- **XI (prose earns its keep):** the review actions and license-record rules go in FLOW-02, the fee rule in FLOW-03, and only built columns in the data model. Nothing goes in the platform contract, which is not for business logic. Engineering docs cite no tickets or backlog files (SCRUM-212).
 - **XV (reviewable PRs):** about 10 lines of production code.
 
 ## Current State
@@ -95,7 +95,11 @@ No new test: `tests/flows/test_flows_match_the_code.py::test_event_types_match_t
 
 ### 2. The license-record service
 
-**File:** `engineering/docs/platform-contract.md`. Add a section "Signatures the epics implement" after `.6`, with this table:
+**File:** `product/context/flows/02-sql-eligibility-verification.md`. The service's behaviour goes in the "License records" section: match keys, linking, no relinking, the verification stamp, who may write, `source`, events, the kind of change, and holding a change. The flows are the source of truth for business logic, and `platform-contract.md` says it is not for business logic (SCRUM-109 moved the application transitions out of it for the same reason).
+
+**File:** `product/context/flows/03-payment-and-remote-state-issuance.md`. A "Fees in force" section: the fee on the day of checkout, the Commission's $0 default, and no default for a state.
+
+The signatures below are SCRUM-115's and SCRUM-116's starting point and are not delivered. SCRUM-116 documents the service in `engineering/docs/qualifying-licenses.md` when it builds it, as the documents feature did with `documents.md`.
 
 | Function | Module | Contract |
 |---|---|---|
@@ -143,13 +147,13 @@ The service has no HTTP concerns, so it lives in `repo/` (Principle I). The call
 
 ### 3. State configuration
 
-The data model and notifications docs describe the system as built, and they are delivered to the client. So only what exists goes in them now: the attestation code convention and how `fees` is read. SCRUM-115 adds the rest to `data-model.md` and `notifications.md` with its migration, from the shape below.
+The data model and notifications docs describe the system as built, and they are delivered to the client. So only what exists goes in them now: the attestation code convention, the one-board assumption on the license key, and what `source` and `verified_by` mean. SCRUM-115 adds the rest to `data-model.md` and `notifications.md` with its migration, from the shape below.
 
 **File:** `engineering/docs/data-model.md`
 
 - `states`: add `practice_requirements_document_id` (FK `documents`, NULL), with a CHECK that it and the URL are not both set. The current document is the one this column names; earlier ones stay attached as history. A `proof_upload` or `attestation` requirement needs, for `attestation`, a current privilege attestation with code `<requirement>_<state lowercase>` and that `state_code`.
 - `state_contacts`: `state_code` NULL is the Commission. Purposes become `applications`, `privileges`, `discipline`, `reports`, and `administrator`. Add `name`, `role`, and `phone` (TEXT, NULL), required for `administrator`. Uniqueness becomes `(state_code, purpose, email) NULLS NOT DISTINCT`. Tier: internal, except `administrator` rows, which every state and Commission user reads in the member-contacts directory.
-- `fees`: the amount in force is read with `fee_in_force`. A missing Commission row means $0.
+- `fees`: the amount in force is read with `fee_in_force` (SCRUM-115). The rule is in FLOW-03.
 
 **File:** `engineering/docs/notifications.md`
 

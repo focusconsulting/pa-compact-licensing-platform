@@ -4,7 +4,7 @@ flow-id: FLOW-03
 title: Payment and remote-state issuance (Phase 2)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-10-05
+last-revised: 2026-12-07
 sources:
   - product/context/research-corpus/sources/pa-compact-model-legislation.md
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
@@ -89,6 +89,10 @@ sequenceDiagram
 CompactConnect's per-state panel has one configurable proof: "jurisprudence exam required?" with a link, accepted as a checkbox that opens the full text. Ours generalises it to the four things R3r §3.4(c)(3)–(6) let a remote state require: jurisprudence, supervision/collaborative agreement, prescriptive authority, other compliance. Each is configured per state as `none | attestation | proof_upload`; an attestation renders as CompactConnect's checkbox-with-modal (`pa-privilege-step2-attestation-modal.png`), an upload as the F-12 file field. "More info" is the state's practice-requirements URL. Which proofs each pilot state requires is Q-07.
 
 SOW §2.1 now lists two state capabilities here. "Verify completion of jurisprudence exam requirements": the remote state does this when it reviews the attestation or uploaded proof on the case view before issuing; whether it records a separate per-proof verification, as the SQL does per field in FLOW-02, is open. "Upload state practice requirements": the flow carries a URL only; an upload is not drawn, and the practice-requirements editor is still on the deferred list (§5.1).
+
+## Fees in force
+
+The order summary prices each state at the fee in force on the day of checkout: the latest `fees` row on or before that day. With no row, the Commission's fee is $0, since Rule 6 has set none. A state has no such default: it cannot go live without a privilege fee in force, and a missing one is an error, never $0.
 
 ## Payment integration shape (Q-02b)
 
