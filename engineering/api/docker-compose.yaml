@@ -91,6 +91,8 @@ services:
     build: ../mocks/cognito
     ports:
       - "${COGNITO_PORT:-9229}:9229"
+    environment:
+      ISSUER_DOMAIN: http://${COGNITO_HOST:-localhost}:${COGNITO_PORT:-9229}
 
   # FSMB's Physician Data Center: WireMock with the members in engineering/mocks/fsmb
   fsmb-mock:

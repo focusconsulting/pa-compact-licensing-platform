@@ -52,11 +52,11 @@ The QR code uses `qrcode.react` ([ADR-0024](../../../../adrs/0024-qrcode-react-f
 
 - [x] `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test:coverage` at 100%
 
-## PR 3: try TOTP locally against the DEV pool
+## PR 3: try TOTP locally against the staging pool
 
-Branch `feature/SCRUM-104-local-totp` (#241), stacked on PR 2.
+Branch `feature/SCRUM-104-local-totp` (#241), against `main` now PR 2 has merged.
 
-No emulator both enrols an authenticator app at sign-in and issues `amr` (cognito-local refuses `AssociateSoftwareToken` with a session; see ADR-0025). Decision (2026-11-17): local sign-in stays on cognito-local with password auth and no TOTP, and `just up dev` points the local API, Worker, and client at DEV's real pool.
+No emulator both enrols an authenticator app at sign-in and issues `amr` (cognito-local refuses `AssociateSoftwareToken` with a session; see ADR-0025). Decision (2026-11-17): local sign-in stays on cognito-local with password auth and no TOTP, and `just up staging` points the local API, Worker, and client at staging's real pool.
 
 - `engineering/infrastructure/justfile`: `cognito-env <env>` prints the Cognito settings from the app component's outputs.
 - Root `justfile`: `up` takes an optional environment and exports those settings before starting the apps.
@@ -64,23 +64,30 @@ No emulator both enrols an authenticator app at sign-in and issues `amr` (cognit
 
 ### Success criteria
 
-- [x] A failed `cognito-env` stops `just up dev` before anything starts
+- [x] A failed `cognito-env` stops `just up staging` before anything starts
 - [x] Exported settings override the `.env` files for `uv run`, uvicorn, and Next.js
-- [ ] `just up dev` signs in against DEV (needs DEV credentials)
+- [x] `just up staging` signs in against staging (needs AWS credentials for staging)
 
-## PR 4: require TOTP
+## Part 4: require TOTP
+
+Ships in PR 3 (#241), so `just up staging` tries the whole TOTP sign-in, from the pool to the API, before it merges (decision, 2026-12-07).
 
 - `iac/components/app/opentofu/cognito.tf`: `mfa_configuration = "ON"` with `software_token_mfa_configuration`. The PA pool (SCRUM-106) is created the same way.
 - `cognito.tf`: set the web client's `auth_session_validity` to 15 minutes (Cognito's default is 3), so a new user has time to install an authenticator app and scan the code before the sign-in session lapses. Part 2 sends the user back to sign in when it does.
 - `licensing_api/auth.py`: refuse a token whose `amr` lacks `mfa` with `401 MFA_REQUIRED`, and check `iss`.
-- An ADR for authentication: TOTP everywhere, asserted from `amr`.
+- ADR-0026: TOTP everywhere, asserted from `amr`.
 - AC: a token without the MFA claim gets 401.
-- First, with `just up dev` and a DEV user enrolled in TOTP, check that DEV's ID token carries `amr` (decision, 2026-11-17). If it doesn't, the check falls back to the pool's MFA setting.
-- Tokens from cognito-local carry no `amr`, so local sign-in against the mock needs its own answer when the API requires it (ADR-0025, Consequences).
+- First, with `just up staging` and a staging user enrolled in TOTP, check that staging's ID token carries `amr` (decision, 2026-11-17). If it doesn't, the check falls back to the pool's MFA setting.
+
+Decision (2026-12-07): local sign-in against the mock keeps working through `COGNITO_REQUIRE_MFA`, which defaults to on; only `.env.example` turns it off, and `just cognito-env` turns it back on for `just up staging`. This is ADR-0026's exception to Principle IV. Checking `iss` needs the mock's tokens to carry the address the API reaches it at, so the mock's image sets cognito-local's issuer domain from `ISSUER_DOMAIN`, which Compose builds from `COGNITO_HOST` and `COGNITO_PORT`.
 
 ### Success criteria
 
-- [ ] Manually test part 2's enrolment and code steps against DEV
+- [x] `just lint`, `just test-coverage` at 100%; client lint, `tsc`, and tests; infrastructure `just check`
+- [x] A token from the local mock passes the issuer check, and is refused with `MFA_REQUIRED` when the check is on
+- [x] `just up staging` with a staging user enrolled in TOTP: the ID token carries `amr` with `mfa` (needs AWS credentials for staging)
+- [x] `just plan app staging` updates the pool and client in place, with no replacement
+- [x] Manually test part 2's enrolment and code steps against staging
 
 ## What We're NOT Doing
 
