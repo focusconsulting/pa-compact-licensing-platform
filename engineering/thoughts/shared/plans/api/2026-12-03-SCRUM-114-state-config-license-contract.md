@@ -128,7 +128,7 @@ class MatchKeys:
 class RecordedLicense:
     license: QualifyingLicense
     created: bool
-    linked: bool                       # practitioner_id set by this write
+    linked_by_this_write: bool
     link_conflict: bool                # the keys named a PA other than the one linked
     changes: frozenset[LicenseChange]  # empty when the write changed nothing
 
@@ -142,6 +142,8 @@ class LicenseChange(StrEnum):
 The service has no HTTP concerns, so it lives in `repo/` (Principle I). The caller checks its user's `write` grant in `state_code`, or the machine credential's state.
 
 ### 3. State configuration
+
+The data model and notifications docs describe the system as built, and they are delivered to the client. So only what exists goes in them now: the attestation code convention and how `fees` is read. SCRUM-115 adds the rest to `data-model.md` and `notifications.md` with its migration, from the shape below.
 
 **File:** `engineering/docs/data-model.md`
 

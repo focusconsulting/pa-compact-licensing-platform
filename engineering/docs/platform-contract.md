@@ -206,12 +206,12 @@ The Worker runs `check_document_scans(session_factory, storage, *, batch_size=20
 
 ### License records and fees
 
-Every qualifying license is written through `record_license`, whether a state's staff enter it or a state sends it by upload or API, so each route links, records, and emits the same way. Not built yet.
+Every qualifying license is written through `record_license`, whether a state's staff enter it or a state sends it by upload or API, so a license entered by hand, uploaded, or sent by API is matched to its PA, recorded in history, and announced by the same events. Not built yet.
 
 | Function | Module | Contract |
 |---|---|---|
-| `record_license(session, ctx, *, state_code, fields, source, match=None, practitioner_id=None) -> RecordedLicense` | `repo/license_record.py` | Finds the license by `(state_code, fields.license_number)` or creates it, and writes `fields` and `source`. Links it to `practitioner_id` when given, otherwise to the one practitioner `match` identifies. Never creates a practitioner and never moves a linked license to another: a write whose keys name someone else links nothing and returns `link_conflict=True`. Never sets or clears `verified_by`/`verified_at`. In the caller's transaction: one history row; `qualifying_license.recorded` when the license is created or first linked, `.status_changed` when `state_reported_status` changes, and `.renewed` when `expires_on` moves later, each with `qualifying_license_id` and `practitioner_id`. A write that changes nothing writes no history and no event. The caller checks its user's `write` grant in `state_code`, or its machine credential's state |
-| `find_practitioner(session, match) -> int \| None` | `repo/license_record.py` | The one practitioner `match` identifies, or None. An NPI matches `practitioners.npi`. Otherwise the legal first and last name (trimmed, case-insensitive), `date_of_birth`, and `practitioner_ssn.ssn_last4` must all be given and all match. When both are given they must name the same practitioner. No match, several matches, or a disagreement is None |
+| `record_license(session, ctx, *, state_code, fields, source, match=None, practitioner_id=None) -> RecordedLicense` | `repo/license_record.py` | Finds the license by `(state_code, fields.license_number)` or creates it, and writes `fields` and `source`. Links it to `practitioner_id` when given, otherwise to the one practitioner `match` identifies. Never creates a practitioner and never moves a linked license to another: a write whose keys name someone else links nothing and returns `link_conflict=True`. Never sets or clears `verified_by`/`verified_at`. In the caller's transaction: one history row; `qualifying_license.recorded` when the license is created or first linked, `.status_changed` when `state_reported_status` changes, and `.renewed` when `expires_on` moves later, each with `qualifying_license_id` and `practitioner_id`. A write that changes nothing writes no history and no event. The caller checks that the user has `write` in `state_code`, or, for a state's system sending licenses by API, that its credential belongs to that state |
+| `find_practitioner(session, match) -> int \| None` | `repo/license_record.py` | The one practitioner `match` identifies, or None. An NPI matches `practitioners.npi`. Otherwise the legal first and last name (trimmed, case-insensitive), `date_of_birth`, and `practitioner_ssn.ssn_last4` must all be given and all match. When the NPI and the name, birth date, and SSN digits are all given, they must name the same practitioner. No match, several matches, or a disagreement is None |
 | `classify_license_change(previous, updated) -> frozenset[LicenseChange]` | `repo/license_record.py` | Reads a `qualifying_licenses_history` row's `previous` and `updated`: `renewal` when `expires_on` moved later, `deactivation` when the status left `active` or `terminated_on` was set, `reinstatement` when the status returned to `active`, otherwise `other` |
 | `fee_in_force(session, *, state_code, fee_type, on) -> int` | `repo/fee.py` | The amount in cents on `on`: the latest row on or before it. With no row, the Commission's fee (`state_code=None`) is 0 and a state's raises `FeeNotSetError`; a state cannot go live without a privilege fee in force |
 
@@ -239,7 +239,7 @@ class MatchKeys:
 class RecordedLicense:
     license: QualifyingLicense
     created: bool
-    linked: bool  # this write set practitioner_id
+    linked_by_this_write: bool
     link_conflict: bool
     changes: frozenset[LicenseChange]  # empty when nothing changed
 
@@ -251,4 +251,4 @@ class LicenseChange(StrEnum):
     OTHER = 'other'
 ```
 
-A link forms `holds_license_in` ([Relationships](#relationships)), which opens the practitioner's private record to the license's state, so a match must be exact and unique. The NPI is self-entered and never verified; the state of qualifying license sees the link and its source before it verifies the license. Ingestion decides whether to hold a change behind an active privilege before it calls `record_license`; the service never holds one.
+A link forms `holds_license_in` ([Relationships](#relationships)), which opens the practitioner's private record to the license's state, so a match must be exact and unique. The NPI is self-entered and never verified; the state of qualifying license sees the link and its source before it verifies the license. When a state's upload would change a license that has an active privilege, the upload code decides whether to apply it now or wait; `record_license` always applies what it is given.
