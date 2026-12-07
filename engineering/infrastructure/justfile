@@ -59,8 +59,9 @@ cognito-env env:
     out() { (cd {{ iac }}/components/app/opentofu && tofu output -raw "$1"); }
     pool=$(out cognito_user_pool_id)
     client=$(out cognito_client_id)
-    # An empty endpoint and auth flow mean the real service, with SRP, as `deploy` builds the client.
-    echo "export COGNITO_ENDPOINT_URL='' COGNITO_REGION='{{ region }}' COGNITO_USER_POOL_ID='$pool' COGNITO_CLIENT_ID='$client'"
+    # An empty endpoint and auth flow mean the real service, with SRP, as `deploy` builds the client;
+    # the API requires TOTP, as it does deployed.
+    echo "export COGNITO_ENDPOINT_URL='' COGNITO_REGION='{{ region }}' COGNITO_USER_POOL_ID='$pool' COGNITO_CLIENT_ID='$client' COGNITO_REQUIRE_MFA='true'"
     echo "export NEXT_PUBLIC_COGNITO_ENDPOINT_URL='' NEXT_PUBLIC_COGNITO_AUTH_FLOW='' NEXT_PUBLIC_COGNITO_REGION='{{ region }}' NEXT_PUBLIC_COGNITO_USER_POOL_ID='$pool' NEXT_PUBLIC_COGNITO_CLIENT_ID='$client'"
 
 # Pause an environment: keep its data and address, and run no database instance, tasks, or jobs (`resume` undoes it)

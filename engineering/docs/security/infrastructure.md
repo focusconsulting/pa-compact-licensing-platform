@@ -85,6 +85,22 @@ or activity in every region, keeps the variable on.
 Request logs elsewhere: the web firewalls log to `aws-waf-logs-<env>-licensing-*`
 with the `Authorization` and `Cookie` headers redacted.
 
+## Sign-in
+
+Every sign-in needs a password and a code from an authenticator app
+(`cognito.tf`). A user without one is asked to add one at their next sign-in,
+and has 15 minutes between sign-in steps to do it.
+
+The API refuses a token with `401 MFA_REQUIRED` unless Cognito says the user
+gave a code (`amr` includes `mfa`), and with `401 INVALID_TOKEN` unless the
+token was issued by the environment's own pool
+([`auth.py`](../../api/licensing_api/auth.py)).
+
+Locally, the Cognito mock cannot sign in with a code, so
+[`engineering/api/.env.example`](../../api/.env.example) turns the API's code
+check off with `COGNITO_REQUIRE_MFA='false'`. `just up staging` signs in
+against staging's pool and turns it back on.
+
 ## Rate limits
 
 The web firewall in front of CloudFront counts requests from one address over

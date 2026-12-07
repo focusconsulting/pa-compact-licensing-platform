@@ -8,7 +8,7 @@ date: 2026-11-17
 
 ## Status
 
-Proposed. Amends [ADR-0010](0010-local-sign-in-uses-password-auth.md).
+Proposed. Amends [ADR-0010](0010-local-sign-in-uses-password-auth.md). Amended by [ADR-0026](0026-totp-required-at-every-sign-in.md): the API requires TOTP, and the local `.env` turns its check off.
 
 ## Date
 

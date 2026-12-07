@@ -56,18 +56,26 @@ def _verify_token(token: str, settings: Settings) -> dict:
             jwt.PyJWK(key, algorithm='RS256'),
             algorithms=['RS256'],
             audience=settings.cognito_client_id,
+            issuer=settings.cognito_issuer,
         )
     except jwt.PyJWTError as e:
         raise AppError(401, ErrorCode.InvalidToken, ['Token validation failed']) from e
 
+    _check_sign_in(claims, settings)
+    return claims
+
+
+def _check_sign_in(claims: dict, settings: Settings) -> None:
+    """Refuse a validly signed token unless it is an ID token for a verified email, signed in with TOTP when required."""
     if claims.get('token_use') != 'id':
         raise AppError(401, ErrorCode.InvalidToken, ['Expected Cognito ID token'])
     # A user row is linked to a Cognito account by email on first sign-in (context.py), so the
     # email must be one Cognito has verified. Cognito sends true; the local mock sends "true".
     if claims.get('email_verified') not in (True, 'true'):
         raise AppError(401, ErrorCode.InvalidToken, ['Email is not verified'])
-
-    return claims
+    # Cognito lists how the user signed in: ["pwd", "otp", "mfa"] after a password and a TOTP code.
+    if settings.cognito_require_mfa and 'mfa' not in claims.get('amr', []):
+        raise AppError(401, ErrorCode.MfaRequired, ['Sign-in did not use a second factor'])
 
 
 async def get_auth_claims(
