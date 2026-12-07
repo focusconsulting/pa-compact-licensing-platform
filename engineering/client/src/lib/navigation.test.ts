@@ -28,6 +28,7 @@ describe("navFor", () => {
       "upload",
       "uploads",
       "practitioners",
+      "contacts",
     ]);
   });
 
@@ -35,6 +36,7 @@ describe("navFor", () => {
     expect(keys(["read_general", "read_private"])).toEqual([
       "home",
       "practitioners",
+      "contacts",
     ]);
   });
 
@@ -43,6 +45,7 @@ describe("navFor", () => {
       "home",
       "practitioners",
       "settings",
+      "contacts",
     ]);
   });
 

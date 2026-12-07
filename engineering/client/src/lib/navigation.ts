@@ -14,7 +14,8 @@ export interface NavItem {
     | "upload"
     | "uploads"
     | "practitioners"
-    | "settings";
+    | "settings"
+    | "contacts";
   href: string;
   /** Shown only when the user holds it in their own state. The route still checks. */
   permission?: Permission;
@@ -32,11 +33,13 @@ export const NAV: Record<Portal, NavItem[]> = {
     { key: "upload", href: "/uploads/new", permission: "write" },
     { key: "uploads", href: "/uploads", permission: "write" },
     { key: "practitioners", href: "/practitioners" },
+    { key: "contacts", href: "/contacts" },
   ],
   commission: [
     { key: "home", href: "/dashboard" },
     { key: "practitioners", href: "/practitioners" },
     { key: "settings", href: "/settings", permission: "compact_admin" },
+    { key: "contacts", href: "/contacts" },
   ],
 };
 

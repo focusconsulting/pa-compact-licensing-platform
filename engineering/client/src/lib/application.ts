@@ -1,5 +1,5 @@
 import type { components } from "src/api/schema";
-import { api } from "src/lib/api";
+import { ApiError, api, unwrap } from "src/lib/api";
 
 export type Application = components["schemas"]["ApplicationOut"];
 export type Attestation = components["schemas"]["AttestationOut"];
@@ -9,32 +9,8 @@ export type ApplicationUpdate = components["schemas"]["ApplicationUpdate"];
 export type State = components["schemas"]["StateOut"];
 export type Dashboard = components["schemas"]["Dashboard"];
 
-/** A failed call, with the API's error `code`, or the HTTP status when the body has none. */
-export class ApplicationError extends Error {
-  constructor(
-    readonly code: string,
-    readonly details: string[] = [],
-  ) {
-    super(code);
-  }
-}
-
-interface Result<T> {
-  data?: { data: T };
-  error?: { code?: string; details?: string[] };
-  response: Response;
-}
-
-async function unwrap<T>(call: Promise<Result<T>>): Promise<T> {
-  const { data, error, response } = await call;
-  if (!data) {
-    throw new ApplicationError(
-      error?.code ?? String(response.status),
-      error?.details,
-    );
-  }
-  return data.data;
-}
+/** A failed application call; the same as any API call's error. */
+export const ApplicationError = ApiError;
 
 /** The statuses in which the PA can still change their answers. */
 const EDITABLE = new Set<Application["status"]>(["draft", "info_requested"]);

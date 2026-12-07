@@ -9,6 +9,7 @@ import shell from "../i18n/en/shell.json";
 import application from "../i18n/en/application.json";
 import verify from "../i18n/en/verify.json";
 import home from "../i18n/en/home.json";
+import settings from "../i18n/en/settings.json";
 
 const resources = {
   common,
@@ -22,6 +23,7 @@ const resources = {
   application,
   verify,
   home,
+  settings,
 } as const;
 
 export default resources;
