@@ -13,6 +13,7 @@
       "Skill(research_codebase)",
       "Skill(resume_handoff)",
       "Skill(validate_plan)",
+      "Skill(copy-editor:copy-edit)",
       "Bash(basename *)",
       "Bash(cat)",
       "Bash(cat <<*)",
@@ -97,5 +98,16 @@
   "autoCompact": false,
   "env": {
     "MAX_THINKING_TOKENS": "32000"
+  },
+  "extraKnownMarketplaces": {
+    "copy-edit-skill": {
+      "source": {
+        "source": "github",
+        "repo": "focusconsulting/copy-edit-skill"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "copy-editor@copy-edit-skill": true
   }
 }
