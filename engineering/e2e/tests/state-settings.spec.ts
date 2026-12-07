@@ -36,6 +36,8 @@ test.describe("Setting up the compact and a state", () => {
       await expect(
         confirm.getByText("PAs will be able to pick Vermont. You can't undo this."),
       ).toBeVisible();
+      // Scan once the dialog has finished fading in, or its text reads as low contrast.
+      await expect(page.locator(".usa-modal-wrapper.is-visible")).toHaveCSS("opacity", "1");
       await expectAccessible(page);
       await confirm.getByRole("button", { name: "Make Vermont live" }).click();
       await expect(page.getByText("Vermont is live.")).toBeVisible();
@@ -67,10 +69,10 @@ test.describe("Setting up the compact and a state", () => {
 
     await test.step("Fix it, change what a PA must provide, and save", async () => {
       await page.getByLabel("Link to Kansas' practice requirements").fill("https://ks.example/pa");
-      await page
-        .getByRole("group", { name: "Jurisprudence requirement" })
-        .getByLabel("A document upload")
-        .check();
+      // USWDS hides the radio input behind its own circle, so click the label, as a person would.
+      const jurisprudence = page.getByRole("group", { name: "Jurisprudence requirement" });
+      await jurisprudence.getByText("A document upload").click();
+      await expect(jurisprudence.getByLabel("A document upload")).toBeChecked();
       await page.getByRole("button", { name: "Save changes" }).click();
       await expect(page.getByText("Your changes are saved.")).toBeVisible();
     });
