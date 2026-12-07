@@ -94,13 +94,39 @@ with `Local-Passw0rd!`.
 `backfill@example.com` (`Temp-Passw0rd!`) is asked to choose a new password
 on first sign-in.
 
-To sign in with SRP and TOTP as the deployed app does, run `just up staging`
-instead. The API, the Worker, and the client then use staging's Cognito pool,
-and everything else stays local
-([ADR-0025](engineering/adrs/0025-local-totp-against-the-staging-pool.md)). It
-needs AWS credentials for staging, OpenTofu, and a user in staging's pool whose
-email matches a local user. If you've signed in as that user through the mock since
-the last `just infra`, run `just infra` first.
+To sign in with SRP and an authenticator code (TOTP) as a deployed
+environment does, sign in against that environment's Cognito pool. Everything
+else stays local. You need AWS credentials for the environment's account and
+OpenTofu.
+
+1. Create a user in the environment's pool with the email of a local user:
+
+   ```bash
+   cd engineering/infrastructure
+   eval "$(just cognito-env <env>)"
+   aws cognito-idp admin-create-user --region "$COGNITO_REGION" \
+     --user-pool-id "$COGNITO_USER_POOL_ID" \
+     --username alex.admin@example.org \
+     --user-attributes Name=email,Value=alex.admin@example.org Name=email_verified,Value=true \
+     --temporary-password 'Temp-Passw0rd!' --message-action SUPPRESS
+   ```
+
+2. If you have signed in as that user through the mock, reset the local
+   database. A local user is linked to the first Cognito account that signs in
+   with its email.
+
+   ```bash
+   cd engineering/api && just infra
+   ```
+
+3. Start everything against the environment's pool, from the repository root:
+
+   ```bash
+   just up <env>
+   ```
+
+4. Sign in with the temporary password. You choose a new password, scan a QR
+   code with an authenticator app, and enter its code.
 
 Each AWS service is replaced by a local one that the app reaches through
 its production client; only URLs differ (constitution Principle IV), except

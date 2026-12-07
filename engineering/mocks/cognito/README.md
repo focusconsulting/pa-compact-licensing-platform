@@ -14,9 +14,9 @@ only flow the deployed app client allows
 The local pool requires no TOTP, because cognito-local cannot enrol an
 authenticator app at sign-in. Its tokens therefore never show a second
 factor, and the local `.env` turns off the API's check for one
-(`COGNITO_REQUIRE_MFA`). To try SRP and TOTP, run `just up staging`
-from the repository root, which signs in with staging's pool instead
-([ADR-0025](../../adrs/0025-local-totp-against-the-staging-pool.md)).
+(`COGNITO_REQUIRE_MFA`). To try SRP and TOTP, run `just up <env>`
+from the repository root, which signs in with that environment's pool instead
+([Run the whole system locally](../../README.md#run-the-whole-system-locally)).
 
 ## Users
 

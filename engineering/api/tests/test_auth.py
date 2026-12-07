@@ -99,7 +99,7 @@ def test_verify_token_wrong_signature_raises_401(jwks):
     ['https://cognito-idp.us-east-1.amazonaws.com/us-east-1_otherpool', None],
     ids=['another pool', 'no issuer'],
 )
-def test_verify_token_from_another_issuer_raises_401(jwks, _private_key, issuer):
+def test_a_token_from_another_pool_is_refused(jwks, _private_key, issuer):
     """A token that does not name this pool as its issuer is refused, even when its signature checks out."""
     token = _sign(_claims(iss=issuer), _private_key)
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
@@ -132,7 +132,7 @@ def test_verify_token_unverified_email_raises_401(jwks, _private_key):
     assert 'Email is not verified' in exc.value.details
 
 
-def test_verify_token_accepts_a_totp_sign_in(jwks, _private_key):
+def test_a_password_and_totp_sign_in_is_accepted(jwks, _private_key):
     """An ID token from a password and TOTP sign-in, for this pool and app, is accepted."""
     claims = _claims()
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
@@ -140,7 +140,7 @@ def test_verify_token_accepts_a_totp_sign_in(jwks, _private_key):
 
 
 @pytest.mark.parametrize('amr', [['pwd'], None], ids=['password only', 'no sign-in methods'])
-def test_verify_token_without_a_second_factor_raises_401(jwks, _private_key, amr):
+def test_a_sign_in_without_a_second_factor_is_refused(jwks, _private_key, amr):
     """When TOTP is required, a token that does not show a second factor is refused with 401 MfaRequired."""
     token = _sign(_claims(amr=amr), _private_key)
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
@@ -150,7 +150,7 @@ def test_verify_token_without_a_second_factor_raises_401(jwks, _private_key, amr
     assert exc.value.code == ErrorCode.MfaRequired
 
 
-def test_verify_token_without_a_second_factor_is_accepted_when_not_required(jwks, _private_key):
+def test_a_password_only_sign_in_is_accepted_when_totp_is_not_required(jwks, _private_key):
     """With TOTP not required, as for the local Cognito mock, a password-only token is accepted."""
     token = _sign(_claims(amr=None), _private_key)
     with patch('licensing_api.auth._get_jwks', return_value=jwks):

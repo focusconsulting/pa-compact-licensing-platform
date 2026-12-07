@@ -98,8 +98,8 @@ token was issued by the environment's own pool
 
 Locally, the Cognito mock cannot sign in with a code, so
 [`engineering/api/.env.example`](../../api/.env.example) turns the API's code
-check off with `COGNITO_REQUIRE_MFA='false'`. `just up staging` signs in
-against staging's pool and turns it back on.
+check off with `COGNITO_REQUIRE_MFA='false'`. `just up <env>` signs in
+against that environment's pool and turns it back on.
 
 ## Rate limits
 
