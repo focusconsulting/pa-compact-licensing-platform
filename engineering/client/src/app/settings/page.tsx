@@ -189,7 +189,7 @@ function Settings() {
     <div className="usa-section">
       <div className="grid-container">
         <div className="grid-row">
-          <div className="grid-col-12 desktop:grid-col-10">{page}</div>
+          <div className="grid-col-12">{page}</div>
         </div>
       </div>
     </div>

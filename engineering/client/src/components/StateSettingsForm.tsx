@@ -149,7 +149,7 @@ function StandingFields({ state }: { state: string }) {
         <span className="usa-hint">
           {t("state.memberSinceHint", { state })}
         </span>
-        <DateFields id="memberSince" name="memberSince" />
+        <DateFields id="memberSince" name="" />
       </Fieldset>
       <Checkbox
         id="acceptsSql"
