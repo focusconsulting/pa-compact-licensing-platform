@@ -4,7 +4,7 @@ status: proposed
 date: 2026-11-17
 ---
 
-# ADR-0022: Local TOTP Sign-in Against the DEV Pool
+# ADR-0025: Local TOTP Sign-in Against the DEV Pool
 
 ## Status
 
@@ -103,7 +103,7 @@ for an SRP sign-in has to be checked against the pool.
 
 - [ADR-0010](0010-local-sign-in-uses-password-auth.md): local sign-in
   uses password auth.
-- [ADR-0021](0021-qrcode-react-for-totp-enrolment.md): the enrolment QR
+- [ADR-0024](0024-qrcode-react-for-totp-enrolment.md): the enrolment QR
   code.
 - Constitution Principle IV (no mock code in production).
 - SCRUM-104; SCRUM-196 (AWS Emulator as the local Cognito).
