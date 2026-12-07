@@ -1,6 +1,9 @@
-import type { MemberContact, StateSettings } from "src/lib/settings";
-
-type StateStatus = StateSettings["status"];
+import type {
+  CompactSettings,
+  MemberContact,
+  StateSettings,
+  StateStatus,
+} from "src/lib/settings";
 
 /** A state's standing; Kansas, a live member that accepts applications to join, unless overridden. */
 export function standing(overrides: Partial<StateStatus> = {}): StateStatus {
@@ -36,6 +39,40 @@ export function stateSettings(
       email: "kai@ks.example",
       phone: "555-0100",
     },
+    ...overrides,
+  };
+}
+
+/** The Commission's settings: a $10.00 fee, three members, and Texas, which isn't one. */
+export function compactSettings(
+  overrides: Partial<CompactSettings> = {},
+): CompactSettings {
+  return {
+    compact_fee_cents: 1000,
+    states: [
+      standing(),
+      standing({
+        code: "NE",
+        name: "Nebraska",
+        member_effective_on: "2026-03-01",
+        is_live: false,
+        accepts_sql_applications: false,
+      }),
+      standing({
+        code: "OK",
+        name: "Oklahoma",
+        accepts_sql_applications: false,
+        sql_applications_note: "background check not in place",
+      }),
+      standing({
+        code: "TX",
+        name: "Texas",
+        is_member: false,
+        member_effective_on: null,
+        is_live: false,
+        accepts_sql_applications: false,
+      }),
+    ],
     ...overrides,
   };
 }

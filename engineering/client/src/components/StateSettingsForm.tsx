@@ -1,9 +1,16 @@
-import { Button, Fieldset, Form, Radio } from "@trussworks/react-uswds";
+import {
+  Button,
+  Checkbox,
+  Fieldset,
+  Form,
+  Radio,
+} from "@trussworks/react-uswds";
 import { FormEvent, useState } from "react";
 import { FormProvider, useForm, useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
+import { DateFields } from "src/components/DateFields";
 import ErrorSummary from "src/components/ErrorSummary";
 import FeeField from "src/components/FeeField";
 import PageHeading from "src/components/PageHeading";
@@ -12,6 +19,7 @@ import {
   EMAIL_LISTS,
   PROOF_ANSWERS,
   REQUIREMENTS,
+  type CommissionStateSettingsUpdate,
   type ProofRequirement,
   type StateSettings,
   type StateSettingsUpdate,
@@ -31,6 +39,9 @@ interface Values
   contactName: string;
   contactEmail: string;
   contactPhone: string;
+  memberSince: string | null;
+  acceptsSql: boolean;
+  sqlNote: string;
 }
 
 /** What to fix, in the order the fields come on the page. */
@@ -40,7 +51,7 @@ type Fixable =
 const HTTPS = /^https:\/\/\S+$/;
 
 function valuesFrom(settings: StateSettings): Values {
-  const { administrator } = settings;
+  const { status, administrator } = settings;
   return {
     fee: centsToDollars(settings.privilege_fee_cents),
     jurisprudence_requirement: settings.jurisprudence_requirement,
@@ -56,12 +67,17 @@ function valuesFrom(settings: StateSettings): Values {
     contactName: administrator?.name ?? "",
     contactEmail: administrator?.email ?? "",
     contactPhone: administrator?.phone ?? "",
+    memberSince: status.member_effective_on,
+    acceptsSql: status.accepts_sql_applications,
+    sqlNote: status.sql_applications_note ?? "",
   };
 }
 
-function problems(values: Values): Fixable[] {
+/** The Commission may leave the fee empty, as when it adds a member before the state sets one. */
+function problems(values: Values, feeOptional: boolean): Fixable[] {
   const found: Fixable[] = [];
-  if (dollarsToCents(values.fee) === null) found.push("fee");
+  const fee = values.fee.trim();
+  if ((fee || !feeOptional) && dollarsToCents(fee) === null) found.push("fee");
   const url = values.practiceUrl.trim();
   if (url && !HTTPS.test(url)) found.push("practiceUrl");
   EMAIL_LISTS.forEach((list) => {
@@ -122,6 +138,38 @@ function Standing({ settings }: { settings: StateSettings }) {
   );
 }
 
+/** The state's standing, as the Commission edits it. */
+function StandingFields({ state }: { state: string }) {
+  const { t } = useTranslation("settings");
+  const { register } = useFormContext<Values>();
+  const accepts = register("acceptsSql");
+  return (
+    <Fieldset legend={t("state.statusHeading")} legendStyle="large">
+      <Fieldset legend={t("state.memberSince")}>
+        <span className="usa-hint">
+          {t("state.memberSinceHint", { state })}
+        </span>
+        <DateFields id="memberSince" name="memberSince" />
+      </Fieldset>
+      <Checkbox
+        id="acceptsSql"
+        label={t("state.acceptsSql", { state })}
+        labelDescription={t("state.acceptsSqlHint")}
+        inputRef={accepts.ref}
+        name={accepts.name}
+        onChange={accepts.onChange}
+        onBlur={accepts.onBlur}
+      />
+      <TextField
+        id="sqlNote"
+        label={t("state.sqlNote")}
+        hint={t("state.sqlNoteHint")}
+        optional
+      />
+    </Fieldset>
+  );
+}
+
 /** One proof: nothing, a checkbox to confirm it, or a document upload. */
 function ProofQuestion({ requirement }: { requirement: Requirement }) {
   const { t } = useTranslation("settings");
@@ -145,19 +193,33 @@ function ProofQuestion({ requirement }: { requirement: Requirement }) {
   );
 }
 
+/** The form's answers: the state's settings, and its standing when the Commission edits them. */
+export type SettingsSave = StateSettingsUpdate &
+  Partial<
+    Pick<
+      CommissionStateSettingsUpdate,
+      | "member_effective_on"
+      | "accepts_sql_applications"
+      | "sql_applications_note"
+    >
+  >;
+
 export interface StateSettingsFormProps {
   settings: StateSettings;
+  /** The Commission's view: the fee may be empty and the state's standing is editable. */
+  commission?: boolean;
   /** Saves the form; the API's answer replaces what the form shows. */
-  onSave: (body: StateSettingsUpdate) => Promise<StateSettings>;
+  onSave: (body: SettingsSave) => Promise<StateSettings>;
 }
 
 /**
  * A state's settings form (ST2): its fee, what a PA must provide, its practice requirements
- * link, who gets its emails, and its contact for other states, with its standing in the
- * compact, which only the Commission changes.
+ * link, who gets its emails, and its contact for other states. The state's standing is read
+ * only for its administrator and editable for the Commission.
  */
 export default function StateSettingsForm({
   settings,
+  commission = false,
   onSave,
 }: StateSettingsFormProps) {
   const { t } = useTranslation("settings");
@@ -169,14 +231,26 @@ export default function StateSettingsForm({
   const fix = (field: Fixable) =>
     missing.includes(field) ? t(`fix.${field}`) : undefined;
 
+  const save = (values: Values) =>
+    onSave({
+      ...settingsBody(values),
+      ...(commission
+        ? {
+            member_effective_on: values.memberSince,
+            accepts_sql_applications: values.acceptsSql,
+            sql_applications_note: values.sqlNote.trim() || null,
+          }
+        : {}),
+    });
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const values = form.getValues();
-    const found = problems(values);
+    const found = problems(values, commission);
     setMissing(found);
     setOutcome(null);
     if (found.length > 0) return;
-    onSave(settingsBody(values))
+    save(values)
       .then((saved) => {
         setShown(saved);
         form.reset(valuesFrom(saved));
@@ -209,7 +283,11 @@ export default function StateSettingsForm({
             {t("errors.save")}
           </AlertBanner>
         )}
-        <Standing settings={shown} />
+        {commission ? (
+          <StandingFields state={state} />
+        ) : (
+          <Standing settings={shown} />
+        )}
 
         <h2>{t("state.feesHeading")}</h2>
         <FeeField
