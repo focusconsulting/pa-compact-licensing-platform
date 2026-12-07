@@ -206,7 +206,8 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   const form = useForm<StartValues>({ defaultValues: defaults(loaded) });
   const [error, setError] = useState<ErrorKey | null>(null);
   const { application, profile, states } = loaded;
-  const live = states.filter((s) => s.is_live);
+  // The states a PA can join with: live, and able to be a state of qualifying license.
+  const joinable = states.filter((s) => s.accepts_sql_applications);
   const draft = !application || application.status === "draft";
   const { verified } = profile;
   // A verified field that is still empty stays the PA's to fill in, as the API allows.
@@ -393,7 +394,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
             id="sqlStateCode"
             label={t("start.state")}
             hint={t("start.stateHint")}
-            options={live.map((s) => [s.code, s.name])}
+            options={joinable.map((s) => [s.code, s.name])}
             required
             error={fix("sqlStateCode")}
           />

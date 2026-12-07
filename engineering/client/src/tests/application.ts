@@ -56,10 +56,31 @@ export function profile(overrides: Partial<Profile> = {}): Profile {
   };
 }
 
+function state(
+  code: string,
+  name: string,
+  overrides: Partial<State> = {},
+): State {
+  return {
+    code,
+    name,
+    is_member: true,
+    is_live: true,
+    accepts_sql_applications: true,
+    practice_requirements_url: null,
+    ...overrides,
+  };
+}
+
 export const STATES: State[] = [
-  { code: "KS", name: "Kansas", is_member: true, is_live: true },
-  { code: "OK", name: "Oklahoma", is_member: true, is_live: true },
-  { code: "TX", name: "Texas", is_member: false, is_live: false },
+  state("KS", "Kansas"),
+  state("NE", "Nebraska", { accepts_sql_applications: false }),
+  state("OK", "Oklahoma"),
+  state("TX", "Texas", {
+    is_member: false,
+    is_live: false,
+    accepts_sql_applications: false,
+  }),
 ];
 
 export const ATTESTATIONS: Attestation[] = [

@@ -7,7 +7,7 @@ from licensing_api.context import system_context
 from licensing_api.events import Handler
 from licensing_api.repo.domain_event import EventType, emit
 from licensing_api.repo.notification import Notification
-from licensing_api.repo.state_contact import ContactPurpose
+from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES
 from tests.factories import make_state_contact
 
 OPS = 'commission-ops@demo.example'
@@ -16,7 +16,7 @@ OPS = 'commission-ops@demo.example'
 async def add_contacts(session: AsyncSession, *states: str) -> None:
     """A contact per purpose for each state, addressed ``<state>-<purpose>@demo.example``."""
     for state in states:
-        for purpose in ContactPurpose:
+        for purpose in EMAIL_LIST_PURPOSES:
             await make_state_contact(
                 session, state, purpose, f'{state.lower()}-{purpose}@demo.example'
             )

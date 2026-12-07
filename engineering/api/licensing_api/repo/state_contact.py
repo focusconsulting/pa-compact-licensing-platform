@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, col, select
 
-from licensing_api.repo.base import AuditColumns
+from licensing_api.repo.base import AuditColumns, TimestampTZ
 
 
 class ContactPurpose(StrEnum):
@@ -17,10 +18,24 @@ class ContactPurpose(StrEnum):
     PRIVILEGES = 'privileges'
     # Adverse actions and SII.
     DISCIPLINE = 'discipline'
+    # The state's contact for other member states and the Commission: no notifications.
+    ADMINISTRATOR = 'administrator'
+
+
+# The purposes a state names email addresses for; the administrator is a contact, not a list.
+EMAIL_LIST_PURPOSES = (
+    ContactPurpose.APPLICATIONS,
+    ContactPurpose.PRIVILEGES,
+    ContactPurpose.DISCIPLINE,
+)
 
 
 class StateContact(AuditColumns, table=True):
-    """A mailbox a state wants one purpose's notifications sent to. Tier: internal."""
+    """A mailbox a state wants one purpose's notifications sent to, or its administrator. Tier: internal.
+
+    A removed contact is retired, not deleted, because its history refers to it. A state has
+    at most one current administrator, who has a name.
+    """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'state_contacts'  # type: ignore[assignment]
@@ -29,15 +44,22 @@ class StateContact(AuditColumns, table=True):
     state_code: str = Field(foreign_key='states.code', max_length=2)
     purpose: str
     email: str
+    name: str | None = None
+    phone: str | None = None
+    retired_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
 
 
 async def contact_emails(
     session: AsyncSession, state_codes: list[str], purpose: ContactPurpose
 ) -> list[str]:
-    """The distinct addresses for ``purpose`` across ``state_codes``, sorted. Empty when a state has none."""
+    """The distinct current addresses for ``purpose`` across ``state_codes``, sorted. Empty when a state has none."""
     statement = (
         select(col(StateContact.email))
-        .where(col(StateContact.state_code).in_(state_codes), col(StateContact.purpose) == purpose)
+        .where(
+            col(StateContact.state_code).in_(state_codes),
+            col(StateContact.purpose) == purpose,
+            col(StateContact.retired_at).is_(None),
+        )
         .distinct()
         .order_by(col(StateContact.email))
     )

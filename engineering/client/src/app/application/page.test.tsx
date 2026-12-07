@@ -149,6 +149,23 @@ describe("the application's first step", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("offers only the states that accept applications to join", async () => {
+    answers();
+    render(<Page />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Start your application" }),
+    );
+
+    const select = await screen.findByRole("combobox", { name: "State *" });
+    const offered = within(select)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(offered).toContain("Kansas");
+    expect(offered).toContain("Oklahoma");
+    expect(offered).not.toContain("Nebraska");
+    expect(offered).not.toContain("Texas");
+  });
+
   it("explains how joining works before the first step", async () => {
     answers();
     const { container } = render(<Page />);

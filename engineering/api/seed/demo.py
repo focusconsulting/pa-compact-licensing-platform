@@ -39,11 +39,12 @@ from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequ
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.sii_report import SiiReport
 from licensing_api.repo.state import State
-from licensing_api.repo.state_contact import ContactPurpose, StateContact
+from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 from licensing_api.repo.status import LicenseComputedStatus, PrivilegeComputedStatus
 from licensing_api.repo.user import User
 
 LIVE_STATES = ('KS', 'OK', 'MO', 'CO')
+NOT_YET_SQL_STATE = 'NE'
 # The four outcomes of v_compact_eligibility (ML §4.A.8).
 ELIGIBILITY = ('not_barred', 'barred', 'barred_until', 'bar_ended')
 # State staff who sign in through the Cognito mock (engineering/mocks/cognito/db/local_licensing.json).
@@ -439,6 +440,7 @@ async def _compact(demo: _Demo) -> None:
         state = await demo.session.get_one(State, code)
         before = history.snapshot(state)
         state.is_member, state.member_effective_on, state.is_live = True, demo.day(-365), True
+        state.accepts_sql_applications = True
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
         fee = Fee(
@@ -449,7 +451,7 @@ async def _compact(demo: _Demo) -> None:
             created_by=demo.ctx.user_id,
         )
         await demo.add(fee)
-        for purpose in ContactPurpose:
+        for purpose in EMAIL_LIST_PURPOSES:
             contact = StateContact(
                 state_code=code,
                 purpose=purpose,
@@ -457,6 +459,22 @@ async def _compact(demo: _Demo) -> None:
                 created_by=demo.ctx.user_id,
             )
             await demo.add(contact)
+        administrator = StateContact(
+            state_code=code,
+            purpose=ContactPurpose.ADMINISTRATOR,
+            email=f'{code.lower()}-licensing@demo.example',
+            name=f'{state.name} Licensing',
+            phone='555-0100',
+            created_by=demo.ctx.user_id,
+        )
+        await demo.add(administrator)
+    # Live for privileges, but not yet a state of qualifying license.
+    not_yet = await demo.session.get_one(State, NOT_YET_SQL_STATE)
+    before = history.snapshot(not_yet)
+    not_yet.is_member, not_yet.member_effective_on, not_yet.is_live = True, demo.day(-30), True
+    not_yet.sql_applications_note = 'Background check not in place'
+    not_yet.updated_by = demo.ctx.user_id
+    await history.write_history(demo.session, demo.ctx, not_yet, before=before)
     commission_fee = Fee(
         fee_type=FeeType.PARTICIPATION,
         amount_cents=5000,

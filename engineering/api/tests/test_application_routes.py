@@ -40,7 +40,9 @@ def pa(client, route_db_session):
     async def _make() -> tuple[str, Practitioner]:
         for code in ('KS', 'OK'):
             await route_db_session.execute(
-                update(State).where(col(State.code) == code).values(is_member=True, is_live=True)
+                update(State)
+                .where(col(State.code) == code)
+                .values(is_member=True, is_live=True, accepts_sql_applications=True)
             )
         practitioner = await make_practitioner(route_db_session)
         user = await route_db_session.get(User, practitioner.user_id)
@@ -464,15 +466,26 @@ def test_an_application_is_not_submitted_until_every_attestation_is_accepted(
     assert _db(client, lambda: _row(route_db_session, application['id'])).status == 'draft'
 
 
-def test_an_application_cannot_be_submitted_to_a_state_no_longer_live(
-    client, auth_header, route_db_session, pa
+@pytest.mark.parametrize(
+    'closed',
+    [
+        {'is_live': False, 'accepts_sql_applications': False},
+        {
+            'accepts_sql_applications': False,
+            'sql_applications_note': 'Background check not in place',
+        },
+    ],
+    ids=['no_longer_live', 'live_but_not_accepting_applications_to_join'],
+)
+def test_an_application_cannot_be_submitted_to_a_state_that_stopped_taking_them(
+    client, auth_header, route_db_session, pa, closed
 ):
     email, _ = pa
     application = _ready(client, auth_header, email)
 
     async def _close():
         await route_db_session.execute(
-            update(State).where(col(State.code) == 'KS').values(is_live=False)
+            update(State).where(col(State.code) == 'KS').values(**closed)
         )
 
     _db(client, _close)

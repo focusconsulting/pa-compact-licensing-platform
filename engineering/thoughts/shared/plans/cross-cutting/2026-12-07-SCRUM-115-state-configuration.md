@@ -18,7 +18,7 @@ The Commission and each state's administrator configure the compact: the Commiss
 
 ## Decisions (agreed 2026-12-07)
 
-1. **Two stacked PRs.** #287 → PR A (API) → PR B (client and E2E). PR B splits again (Commission pages, then state pages and the directory) if it passes 600 lines.
+1. **Stacked PRs.** #287 → A1 → A2 → A3 → B. PR A came to about 970 lines of production code, so it is split in three (agreed 2026-12-07): **A1** the schema, `fee_in_force`, the accepts-applications gate, the public state list, and the seed; **A2** a state's settings and the contacts directory; **A3** the Commission's settings, fee, membership, and going live. **B** is the client and E2E, split again (Commission pages, then state pages and the directory) if it passes 600 lines.
 2. **The Commission enters membership.** No membership data in a migration. The Commission sets a state's member-since date on its edit page, which makes it a member.
 3. **Practice requirements: the URL now.** The document column is added (the contract's shape) but nothing writes it. The upload and a public download of a clean document are a follow-up ticket.
 4. **"Can be a state of qualifying license" is built.** `states.accepts_sql_applications` and `sql_applications_note`, set by the Commission. The application gate refuses a state that does not accept them.
@@ -33,6 +33,9 @@ Defaults taken without a separate decision:
 - **Email lists are comma-separated** on the form and stored one `state_contacts` row per address. Saving replaces the state's rows for each purpose.
 - **Events.** `state.configured` (settings, contacts, fee, or membership changed; aggregate the state), `state.went_live` (aggregate the state), and `compact.fee_set` (the Commission's fee; aggregate the fee row). All three are history only: nothing reacts to them yet.
 - **One settings write per save.** `PUT` takes the whole form and changes only what differs; an unchanged save writes no history and no event.
+- **Removed contacts are retired, not deleted (found while building).** A contact's history rows hold a foreign key to it, so `state_contacts` gains `retired_at`. Saving a list retires the addresses left out, and an address added again comes back. Notifications read only current contacts. Addresses are stored in lower case.
+- **The fee may be left out (found while building).** A null `privilege_fee_cents` leaves the fee as it is, so the Commission can add a member before the state has set a fee. The state's form still marks it required.
+- **The gate's client half and the demo seed are in PR A.** Once the API refuses a live state that does not accept applications to join, the application page must stop offering one, and the demo's live states must accept them, or the existing application tests and E2E break. The demo also makes Nebraska live but "Background check not in place".
 
 ## Constitution Check
 

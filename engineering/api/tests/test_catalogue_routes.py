@@ -62,14 +62,28 @@ def test_attestations_are_listed_only_for_a_known_purpose(client):
 def test_anyone_reads_which_states_are_live(client, route_db_session):
     async def _go_live():
         await route_db_session.execute(
-            update(State).where(col(State.code) == 'KS').values(is_member=True, is_live=True)
+            update(State)
+            .where(col(State.code) == 'KS')
+            .values(
+                is_member=True,
+                is_live=True,
+                accepts_sql_applications=True,
+                practice_requirements_url='https://ks.example/pa-practice',
+            )
         )
 
     client.portal.call(_go_live)
 
     states = {s['code']: s for s in client.get('/api/public/states').json()['data']}
 
-    assert states['KS'] == {'code': 'KS', 'name': 'Kansas', 'is_member': True, 'is_live': True}
+    assert states['KS'] == {
+        'code': 'KS',
+        'name': 'Kansas',
+        'is_member': True,
+        'is_live': True,
+        'accepts_sql_applications': True,
+        'practice_requirements_url': 'https://ks.example/pa-practice',
+    }
     assert len(states) == 56
 
 
