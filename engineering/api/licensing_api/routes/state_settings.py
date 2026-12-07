@@ -257,7 +257,8 @@ async def list_member_contacts_for_state(
     _caller: Annotated[User, require(Permission.READ_GENERAL, state_param='state_code')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[MemberContactOut]]:
-    """The directory, for a state's staff."""
+    """The directory, for staff in a member state; a state that is not a member is not shown it."""
+    await _member_state(session, state_code)
     return Data(data=await _directory(session))
 
 

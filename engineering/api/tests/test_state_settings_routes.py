@@ -358,6 +358,16 @@ def test_state_staff_and_the_commission_see_every_member_state_s_contact(
     ]
 
 
+def test_staff_in_a_state_that_is_not_a_member_cannot_see_the_contacts_directory(
+    client, auth_header, route_db_session, members
+):
+    staff = _call(client, lambda: make_user(route_db_session, role='state_staff', state_code='NE'))
+
+    response = client.get('/api/states/NE/member-contacts', headers=auth_header(staff.email))
+
+    assert (response.status_code, response.json()['code']) == (404, 'NOT_FOUND')
+
+
 def test_a_pa_and_the_public_cannot_reach_the_contacts_directory(
     client, auth_header, route_db_session, members
 ):
