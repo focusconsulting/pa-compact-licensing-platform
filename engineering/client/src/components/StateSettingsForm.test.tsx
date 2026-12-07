@@ -99,6 +99,11 @@ describe("a state's settings, as its administrator sees them", () => {
     await save();
 
     expect(await screen.findByText("Your changes are saved.")).toBeVisible();
+    await waitFor(() =>
+      expect(document.activeElement).toContainElement(
+        screen.getByText("Your changes are saved."),
+      ),
+    );
     expect(onSave).toHaveBeenCalledWith({
       privilege_fee_cents: 12550,
       jurisprudence_requirement: "attestation",

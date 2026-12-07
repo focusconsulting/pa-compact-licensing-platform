@@ -1,5 +1,5 @@
 import { Button, Fieldset, Form, Radio } from "@trussworks/react-uswds";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { FormProvider, useForm, useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
@@ -128,7 +128,7 @@ function ProofQuestion({ requirement }: { requirement: Requirement }) {
   const { register } = useFormContext<Values>();
   const field = register(requirement);
   return (
-    <Fieldset legend={t(`state.${requirement}`)}>
+    <Fieldset legend={t(`state.${requirement}`)} className="margin-bottom-3">
       {PROOF_ANSWERS.map((answer) => (
         <Radio
           key={answer}
@@ -168,6 +168,11 @@ export default function StateSettingsForm({
   const state = shown.status.name;
   const fix = (field: Fixable) =>
     missing.includes(field) ? t(`fix.${field}`) : undefined;
+  // The outcome shows at the top of a long form, so it takes focus, as the error summary does.
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (outcome) outcomeRef.current?.focus();
+  }, [outcome]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -199,16 +204,18 @@ export default function StateSettingsForm({
             }))}
           />
         )}
-        {outcome === "saved" && (
-          <AlertBanner type="success" slim>
-            {t("state.saved")}
-          </AlertBanner>
-        )}
-        {outcome === "failed" && (
-          <AlertBanner type="error" heading={t("errors.heading")}>
-            {t("errors.save")}
-          </AlertBanner>
-        )}
+        <div ref={outcomeRef} tabIndex={-1}>
+          {outcome === "saved" && (
+            <AlertBanner type="success" slim>
+              {t("state.saved")}
+            </AlertBanner>
+          )}
+          {outcome === "failed" && (
+            <AlertBanner type="error" heading={t("errors.heading")}>
+              {t("errors.save")}
+            </AlertBanner>
+          )}
+        </div>
         <Standing settings={shown} />
 
         <h2>{t("state.feesHeading")}</h2>
