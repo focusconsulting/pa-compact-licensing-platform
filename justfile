@@ -8,7 +8,7 @@ compose := "docker compose -p pa-compact -f engineering/api/docker-compose.yaml"
 default:
     @just --list
 
-# Start everything: local services, migrations, seed data, then the API, Worker, and client (Ctrl-C stops them); `just up dev` signs in with DEV's Cognito pool instead of the mock (ADR-0025)
+# Start everything: local services, migrations, seed data, then the API, Worker, and client (Ctrl-C stops them); `just up staging` signs in with staging's Cognito pool instead of the mock (ADR-0025)
 up cognito="local": install services
     #!/usr/bin/env bash
     set -euo pipefail

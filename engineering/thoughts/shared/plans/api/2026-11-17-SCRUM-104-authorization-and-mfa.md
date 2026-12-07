@@ -52,11 +52,11 @@ The QR code uses `qrcode.react` ([ADR-0024](../../../../adrs/0024-qrcode-react-f
 
 - [x] `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test:coverage` at 100%
 
-## PR 3: try TOTP locally against the DEV pool
+## PR 3: try TOTP locally against the staging pool
 
-Branch `feature/SCRUM-104-local-totp` (#241), stacked on PR 2.
+Branch `feature/SCRUM-104-local-totp` (#241), against `main` now PR 2 has merged.
 
-No emulator both enrols an authenticator app at sign-in and issues `amr` (cognito-local refuses `AssociateSoftwareToken` with a session; see ADR-0025). Decision (2026-11-17): local sign-in stays on cognito-local with password auth and no TOTP, and `just up dev` points the local API, Worker, and client at DEV's real pool.
+No emulator both enrols an authenticator app at sign-in and issues `amr` (cognito-local refuses `AssociateSoftwareToken` with a session; see ADR-0025). Decision (2026-11-17): local sign-in stays on cognito-local with password auth and no TOTP, and `just up staging` points the local API, Worker, and client at staging's real pool.
 
 - `engineering/infrastructure/justfile`: `cognito-env <env>` prints the Cognito settings from the app component's outputs.
 - Root `justfile`: `up` takes an optional environment and exports those settings before starting the apps.
@@ -64,9 +64,9 @@ No emulator both enrols an authenticator app at sign-in and issues `amr` (cognit
 
 ### Success criteria
 
-- [x] A failed `cognito-env` stops `just up dev` before anything starts
+- [x] A failed `cognito-env` stops `just up staging` before anything starts
 - [x] Exported settings override the `.env` files for `uv run`, uvicorn, and Next.js
-- [ ] `just up dev` signs in against DEV (needs DEV credentials)
+- [ ] `just up staging` signs in against staging (needs AWS credentials for staging)
 
 ## PR 4: require TOTP
 
@@ -75,12 +75,12 @@ No emulator both enrols an authenticator app at sign-in and issues `amr` (cognit
 - `licensing_api/auth.py`: refuse a token whose `amr` lacks `mfa` with `401 MFA_REQUIRED`, and check `iss`.
 - An ADR for authentication: TOTP everywhere, asserted from `amr`.
 - AC: a token without the MFA claim gets 401.
-- First, with `just up dev` and a DEV user enrolled in TOTP, check that DEV's ID token carries `amr` (decision, 2026-11-17). If it doesn't, the check falls back to the pool's MFA setting.
+- First, with `just up staging` and a staging user enrolled in TOTP, check that staging's ID token carries `amr` (decision, 2026-11-17). If it doesn't, the check falls back to the pool's MFA setting.
 - Tokens from cognito-local carry no `amr`, so local sign-in against the mock needs its own answer when the API requires it (ADR-0025, Consequences).
 
 ### Success criteria
 
-- [ ] Manually test part 2's enrolment and code steps against DEV
+- [ ] Manually test part 2's enrolment and code steps against staging
 
 ## What We're NOT Doing
 

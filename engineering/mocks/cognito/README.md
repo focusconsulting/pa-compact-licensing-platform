@@ -12,9 +12,9 @@ only flow the deployed app client allows
 ([ADR-0010](../../adrs/0010-local-sign-in-uses-password-auth.md)).
 
 The local pool requires no TOTP, because cognito-local cannot enrol an
-authenticator app at sign-in. To try SRP and TOTP, run `just up dev`
-from the repository root, which signs in with DEV's pool instead
-([ADR-0025](../../adrs/0025-local-totp-against-the-dev-pool.md)).
+authenticator app at sign-in. To try SRP and TOTP, run `just up staging`
+from the repository root, which signs in with staging's pool instead
+([ADR-0025](../../adrs/0025-local-totp-against-the-staging-pool.md)).
 
 ## Users
 

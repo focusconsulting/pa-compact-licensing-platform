@@ -4,7 +4,7 @@ status: proposed
 date: 2026-11-17
 ---
 
-# ADR-0025: Local TOTP Sign-in Against the DEV Pool
+# ADR-0025: Local TOTP Sign-in Against the Staging Pool
 
 ## Status
 
@@ -51,23 +51,23 @@ for an SRP sign-in has to be checked against the pool.
    the API, the Worker, and the client, overriding the `.env` files. The
    SDK then signs in with SRP and answers whatever MFA the pool requires.
    Everything else, the database included, stays local.
-3. **TOTP and SRP are tried by hand against DEV.** This is how a
-   developer checks a sign-in change before it reaches DEV, and how
-   SCRUM-104 checks that DEV's tokens carry `amr` before the API requires
-   it.
+3. **TOTP and SRP are tried by hand against staging.** This is how a
+   developer checks a sign-in change before it reaches staging, and how
+   SCRUM-104 checks that staging's tokens carry `amr` before the API
+   requires it.
 
 ## Pros and cons
 
-### Local mock by default, the DEV pool on request (chosen)
+### Local mock by default, the staging pool on request (chosen)
 
 - Good: the client is proved against Cognito itself, SRP included, which
-  ADR-0010 left untested before DEV.
+  ADR-0010 left untested before staging.
 - Good: no Cognito code of our own, and no new local service.
 - Good: the default local stack and CI keep needing no AWS account.
 - Bad: TOTP and SRP are not covered by CI; a regression shows up when a
-  developer tries `just up dev`, or on DEV.
-- Bad: it needs DEV credentials, and a user in DEV's pool whose email
-  matches a local user.
+  developer tries `just up staging`, or on staging.
+- Bad: it needs AWS credentials for staging, and a user in staging's pool
+  whose email matches a local user.
 
 ### A Cognito stand-in of our own
 
@@ -93,7 +93,7 @@ for an SRP sign-in has to be checked against the pool.
   its own: an exception to Principle IV, recorded in that part's ADR, or
   enrolled mock users and a stand-in that issues the claim.
 - A user who first signs in through the mock is linked to the mock's
-  `sub`, so the same email cannot then sign in from DEV's pool
+  `sub`, so the same email cannot then sign in from staging's pool
   ([ADR-0009](0009-route-authorization-and-change-context.md)).
   `just infra` resets the database, and with it the link.
 - The ADR-0010 consequence "SRP is not exercised locally" now reads "not
