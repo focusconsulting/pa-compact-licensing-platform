@@ -66,6 +66,11 @@ def ks_admin(client, route_db_session, members):
     return user.email
 
 
+@pytest.fixture
+def commission(client, route_db_session):
+    return _call(client, lambda: make_user(route_db_session, role='compact_admin')).email
+
+
 def _events(client, session, *types: EventType) -> list[str]:
     async def _get():
         statement = (
@@ -332,16 +337,18 @@ def test_saving_with_no_contact_when_there_is_none_changes_nothing(
 # The contacts directory
 
 
-def test_state_staff_see_every_member_state_s_contact(
-    client, auth_header, route_db_session, ks_admin
+def test_state_staff_and_the_commission_see_every_member_state_s_contact(
+    client, auth_header, route_db_session, ks_admin, commission
 ):
     client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
     staff = _call(client, lambda: make_user(route_db_session, role='state_staff', state_code='OK'))
 
-    response = client.get('/api/states/OK/member-contacts', headers=auth_header(staff.email))
+    for_state = client.get('/api/states/OK/member-contacts', headers=auth_header(staff.email))
+    for_commission = client.get('/api/commission/member-contacts', headers=auth_header(commission))
 
-    assert response.status_code == 200
-    assert response.json()['data'] == [
+    assert for_state.status_code == for_commission.status_code == 200
+    assert for_state.json()['data'] == for_commission.json()['data']
+    assert for_state.json()['data'] == [
         {
             'state_code': 'KS',
             'state_name': 'Kansas',
@@ -357,6 +364,134 @@ def test_a_pa_and_the_public_cannot_reach_the_contacts_directory(
     practitioner = _call(client, lambda: make_practitioner(route_db_session))
     pa = _call(client, lambda: route_db_session.get(User, practitioner.user_id)).email
 
-    path = '/api/states/KS/member-contacts'
-    assert client.get(path, headers=auth_header(pa)).status_code == 403
-    assert client.get(path).status_code == 401
+    for path in ('/api/states/KS/member-contacts', '/api/commission/member-contacts'):
+        assert client.get(path, headers=auth_header(pa)).status_code == 403
+        assert client.get(path).status_code == 401
+
+
+# The Commission
+
+
+def test_the_commission_fee_is_zero_until_set_and_lists_every_state(
+    client, auth_header, commission
+):
+    response = client.get('/api/commission/settings', headers=auth_header(commission))
+
+    data = response.json()['data']
+    assert data['compact_fee_cents'] == 0
+    assert len(data['states']) == 56
+
+
+def test_the_commission_saves_its_fee_once_per_change(
+    client, auth_header, route_db_session, commission
+):
+    headers = auth_header(commission)
+
+    first = client.put('/api/commission/fee', json={'amount_cents': 1000}, headers=headers)
+    client.put('/api/commission/fee', json={'amount_cents': 1000}, headers=headers)
+
+    assert first.json()['data']['compact_fee_cents'] == 1000
+    assert _events(client, route_db_session, EventType.COMPACT_FEE_SET) == ['compact.fee_set']
+    fees = _rows(client, route_db_session, select(Fee).where(col(Fee.state_code).is_(None)))
+    assert [(fee.fee_type, fee.amount_cents) for fee in fees] == [('privilege', 1000)]
+
+
+def test_the_commission_adds_a_member_and_makes_it_live(
+    client, auth_header, route_db_session, commission
+):
+    headers = auth_header(commission)
+    form = _FORM | {'member_effective_on': '2026-03-01'}
+
+    saved = client.put('/api/commission/states/NE', json=form, headers=headers)
+    live = client.post('/api/commission/states/NE/go-live', headers=headers)
+    again = client.post('/api/commission/states/NE/go-live', headers=headers)
+
+    assert saved.json()['data']['status']['is_member'] is True
+    assert saved.json()['data']['status']['member_effective_on'] == '2026-03-01'
+    assert live.json()['data']['status']['is_live'] is True
+    assert (again.status_code, again.json()['code']) == (409, 'INVALID_TRANSITION')
+    assert _events(
+        client, route_db_session, EventType.STATE_CONFIGURED, EventType.STATE_WENT_LIVE
+    ) == ['state.configured', 'state.went_live']
+    response = client.get('/api/commission/states/NE', headers=headers)
+    assert response.json()['data']['status']['is_live'] is True
+
+
+def test_the_commission_adds_a_member_before_the_state_sets_its_fee(
+    client, auth_header, route_db_session, commission
+):
+    form = _FORM | {'privilege_fee_cents': None, 'member_effective_on': '2026-03-01'}
+
+    response = client.put('/api/commission/states/NE', json=form, headers=auth_header(commission))
+
+    assert response.json()['data']['privilege_fee_cents'] is None
+    assert _rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'NE')) == []
+
+
+def test_a_state_that_is_not_a_member_cannot_go_live(client, auth_header, commission):
+    response = client.post('/api/commission/states/NE/go-live', headers=auth_header(commission))
+
+    assert (response.status_code, response.json()['code']) == (409, 'INVALID_TRANSITION')
+
+
+@pytest.mark.parametrize(
+    ('state', 'membership', 'message'),
+    [
+        ('KS', {'member_effective_on': None}, 'Kansas is live, so it stays a member'),
+        (
+            'NE',
+            {'member_effective_on': '2026-03-01', 'accepts_sql_applications': True},
+            'Nebraska must be live before it accepts applications to join',
+        ),
+    ],
+    ids=['live_state_stays_a_member', 'accepts_applications_only_once_live'],
+)
+def test_the_commission_cannot_set_a_standing_the_compact_does_not_allow(
+    client, auth_header, members, commission, state, membership, message
+):
+    response = client.put(
+        f'/api/commission/states/{state}', json=_FORM | membership, headers=auth_header(commission)
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {'code': 'INVALID_TRANSITION', 'details': [message]}
+
+
+def test_the_note_goes_once_a_state_accepts_applications_to_join(
+    client, auth_header, members, commission
+):
+    headers = auth_header(commission)
+    standing = {'member_effective_on': '2026-01-01', 'accepts_sql_applications': False}
+    not_yet = client.put(
+        '/api/commission/states/KS',
+        json=_FORM | standing | {'sql_applications_note': 'Background check not in place'},
+        headers=headers,
+    )
+
+    accepting = client.put(
+        '/api/commission/states/KS',
+        json=_FORM | standing | {'accepts_sql_applications': True, 'sql_applications_note': 'x'},
+        headers=headers,
+    )
+
+    assert not_yet.json()['data']['status']['sql_applications_note'] == (
+        'Background check not in place'
+    )
+    assert accepting.json()['data']['status']['accepts_sql_applications'] is True
+    assert accepting.json()['data']['status']['sql_applications_note'] is None
+
+
+def test_an_unknown_state_is_not_found(client, auth_header, commission):
+    response = client.get('/api/commission/states/ZZ', headers=auth_header(commission))
+
+    assert (response.status_code, response.json()['code']) == (404, 'NOT_FOUND')
+
+
+def test_state_staff_cannot_use_the_commission_s_settings(client, auth_header, ks_admin):
+    headers = auth_header(ks_admin)
+
+    assert client.get('/api/commission/settings', headers=headers).status_code == 403
+    assert (
+        client.put('/api/commission/fee', json={'amount_cents': 0}, headers=headers).status_code
+        == 403
+    )

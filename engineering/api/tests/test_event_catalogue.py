@@ -14,6 +14,8 @@ _CONSUMED_ELSEWHERE = {
     EventType.DOCUMENT_UPLOADED: 'history only',
     EventType.DOCUMENT_SCANNED: 'history only',
     EventType.STATE_CONFIGURED: 'history only',
+    EventType.STATE_WENT_LIVE: 'history only',
+    EventType.COMPACT_FEE_SET: 'history only',
 }
 
 

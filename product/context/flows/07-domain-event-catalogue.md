@@ -48,7 +48,9 @@ The producer writes the event in the same transaction as the change (transaction
 | `adverse_action.reported` / `.lifted` | A-02 | cascade; notify PA, all states with QL/privilege, Commission [R5 §5.6(b)]; metrics (reporting timeliness) |
 | `sii.flagged` / `.closed` | A-02 | notify states with QL/privilege only — never the PA [ML §8.C] |
 | `document.uploaded` / `.scanned` | F-12 | history only; D-01 lists documents |
-| `state.configured` | S-01 (a state's settings, contacts, or fee changed) | history only |
+| `state.configured` | S-01 (a state's settings, contacts, fee, or membership changed) | history only |
+| `state.went_live` | S-01 (the Commission made a state live) | history only |
+| `compact.fee_set` | S-01 (the Commission's fee per privilege changed) | history only |
 
 Every producer above also writes a history row; history is the consumer that makes the record "include all changes" (R5 §5.3(e)) and feeds the dashboard timelines (L-04, D-01), which are rendered from history rows, not from stored events.
 

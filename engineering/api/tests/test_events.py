@@ -49,6 +49,8 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'document.uploaded',
         'document.scanned',
         'state.configured',
+        'state.went_live',
+        'compact.fee_set',
     }
 )
 # Types removed from EventType through the two-release process in the platform contract.
