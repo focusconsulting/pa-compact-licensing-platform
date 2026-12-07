@@ -229,7 +229,7 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 | Column | Type | Meaning |
 |---|---|---|
 | `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first. Linked by `record_license` on an exact, unique match, or by the state of qualifying license when it verifies the license. Never moves to another practitioner |
-| `state_code`, `license_number` | FK `states`, TEXT | Unique together |
+| `state_code`, `license_number` | FK `states`, TEXT | Unique together. Assumes one PA licensing board per state; a state with two boards could reuse a number |
 | `state_reported_status` | TEXT CHECK | `active`, `expired`, `lapsed`, `inactive`, `terminated`; reinstatement returns to `active` |
 | `status_effective_on` | DATE | When the reported status took effect |
 | `issued_on`, `expires_on` | DATE | `issued_on` ≤ `expires_on` |

@@ -37,6 +37,7 @@ Defaults taken without a separate decision:
 - **Practice requirements are a URL or one document, never both.** `states` gains `practice_requirements_document_id`, with a CHECK that at most one is set.
 - **Commission recipients come from `state_contacts` rows with no state,** using the same purposes as states. `COMMISSION_OPS_EMAIL` stays as the fallback while the Commission has no row for a purpose.
 - **A state's attestation for a proof has the code `<requirement>_<state>`, such as `jurisprudence_ks`.** The attestations primary key is `(code, version)`, so each state needs its own code.
+- **One PA licensing board per state (agreed 2026-12-07).** The model legislation allows several (ML §2.L), and Question Tracker Q44 asks how to support them. Q44 is open and may be post-MVP, so licenses stay keyed by state and nothing here names a board. SCRUM-230 picks it up if Q44 lands in scope.
 
 ## Constitution Check
 
@@ -204,4 +205,5 @@ None in this PR. The SCRUM-115 migration is additive: nullable columns, a looser
 
 ## Follow-ups (Jira, linked to SCRUM-114)
 
-- Unlink or relink a license that was linked to the wrong PA (Relates SCRUM-116).
+- SCRUM-226: let state staff correct a license linked to the wrong PA (Relates SCRUM-116).
+- SCRUM-230: support a state with more than one PA licensing board, once Question Tracker Q44 is answered.
