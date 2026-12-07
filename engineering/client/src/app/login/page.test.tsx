@@ -53,7 +53,7 @@ describe("LoginPage", () => {
     await user.type(document.getElementById("password")!, "password123");
     await user.click(screen.getByRole("button", { name: /Sign in/i }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 
   it("shows set-password form when newPasswordRequired", async () => {
@@ -150,7 +150,7 @@ describe("LoginPage", () => {
     );
     await user.click(screen.getByRole("button", { name: /Set password/i }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 
   it("shows error when password change fails", async () => {
@@ -279,7 +279,7 @@ describe("LoginPage", () => {
       await user.click(screen.getByRole("button", { name: /Continue/i }));
     }
 
-    it("answers a TOTP challenge and redirects home", async () => {
+    it("answers a TOTP challenge and goes to the dashboard", async () => {
       const cognitoUser = {};
       const { user } = await signInTo({
         type: "totpRequired",
@@ -292,7 +292,7 @@ describe("LoginPage", () => {
       });
       await enterCode(user);
 
-      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
       expect(mockAnswerTotp).toHaveBeenCalledWith(cognitoUser, "123456");
     });
 
@@ -326,7 +326,7 @@ describe("LoginPage", () => {
       );
       await enterCode(user);
 
-      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
       expect(mockVerifyTotpSetup).toHaveBeenCalledWith(cognitoUser, "123456");
     });
 
@@ -381,6 +381,87 @@ describe("LoginPage", () => {
       expect(await screen.findByText("Code not accepted")).toBeInTheDocument();
     });
 
+    const expired = Object.assign(new Error("Invalid session for the user."), {
+      code: "NotAuthorizedException",
+    });
+
+    it("sends the user back to sign in when the session has expired", async () => {
+      const { user } = await signInTo({
+        type: "totpSetupRequired",
+        user: {},
+        secret: SECRET,
+      });
+      mockVerifyTotpSetup.mockRejectedValue(expired);
+
+      await enterCode(user);
+
+      expect(
+        await screen.findByText("Your sign-in timed out. Sign in again."),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /Sign in/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("textbox", { name: /Email address/i }),
+      ).toHaveValue("kim@example.com");
+      expect(document.getElementById("password")).toHaveValue("");
+    });
+
+    it("sends the user back to sign in when the session expires while setting a password", async () => {
+      const { user } = await signInTo({
+        type: "newPasswordRequired",
+        user: {},
+        userAttributes: {},
+      });
+      mockCompleteNewPassword.mockRejectedValue(expired);
+
+      await user.type(
+        await screen.findByLabelText(/New password/),
+        "NewPass123!",
+      );
+      await user.type(
+        screen.getByLabelText(/Confirm new password/),
+        "NewPass123!",
+      );
+      await user.click(screen.getByRole("button", { name: /Set password/i }));
+
+      expect(
+        await screen.findByText("Your sign-in timed out. Sign in again."),
+      ).toBeInTheDocument();
+    });
+
+    it("starts over from the code step", async () => {
+      const { user } = await signInTo({ type: "totpRequired", user: {} });
+      mockAnswerTotp.mockRejectedValue(new Error("Invalid code received"));
+      await enterCode(user);
+      await screen.findByText(/Invalid code received/i);
+
+      await user.click(screen.getByRole("button", { name: /Start over/i }));
+
+      expect(
+        screen.getByRole("heading", { name: /Sign in/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Invalid code received/i),
+      ).not.toBeInTheDocument();
+    });
+
+    it("starts over from the set-password step", async () => {
+      const { user } = await signInTo({
+        type: "newPasswordRequired",
+        user: {},
+        userAttributes: {},
+      });
+
+      await user.click(
+        await screen.findByRole("button", { name: /Start over/i }),
+      );
+
+      expect(
+        screen.getByRole("heading", { name: /Sign in/i }),
+      ).toBeInTheDocument();
+    });
+
     it("has no axe violations on the setup step", async () => {
       const { container } = await signInTo({
         type: "totpSetupRequired",
@@ -393,5 +474,61 @@ describe("LoginPage", () => {
 
       await expectNoAxeViolations(container);
     });
+  });
+});
+
+describe("LoginPage, in a build that sets the local password", () => {
+  /**
+   * Imports the page afresh with the password set, because the page decides whether to
+   * list the seeded users when its module loads.
+   */
+  async function renderDevPage() {
+    vi.stubEnv("NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD", "Local-Passw0rd!");
+    vi.resetModules();
+    vi.doMock("src/lib/devSignIns", () => ({
+      listMockUsers: () => Promise.resolve(["avery.active@demo.example"]),
+    }));
+    const auth = await import("src/contexts/AuthContext");
+    vi.mocked(auth.useAuth).mockReturnValue({
+      signIn: mockSignIn,
+      completeNewPassword: mockCompleteNewPassword,
+      verifyTotpSetup: mockVerifyTotpSetup,
+      answerTotp: mockAnswerTotp,
+      signOut: vi.fn(),
+      isLoading: false,
+      idToken: null,
+      email: null,
+    } as ReturnType<typeof useAuth>);
+    const { default: DevLoginPage } = await import("./page");
+    const view = render(<DevLoginPage />);
+    vi.unstubAllEnvs();
+    return view;
+  }
+
+  it("signs in as a seeded user in one click, showing what it tried", async () => {
+    mockSignIn.mockResolvedValue({ type: "success", session: {} });
+    await renderDevPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "avery.active@demo.example" }),
+    );
+
+    expect(mockSignIn).toHaveBeenCalledWith(
+      "avery.active@demo.example",
+      "Local-Passw0rd!",
+    );
+    expect(screen.getByRole("textbox", { name: /Email address/i })).toHaveValue(
+      "avery.active@demo.example",
+    );
+    expect(document.getElementById("password")).toHaveValue("Local-Passw0rd!");
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
+  });
+});
+
+describe("LoginPage, in a build for a deployed environment", () => {
+  it("has no list of seeded users", () => {
+    render(<LoginPage />);
+
+    expect(screen.queryByText("Seeded users")).toBeNull();
   });
 });

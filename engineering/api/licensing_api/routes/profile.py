@@ -1,12 +1,12 @@
 """The PA's own profile: the parts of the uniform data set the application's first step collects (Rule 4 §4.3(c)).
 
-Each change writes history and ``practitioner.profile_changed``, and records the PA as the
-group's ``entered_by``; a state's verification stamp stays.
+Each change writes history and the ``practitioner.profile_changed`` event, and records that
+the PA entered the group of fields that changed; a state's verification of that group stays.
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -44,8 +44,9 @@ _GROUPS = {
     'certification': ('nccpa_certification_number',),
 }
 
-# Once a state stamps these groups, only it changes them; the PA keeps changing their address
-# (Rule 4 §4.3(c) is the state's to verify and submit, §4.3(e) has the PA report address changes).
+# Once a state has verified these groups, only the state changes them. The PA can still change
+# their address: under Rule 4 §4.3(c) the state verifies and submits the data, and under §4.3(e)
+# the PA reports address changes.
 _FIXED_ONCE_VERIFIED = {
     'identity': ('date_of_birth', 'other_names'),
     'certification': ('nccpa_certification_number',),
@@ -87,6 +88,13 @@ _RESIDENCE_EXAMPLE = {
 }
 
 
+class Verification(BaseModel):
+    """The state that verified a field, and when."""
+
+    state_code: str
+    verified_at: datetime
+
+
 class ProfileOut(BaseModel):
     """The profile fields the application's first step shows. ``residence`` is null until the PA enters one."""
 
@@ -98,7 +106,12 @@ class ProfileOut(BaseModel):
             residence=_RESIDENCE_EXAMPLE,
             nccpa_certification_number='1234567',
             other_names=[],
-            verified_fields=['date_of_birth', 'other_names', 'nccpa_certification_number'],
+            verified={
+                'nccpa_certification_number': {
+                    'state_code': 'KS',
+                    'verified_at': '2026-10-20T15:00:00Z',
+                }
+            },
         )
     )
 
@@ -108,8 +121,8 @@ class ProfileOut(BaseModel):
     residence: Residence | None
     nccpa_certification_number: str | None
     other_names: list[OtherName]
-    # Fields a state has verified; changing one is `409 VERIFIED_BY_STATE`.
-    verified_fields: list[str]
+    # Each field a state has verified; changing one is `409 VERIFIED_BY_STATE`.
+    verified: dict[str, Verification]
 
 
 class ProfileUpdate(BaseModel):
@@ -146,7 +159,7 @@ async def get_my_profile(
     name='Save my profile',
     description=(
         'Changes your date of birth, residence address, NCCPA certification number, or other names. '
-        'Once your state has verified a field it is listed in `verified_fields`, and only the state '
+        'Once your state has verified a field it is listed in `verified`, and only the state '
         'changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still '
         'empty can be filled in. Your address stays yours to change, in the US only.'
     ),
@@ -178,20 +191,23 @@ async def save_my_profile(
     if names_changed:
         practitioner.identity_entered_by = ctx.user_id
     practitioner.updated_by = ctx.user_id
-    recorded = await history.write(session, ctx, practitioner, before=before)
+    recorded = await history.write_history(session, ctx, practitioner, before=before)
     if recorded is not None or names_changed:
         await emit(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
     await session.commit()
     return Data(data=await _out(session, practitioner))
 
 
-def _verified_fields(practitioner: Practitioner) -> list[str]:
-    return [
-        field
+def _verifications(practitioner: Practitioner) -> dict[str, Verification]:
+    return {
+        field: Verification(
+            state_code=getattr(practitioner, f'{group}_verified_by_state'),
+            verified_at=getattr(practitioner, f'{group}_verified_at'),
+        )
         for group, fields in _FIXED_ONCE_VERIFIED.items()
         if getattr(practitioner, f'{group}_verified_at') is not None
         for field in fields
-    ]
+    }
 
 
 async def _changes_to_verified(
@@ -200,10 +216,10 @@ async def _changes_to_verified(
     """The verified fields ``body`` would change.
 
     Sending a verified field's current value is not a change, and filling in one that is empty is
-    allowed: a state's import can stamp a group before every field in it is known.
+    allowed: a state's import can mark a group verified before every field in it is known.
     """
     changed = []
-    for field in _verified_fields(practitioner):
+    for field in _verifications(practitioner):
         if field not in body.model_fields_set:
             continue
         if field == 'other_names':
@@ -248,7 +264,7 @@ async def _replace_other_names(
             snapshot = history.snapshot(name)
             name.removed_at = utc_now()
             name.updated_by = ctx.user_id
-            await history.write(session, ctx, name, before=snapshot)
+            await history.write_history(session, ctx, name, before=snapshot)
             changed = True
     for name in wanted:
         if _key(name) not in kept_keys:
@@ -259,7 +275,7 @@ async def _replace_other_names(
                 **name.model_dump(),
             )
             session.add(row)
-            await history.write(session, ctx, row, before=None)
+            await history.write_history(session, ctx, row, before=None)
             changed = True
     return changed
 
@@ -284,5 +300,5 @@ async def _out(session: AsyncSession, practitioner: Practitioner) -> ProfileOut:
         residence=residence,
         nccpa_certification_number=practitioner.nccpa_certification_number,
         other_names=[OtherName.model_validate(n, from_attributes=True) for n in names],
-        verified_fields=_verified_fields(practitioner),
+        verified=_verifications(practitioner),
     )

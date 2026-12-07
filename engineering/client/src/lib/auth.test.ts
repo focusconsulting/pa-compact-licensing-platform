@@ -8,6 +8,7 @@ import {
   verifyTotpSetup,
   answerTotp,
   totpUri,
+  isSessionExpired,
   signOut,
   getCurrentSession,
 } from "./auth";
@@ -340,6 +341,23 @@ describe("totpUri", () => {
       "otpauth://totp/PA%20Compact%20Data%20System%3Akim%40example.com" +
         "?secret=JBSWY3DPEHPK3PXP&issuer=PA%20Compact%20Data%20System",
     );
+  });
+});
+
+describe("isSessionExpired", () => {
+  it("recognises Cognito's NotAuthorizedException", () => {
+    const err = Object.assign(new Error("Invalid session for the user."), {
+      code: "NotAuthorizedException",
+    });
+    expect(isSessionExpired(err)).toBe(true);
+  });
+
+  it("ignores other errors", () => {
+    const mismatch = Object.assign(new Error("Code mismatch"), {
+      code: "CodeMismatchException",
+    });
+    expect(isSessionExpired(mismatch)).toBe(false);
+    expect(isSessionExpired("network down")).toBe(false);
   });
 });
 

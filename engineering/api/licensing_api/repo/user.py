@@ -18,7 +18,7 @@ class User(SQLModel, table=True):
     """A person who can sign in, or the system user that workers and jobs write as.
 
     ``permissions`` maps a state code to the permissions held there, for example
-    ``{"KS": ["write", "read_private"]}`` (D5).
+    ``{"KS": ["write", "read_private"]}``.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -30,6 +30,7 @@ class User(SQLModel, table=True):
     given_name: str | None
     family_name: str | None
     role: str
+    # The state a staff member works for; None for a PA and for Commission users.
     # users and states reference each other (states.created_by); use_alter breaks the cycle
     # so SQLAlchemy can still order inserts.
     state_code: str | None = Field(

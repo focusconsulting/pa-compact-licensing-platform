@@ -15,15 +15,22 @@ from pydantic import TypeAdapter
 from licensing_api.__main__ import app
 from licensing_api.repo.participation_application import ApplicationStatus
 from licensing_api.repo.privilege_request import PrivilegeRequestStatus
-from licensing_api.repo.status import LicenseComputedStatus, PrivilegeComputedStatus
+from licensing_api.repo.status import (
+    LicenseComputedStatus,
+    PrivilegeComputedStatus,
+    PublicPrivilegeStatus,
+)
 
 DOCUMENT = Path(__file__).parents[1] / 'openapi.json'
-# A route that returns one of these emits the same schema under the same name.
+# The status enums the client labels. Each is added to the document even when no route returns
+# it yet. When a route does return one, FastAPI emits the same schema under the same name, so
+# nothing is duplicated.
 STATUS_ENUMS = (
     ApplicationStatus,
     PrivilegeRequestStatus,
     PrivilegeComputedStatus,
     LicenseComputedStatus,
+    PublicPrivilegeStatus,
 )
 
 

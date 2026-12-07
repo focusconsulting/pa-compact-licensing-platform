@@ -1,4 +1,4 @@
-"""Every /api route declares who may call it (ADR-0009) and sits in a persona namespace whose rule it meets (backlog D3)."""
+"""Every /api route declares who may call it (ADR-0009) and sits in a persona namespace whose rule it meets."""
 
 from collections.abc import Callable, Sequence
 from typing import Annotated

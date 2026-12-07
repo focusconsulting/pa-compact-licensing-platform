@@ -1,7 +1,7 @@
 name: Pause or resume
 
-# `just pause <env>` or `just resume <env>` (engineering/infrastructure/justfile), through
-# the environment's GitHub Environment and its apply role, as deploy.yml does. It shares
+# Runs `just pause <env>` or `just resume <env>` (engineering/infrastructure/justfile) in
+# the environment's GitHub Environment, with its apply role, as deploy.yml does. It shares
 # deploy.yml's concurrency group, so a pause never runs alongside a deploy.
 on:
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
         with:
           just-version: ${{ steps.versions.outputs.just }}
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}

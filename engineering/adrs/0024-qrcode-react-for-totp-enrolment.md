@@ -4,7 +4,7 @@ status: proposed
 date: 2026-11-17
 ---
 
-# ADR-0021: qrcode.react for TOTP Enrolment
+# ADR-0024: qrcode.react for TOTP Enrolment
 
 ## Status
 

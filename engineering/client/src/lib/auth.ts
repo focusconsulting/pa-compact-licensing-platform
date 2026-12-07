@@ -140,6 +140,17 @@ export function totpUri(email: string, secret: string): string {
   return `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}`;
 }
 
+/**
+ * Whether answering a challenge failed because Cognito's sign-in session
+ * lapsed (three minutes by default), so the user must sign in again.
+ */
+export function isSessionExpired(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    (err as Error & { code?: string }).code === "NotAuthorizedException"
+  );
+}
+
 /** Signs the current user out on this device, clearing the stored session. */
 export function signOut(): void {
   getUserPool().getCurrentUser()?.signOut();

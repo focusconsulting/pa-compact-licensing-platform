@@ -1,7 +1,7 @@
-"""A PA's participation applications: the wizard's draft, attestations, submit, and withdraw (FLOW-01 Phase 1).
+"""A PA's participation applications: the wizard's draft, attestations, submit, and withdraw.
 
-A draft is the PA's working copy. History starts when the SQL receives the application:
-submit and resubmit each record the whole application as sent (platform contract).
+A draft is the PA's working copy. History starts when the PA's state of qualifying license (SQL)
+receives the application: submit and resubmit each record the whole application as sent.
 """
 
 from __future__ import annotations
@@ -17,8 +17,10 @@ from sqlmodel import col, select
 
 from licensing_api.consts import StateCode
 from licensing_api.context import ChangeContext, change_context
+from licensing_api.days import reference_time_zone
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode
+from licensing_api.information_request import latest_request, resubmit_by
 from licensing_api.permissions import Permission, require
 from licensing_api.practitioners import own_practitioner_id
 from licensing_api.repo.application_transition import InvalidTransitionError, move
@@ -31,8 +33,9 @@ from licensing_api.repo.attestation import (
 )
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
-from licensing_api.repo.document_owner import attach
+from licensing_api.repo.document_owner import attach_document_to_owner
 from licensing_api.repo.domain_event import EventType
+from licensing_api.repo.history import ParticipationApplicationHistory
 from licensing_api.repo.participation_application import (
     OPEN_APPLICATION_STATUSES,
     ApplicationKind,
@@ -68,7 +71,13 @@ class AcceptedAttestation(BaseModel):
 
 
 class ApplicationOut(BaseModel):
-    """A participation application as its PA sees it. ``request_note`` is the SQL's latest request for information."""
+    """A participation application as its PA sees it.
+
+    ``request_note`` is the SQL's latest request for information, and ``response_note`` the PA's reply.
+    While the application waits on information, ``requested_at`` says when the SQL asked,
+    ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
+    holds only what the PA accepted since the request reached them.
+    """
 
     model_config = ConfigDict(
         from_attributes=True,
@@ -82,6 +91,9 @@ class ApplicationOut(BaseModel):
             claimed_license_expires_on=date(2027, 12, 31),
             opened_at=None,
             request_note=None,
+            response_note=None,
+            requested_at=None,
+            resubmit_by=None,
             withdrawn_at=None,
             sworn_at=None,
             attestations=[],
@@ -97,6 +109,9 @@ class ApplicationOut(BaseModel):
     claimed_license_expires_on: date | None
     opened_at: datetime | None
     request_note: str | None
+    response_note: str | None
+    requested_at: datetime | None
+    resubmit_by: date | None
     withdrawn_at: datetime | None
     sworn_at: datetime | None
     attestations: list[AcceptedAttestation]
@@ -112,7 +127,10 @@ class ApplicationCreate(BaseModel):
 
 
 class ApplicationUpdate(BaseModel):
-    """The fields a wizard step saves. Omitted fields keep their value; ``sql_state_code`` changes only in a draft."""
+    """The fields a wizard step saves. Omitted fields keep their value.
+
+    ``sql_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.
+    """
 
     model_config = ConfigDict(
         extra='forbid',
@@ -126,6 +144,9 @@ class ApplicationUpdate(BaseModel):
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)] | None
     ) = None
     claimed_license_expires_on: date | None = None
+    response_note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] | None
+    ) = None
 
 
 class AttestationAccept(BaseModel):
@@ -140,7 +161,7 @@ class AttestationAccept(BaseModel):
 
 
 class ApplicationSubmit(BaseModel):
-    """The sworn statement (Q-06), and the PA's unattached uploads to send with the application."""
+    """The sworn statement, and the PA's unattached uploads to send with the application."""
 
     model_config = ConfigDict(
         extra='forbid',
@@ -199,8 +220,8 @@ async def start_my_application(
             409, ErrorCode.ApplicationOpen, ['Continue the application you already started']
         )
     if ApplicationStatus.ELIGIBLE in statuses:
-        # Not only left out of v1: the rules for changing the state of qualifying license are
-        # incomplete (TENSION-02), and approving a new one ends the PA's privileges (Rule 3 §3.6(d)).
+        # Changing the state of qualifying license is not offered: the rules for it are
+        # incomplete, and approving a new state ends the PA's privileges (Rule 3 §3.6(d)).
         raise AppError(409, ErrorCode.AlreadyEligible, ['Contact PA Compact to change your state'])
     await _require_state_is_active(session, body.sql_state_code)
     application = ParticipationApplication(
@@ -230,7 +251,8 @@ async def get_my_application(
     name='Save my application',
     description=(
         "Saves a wizard step's answers while the application is a draft or waiting on information. "
-        '`409 INVALID_TRANSITION` otherwise, or when changing the state after submitting.'
+        '`409 INVALID_TRANSITION` otherwise, when changing the state after submitting, or when replying '
+        'to a request the SQL has not made.'
     ),
 )
 async def save_my_application(
@@ -240,7 +262,7 @@ async def save_my_application(
     ctx: Annotated[ChangeContext, Depends(change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[ApplicationOut]:
-    """No history: the next submit or resubmit records the application as sent."""
+    """Saving writes no history: the next submit or resubmit records the application as sent."""
     application = await _find(session, caller, application_id, for_update=True)
     _require_editable(application)
     changes = body.model_dump(exclude_unset=True)
@@ -252,6 +274,12 @@ async def save_my_application(
                 ['The state cannot change once the SQL has the application'],
             )
         await _require_state_is_active(session, changes['sql_state_code'])
+    if 'response_note' in changes:
+        if application.status != ApplicationStatus.INFO_REQUESTED:
+            raise AppError(
+                409, ErrorCode.InvalidTransition, ['Only a request for information takes a reply']
+            )
+        changes['response_note'] = changes['response_note'] or None
     for name, value in changes.items():
         setattr(application, name, value)
     application.updated_by = ctx.user_id
@@ -265,7 +293,8 @@ async def save_my_application(
     name='Accept an attestation',
     description=(
         'Records that you accepted this version of an attestation. `409 ATTESTATIONS_OUT_OF_DATE` when a newer '
-        'version exists: read it and accept that one.'
+        'version exists: read it and accept that one. After a request for information, accept each one '
+        'again to resubmit.'
     ),
 )
 async def accept_attestation(
@@ -289,7 +318,9 @@ async def accept_attestation(
     )
     if latest != body.version:
         raise AppError(409, ErrorCode.AttestationsOutOfDate, [body.code])
-    await accept_participation(session, ctx, _id(application), attestation)
+    await accept_participation(
+        session, ctx, _id(application), attestation, since=await _since(session, application)
+    )
     await session.commit()
     return Data(data=await _out(session, application))
 
@@ -300,9 +331,10 @@ async def accept_attestation(
     description=(
         'Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one '
         'transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or '
-        '`409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`), `404` for a document '
-        'that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is '
-        'not finished or not clean (the file names are in `details`).'
+        '`409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each '
+        'accepted since the request), `404` for a document that is not your unattached upload, and '
+        '`409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file '
+        'names are in `details`).'
     ),
 )
 async def submit_my_application(
@@ -322,7 +354,9 @@ async def submit_my_application(
             [f'An application that is {application.status} cannot be submitted'],
         )
     await _require_state_is_active(session, application.sql_state_code)
-    stale = await out_of_date_codes(session, _id(application))
+    stale = await out_of_date_codes(
+        session, _id(application), since=await _since(session, application)
+    )
     if stale:
         raise AppError(409, ErrorCode.AttestationsOutOfDate, list(stale))
     documents = await _unattached_uploads(session, caller, body.document_ids)
@@ -333,7 +367,7 @@ async def submit_my_application(
     event = EventType.APPLICATION_RESUBMITTED if resubmitting else EventType.APPLICATION_SUBMITTED
     await move(session, ctx, application, ApplicationStatus.SUBMITTED, event, **fields)
     for document in documents:
-        await attach(
+        await attach_document_to_owner(
             session,
             ctx,
             document,
@@ -403,6 +437,23 @@ async def _find(
     return application
 
 
+async def _request(
+    session: AsyncSession, application: ParticipationApplication
+) -> ParticipationApplicationHistory | None:
+    if application.status != ApplicationStatus.INFO_REQUESTED:
+        return None
+    return await latest_request(session, _id(application))
+
+
+async def _since(session: AsyncSession, application: ParticipationApplication) -> datetime | None:
+    """Acceptances recorded before the SQL's latest request was recorded don't count toward resubmitting.
+
+    Not when the request took effect: a backdated request would let earlier acceptances count.
+    """
+    request = await _request(session, application)
+    return request.changed_at if request else None
+
+
 def _require_editable(application: ParticipationApplication) -> None:
     if application.status not in _EDITABLE:
         raise AppError(
@@ -439,14 +490,17 @@ async def _unattached_uploads(
 
 
 async def _out(session: AsyncSession, application: ParticipationApplication) -> ApplicationOut:
+    request = await _request(session, application)
+    statement = select(ParticipationApplicationAttestation).where(
+        col(ParticipationApplicationAttestation.participation_application_id) == application.id
+    )
+    if request is not None:
+        statement = statement.where(
+            col(ParticipationApplicationAttestation.accepted_at) > request.changed_at
+        )
     accepted = (
         await session.scalars(
-            select(ParticipationApplicationAttestation)
-            .where(
-                col(ParticipationApplicationAttestation.participation_application_id)
-                == application.id
-            )
-            .order_by(
+            statement.order_by(
                 col(ParticipationApplicationAttestation.attestation_code),
                 col(ParticipationApplicationAttestation.attestation_version),
             )
@@ -463,9 +517,14 @@ async def _out(session: AsyncSession, application: ParticipationApplication) -> 
             .order_by(col(Document.created_at), col(Document.id))
         )
     ).all()
+    waiting = application.status == ApplicationStatus.INFO_REQUESTED
     return ApplicationOut.model_validate(
         {
             **application.model_dump(),
+            'requested_at': request.took_effect_at if request else None,
+            'resubmit_by': resubmit_by(application.opened_at, await reference_time_zone(session))
+            if waiting and application.opened_at
+            else None,
             'attestations': [
                 AcceptedAttestation(
                     code=row.attestation_code,

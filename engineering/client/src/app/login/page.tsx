@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Alert,
@@ -13,7 +13,15 @@ import {
 } from "@trussworks/react-uswds";
 import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "src/contexts/AuthContext";
-import { SignInResult, totpUri } from "src/lib/auth";
+import { SignInResult, isSessionExpired, totpUri } from "src/lib/auth";
+
+// The local Cognito mock's shared password. A build for a deployed environment
+// leaves it empty, so that build contains neither the list of seeded users to sign in
+// as nor the module that draws it (ADR-0020).
+const DEV_PASSWORD = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD;
+const DevSignIns = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD
+  ? lazy(() => import("src/components/DevSignIns"))
+  : null;
 
 type Challenge = Exclude<SignInResult, { type: "success" }>;
 type TotpChallenge = Extract<
@@ -24,10 +32,20 @@ type TotpChallenge = Extract<
 function ErrorAlert({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <Alert type="error" slim>
+    <Alert type="error" slim className="margin-bottom-3">
       <AlertHeading level="h2">Error</AlertHeading>
       <AlertText>{error}</AlertText>
     </Alert>
+  );
+}
+
+function StartOver({ onClick }: { onClick: () => void }) {
+  return (
+    <p className="margin-top-3">
+      <Button type="button" unstyled onClick={onClick}>
+        Start over
+      </Button>
+    </p>
   );
 }
 
@@ -52,7 +70,7 @@ export default function LoginPage() {
 
   function proceed(result: SignInResult) {
     if (result.type === "success") {
-      router.push("/");
+      router.push("/dashboard");
     } else {
       setChallenge(result);
     }
@@ -70,12 +88,47 @@ export default function LoginPage() {
     }
   }
 
-  const handleSignIn = (e: React.FormEvent) => {
-    e.preventDefault();
-    return submit(
-      async () => proceed(await signIn(email, password)),
+  // Back to the sign-in form, keeping the email.
+  function startOver(message: string | null) {
+    setChallenge(null);
+    setPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setCode("");
+    setError(message);
+  }
+
+  // Each challenge lives in Cognito's sign-in session; once that lapses, no
+  // answer can succeed, so the user is sent back to sign in again.
+  const answerChallenge = (
+    action: () => Promise<void>,
+    fallbackError: string,
+  ) =>
+    submit(async () => {
+      try {
+        await action();
+      } catch (err: unknown) {
+        if (!isSessionExpired(err)) throw err;
+        startOver("Your sign-in timed out. Sign in again.");
+      }
+    }, fallbackError);
+
+  const signInWith = (as: string, withPassword: string) =>
+    submit(
+      async () => proceed(await signIn(as, withPassword)),
       "Sign in failed",
     );
+
+  const handleSignIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    return signInWith(email, password);
+  };
+
+  // Fills the form as well as submitting, so a failure leaves what was tried.
+  const signInAs = (seeded: string) => {
+    setEmail(seeded);
+    setPassword(DEV_PASSWORD as string);
+    void signInWith(seeded, DEV_PASSWORD as string);
   };
 
   function handleNewPassword(
@@ -87,7 +140,7 @@ export default function LoginPage() {
       setError("Passwords do not match");
       return undefined;
     }
-    return submit(
+    return answerChallenge(
       async () =>
         proceed(
           await completeNewPassword(
@@ -102,13 +155,13 @@ export default function LoginPage() {
 
   function handleCode(e: React.FormEvent, pending: TotpChallenge) {
     e.preventDefault();
-    return submit(async () => {
+    return answerChallenge(async () => {
       if (pending.type === "totpSetupRequired") {
         await verifyTotpSetup(pending.user, code);
       } else {
         await answerTotp(pending.user, code);
       }
-      router.push("/");
+      router.push("/dashboard");
     }, "Code not accepted");
   }
 
@@ -116,32 +169,43 @@ export default function LoginPage() {
     return (
       <div className="usa-section">
         <div className="grid-container">
-          <h1>Set a new password</h1>
-          <p>You must set a new password before continuing.</p>
-          <ErrorAlert error={error} />
-          <Form onSubmit={(e) => handleNewPassword(e, challenge)}>
-            <Label htmlFor="new-password">New password</Label>
-            <TextInput
-              id="new-password"
-              name="new-password"
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-            />
-            <Label htmlFor="confirm-password">Confirm new password</Label>
-            <TextInput
-              id="confirm-password"
-              name="confirm-password"
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-            />
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Saving…" : "Set password"}
-            </Button>
-          </Form>
+          <div className="grid-row">
+            <div className="grid-col-12 tablet:grid-col-8 desktop:grid-col-6">
+              <h1 className="margin-top-0 margin-bottom-2">
+                Set a new password
+              </h1>
+              <p>You must set a new password before continuing.</p>
+              <ErrorAlert error={error} />
+              <Form onSubmit={(e) => handleNewPassword(e, challenge)}>
+                <Label htmlFor="new-password">New password</Label>
+                <TextInput
+                  id="new-password"
+                  name="new-password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                />
+                <Label htmlFor="confirm-password">Confirm new password</Label>
+                <TextInput
+                  id="confirm-password"
+                  name="confirm-password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                />
+                <Button
+                  type="submit"
+                  className="margin-top-3"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Saving…" : "Set password"}
+                </Button>
+              </Form>
+              <StartOver onClick={() => startOver(null)} />
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -152,59 +216,68 @@ export default function LoginPage() {
     return (
       <div className="usa-section">
         <div className="grid-container">
-          <h1>
-            {setup
-              ? "Set up your authenticator app"
-              : "Enter your authentication code"}
-          </h1>
-          {setup ? (
-            <>
-              <p>
-                Scan this QR code with an authenticator app, such as Google
-                Authenticator or Microsoft Authenticator.
-              </p>
-              <QRCodeSVG
-                value={totpUri(email, challenge.secret)}
-                title="QR code for your authenticator app"
-                role="img"
-                marginSize={4}
-              />
-              <p>
-                On this device,{" "}
-                <a href={totpUri(email, challenge.secret)}>
-                  open it in your authenticator app
-                </a>
-                ; or enter this setup key:
-              </p>
-              <p>
-                <code data-testid="totp-secret">
-                  {challenge.secret.match(/.{1,4}/g)?.join(" ")}
-                </code>
-              </p>
-              <p>Then enter the 6-digit code the app shows.</p>
-            </>
-          ) : (
-            <p>Enter the 6-digit code from your authenticator app.</p>
-          )}
-          <ErrorAlert error={error} />
-          <Form onSubmit={(e) => handleCode(e, challenge)}>
-            <Label htmlFor="totp-code">Authentication code</Label>
-            <TextInput
-              id="totp-code"
-              name="totp-code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              required
-            />
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Checking…" : "Continue"}
-            </Button>
-          </Form>
+          <div className="grid-row">
+            <div className="grid-col-12 tablet:grid-col-8 desktop:grid-col-6">
+              <h1 className="margin-top-0 margin-bottom-2">
+                {setup
+                  ? "Set up your authenticator app"
+                  : "Enter your authentication code"}
+              </h1>
+              {setup ? (
+                <>
+                  <p>
+                    Scan this QR code with an authenticator app, such as Google
+                    Authenticator or Microsoft Authenticator.
+                  </p>
+                  <QRCodeSVG
+                    value={totpUri(email, challenge.secret)}
+                    title="QR code for your authenticator app"
+                    role="img"
+                    marginSize={4}
+                  />
+                  <p>
+                    On this device,{" "}
+                    <a href={totpUri(email, challenge.secret)}>
+                      open it in your authenticator app
+                    </a>
+                    ; or enter this setup key:
+                  </p>
+                  <p>
+                    <code data-testid="totp-secret">
+                      {challenge.secret.match(/.{1,4}/g)?.join(" ")}
+                    </code>
+                  </p>
+                  <p>Then enter the 6-digit code the app shows.</p>
+                </>
+              ) : (
+                <p>Enter the 6-digit code from your authenticator app.</p>
+              )}
+              <ErrorAlert error={error} />
+              <Form onSubmit={(e) => handleCode(e, challenge)}>
+                <Label htmlFor="totp-code">Authentication code</Label>
+                <TextInput
+                  id="totp-code"
+                  name="totp-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  required
+                />
+                <Button
+                  type="submit"
+                  className="margin-top-3"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Checking…" : "Continue"}
+                </Button>
+              </Form>
+              <StartOver onClick={() => startOver(null)} />
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -213,31 +286,46 @@ export default function LoginPage() {
   return (
     <div className="usa-section">
       <div className="grid-container">
-        <h1>Sign in</h1>
-        <ErrorAlert error={error} />
-        <Form onSubmit={handleSignIn}>
-          <Label htmlFor="email">Email address</Label>
-          <TextInput
-            id="email"
-            name="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <Label htmlFor="password">Password</Label>
-          <TextInput
-            id="password"
-            name="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Signing in…" : "Sign in"}
-          </Button>
-        </Form>
+        <div className="grid-row">
+          <div className="grid-col-12 tablet:grid-col-8 desktop:grid-col-6">
+            <h1 className="margin-top-0 margin-bottom-3">Sign in</h1>
+            <ErrorAlert error={error} />
+            <div className="bg-base-lightest padding-3 border border-base-lighter radius-md">
+              <Form onSubmit={handleSignIn}>
+                <Label htmlFor="email">Email address</Label>
+                <TextInput
+                  id="email"
+                  name="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+                <Label htmlFor="password">Password</Label>
+                <TextInput
+                  id="password"
+                  name="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+                <Button
+                  type="submit"
+                  className="margin-top-3"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Signing in…" : "Sign in"}
+                </Button>
+              </Form>
+            </div>
+            {DevSignIns && (
+              <Suspense>
+                <DevSignIns onPick={signInAs} />
+              </Suspense>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

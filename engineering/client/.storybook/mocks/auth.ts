@@ -32,4 +32,6 @@ export const answerTotp: typeof auth.answerTotp = () =>
 export const totpUri: typeof auth.totpUri = (email, secret) =>
   `otpauth://totp/${email}?secret=${secret}`;
 
+export const isSessionExpired: typeof auth.isSessionExpired = () => false;
+
 export const signOut: typeof auth.signOut = () => {};

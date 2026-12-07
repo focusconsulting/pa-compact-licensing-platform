@@ -28,6 +28,9 @@ def test_a_client_trusting_only_the_certificate_completes_a_handshake_with_local
     try:
         # The context the container's health check builds (ecs.tf).
         client_context = ssl.create_default_context(cafile=str(cert_path))
+        # TLS 1.2 is already the default context's minimum. It is set again here because the
+        # code scanner cannot tell, and reports the context as allowing older versions.
+        client_context.minimum_version = ssl.TLSVersion.TLSv1_2
         with (
             socket.create_connection(('127.0.0.1', port)) as raw,
             client_context.wrap_socket(raw, server_hostname='localhost') as tls,

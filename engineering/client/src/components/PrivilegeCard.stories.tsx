@@ -32,6 +32,20 @@ export const Expired: Story = { args: { status: "expired" } };
 
 export const Deactivated: Story = { args: { status: "inactive" } };
 
+/** Public verification says only that a privilege is inactive. */
+export const PublicInactive: Story = {
+  args: {
+    status: "inactive",
+    inactiveQualifier: false,
+    detailsHref: undefined,
+  },
+};
+
+/** Public verification says that a privilege expired, and not when. */
+export const PublicExpired: Story = {
+  args: { status: "expired", expires: null, detailsHref: undefined },
+};
+
 /** Staff see the computed status; discipline shows as its own field. */
 export const StaffEncumbered: Story = {
   args: {

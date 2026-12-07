@@ -1,4 +1,4 @@
-"""send_pending: each queued email goes out once through SMTP (maildev here), failures retry, then fail (D7)."""
+"""send_pending: each queued email goes out once through SMTP (maildev here), failures retry, then fail."""
 
 import asyncio
 import logging

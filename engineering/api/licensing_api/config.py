@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     api_port: int = 8000
     log_level: Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] = 'INFO'
     environment: Literal['LOCAL_DEV', 'STAGING', 'PROD'] = 'LOCAL_DEV'
+    # The deployed image's tag, which is its commit SHA; the task definition sets it.
+    app_version: str = 'dev'
     otel_enabled: bool = False
     otel_collector_endpoint: str = 'http://localhost:4317'
 
@@ -48,6 +50,19 @@ class Settings(BaseSettings):
     s3_endpoint_url: str | None = None
     s3_region: str = 'us-east-1'
     s3_documents_bucket: str = 'documents'
+
+    # FSMB's Physician Data Center (docs/fsmb.md): the mock locally, FSMB's demo server in
+    # staging, production in prod. `me` is the roster the client credentials belong to.
+    fsmb_api_url: str = 'http://localhost:8083'
+    fsmb_client_id: str = ''
+    fsmb_client_secret: str = ''
+    fsmb_customer_key: str = 'me'
+
+    # NCCPA's Board Certification Status API (docs/nccpa.md): the mock locally; NCCPA's sandbox and
+    # production URLs once NCCPA issues them.
+    nccpa_api_url: str = 'http://localhost:8082'
+    nccpa_client_id: str = ''
+    nccpa_client_secret: str = ''
 
     @property
     def db_url(self) -> str:

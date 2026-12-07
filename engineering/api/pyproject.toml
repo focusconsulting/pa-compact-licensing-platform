@@ -3,11 +3,11 @@ name = "pa-compact-api"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi>=0.162.2",
+    "fastapi>=0.165.0",
     "uvicorn[standard]>=0.54.0",
-    "gunicorn>=26.2.0",
+    "gunicorn>=27.0.1",
     "asyncpg>=0.32.0",
-    "pydantic-settings>=2.16.2",
+    "pydantic-settings>=2.16.3",
     "yoyo-migrations>=9.0.0",
     "psycopg2-binary>=2.9.13",
     "opentelemetry-api>=1.45.2",
@@ -16,23 +16,23 @@ dependencies = [
     "opentelemetry-instrumentation-asyncpg>=0.66b2",
     "opentelemetry-exporter-otlp-proto-grpc>=1.45.2",
     "httpx>=0.28.1",
-    "sqlmodel>=0.0.48",
+    "sqlmodel>=0.0.50",
     "greenlet>=3.5.6",
     "jinja2>=3.1.6",
     "pyjwt[crypto]>=2.15.1",
-    "boto3>=1.43.126",
+    "boto3>=1.44.9",
     "cryptography>=50.0.2",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.4.1.post1",
+    "pytest-asyncio>=1.5.0",
     "asgi-lifespan>=2.1.0",
-    "coverage>=7.17.2",
-    "ruff>=0.17.4",
+    "coverage>=7.17.4",
+    "ruff>=0.17.6",
     "pyright>=1.1.414",
-    "boto3-stubs[s3]>=1.43.126",
+    "boto3-stubs[s3]>=1.44.9",
 ]
 
 [tool.pytest.ini_options]
@@ -60,7 +60,7 @@ target-version = "py313"
 quote-style="single"
 
 [tool.ruff.lint]
-# D101-D103: every public class, method, and function has a docstring (2xz.4).
+# D101-D103: every public class, method, and function has a docstring.
 select = ["E", "F", "W", "I", "B", "C4", "UP", "D101", "D102", "D103"]
 ignore = [
   "E501",  # line length handled by formatter

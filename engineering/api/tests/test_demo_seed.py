@@ -1,4 +1,4 @@
-"""``just seed demo`` sets up every status, and the status views agree with each one (FLOW-06)."""
+"""``just seed demo`` sets up every status, and the status views agree with each one."""
 
 from datetime import date
 
@@ -19,6 +19,7 @@ from licensing_api.repo.status import (
     QualifyingLicenseStatus,
 )
 from licensing_api.repo.user import User
+from licensing_api.routes.dashboard import get_my_dashboard
 from seed.demo import ELIGIBILITY, STAFF, AlreadySeeded, Expected, seed
 
 _EVERY_STATUS = {
@@ -79,3 +80,31 @@ async def test_the_database_shows_each_seeded_status(db_session, seeded):
 async def test_a_second_run_is_refused(db_session, seeded):
     with pytest.raises(AlreadySeeded):
         await seed(db_session)
+
+
+async def test_the_pa_asked_twice_sees_the_second_request_and_every_step(db_session, seeded):
+    user = (
+        await db_session.scalars(
+            select(User).where(col(User.email) == 'ari.asked-again@demo.example')
+        )
+    ).one()
+
+    [summary] = (await get_my_dashboard(user, db_session)).data.applications
+    application = (
+        await db_session.scalars(
+            select(ParticipationApplication).where(
+                col(ParticipationApplication.public_id) == summary.id
+            )
+        )
+    ).one()
+
+    assert [(e.kind, e.note) for e in summary.timeline] == [
+        ('applied', None),
+        ('info_requested', 'Upload your NCCPA certificate.'),
+        ('resubmitted', None),
+        ('info_requested', 'The certificate is cut off. Upload both pages.'),
+    ]
+    assert (application.request_note, application.response_note) == (
+        'The certificate is cut off. Upload both pages.',
+        None,
+    )

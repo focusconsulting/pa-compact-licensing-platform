@@ -19,7 +19,7 @@ class ApplicationKind(StrEnum):
 
 
 class ApplicationStatus(StrEnum):
-    """The participation application's states (FLOW-06)."""
+    """The participation application's states."""
 
     DRAFT = 'draft'
     SUBMITTED = 'submitted'
@@ -36,7 +36,7 @@ OPEN_APPLICATION_STATUSES = frozenset(
     {ApplicationStatus.DRAFT, ApplicationStatus.SUBMITTED, ApplicationStatus.INFO_REQUESTED}
 )
 
-# The moves FLOW-06 allows; a test keeps its diagram equal to this. Who makes each is in the platform contract.
+# The statuses an application may move to from each status. A status not listed is final.
 APPLICATION_TRANSITIONS: Mapping[ApplicationStatus, frozenset[ApplicationStatus]] = {
     ApplicationStatus.DRAFT: frozenset({ApplicationStatus.SUBMITTED}),
     ApplicationStatus.SUBMITTED: frozenset(
@@ -57,13 +57,14 @@ APPLICATION_TRANSITIONS: Mapping[ApplicationStatus, frozenset[ApplicationStatus]
 
 
 class ParticipationApplication(AuditColumns, table=True):
-    """A PA's application to participate in the compact, decided by their state of qualifying license (FLOW-02).
+    """A PA's application to participate in the compact.
 
-    Owner: epic 6. The database enforces the decision rules: an eligible decision
+    The PA's state of qualifying license decides it. The database enforces the
+    decision rules: an eligible decision
     needs a linked, verified license and the background check's completion date;
     a denial needs a reason; a practitioner has at most one open application and
     at most one eligible one. ``claimed_license_*`` is what the PA entered, which
-    the SQL compares with the on-file license (FLOW-02).
+    the state of qualifying license compares with the on-file license.
     ``cbc_completed_on`` is a date only, never a result (Rule 4 §4.2).
     """
 
@@ -81,6 +82,8 @@ class ParticipationApplication(AuditColumns, table=True):
     status: str = ApplicationStatus.DRAFT
     opened_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
     request_note: str | None = None
+    # The PA's reply to request_note, sent with the resubmission.
+    response_note: str | None = None
     license_verified_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
     license_verified_by: int | None = Field(default=None, foreign_key='users.id')
     cbc_completed_on: date | None = None
@@ -92,6 +95,6 @@ class ParticipationApplication(AuditColumns, table=True):
     eligibility_withdrawn_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
     eligibility_withdrawal_reason: str | None = None
     superseded_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
-    # The sworn statement (Rule 3 §3.4(a)(1), Q-06), set by submit and by each resubmission.
+    # The sworn statement (Rule 3 §3.4(a)(1)), set by submit and by each resubmission.
     sworn_name: str | None = None
     sworn_at: datetime | None = Field(default=None, sa_type=TimestampTZ)

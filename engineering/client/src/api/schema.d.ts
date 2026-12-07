@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+  "/api/admin/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get The System Status
+     * @description The deployed version, environment, when this task started and how long it has run, and the database's response time and newest migration. Needs `system_admin`.
+     */
+    get: operations["Get_the_system_status_api_admin_status_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/commission/audit": {
     parameters: {
       query?: never;
@@ -167,7 +187,7 @@ export interface paths {
     head?: never;
     /**
      * Save My Application
-     * @description Saves a wizard step's answers while the application is a draft or waiting on information. `409 INVALID_TRANSITION` otherwise, or when changing the state after submitting.
+     * @description Saves a wizard step's answers while the application is a draft or waiting on information. `409 INVALID_TRANSITION` otherwise, when changing the state after submitting, or when replying to a request the SQL has not made.
      */
     patch: operations["Save_my_application_api_me_applications__application_id__patch"];
     trace?: never;
@@ -183,7 +203,7 @@ export interface paths {
     put?: never;
     /**
      * Accept An Attestation
-     * @description Records that you accepted this version of an attestation. `409 ATTESTATIONS_OUT_OF_DATE` when a newer version exists: read it and accept that one.
+     * @description Records that you accepted this version of an attestation. `409 ATTESTATIONS_OUT_OF_DATE` when a newer version exists: read it and accept that one. After a request for information, accept each one again to resubmit.
      */
     post: operations["Accept_an_attestation_api_me_applications__application_id__attestations_post"];
     delete?: never;
@@ -203,7 +223,7 @@ export interface paths {
     put?: never;
     /**
      * Submit My Application
-     * @description Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`).
+     * @description Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each accepted since the request), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`).
      */
     post: operations["Submit_my_application_api_me_applications__application_id__submit_post"];
     delete?: never;
@@ -226,6 +246,26 @@ export interface paths {
      * @description Withdraws an application the SQL has received and not decided (Rule 3 §3.7). A draft is never withdrawn: `409 INVALID_TRANSITION`.
      */
     post: operations["Withdraw_my_application_api_me_applications__application_id__withdraw_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/me/dashboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get My Dashboard
+     * @description Your license, applications, privileges, and what you can do next.
+     */
+    get: operations["Get_my_dashboard_api_me_dashboard_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -331,7 +371,7 @@ export interface paths {
     head?: never;
     /**
      * Save My Profile
-     * @description Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified_fields`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.
+     * @description Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.
      */
     patch: operations["Save_my_profile_api_me_profile_patch"];
     trace?: never;
@@ -348,6 +388,46 @@ export interface paths {
      * @description The current version of each attestation that applies in every state, in the order to show them.
      */
     get: operations["List_current_attestations_api_public_attestations_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/public/privilege-holders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search Privilege Holders
+     * @description PAs who hold a compact privilege, active or not. Search by `first_name` and `last_name` together, or by `privilege_number` alone. Names must match in full, ignoring case. No match is an empty list.
+     */
+    get: operations["Search_privilege_holders_api_public_privilege_holders_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/public/privilege-holders/{holder_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get A Privilege Holder
+     * @description A PA's compact privileges: the state, number, status, and issue date of each. A privilege that is not active shows as `expired` or `inactive`, with no reason and no `expires_on`.
+     */
+    get: operations["Get_a_privilege_holder_api_public_privilege_holders__holder_id__get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -461,6 +541,23 @@ export interface components {
       version: number;
     };
     /**
+     * Action
+     * @description The primary action, and when it is unavailable, every reason why.
+     */
+    Action: {
+      /** Available */
+      available: boolean;
+      kind: components["schemas"]["ActionKind"];
+      /** Reasons */
+      reasons: components["schemas"]["UnavailableReason"][];
+    };
+    /**
+     * ActionKind
+     * @description The one thing the dashboard offers next.
+     * @enum {string}
+     */
+    ActionKind: "apply_for_participation" | "apply_for_privileges";
+    /**
      * ApplicationCreate
      * @description The state the PA designates as their state of qualifying license (Rule 3 §3.4(a)(2)).
      * @example {
@@ -475,6 +572,21 @@ export interface components {
       sql_state_code: string;
     };
     /**
+     * ApplicationEvent
+     * @description One step in an application's history. ``note`` is the state's request when it asked for information.
+     */
+    ApplicationEvent: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      kind: components["schemas"]["EventKind"];
+      /** Note */
+      note?: string | null;
+      status: components["schemas"]["ApplicationStatus"];
+    };
+    /**
      * ApplicationKind
      * @description Why a participation application was made: a first application, or a change of state of qualifying license.
      * @enum {string}
@@ -482,7 +594,12 @@ export interface components {
     ApplicationKind: "initial" | "change_sql";
     /**
      * ApplicationOut
-     * @description A participation application as its PA sees it. ``request_note`` is the SQL's latest request for information.
+     * @description A participation application as its PA sees it.
+     *
+     *     ``request_note`` is the SQL's latest request for information, and ``response_note`` the PA's reply.
+     *     While the application waits on information, ``requested_at`` says when the SQL asked,
+     *     ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
+     *     holds only what the PA accepted since the request reached them.
      * @example {
      *       "attestations": [],
      *       "claimed_license_expires_on": "2027-12-31",
@@ -492,6 +609,9 @@ export interface components {
      *       "kind": "initial",
      *       "opened_at": null,
      *       "request_note": null,
+     *       "requested_at": null,
+     *       "response_note": null,
+     *       "resubmit_by": null,
      *       "sql_state_code": "KS",
      *       "status": "draft",
      *       "sworn_at": null,
@@ -517,6 +637,12 @@ export interface components {
       opened_at: string | null;
       /** Request Note */
       request_note: string | null;
+      /** Requested At */
+      requested_at: string | null;
+      /** Response Note */
+      response_note: string | null;
+      /** Resubmit By */
+      resubmit_by: string | null;
       /** Sql State Code */
       sql_state_code: string;
       status: components["schemas"]["ApplicationStatus"];
@@ -527,7 +653,7 @@ export interface components {
     };
     /**
      * ApplicationStatus
-     * @description The participation application's states (FLOW-06).
+     * @description The participation application's states.
      * @enum {string}
      */
     ApplicationStatus:
@@ -541,7 +667,7 @@ export interface components {
       | "superseded";
     /**
      * ApplicationSubmit
-     * @description The sworn statement (Q-06), and the PA's unattached uploads to send with the application.
+     * @description The sworn statement, and the PA's unattached uploads to send with the application.
      * @example {
      *       "document_ids": [],
      *       "sworn": true,
@@ -560,8 +686,44 @@ export interface components {
       sworn_name: string;
     };
     /**
+     * ApplicationSummary
+     * @description An application, its decision, and its timeline, oldest first.
+     */
+    ApplicationSummary: {
+      /** Claimed License Number */
+      claimed_license_number: string | null;
+      /** Decided At */
+      decided_at: string | null;
+      /** Denial Reason */
+      denial_reason: string | null;
+      /** Denial Reason Detail */
+      denial_reason_detail: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components["schemas"]["ApplicationKind"];
+      /** Opened At */
+      opened_at: string | null;
+      /**
+       * Resubmit By
+       * @description While information is requested, the last day the state must have it
+       */
+      resubmit_by: string | null;
+      /** Sql State Code */
+      sql_state_code: string;
+      status: components["schemas"]["ApplicationStatus"];
+      /** Timeline */
+      timeline: components["schemas"]["ApplicationEvent"][];
+      /** Withdrawn At */
+      withdrawn_at: string | null;
+    };
+    /**
      * ApplicationUpdate
-     * @description The fields a wizard step saves. Omitted fields keep their value; ``sql_state_code`` changes only in a draft.
+     * @description The fields a wizard step saves. Omitted fields keep their value.
+     *
+     *     ``sql_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.
      * @example {
      *       "claimed_license_expires_on": "2027-12-31",
      *       "claimed_license_number": "PA-12345"
@@ -572,6 +734,8 @@ export interface components {
       claimed_license_expires_on?: string | null;
       /** Claimed License Number */
       claimed_license_number?: string | null;
+      /** Response Note */
+      response_note?: string | null;
       /** Sql State Code */
       sql_state_code?: string | null;
     };
@@ -697,6 +861,50 @@ export interface components {
        */
       user_id: string;
     };
+    /**
+     * Dashboard
+     * @description Everything the PA's dashboard shows, read from the database on each request.
+     * @example {
+     *       "applications": [
+     *         {
+     *           "claimed_license_number": "PA-000123",
+     *           "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+     *           "kind": "initial",
+     *           "opened_at": "2026-10-14T15:00:00Z",
+     *           "sql_state_code": "KS",
+     *           "status": "submitted",
+     *           "timeline": [
+     *             {
+     *               "at": "2026-10-14T15:00:00Z",
+     *               "kind": "applied",
+     *               "status": "submitted"
+     *             }
+     *           ]
+     *         }
+     *       ],
+     *       "primary_action": {
+     *         "available": false,
+     *         "kind": "apply_for_privileges",
+     *         "reasons": [
+     *           "application_in_review"
+     *         ]
+     *       },
+     *       "privileges": [],
+     *       "qualifying_license": null
+     *     }
+     */
+    Dashboard: {
+      /**
+       * Applications
+       * @description Newest first
+       */
+      applications: components["schemas"]["ApplicationSummary"][];
+      primary_action: components["schemas"]["Action"];
+      /** Privileges */
+      privileges: components["schemas"]["PrivilegeSummary"][];
+      qualifying_license:
+        components["schemas"]["QualifyingLicenseSummary"] | null;
+    };
     /** Data[ApplicationOut] */
     Data_ApplicationOut_: {
       data: components["schemas"]["ApplicationOut"];
@@ -704,6 +912,10 @@ export interface components {
     /** Data[CurrentUser] */
     Data_CurrentUser_: {
       data: components["schemas"]["CurrentUser"];
+    };
+    /** Data[Dashboard] */
+    Data_Dashboard_: {
+      data: components["schemas"]["Dashboard"];
     };
     /** Data[DocumentDownload] */
     Data_DocumentDownload_: {
@@ -717,9 +929,17 @@ export interface components {
     Data_DocumentUpload_: {
       data: components["schemas"]["DocumentUpload"];
     };
+    /** Data[PrivilegeHolder] */
+    Data_PrivilegeHolder_: {
+      data: components["schemas"]["PrivilegeHolder"];
+    };
     /** Data[ProfileOut] */
     Data_ProfileOut_: {
       data: components["schemas"]["ProfileOut"];
+    };
+    /** Data[StatusOut] */
+    Data_StatusOut_: {
+      data: components["schemas"]["StatusOut"];
     };
     /** Data[list[ApplicationOut]] */
     Data_list_ApplicationOut__: {
@@ -740,6 +960,18 @@ export interface components {
     Data_list_StateOut__: {
       /** Data */
       data: components["schemas"]["StateOut"][];
+    };
+    /**
+     * DatabaseStatus
+     * @description Whether the database answered, how fast, and the newest migration applied to it.
+     */
+    DatabaseStatus: {
+      /** Latency Ms */
+      latency_ms: number | null;
+      /** Latest Migration */
+      latest_migration: string | null;
+      /** Reachable */
+      reachable: boolean;
     };
     /**
      * DocumentDownload
@@ -868,6 +1100,7 @@ export interface components {
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"
       | "VALIDATION_ERROR"
+      | "RATE_LIMITED"
       | "HTTP_ERROR"
       | "INTERNAL_ERROR";
     /**
@@ -879,6 +1112,22 @@ export interface components {
       /** Details */
       details: string[];
     };
+    /**
+     * EventKind
+     * @description What a step was, for the PA to read: worked out from history, never stored.
+     * @enum {string}
+     */
+    EventKind:
+      | "applied"
+      | "applied_again"
+      | "resubmitted"
+      | "info_requested"
+      | "withdrawn_by_pa"
+      | "withdrawn_by_deadline"
+      | "eligible"
+      | "denied"
+      | "eligibility_withdrawn"
+      | "superseded";
     /**
      * LicenseComputedStatus
      * @description The statuses ``QualifyingLicenseStatus`` reports: the state's reported statuses, plus ``encumbered``.
@@ -939,6 +1188,12 @@ export interface components {
       data: components["schemas"]["AuditEntryOut"][];
       page: components["schemas"]["Page"];
     };
+    /** Paged[PrivilegeHolderSummary] */
+    Paged_PrivilegeHolderSummary_: {
+      /** Data */
+      data: components["schemas"]["PrivilegeHolderSummary"][];
+      page: components["schemas"]["Page"];
+    };
     /**
      * Permission
      * @description What a caller may do: granted by role in every state (``ROLE_PERMISSIONS``), or per state in ``users.permissions``.
@@ -955,20 +1210,145 @@ export interface components {
       | "admin";
     /**
      * PrivilegeComputedStatus
-     * @description What a privilege's holder and the public see (FLOW-06), in order of precedence.
+     * @description What a privilege's holder and the public see, in order of precedence.
      * @enum {string}
      */
     PrivilegeComputedStatus: "inactive" | "expired" | "encumbered" | "active";
     /**
+     * PrivilegeEvent
+     * @description The day a privilege's status changed, and to what. ``reason`` is the deactivation reason when ``inactive``.
+     */
+    PrivilegeEvent: {
+      /**
+       * On
+       * Format: date
+       */
+      on: string;
+      /** Reason */
+      reason?: string | null;
+      status: components["schemas"]["PrivilegeComputedStatus"];
+    };
+    /**
+     * PrivilegeHolder
+     * @description A PA who holds a privilege, and each privilege with its status and dates.
+     * @example {
+     *       "first_name": "Pat",
+     *       "id": "5f0c2d6e-8a41-4b7c-9d13-6e2f4a8b1c90",
+     *       "last_name": "Morgan",
+     *       "name_suffix": null,
+     *       "privileges": [
+     *         {
+     *           "expires_on": "2027-12-31",
+     *           "issued_on": "2026-11-02",
+     *           "number": "PA-OK-000123",
+     *           "state": {
+     *             "code": "OK",
+     *             "name": "Oklahoma"
+     *           },
+     *           "status": "active"
+     *         }
+     *       ],
+     *       "state_of_qualifying_license": {
+     *         "code": "KS",
+     *         "name": "Kansas"
+     *       }
+     *     }
+     */
+    PrivilegeHolder: {
+      /** First Name */
+      first_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Name */
+      last_name: string;
+      /** Name Suffix */
+      name_suffix: string | null;
+      /** Privileges */
+      privileges: components["schemas"]["PublicPrivilege"][];
+      state_of_qualifying_license: components["schemas"]["StateRef"];
+    };
+    /**
+     * PrivilegeHolderSummary
+     * @description A PA who holds a privilege, and the states they hold one in.
+     * @example {
+     *       "first_name": "Pat",
+     *       "id": "5f0c2d6e-8a41-4b7c-9d13-6e2f4a8b1c90",
+     *       "last_name": "Morgan",
+     *       "name_suffix": null,
+     *       "privilege_states": [
+     *         {
+     *           "code": "OK",
+     *           "name": "Oklahoma"
+     *         }
+     *       ],
+     *       "state_of_qualifying_license": {
+     *         "code": "KS",
+     *         "name": "Kansas"
+     *       }
+     *     }
+     */
+    PrivilegeHolderSummary: {
+      /** First Name */
+      first_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Name */
+      last_name: string;
+      /** Name Suffix */
+      name_suffix: string | null;
+      /** Privilege States */
+      privilege_states: components["schemas"]["StateRef"][];
+      state_of_qualifying_license: components["schemas"]["StateRef"];
+    };
+    /**
      * PrivilegeRequestStatus
-     * @description A privilege request's states (FLOW-06).
+     * @description A privilege request's states.
      *
-     *     ``withdrawn`` replaces FLOW-06's ``abandoned``: Rule 3 §3.7(b)(1) says an
+     *     A request the PA does not complete becomes ``withdrawn``: Rule 3 §3.7(b)(1) says an
      *     incomplete request is "deemed incomplete and to have been withdrawn".
      * @enum {string}
      */
     PrivilegeRequestStatus:
       "pending_payment" | "submitted" | "issued" | "denied" | "withdrawn";
+    /**
+     * PrivilegeSummary
+     * @description A privilege as its holder sees it. ``history`` is oldest first.
+     */
+    PrivilegeSummary: {
+      /**
+       * Expires In Days
+       * @description Days from today in the compact's time zone; null once it is inactive or expired
+       */
+      expires_in_days: number | null;
+      /**
+       * Expires On
+       * Format: date
+       */
+      expires_on: string;
+      /** History */
+      history: components["schemas"]["PrivilegeEvent"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Issued At
+       * Format: date-time
+       */
+      issued_at: string;
+      /** Privilege Number */
+      privilege_number: string;
+      /** Remote State Code */
+      remote_state_code: string;
+      status: components["schemas"]["PrivilegeComputedStatus"];
+    };
     /**
      * ProfileOut
      * @description The profile fields the application's first step shows. ``residence`` is null until the PA enters one.
@@ -985,11 +1365,12 @@ export interface components {
      *         "postal_code": "66601",
      *         "region": "KS"
      *       },
-     *       "verified_fields": [
-     *         "date_of_birth",
-     *         "other_names",
-     *         "nccpa_certification_number"
-     *       ]
+     *       "verified": {
+     *         "nccpa_certification_number": {
+     *           "state_code": "KS",
+     *           "verified_at": "2026-10-20T15:00:00Z"
+     *         }
+     *       }
      *     }
      */
     ProfileOut: {
@@ -1004,8 +1385,10 @@ export interface components {
       /** Other Names */
       other_names: components["schemas"]["OtherName"][];
       residence: components["schemas"]["Residence"] | null;
-      /** Verified Fields */
-      verified_fields: string[];
+      /** Verified */
+      verified: {
+        [key: string]: components["schemas"]["Verification"];
+      };
     };
     /**
      * ProfileUpdate
@@ -1035,6 +1418,61 @@ export interface components {
       /** Other Names */
       other_names?: components["schemas"]["OtherName"][] | null;
       residence?: components["schemas"]["Residence"] | null;
+    };
+    /**
+     * PublicPrivilege
+     * @description A privilege as the public sees it: no reason for its status, and nothing about discipline.
+     *
+     *     ``expires_on`` is None unless the privilege is active: a date still ahead beside
+     *     ``inactive`` would show the privilege was ended early.
+     * @example {
+     *       "expires_on": "2027-12-31",
+     *       "issued_on": "2026-11-02",
+     *       "number": "PA-OK-000123",
+     *       "state": {
+     *         "code": "OK",
+     *         "name": "Oklahoma"
+     *       },
+     *       "status": "active"
+     *     }
+     */
+    PublicPrivilege: {
+      /** Expires On */
+      expires_on: string | null;
+      /**
+       * Issued On
+       * Format: date
+       */
+      issued_on: string;
+      /** Number */
+      number: string;
+      state: components["schemas"]["StateRef"];
+      status: components["schemas"]["PublicPrivilegeStatus"];
+    };
+    /**
+     * PublicPrivilegeStatus
+     * @description What public verification shows.
+     *
+     *     An encumbered privilege is ``inactive``: the public never learns that an adverse
+     *     action exists, public or not (Rule 4 §4.5(c)).
+     * @enum {string}
+     */
+    PublicPrivilegeStatus: "active" | "expired" | "inactive";
+    /**
+     * QualifyingLicenseSummary
+     * @description The license the PA's eligibility rests on, and when its state, ``state_code``, verified it.
+     */
+    QualifyingLicenseSummary: {
+      /** Expires On */
+      expires_on: string | null;
+      /** License Number */
+      license_number: string;
+      /** State Code */
+      state_code: string;
+      /** Status */
+      status: string;
+      /** Verified At */
+      verified_at: string | null;
     };
     /**
      * ReadyResp
@@ -1092,6 +1530,62 @@ export interface components {
       name: string;
     };
     /**
+     * StateRef
+     * @description A state by code and name, for a response that names a state without describing it.
+     * @example {
+     *       "code": "OK",
+     *       "name": "Oklahoma"
+     *     }
+     */
+    StateRef: {
+      /** Code */
+      code: string;
+      /** Name */
+      name: string;
+    };
+    /**
+     * StatusOut
+     * @description The task answering this request; another task behind the load balancer may differ.
+     * @example {
+     *       "database": {
+     *         "latency_ms": 1.8,
+     *         "latest_migration": "20261112_110000_practitioner_other_names",
+     *         "reachable": true
+     *       },
+     *       "environment": "STAGING",
+     *       "started_at": "2026-11-16T21:46:19Z",
+     *       "uptime_seconds": 3600,
+     *       "version": "3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39"
+     *     }
+     */
+    StatusOut: {
+      database: components["schemas"]["DatabaseStatus"];
+      /**
+       * Environment
+       * @enum {string}
+       */
+      environment: "LOCAL_DEV" | "STAGING" | "PROD";
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Uptime Seconds */
+      uptime_seconds: number;
+      /** Version */
+      version: string;
+    };
+    /**
+     * UnavailableReason
+     * @description Why the PA cannot apply for privileges yet.
+     * @enum {string}
+     */
+    UnavailableReason:
+      | "application_in_review"
+      | "information_requested"
+      | "not_yet_eligible"
+      | "two_year_bar";
+    /**
      * UploadForm
      * @description POST the ``fields`` and then the file, as ``multipart/form-data`` field ``file``, to ``url``.
      * @example {
@@ -1116,6 +1610,19 @@ export interface components {
       /** Url */
       url: string;
     };
+    /**
+     * Verification
+     * @description The state that verified a field, and when.
+     */
+    Verification: {
+      /** State Code */
+      state_code: string;
+      /**
+       * Verified At
+       * Format: date-time
+       */
+      verified_at: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -1125,6 +1632,35 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  Get_the_system_status_api_admin_status_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StatusOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   List_audit_log_entries_api_commission_audit_get: {
     parameters: {
       query?: {
@@ -1552,6 +2088,35 @@ export interface operations {
       };
     };
   };
+  Get_my_dashboard_api_me_dashboard_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_Dashboard_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   Upload_my_document_api_me_documents_post: {
     parameters: {
       query?: never;
@@ -1762,6 +2327,95 @@ export interface operations {
       };
       /** @description Unprocessable Content */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Search_privilege_holders_api_public_privilege_holders_get: {
+    parameters: {
+      query?: {
+        /** @description Required with `last_name`, unless searching by `privilege_number` */
+        first_name?: string | null;
+        /** @description Required with `first_name`, unless searching by `privilege_number` */
+        last_name?: string | null;
+        /** @description For example `PA-OK-000123`. Not with a name */
+        privilege_number?: string | null;
+        page?: number;
+        page_size?: number;
+        sort?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Paged_PrivilegeHolderSummary_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Too many requests from one address. The web firewall sends this, not the API. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Get_a_privilege_holder_api_public_privilege_holders__holder_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The `id` from a search result */
+        holder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_PrivilegeHolder_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Too many requests from one address. The web firewall sends this, not the API. */
+      429: {
         headers: {
           [name: string]: unknown;
         };

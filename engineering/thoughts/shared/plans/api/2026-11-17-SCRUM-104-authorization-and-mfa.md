@@ -10,7 +10,7 @@ SCRUM-104 makes the API enforce the permission matrix SCRUM-103 agreed, and requ
 - Spec: [`mvp-ticket-breakdown.md` F-04 and D4/D5](../../../../../product/backlog/mvp-ticket-breakdown.md)
 - Flows: [FLOW-01](../../../../../product/context/flows/01-end-to-end-privilege-issuance.md)
 - Rules: Rule 4 §4.5 (confidentiality), §4.6(a) (state access)
-- ADRs: [ADR-0009](../../../../adrs/0009-route-authorization-and-change-context.md), [ADR-0020](../../../../adrs/0020-state-standing-and-relationship-scoping.md), [ADR-0010](../../../../adrs/0010-local-sign-in-uses-password-auth.md), [ADR-0018](../../../../adrs/0018-pyjwt-for-cognito-token-verification.md)
+- ADRs: [ADR-0009](../../../../adrs/0009-route-authorization-and-change-context.md), [ADR-0021](../../../../adrs/0021-state-standing-and-relationship-scoping.md), [ADR-0010](../../../../adrs/0010-local-sign-in-uses-password-auth.md), [ADR-0018](../../../../adrs/0018-pyjwt-for-cognito-token-verification.md)
 - Area: api, client, infrastructure, mocks
 
 ## Decisions (2026-11-16)
@@ -18,16 +18,18 @@ SCRUM-104 makes the API enforce the permission matrix SCRUM-103 agreed, and requ
 1. Authorisation ships first; TOTP follows in stacked PRs under this ticket.
 2. The branch stacks on SCRUM-103 (#193) and retargets to `main` when it merges.
 3. A grant outside what the role may be granted (`GRANTABLE`) matches nothing. Without this, a stray `{"KS": ["compact_admin"]}` would pass `/commission` routes.
-4. `is_remote_for` keys on `submitted_at`, not status: FLOW-06 lets an unpaid request be withdrawn, and the state never received it. ADR-0020 and the contract are corrected.
+4. `has_submitted_privilege_request_to` keys on `submitted_at`, not status: FLOW-06 lets an unpaid request be withdrawn, and the state never received it. ADR-0021 and the contract are corrected.
 5. The API asserts MFA from the ID token's `amr` claim (Cognito: `["pwd", "otp", "mfa"]` for a TOTP sign-in). Cognito documents `amr` as rolling out gradually, so the pools also set `mfa_configuration = "ON"`.
 
-## PR 1: enforce the matrix (this branch)
+## PR 1: enforce the matrix
+
+Merged in #237.
 
 - `licensing_api/permissions.py`: `require` checks standing for a `state_param` route; `held_permissions` reads `*` grants when no state is named; `GRANTABLE` limits grants per role.
-- `licensing_api/repo/scope.py`: `is_sql_for`, `is_remote_for`, `holds_license_in`, `related_to`.
+- `licensing_api/repo/scope.py`: `has_applied_through`, `has_submitted_privilege_request_to`, `holds_license_in`, `related_to`.
 - `tests/test_permissions.py`: the role × endpoint test, driven from the matrix in `roles-and-permissions.md`; standing; Commission grants; a permission change and a deactivation take effect on the next request.
 - `tests/test_scope.py`: each predicate, including drafts, unpaid requests, and persistence after withdrawal.
-- Docs: the `require` contract, the grant rule, and the `is_remote_for` wording.
+- Docs: the `require` contract, the grant rule, and the `has_submitted_privilege_request_to` wording.
 
 ### Success criteria
 
@@ -36,7 +38,7 @@ SCRUM-104 makes the API enforce the permission matrix SCRUM-103 agreed, and requ
 
 ## PR 2: the client answers TOTP challenges
 
-Branch `feature/SCRUM-104-totp-client`, stacked on PR 1.
+Branch `feature/SCRUM-104-totp-client` (#240), against `main` now PR 1 has merged.
 
 - `client/src/lib/auth.ts`: one set of challenge callbacks serves `signIn` and `completeNewPassword`, so a new user goes from setting a password straight to enrolment. `mfaSetup` associates a software token and resolves with its secret; `verifyTotpSetup` confirms the first code; `answerTotp` answers `totpRequired`; `totpUri` builds the `otpauth://` link.
 - `AuthContext`: `completeNewPassword` returns the next step; `verifyTotpSetup` and `answerTotp` sign the user in.
@@ -44,7 +46,7 @@ Branch `feature/SCRUM-104-totp-client`, stacked on PR 1.
 
 These steps stay inert while the pool has MFA off.
 
-The QR code uses `qrcode.react` ([ADR-0021](../../../../adrs/0021-qrcode-react-for-totp-enrolment.md)); the PR names it for the Commission's consent (SOW §7.5).
+The QR code uses `qrcode.react` ([ADR-0024](../../../../adrs/0024-qrcode-react-for-totp-enrolment.md)); the PR names it for the Commission's consent (SOW §7.5).
 
 ### Success criteria
 
@@ -52,13 +54,13 @@ The QR code uses `qrcode.react` ([ADR-0021](../../../../adrs/0021-qrcode-react-f
 
 ## PR 3: try TOTP locally against the DEV pool
 
-Branch `feature/SCRUM-104-local-totp`, stacked on PR 2.
+Branch `feature/SCRUM-104-local-totp` (#241), stacked on PR 2.
 
-No emulator both enrols an authenticator app at sign-in and issues `amr` (cognito-local refuses `AssociateSoftwareToken` with a session; see ADR-0022). Decision (2026-11-17): local sign-in stays on cognito-local with password auth and no TOTP, and `just up dev` points the local API, Worker, and client at DEV's real pool.
+No emulator both enrols an authenticator app at sign-in and issues `amr` (cognito-local refuses `AssociateSoftwareToken` with a session; see ADR-0025). Decision (2026-11-17): local sign-in stays on cognito-local with password auth and no TOTP, and `just up dev` points the local API, Worker, and client at DEV's real pool.
 
 - `engineering/infrastructure/justfile`: `cognito-env <env>` prints the Cognito settings from the app component's outputs.
 - Root `justfile`: `up` takes an optional environment and exports those settings before starting the apps.
-- ADR-0022, which amends ADR-0010; the README and the mock's README.
+- ADR-0025, which amends ADR-0010; the README and the mock's README.
 
 ### Success criteria
 
@@ -69,11 +71,16 @@ No emulator both enrols an authenticator app at sign-in and issues `amr` (cognit
 ## PR 4: require TOTP
 
 - `iac/components/app/opentofu/cognito.tf`: `mfa_configuration = "ON"` with `software_token_mfa_configuration`. The PA pool (SCRUM-106) is created the same way.
+- `cognito.tf`: set the web client's `auth_session_validity` to 15 minutes (Cognito's default is 3), so a new user has time to install an authenticator app and scan the code before the sign-in session lapses. Part 2 sends the user back to sign in when it does.
 - `licensing_api/auth.py`: refuse a token whose `amr` lacks `mfa` with `401 MFA_REQUIRED`, and check `iss`.
 - An ADR for authentication: TOTP everywhere, asserted from `amr`.
 - AC: a token without the MFA claim gets 401.
 - First, with `just up dev` and a DEV user enrolled in TOTP, check that DEV's ID token carries `amr` (decision, 2026-11-17). If it doesn't, the check falls back to the pool's MFA setting.
-- Tokens from cognito-local carry no `amr`, so local sign-in against the mock needs its own answer when the API requires it (ADR-0022, Consequences).
+- Tokens from cognito-local carry no `amr`, so local sign-in against the mock needs its own answer when the API requires it (ADR-0025, Consequences).
+
+### Success criteria
+
+- [ ] Manually test part 2's enrolment and code steps against DEV
 
 ## What We're NOT Doing
 
@@ -82,4 +89,4 @@ No emulator both enrols an authenticator app at sign-in and issues `amr` (cognit
 
 ## Security impact
 
-Every field tier is affected, because standing and grants decide who reaches any state's records. The change only narrows access. Commission users lose `/states/{st}` routes; they use `/commission` instead, as ADR-0020 decided, and no Commission client screen calls a state route today. Grants the role may not hold stop counting. The risk is over-narrowing, and the matrix test covers each role against every route family.
+Every field tier is affected, because standing and grants decide who reaches any state's records. The change only narrows access. Commission users lose `/states/{st}` routes; they use `/commission` instead, as ADR-0021 decided, and no Commission client screen calls a state route today. Grants the role may not hold stop counting. The risk is over-narrowing, and the matrix test covers each role against every route family.

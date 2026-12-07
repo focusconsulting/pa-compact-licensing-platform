@@ -2,8 +2,7 @@
 
 What protects the running system, and how to operate it. The code is the
 `app` component under
-[`engineering/infrastructure/iac/`](../../infrastructure/iac/README.md);
-the plan that built it is SCRUM-84.
+[`engineering/infrastructure/iac/`](../../infrastructure/iac/README.md).
 
 ## Encryption at rest
 
@@ -78,15 +77,53 @@ so access to documents is on record outside the application as well as in its
 audit log. It records management events (who called which AWS API) when
 `cloudtrail_management_events` is on.
 
-In the staging account that variable is off, because Focus's baseline trail,
-`focus-baseline-dev-pacompact`, already records management events there. Know
-what that trail does not cover: it records writes only, in `us-east-1` only,
-and delivers to a central Focus bucket outside the account. An environment
-that must show who read what in AWS, or activity in other regions, turns the
-variable on.
+Turn the variable off only where another trail in the account already records
+management events, since a second copy is charged per event. Know what that
+other trail covers first: an environment that must show who read what in AWS,
+or activity in every region, keeps the variable on.
 
 Request logs elsewhere: the web firewalls log to `aws-waf-logs-<env>-licensing-*`
 with the `Authorization` and `Cookie` headers redacted.
+
+## Rate limits
+
+The web firewall in front of CloudFront counts requests from one address over
+five minutes (`waf.tf`): 300 to `/api/public/`, and 2,000 to `/api/` as a
+whole. Past either, it answers for the API with `429`, `Retry-After: 300`, and
+the API's own error body, `{"code": "RATE_LIMITED", "details": [...]}`, so the
+client reads it like any other error. An alarm fires when a limit blocks 100
+requests in five minutes.
+
+The firewall in front of Cognito allows 200 sign-in requests and blocks with
+its default `403`: Cognito's SDK reads its own errors.
+
+There is no rate limit locally, and the API never sends a `429` itself.
+
+## The site password
+
+Where `site_password_protected` is on, CloudFront serves nothing without the
+environment's password (`site_access.tf`): the browser asks for it once, with
+its own prompt. The username and password are in the secret
+`<env>-site-access`:
+
+```bash
+aws secretsmanager get-secret-value --secret-id staging-site-access \
+  --query SecretString --output text
+```
+
+Pages check the password itself. The API cannot, because the client's
+`Authorization` header carries the Cognito token, so each page response sets
+the cookie `site-access` and API calls are checked for that. A call without it
+gets a bare `401` from CloudFront and never reaches the API. To call the API
+from a script, send the cookie a browser holds.
+
+Nothing that calls the site without a browser gets through: a payment
+processor's webhook or an uptime check needs its own path exempted first. The
+Cognito user pool is not behind CloudFront and is not covered.
+
+To change the password, raise `secret_string_wo_version` on the secret's
+version and run `tofu apply -replace='random_password.site_access[0]'`.
+Everyone is asked again.
 
 ## Containers
 

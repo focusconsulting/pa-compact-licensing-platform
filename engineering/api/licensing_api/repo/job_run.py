@@ -9,14 +9,17 @@ from licensing_api.repo.base import TimestampTZ, utc_now
 
 
 class JobOutcome(StrEnum):
-    """How a job run ended (``outcome``); NULL while it runs, or if its task died first."""
+    """How a job run ended (``outcome``).
+
+    NULL while the job runs, or if its task stopped before recording an outcome.
+    """
 
     SUCCEEDED = 'succeeded'
     FAILED = 'failed'
 
 
 class JobRun(SQLModel, table=True):
-    """One run of a scheduled job (D8). ``finished_at`` is set exactly when ``outcome`` is."""
+    """One run of a scheduled job. ``finished_at`` is set exactly when ``outcome`` is."""
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'job_runs'  # type: ignore[assignment]

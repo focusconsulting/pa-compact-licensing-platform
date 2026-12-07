@@ -27,7 +27,7 @@ install:
     cd engineering/api && uv sync
     cd engineering/client && pnpm install
 
-# Start the local services in the background (Postgres, maildev, RustFS, the malware scanner, Cognito mock) and wait until ready
+# Start the local services in the background (Postgres, maildev, RustFS, the malware scanner, Cognito mock, FSMB mock, NCCPA mock) and wait until ready
 services:
     {{ compose }} --profile scanner up -d --wait --build
     {{ compose }} run --rm rustfs-init >/dev/null
@@ -53,9 +53,40 @@ mock-api:
         -v "$PWD/engineering/api/openapi.json:/openapi.json:ro" \
         stoplight/prism:5.15.10 mock -m false -h 0.0.0.0 /openapi.json
 
-# Run the end-to-end tests against the running system (start it with `just up` first), with a fresh build of the client served under the deployed Content-Security-Policy
+# Browse FSMB's PDC API in Swagger UI on localhost:8084, its document read live from FSMB (engineering/docs/fsmb.md)
+fsmb-docs port="8084":
+    docker run --rm --init -p {{port}}:8080 \
+        -e URL=https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json \
+        swaggerapi/swagger-ui:v5.36.0
+
+# Browse NCCPA's API in Swagger UI on localhost:8085, from the vendored document (engineering/docs/nccpa.md)
+nccpa-docs port="8085":
+    docker run --rm --init -p {{port}}:8080 \
+        -e SWAGGER_JSON=/spec/nccpa_openapi.json \
+        -v "$PWD/engineering/api/tests:/spec:ro" \
+        swaggerapi/swagger-ui:v5.36.0
+
+# Call fsmb-mock from Swagger UI on localhost:8086: Authorize, then "Try it out" (engineering/docs/fsmb.md)
+fsmb-try port="8086": (_try "fsmb" port "8083" "pdc.member_read")
+
+# Call nccpa-mock from Swagger UI on localhost:8087: Authorize, then "Try it out" (engineering/docs/nccpa.md)
+nccpa-try port="8087": (_try "nccpa" port "8082")
+
+_try name port mock-port scopes="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    spec=$(mktemp -d)
+    trap 'rm -rf "$spec"' EXIT
+    python3 engineering/mocks/try_document.py {{ name }} http://localhost:{{ mock-port }} > "$spec/openapi.json"
+    docker run --rm --init -p {{ port }}:8080 -v "$spec:/spec:ro" \
+        -e SWAGGER_JSON=/spec/openapi.json -e TRY_IT_OUT_ENABLED=true -e DOC_EXPANSION=full \
+        -e OAUTH_CLIENT_ID=local-{{ name }}-client -e OAUTH_CLIENT_SECRET=local-{{ name }}-secret \
+        -e OAUTH_SCOPES={{ scopes }} \
+        swaggerapi/swagger-ui:v5.36.0
+
+# Run the end-to-end tests against the running system (start it with `just up` first), with a fresh build of the client, as a deploy builds it, served under the deployed Content-Security-Policy
 e2e:
-    cd engineering/client && pnpm build
+    cd engineering/client && NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD="" pnpm build && scripts/check-deployed-build.sh
     cd engineering/e2e && pnpm install && pnpm exec playwright install chromium && pnpm test
 
 # Everything CI checks, for the API, client, and e2e specs (the API's tests need `just services`)
@@ -63,3 +94,46 @@ check:
     cd engineering/api && just check
     cd engineering/client && pnpm check
     cd engineering/e2e && pnpm typecheck
+
+# Scanner versions. CI's security workflow runs these recipes, so a local run checks what a pull request will.
+trivy := "docker run --rm -v trivy-cache:/root/.cache -v /var/run/docker.sock:/var/run/docker.sock -v " + quote(justfile_directory() + ":/repo") + " -w /repo aquasec/trivy:0.76.1"
+gitleaks := "docker run --rm -v " + quote(justfile_directory() + ":/repo") + " ghcr.io/gitleaks/gitleaks:v8.30.1"
+pip_audit := "uvx pip-audit==2.10.1"
+checkov := "uvx checkov==3.3.30"
+reports := "security-reports"
+
+# Every scan that fails a pull request on a medium, high, or critical finding (CodeQL runs only in CI)
+security: audit-api audit-client scan-image scan-secrets
+
+# Known vulnerabilities in the API's locked dependencies, dev tools included
+audit-api:
+    cd engineering/api && uv export --frozen --all-groups --no-hashes --no-emit-project --quiet \
+        | {{ pip_audit }} --requirement /dev/stdin --disable-pip --no-deps --progress-spinner off \
+            $(awk '{ sub(/#.*/, "") } NF { printf "--ignore-vuln %s ", $1 }' .pip-audit-ignore)
+
+# Known vulnerabilities in the client's and the end-to-end specs' locked dependencies, dev tools included
+audit-client:
+    cd engineering/client && pnpm audit --audit-level moderate
+    cd engineering/e2e && pnpm audit --audit-level moderate
+
+# Build the API's production image and scan its OS and Python packages
+scan-image:
+    docker build --quiet --target app -t licensing-api:security engineering/api
+    {{ trivy }} image --quiet --severity MEDIUM,HIGH,CRITICAL --ignorefile .trivyignore.yaml --exit-code 1 licensing-api:security
+
+# Secrets anywhere in the git history
+scan-secrets:
+    {{ gitleaks }} git /repo --redact --no-banner
+
+# Checkov over the OpenTofu, workflows, and Dockerfiles: reported, never failing
+scan-iac:
+    {{ checkov }} --directory . --framework terraform github_actions dockerfile \
+        --skip-path node_modules --skip-path .terraform --soft-fail --compact --quiet --output github_failed_only
+
+# CycloneDX SBOMs of the API image and the client's shipped dependencies, and the third-party register from them (needs `scan-image` and the client's node_modules)
+sbom:
+    mkdir -p {{ reports }}
+    {{ trivy }} image --quiet --format cyclonedx --output {{ reports }}/api.cdx.json licensing-api:security
+    {{ trivy }} fs --quiet --format cyclonedx --output {{ reports }}/client.cdx.json engineering/client
+    python3 scripts/security/third-party-register.py {{ reports }}/third-party-register.md \
+        "API image={{ reports }}/api.cdx.json" "Client={{ reports }}/client.cdx.json"
