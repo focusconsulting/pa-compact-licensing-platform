@@ -1,4 +1,54 @@
 {
+  "state": {
+    "title": "{{state}} settings",
+    "required": "A red asterisk (*) indicates a required field.",
+    "statusHeading": "Status in PA Compact",
+    "liveYes": "Live: yes. PAs can choose {{state}}.",
+    "liveNo": "Live: no. PAs can't choose {{state}} yet.",
+    "sqlYes": "Can be a state of qualifying license: yes.",
+    "sqlNo": "Can be a state of qualifying license: no.",
+    "sqlNotYet": "Can be a state of qualifying license: not yet, {{note}}.",
+    "commissionOnly": "Only the Commission can change these.",
+    "feesHeading": "Fees",
+    "fee": "Fee for a Compact Privilege in {{state}}",
+    "feeHint": "The PA pays this for a Compact Privilege in {{state}}.",
+    "feeHistory": "PA Compact keeps a record of earlier fees.",
+    "provideHeading": "What a PA must provide",
+    "jurisprudence_requirement": "Jurisprudence requirement",
+    "supervision_agreement_requirement": "Supervision or collaboration agreement with a physician",
+    "prescriptive_authority_requirement": "Authority to prescribe controlled substances",
+    "other_compliance_requirement": "Other requirements",
+    "answer": {
+      "none": "Nothing",
+      "attestation": "A checkbox to confirm it",
+      "proof_upload": "A document upload"
+    },
+    "practiceHeading": "Practice requirements",
+    "practiceUrl": "Link to {{state, possessive}} practice requirements",
+    "practiceUrlHint": "PAs see this link when they choose {{state}}. Use a page on your licensing board's website.",
+    "emailsHeading": "Who receives PA Compact's emails",
+    "emailsIntro": "To add more than one address, separate them with commas. If you leave a box empty, PA Compact won't send that email.",
+    "applications_emails": "Applications to join from PAs licensed in {{state}}",
+    "privileges_emails": "Compact Privilege applications for {{state}}",
+    "discipline_emails": "Adverse actions and investigations",
+    "contactHeading": "Contact for other states",
+    "contactIntro": "Staff in other member states and the Commission see this on the State contacts page. PAs and the public can't see it.",
+    "contactName": "Name",
+    "contactEmail": "Email address",
+    "contactPhone": "Phone",
+    "save": "Save changes",
+    "saved": "Your changes are saved."
+  },
+  "fix": {
+    "heading": "Fix these to save:",
+    "fee": "Enter the fee in dollars, such as 100.00.",
+    "practiceUrl": "Enter a link that starts with https://.",
+    "applications_emails": "Check the email addresses for applications to join.",
+    "privileges_emails": "Check the email addresses for Compact Privilege applications.",
+    "discipline_emails": "Check the email addresses for adverse actions and investigations.",
+    "contactName": "Enter the contact's name, or clear the contact's email address.",
+    "contactEmail": "Enter the contact's email address, or clear the contact's name."
+  },
   "contacts": {
     "title": "State contacts",
     "intro": "The licensing contact for every member state. Only staff in member states and the Commission can see this page.",
@@ -11,6 +61,8 @@
   },
   "errors": {
     "heading": "Something went wrong",
-    "load": "The settings couldn't be loaded. Refresh the page to try again."
+    "load": "The settings couldn't be loaded. Refresh the page to try again.",
+    "save": "Your changes couldn't be saved. Check them and try again.",
+    "noAccess": "Only a state's administrator or the Commission can change settings."
   }
 }

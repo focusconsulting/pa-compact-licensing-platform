@@ -1,7 +1,49 @@
 import type { components } from "src/api/schema";
 import { api, unwrap } from "src/lib/api";
 
+export type StateSettings = components["schemas"]["StateSettingsOut"];
+export type StateSettingsUpdate = components["schemas"]["StateSettingsIn"];
 export type MemberContact = components["schemas"]["MemberContactOut"];
+export type ProofRequirement = StateSettings["jurisprudence_requirement"];
+
+/** The four proofs a state can ask a PA for, in the order the form asks about them. */
+export const REQUIREMENTS = [
+  "jurisprudence_requirement",
+  "supervision_agreement_requirement",
+  "prescriptive_authority_requirement",
+  "other_compliance_requirement",
+] as const;
+
+/** What a state can ask for each proof. */
+export const PROOF_ANSWERS: ProofRequirement[] = [
+  "none",
+  "attestation",
+  "proof_upload",
+];
+
+/** The three email lists, in the order the form shows them. */
+export const EMAIL_LISTS = [
+  "applications_emails",
+  "privileges_emails",
+  "discipline_emails",
+] as const;
+
+/** The signed-in state administrator's own state's settings. */
+export const loadStateSettings = (code: string) =>
+  unwrap(
+    api.GET("/api/states/{state_code}/settings", {
+      params: { path: { state_code: code } },
+    }),
+  );
+
+/** Saves the signed-in state administrator's own state's settings. */
+export const saveStateSettings = (code: string, body: StateSettingsUpdate) =>
+  unwrap(
+    api.PUT("/api/states/{state_code}/settings", {
+      params: { path: { state_code: code } },
+      body,
+    }),
+  );
 
 /**
  * Every member state's contact. The Commission reads it under `/commission`; a state's
@@ -15,3 +57,30 @@ export const loadMemberContacts = (stateCode: string | null | undefined) =>
         }),
       )
     : unwrap(api.GET("/api/commission/member-contacts"));
+
+/** Cents as the dollars the form shows, such as `"100.00"`; empty for none. */
+export function centsToDollars(cents: number | null | undefined): string {
+  return cents == null ? "" : (cents / 100).toFixed(2);
+}
+
+/** Dollars typed into the form as cents, or null when it isn't an amount. */
+export function dollarsToCents(dollars: string): number | null {
+  const match = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/.exec(dollars.trim());
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? "0").padEnd(2, "0"));
+}
+
+/** Comma-separated addresses as a list, without blanks. */
+export function splitEmails(text: string): string[] {
+  return text
+    .split(",")
+    .map((address) => address.trim())
+    .filter(Boolean);
+}
+
+/** Whether each address looks like one; the API checks again. */
+export function emailsLookValid(addresses: string[]): boolean {
+  return addresses.every((address) =>
+    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address),
+  );
+}
