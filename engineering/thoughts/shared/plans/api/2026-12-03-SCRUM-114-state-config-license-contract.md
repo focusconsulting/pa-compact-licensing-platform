@@ -25,7 +25,8 @@ It is a contract step. It ships documentation, two new event types, and one test
 1. **Auto-link on one exact match.** The service links a license to a PA when its match keys identify exactly one PA. With no match, several matches, or keys that disagree, it stores the license with no PA. The SQL links it while verifying.
 2. **License events:** `qualifying_license.recorded` (created, or first linked to a PA), the existing `.status_changed` (the state-reported status changed), and `.renewed` (`expires_on` moved later). The new two are history only for now.
 3. **Verify license and record the background-check date emit no event.** Nothing reacts to them. History is the record, and the timeline reads history.
-4. **One contacts table.** `state_contacts` gains the `reports` and `administrator` purposes and nullable `name`, `role`, and `phone`. A row with no state is the Commission's.
+4. **One contacts table.** `state_contacts` gains the `administrator` purpose, one row per state, with nullable `name` and `phone`: the "Contact for other states" on ST2 and the directory on ST3. Amended 2026-12-07 to follow the set-up frames: no `reports` purpose, no `role`, and no Commission rows, since no frame draws them. Report recipients belong to the reports ticket, and the Commission's email stays `COMMISSION_OPS_EMAIL`.
+5. **A state may be live without accepting applications to join (agreed 2026-12-07).** ST1 draws "Can be a state of qualifying license" per state, such as "Not yet: background check not in place". `states` gains `accepts_sql_applications` (BOOLEAN) and `sql_applications_note` (TEXT, NULL), set by the Commission. An application naming a state that does not accept them as its state of qualifying license is refused, as a non-live state is today.
 
 Defaults taken without a separate decision:
 
@@ -35,7 +36,6 @@ Defaults taken without a separate decision:
 - **`source` is the route of the latest write.** History keeps each write's route.
 - **Holding a change is ingestion's decision.** Epic 13 checks for an active privilege before it calls the service. The service itself never holds a change.
 - **Practice requirements are a URL or one document, never both.** `states` gains `practice_requirements_document_id`, with a CHECK that at most one is set.
-- **Commission recipients come from `state_contacts` rows with no state,** using the same purposes as states. `COMMISSION_OPS_EMAIL` stays as the fallback while the Commission has no row for a purpose.
 - **A state's attestation for a proof has the code `<requirement>_<state>`, such as `jurisprudence_ks`.** The attestations primary key is `(code, version)`, so each state needs its own code.
 - **One PA licensing board per state (agreed 2026-12-07).** The model legislation allows several (ML §2.L), and Question Tracker Q44 asks how to support them. Q44 is open and may be post-MVP, so licenses stay keyed by state and nothing here names a board. SCRUM-230 picks it up if Q44 lands in scope.
 
@@ -152,12 +152,13 @@ The data model and notifications docs describe the system as built, and they are
 **File:** `engineering/docs/data-model.md`
 
 - `states`: add `practice_requirements_document_id` (FK `documents`, NULL), with a CHECK that it and the URL are not both set. The current document is the one this column names; earlier ones stay attached as history. A `proof_upload` or `attestation` requirement needs, for `attestation`, a current privilege attestation with code `<requirement>_<state lowercase>` and that `state_code`.
-- `state_contacts`: `state_code` NULL is the Commission. Purposes become `applications`, `privileges`, `discipline`, `reports`, and `administrator`. Add `name`, `role`, and `phone` (TEXT, NULL), required for `administrator`. Uniqueness becomes `(state_code, purpose, email) NULLS NOT DISTINCT`. Tier: internal, except `administrator` rows, which every state and Commission user reads in the member-contacts directory.
+- `states`: add `accepts_sql_applications` (BOOLEAN NOT NULL DEFAULT FALSE) and `sql_applications_note` (TEXT, NULL), set by the Commission.
+- `state_contacts`: purposes become `applications`, `privileges`, `discipline`, and `administrator`. Add `name` and `phone` (TEXT, NULL), required for `administrator`, and at most one `administrator` row per state. Tier: internal, except `administrator` rows, which every state and Commission user reads in the member-contacts directory.
 - `fees`: the amount in force is read with `fee_in_force` (SCRUM-115). The rule is in FLOW-03.
 
 **File:** `engineering/docs/notifications.md`
 
-Recipients: the Commission's are its `state_contacts` rows for the purpose. While it has none, `COMMISSION_OPS_EMAIL` is used. `reports` and `administrator` receive no event email.
+Recipients: `administrator` contacts receive no event email. The Commission's recipient stays `COMMISSION_OPS_EMAIL`.
 
 **File:** `engineering/docs/roles-and-permissions.md`
 
