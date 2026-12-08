@@ -1339,6 +1339,7 @@ export interface components {
      */
     ErrorCode:
       | "INVALID_TOKEN"
+      | "MFA_REQUIRED"
       | "USER_NOT_FOUND"
       | "USER_INACTIVE"
       | "FORBIDDEN"

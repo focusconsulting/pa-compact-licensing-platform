@@ -1598,6 +1598,7 @@
         "description": "The machine-readable ``code`` in every error response.",
         "enum": [
           "INVALID_TOKEN",
+          "MFA_REQUIRED",
           "USER_NOT_FOUND",
           "USER_INACTIVE",
           "FORBIDDEN",
