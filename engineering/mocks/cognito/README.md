@@ -11,6 +11,13 @@ locally the client signs in with `USER_PASSWORD_AUTH`, set by
 only flow the deployed app client allows
 ([ADR-0010](../../adrs/0010-local-sign-in-uses-password-auth.md)).
 
+The local pool requires no TOTP, because cognito-local cannot enrol an
+authenticator app at sign-in. Its tokens therefore never show a second
+factor, and the local `.env` turns off the API's check for one
+(`COGNITO_REQUIRE_MFA`). To try SRP and TOTP, run `just up <env>`
+from the repository root, which signs in with that environment's pool instead
+([Run the whole system locally](../../README.md#run-the-whole-system-locally)).
+
 ## Users
 
 [`db/local_licensing.json`](db/local_licensing.json) holds the local users,

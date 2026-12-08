@@ -94,7 +94,16 @@
     "contact": "Contact",
     "email": "Email",
     "phone": "Phone",
-    "none": "No contact added yet"
+    "none": "No contact added yet",
+    "loadFailed": "The state contacts couldn't be loaded. Refresh the page to try again.",
+    "notMember": {
+      "heading": "Not available for your state yet",
+      "body": "Your state isn't a member of the compact yet. Its staff can see other states' contacts once it joins."
+    },
+    "notStaff": {
+      "heading": "Only for state and Commission staff",
+      "body": "State contacts are shown only to staff in member states and the Commission."
+    }
   },
   "errors": {
     "heading": "Something went wrong",

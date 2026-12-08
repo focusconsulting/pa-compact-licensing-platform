@@ -7,6 +7,7 @@ import LoadFailed from "src/app/settings/LoadFailed";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import StateSettingsForm from "src/components/StateSettingsForm";
 import {
+  type CommissionStateSettingsUpdate,
   type StateSettings,
   loadAnyStateSettings,
   saveAnyStateSettings,
@@ -38,12 +39,11 @@ function CommissionStateSettings() {
                 commission
                 settings={settings}
                 onSave={(body) =>
-                  saveAnyStateSettings(code, {
-                    ...body,
-                    accepts_sql_applications: Boolean(
-                      body.accepts_sql_applications,
-                    ),
-                  })
+                  // The Commission's view of the form always sends the state's standing.
+                  saveAnyStateSettings(
+                    code,
+                    body as CommissionStateSettingsUpdate,
+                  )
                 }
               />
             )}
