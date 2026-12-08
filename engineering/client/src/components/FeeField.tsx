@@ -14,7 +14,7 @@ export interface FeeFieldProps {
   error?: string;
 }
 
-/** A required amount in dollars, with a "$" before it as the wireframes draw it. Registers with the surrounding form. */
+/** A required amount in dollars, shown with a "$" before it. Registers with the surrounding form. */
 export default function FeeField({ id, label, hint, error }: FeeFieldProps) {
   const { ref, ...field } = useFormContext().register(id);
   const describedBy = [`${id}Hint`, error && `${id}Error`]

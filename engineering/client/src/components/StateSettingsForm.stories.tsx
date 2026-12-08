@@ -15,7 +15,7 @@ const meta: Meta<typeof StateSettingsForm> = {
 export default meta;
 type Story = StoryObj<typeof StateSettingsForm>;
 
-/** ST2: a state's administrator, whose standing only the Commission changes. */
+/** A state's administrator, whose standing only the Commission changes. */
 export const ForTheState: Story = {};
 
 /** A live state that can't yet be a state of qualifying license. */

@@ -26,6 +26,12 @@ describe("fees in dollars", () => {
       expect(dollarsToCents(typed)).toBeNull(),
     );
   });
+
+  it("takes a fee up to $100,000.00 and refuses a larger one", () => {
+    expect(dollarsToCents("100000")).toBe(10_000_000);
+    expect(dollarsToCents("100000.01")).toBeNull();
+    expect(dollarsToCents("99999999999999999999")).toBeNull();
+  });
 });
 
 describe("email lists", () => {

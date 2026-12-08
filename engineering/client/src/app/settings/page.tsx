@@ -14,7 +14,7 @@ import {
   saveStateSettings,
 } from "src/lib/settings";
 
-/** A state administrator's own state's settings (ST2). */
+/** A state administrator's own state's settings. */
 function OwnStateSettings({ code }: { code: string }) {
   const [settings, setSettings] = useState<StateSettings | null>(null);
   const [failed, setFailed] = useState(false);

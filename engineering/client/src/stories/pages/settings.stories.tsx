@@ -13,7 +13,7 @@ const meta: Meta<typeof Settings> = {
 export default meta;
 type Story = StoryObj<typeof Settings>;
 
-/** ST2: Kansas's administrator, who can change everything but the state's standing. */
+/** Kansas's administrator, who can change everything but the state's standing. */
 export const ForAStateAdministrator: Story = {
   beforeEach: () =>
     stubApi({

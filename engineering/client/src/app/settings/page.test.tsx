@@ -75,7 +75,19 @@ describe("a state administrator's settings", () => {
     const [sent] = spy.mock.calls
       .map(([input]) => input as Request)
       .filter((r) => r.method === "PUT");
-    expect(await sent.json()).not.toHaveProperty("accepts_sql_applications");
+    // Only the state's own settings: nothing about its standing, which only the Commission sets.
+    expect(Object.keys(await sent.json()).sort()).toEqual([
+      "administrator",
+      "applications_emails",
+      "discipline_emails",
+      "jurisprudence_requirement",
+      "other_compliance_requirement",
+      "practice_requirements_url",
+      "prescriptive_authority_requirement",
+      "privilege_fee_cents",
+      "privileges_emails",
+      "supervision_agreement_requirement",
+    ]);
     await expectNoAxeViolations(container);
   });
 
@@ -104,7 +116,7 @@ describe("a state administrator's settings", () => {
     ).toBeVisible();
   });
 
-  it("shows nothing until it knows who is signed in", async () => {
+  it("shows nothing when it can't tell who is signed in", async () => {
     routeFetch({ "GET /api/me": failure("INTERNAL_ERROR", 500) });
     const { container } = renderPage();
 
