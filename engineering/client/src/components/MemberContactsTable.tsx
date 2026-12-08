@@ -30,7 +30,7 @@ function columnsFor(t: TFunction<"settings">): Column<MemberContact>[] {
   ];
 }
 
-/** Every member state's contact for other states (ST3), or "No contact added yet". */
+/** Every member state's contact for other states, or "No contact added yet". */
 export default function MemberContactsTable({
   members,
 }: {

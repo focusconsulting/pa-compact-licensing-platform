@@ -9,7 +9,7 @@ standing in a state's own routes.
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -19,7 +19,7 @@ from sqlmodel import col, select
 from licensing_api.context import ChangeContext, change_context
 from licensing_api.days import compact_today
 from licensing_api.dependencies import get_db_session
-from licensing_api.errors import AppError, ErrorCode
+from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.permissions import Permission, require
 from licensing_api.repo.fee import FeeType, fee_in_force
 from licensing_api.repo.state import ProofRequirement, State
@@ -41,6 +41,14 @@ from licensing_api.responses import Data, example
 
 states = APIRouter()
 commission = APIRouter()
+
+# The errors the Commission's routes for one state return, so the generated client has their type.
+_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {'model': ErrorResponse, 'description': 'No such state'}
+}
+_REFUSED: dict[int | str, dict[str, Any]] = _NOT_FOUND | {
+    409: {'model': ErrorResponse, 'description': "A change the state's standing does not allow"}
+}
 
 StateCode = Annotated[str, Path(pattern=r'^[A-Za-z]{2}$', description='Two-letter state code')]
 # A plain check, not full address validation: the address is only ever an email recipient.
@@ -84,32 +92,33 @@ class AdministratorOut(BaseModel):
 
 
 class StateSettingsIn(BaseModel):
-    """Everything on a state's settings form. Saving replaces each email list with the one given;
-    a null ``privilege_fee_cents`` leaves the fee as it is, as when the Commission adds a member
-    before the state has set one."""
+    """Everything on a state's settings form. Every field is required, so a form sent with a field
+    missing is rejected rather than taken to clear it. Saving replaces each email list with the one
+    given, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves
+    the fee as it is, as when the Commission adds a member before the state has set one."""
 
     model_config = ConfigDict(extra='forbid')
 
-    privilege_fee_cents: FeeCents | None = None
+    privilege_fee_cents: FeeCents | None
     jurisprudence_requirement: ProofRequirement
     supervision_agreement_requirement: ProofRequirement
     prescriptive_authority_requirement: ProofRequirement
     other_compliance_requirement: ProofRequirement
-    practice_requirements_url: PracticeRequirementsUrl | None = None
-    applications_emails: EmailList = []
-    privileges_emails: EmailList = []
-    discipline_emails: EmailList = []
-    administrator: AdministratorIn | None = None
+    practice_requirements_url: PracticeRequirementsUrl | None
+    applications_emails: EmailList
+    privileges_emails: EmailList
+    discipline_emails: EmailList
+    administrator: AdministratorIn | None
 
 
 class CommissionStateSettingsIn(StateSettingsIn):
     """A state's settings form as the Commission sees it, with what only the Commission sets."""
 
-    member_effective_on: date | None = None
-    accepts_sql_applications: bool = False
+    member_effective_on: date | None
+    accepts_sql_applications: bool
     sql_applications_note: (
         Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
-    ) = None
+    )
 
 
 class StateStatusOut(BaseModel):
@@ -215,7 +224,7 @@ _DIRECTORY_DESCRIPTION = (
 
 @states.get(
     '/settings',
-    name="Get my state's settings",
+    name='Get state settings',
     description="The state's fee in force today, what a PA must provide, its practice requirements link, who gets its emails, and its contact for other states.",
 )
 async def get_state_settings(
@@ -230,8 +239,11 @@ async def get_state_settings(
 
 @states.put(
     '/settings',
-    name="Save my state's settings",
-    description='Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept.',
+    name='Save state settings',
+    description=(
+        'Replaces the settings with the form given. A new fee takes effect today; earlier fees '
+        'are kept. A practice requirements link replaces any practice requirements document.'
+    ),
 )
 async def save_my_state_settings(
     state_code: StateCode,
@@ -296,7 +308,8 @@ async def save_compact_fee(
 
 @commission.get(
     '/states/{state_code}',
-    name="Get a state's settings",
+    name='Get any state settings',
+    responses=_NOT_FOUND,
     description="Any state's settings and its standing in the compact.",
 )
 async def get_any_state_settings(
@@ -311,7 +324,8 @@ async def get_any_state_settings(
 
 @commission.put(
     '/states/{state_code}',
-    name="Save a state's settings",
+    name='Save any state settings',
+    responses=_REFUSED,
     description=(
         "Replaces a state's settings, and its membership and whether it accepts applications to "
         'join, which only the Commission sets. A live state stays a member, and only a live state '
@@ -342,6 +356,8 @@ async def save_any_state_settings(
             membership=membership,
         )
     except SettingsError as error:
+        # Nothing from a refused save may be committed later in this session.
+        await session.rollback()
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
     return Data(data=await _settings_out(session, state))
@@ -350,7 +366,11 @@ async def save_any_state_settings(
 @commission.post(
     '/states/{state_code}/go-live',
     name='Make a state live',
-    description='Lets PAs pick the state. Only a member can go live, and it cannot be undone.',
+    responses=_REFUSED,
+    description=(
+        'Lets PAs pick the state. It cannot be undone. Only a member can go live, once its '
+        'membership has started and it has a privilege fee in force.'
+    ),
 )
 async def make_state_live(
     state_code: StateCode,
@@ -361,21 +381,24 @@ async def make_state_live(
     """The Commission makes a member state live."""
     state = await _state(session, state_code, for_update=True)
     try:
-        await make_live(session, ctx, state)
+        await make_live(session, ctx, state, today=await compact_today(session))
     except SettingsError as error:
+        await session.rollback()
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
     return Data(data=await _settings_out(session, state))
 
 
 @commission.get(
-    '/member-contacts', name='List member state contacts', description=_DIRECTORY_DESCRIPTION
+    '/member-contacts',
+    name='List member state contacts for the Commission',
+    description=_DIRECTORY_DESCRIPTION,
 )
 async def list_member_contacts_for_commission(
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[MemberContactOut]]:
-    """The directory, for the Commission."""
+    """The directory, for Commission staff."""
     return Data(data=await _directory(session))
 
 
@@ -385,7 +408,8 @@ async def _state(
     """The state, or 404. ``member`` also hides a state that is not a member: its staff have nothing to configure."""
     state = await session.get(State, state_code.upper(), with_for_update=for_update)
     if state is None or (member and not state.is_member):
-        raise AppError(404, ErrorCode.NotFound, [f'No such member state: {state_code.upper()}'])
+        kind = 'member state' if member else 'state'
+        raise AppError(404, ErrorCode.NotFound, [f'No such {kind}: {state_code.upper()}'])
     return state
 
 

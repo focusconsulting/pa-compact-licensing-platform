@@ -9,15 +9,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_, col, select
 
 from licensing_api.repo import history
 from licensing_api.repo.base import AuditColumns, utc_now
 from licensing_api.repo.domain_event import EventType, emit
-from licensing_api.repo.fee import Fee, FeeType, fee_row_in_force
+from licensing_api.repo.fee import Fee, FeeType, fee_in_force, fee_row_in_force
 from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 
@@ -116,26 +117,8 @@ async def save_state_settings(
     history and no event. Raises ``SettingsError`` when ``membership`` would leave a live state
     not a member, or let a state that is not live accept applications to join.
     """
-    values: dict[str, Any] = {
-        'jurisprudence_requirement': settings.requirements.jurisprudence,
-        'supervision_agreement_requirement': settings.requirements.supervision_agreement,
-        'prescriptive_authority_requirement': settings.requirements.prescriptive_authority,
-        'other_compliance_requirement': settings.requirements.other_compliance,
-        'practice_requirements_url': settings.practice_requirements_url,
-    }
-    if membership is not None:
-        values |= _membership_values(state, membership)
-    changed = await _update(session, ctx, state, values)
-    if settings.privilege_fee_cents is not None:
-        fee = await set_fee(
-            session,
-            ctx,
-            state_code=state.code,
-            fee_type=FeeType.PRIVILEGE,
-            amount_cents=settings.privilege_fee_cents,
-            today=today,
-        )
-        changed = fee is not None or changed
+    changed = await _save_state_columns(session, ctx, state, settings, membership)
+    changed = await _save_privilege_fee(session, ctx, state.code, settings, today) or changed
     for purpose in EMAIL_LIST_PURPOSES:
         emails = settings.email_lists.get(purpose, ())
         changed = await _replace_email_list(session, ctx, state.code, purpose, emails) or changed
@@ -145,12 +128,26 @@ async def save_state_settings(
     return changed
 
 
-async def make_live(session: AsyncSession, ctx: ChangeContext, state: State) -> None:
-    """Let PAs pick ``state``. One-way: raises ``SettingsError`` for a state that is live or not a member."""
+async def make_live(
+    session: AsyncSession, ctx: ChangeContext, state: State, *, today: date
+) -> None:
+    """Let PAs pick ``state``. One-way.
+
+    Raises ``SettingsError`` for a state that is already live, is not a member, has a membership
+    that starts after ``today``, or has no privilege fee in force today, since a PA could not be
+    charged for a privilege there.
+    """
     if state.is_live:
         raise SettingsError(f'{state.name} is already live')
-    if not state.is_member:
+    if not state.is_member or state.member_effective_on is None:
         raise SettingsError(f'{state.name} must be a member before it goes live')
+    if state.member_effective_on > today:
+        raise SettingsError(f'{state.name} cannot go live before its membership starts')
+    fee = await fee_row_in_force(
+        session, state_code=state.code, fee_type=FeeType.PRIVILEGE, on=today
+    )
+    if fee is None:
+        raise SettingsError(f'{state.name} needs a privilege fee before it goes live')
     await _update(session, ctx, state, {'is_live': True})
     await emit(session, ctx, EventType.STATE_WENT_LIVE, state)
 
@@ -159,18 +156,67 @@ async def set_compact_fee(
     session: AsyncSession, ctx: ChangeContext, *, amount_cents: int, today: date
 ) -> bool:
     """Make ``amount_cents`` the Commission's fee per privilege from ``today``. Returns whether it changed."""
+    # The Commission's fee has no row of its own to lock, as a state's fee has the state's row,
+    # so a lock held until the transaction ends keeps two saves from both adding today's row.
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('compact_fee'))"))
+    in_force = await fee_in_force(session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today)
+    if in_force == amount_cents:
+        return False
+    # set_fee returns None only for the amount already in force, which was ruled out above.
+    fee = cast(
+        Fee,
+        await set_fee(
+            session,
+            ctx,
+            state_code=None,
+            fee_type=FeeType.PRIVILEGE,
+            amount_cents=amount_cents,
+            today=today,
+        ),
+    )
+    await emit(session, ctx, EventType.COMPACT_FEE_SET, fee)
+    return True
+
+
+async def _save_state_columns(
+    session: AsyncSession,
+    ctx: ChangeContext,
+    state: State,
+    settings: StateSettings,
+    membership: Membership | None,
+) -> bool:
+    """Save the settings held on the state's own row: its proofs, practice requirements link, and,
+    when the Commission gives it, its membership."""
+    values: dict[str, Any] = {
+        'jurisprudence_requirement': settings.requirements.jurisprudence,
+        'supervision_agreement_requirement': settings.requirements.supervision_agreement,
+        'prescriptive_authority_requirement': settings.requirements.prescriptive_authority,
+        'other_compliance_requirement': settings.requirements.other_compliance,
+        'practice_requirements_url': settings.practice_requirements_url,
+    }
+    if settings.practice_requirements_url is not None:
+        # A state has a practice requirements link or document, not both, so a link replaces it.
+        values['practice_requirements_document_id'] = None
+    if membership is not None:
+        values |= _membership_values(state, membership)
+    return await _update(session, ctx, state, values)
+
+
+async def _save_privilege_fee(
+    session: AsyncSession, ctx: ChangeContext, state_code: str, settings: StateSettings, today: date
+) -> bool:
+    """Save the privilege fee from ``today``; None in the settings leaves the fee as it is."""
+    if settings.privilege_fee_cents is None:
+        return False
     fee = await set_fee(
         session,
         ctx,
-        state_code=None,
+        state_code=state_code,
         fee_type=FeeType.PRIVILEGE,
-        amount_cents=amount_cents,
+        amount_cents=settings.privilege_fee_cents,
         today=today,
     )
-    if fee is None:
-        return False
-    await emit(session, ctx, EventType.COMPACT_FEE_SET, fee)
-    return True
+    return fee is not None
 
 
 async def set_fee(
@@ -282,14 +328,17 @@ async def _replace_email_list(
     purpose: ContactPurpose,
     emails: tuple[str, ...],
 ) -> bool:
-    """Make ``emails`` the state's list for ``purpose``: retire the rest, and bring back a retired address."""
+    """Make ``emails`` the state's list for ``purpose``: retire the rest, and bring back a retired address.
+
+    Addresses are matched without regard to case, so a stored address in capitals is kept, not added again.
+    """
     wanted = dict.fromkeys(email.lower() for email in emails)
     changed = False
     existing = await _contacts(session, state_code, purpose)
     for contact in existing:
-        retired_at = None if contact.email in wanted else contact.retired_at or utc_now()
+        retired_at = None if contact.email.lower() in wanted else contact.retired_at or utc_now()
         changed = await _update(session, ctx, contact, {'retired_at': retired_at}) or changed
-    known = {contact.email for contact in existing}
+    known = {contact.email.lower() for contact in existing}
     for email in wanted:
         if email not in known:
             await _add_contact(session, ctx, state_code, purpose, email)
@@ -303,18 +352,33 @@ async def _save_administrator(
     state_code: str,
     administrator: AdministratorContact | None,
 ) -> bool:
-    """Make ``administrator`` the state's one current contact, reusing a retired row with the same address."""
+    """Make ``administrator`` the state's one current contact, reusing a row with the same address,
+    matched without regard to case."""
     rows = await _contacts(session, state_code, ContactPurpose.ADMINISTRATOR)
     current = next((row for row in rows if row.retired_at is None), None)
     email = administrator.email.lower() if administrator else None
-    target = next((row for row in rows if row.email == email), None)
+    target = next((row for row in rows if row.email.lower() == email), None)
     changed = False
     if current is not None and current is not target:
         # Retired first: only one administrator may be current, and write_history flushes it.
         changed = await _update(session, ctx, current, {'retired_at': utc_now()})
     if administrator is None:
         return changed
-    if target is None:
+    return (
+        await _make_administrator_current(session, ctx, state_code, administrator, target)
+        or changed
+    )
+
+
+async def _make_administrator_current(
+    session: AsyncSession,
+    ctx: ChangeContext,
+    state_code: str,
+    administrator: AdministratorContact,
+    existing_row: StateContact | None,
+) -> bool:
+    """Add ``administrator`` as a new row, or update and bring back the row with the same address."""
+    if existing_row is None:
         await _add_contact(
             session,
             ctx,
@@ -326,7 +390,7 @@ async def _save_administrator(
         )
         return True
     values = {'name': administrator.name, 'phone': administrator.phone, 'retired_at': None}
-    return await _update(session, ctx, target, values) or changed
+    return await _update(session, ctx, existing_row, values)
 
 
 async def _add_contact(

@@ -118,7 +118,7 @@ and [`engineering/api/.env.example`](../api/.env.example).
 | In AWS | Locally |
 |---|---|
 | Aurora PostgreSQL | Postgres in Docker Compose |
-| Cognito | cognito-local ([`engineering/mocks/cognito`](../mocks/cognito/README.md)), signed in to with password auth instead of SRP ([ADR-0010](../adrs/0010-local-sign-in-uses-password-auth.md)) |
+| Cognito | cognito-local ([`engineering/mocks/cognito`](../mocks/cognito/README.md)), signed in to with password auth instead of SRP ([ADR-0010](../adrs/0010-local-sign-in-uses-password-auth.md)) and with no authenticator code, so the API's code check is off ([sign-in](security/infrastructure.md#sign-in)) |
 | SES | maildev |
 | EventBridge Scheduler | None: run a job by hand with `just job <name>` |
 | S3 | RustFS |

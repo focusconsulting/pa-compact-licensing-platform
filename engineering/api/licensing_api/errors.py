@@ -10,6 +10,7 @@ class ErrorCode(StrEnum):
     """The machine-readable ``code`` in every error response."""
 
     InvalidToken = 'INVALID_TOKEN'
+    MfaRequired = 'MFA_REQUIRED'
     UserNotFound = 'USER_NOT_FOUND'
     UserInactive = 'USER_INACTIVE'
     Forbidden = 'FORBIDDEN'

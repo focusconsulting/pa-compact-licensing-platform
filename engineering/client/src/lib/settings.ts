@@ -1,5 +1,7 @@
 import type { components } from "src/api/schema";
-import { api, unwrap } from "src/lib/api";
+import type { CurrentUser } from "src/contexts/CurrentUserContext";
+import { ApiError, api, unwrap } from "src/lib/api";
+import { portalFor } from "src/lib/navigation";
 
 export type StateSettings = components["schemas"]["StateSettingsOut"];
 export type StateSettingsUpdate = components["schemas"]["StateSettingsIn"];
@@ -45,18 +47,42 @@ export const saveStateSettings = (code: string, body: StateSettingsUpdate) =>
     }),
   );
 
+/** What the contacts page shows: the directory, or why the user cannot see it. */
+export type MemberContactsOutcome =
+  | { kind: "loaded"; members: MemberContact[] }
+  | { kind: "notMember" }
+  | { kind: "notStaff" }
+  | { kind: "failed" };
+
 /**
- * Every member state's contact. The Commission reads it under `/commission`; a state's
- * staff under their own state, since neither can use the other's routes.
+ * Every member state's contact, read from the route the user may use: the Commission's for
+ * Commission staff, and their own state's for state staff. Anyone else, such as a PA, is not shown
+ * it. The API answers 404 to staff whose state is not a member of the compact.
  */
-export const loadMemberContacts = (stateCode: string | null | undefined) =>
-  stateCode
-    ? unwrap(
-        api.GET("/api/states/{state_code}/member-contacts", {
-          params: { path: { state_code: stateCode } },
-        }),
-      )
-    : unwrap(api.GET("/api/commission/member-contacts"));
+export async function loadMemberContacts(
+  user: CurrentUser,
+): Promise<MemberContactsOutcome> {
+  const portal = portalFor(user.permissions);
+  const stateCode = user.state_code;
+  if (portal !== "commission" && !(portal === "state" && stateCode)) {
+    return { kind: "notStaff" };
+  }
+  try {
+    const members = await unwrap(
+      portal === "commission"
+        ? api.GET("/api/commission/member-contacts")
+        : api.GET("/api/states/{state_code}/member-contacts", {
+            params: { path: { state_code: stateCode as string } },
+          }),
+    );
+    return { kind: "loaded", members };
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "NOT_FOUND") {
+      return { kind: "notMember" };
+    }
+    return { kind: "failed" };
+  }
+}
 
 /** Cents as the dollars the form shows, such as `"100.00"`; empty for none. */
 export function centsToDollars(cents: number | null | undefined): string {
