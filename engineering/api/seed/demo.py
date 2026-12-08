@@ -443,31 +443,7 @@ async def _compact(demo: _Demo) -> None:
         state.accepts_sql_applications = True
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
-        fee = Fee(
-            state_code=code,
-            fee_type=FeeType.PRIVILEGE,
-            amount_cents=10000,
-            effective_from=demo.day(-365),
-            created_by=demo.ctx.user_id,
-        )
-        await demo.add(fee)
-        for purpose in EMAIL_LIST_PURPOSES:
-            contact = StateContact(
-                state_code=code,
-                purpose=purpose,
-                email=f'{code.lower()}-{purpose}@demo.example',
-                created_by=demo.ctx.user_id,
-            )
-            await demo.add(contact)
-        administrator = StateContact(
-            state_code=code,
-            purpose=ContactPurpose.ADMINISTRATOR,
-            email=f'{code.lower()}-licensing@demo.example',
-            name=f'{state.name} Licensing',
-            phone='555-0100',
-            created_by=demo.ctx.user_id,
-        )
-        await demo.add(administrator)
+        await _fee_and_contacts(demo, state)
     # Live for privileges, but not yet a state of qualifying license.
     not_yet = await demo.session.get_one(State, NOT_YET_SQL_STATE)
     before = history.snapshot(not_yet)
@@ -475,6 +451,7 @@ async def _compact(demo: _Demo) -> None:
     not_yet.sql_applications_note = 'Background check not in place'
     not_yet.updated_by = demo.ctx.user_id
     await history.write_history(demo.session, demo.ctx, not_yet, before=before)
+    await _fee_and_contacts(demo, not_yet)
     commission_fee = Fee(
         fee_type=FeeType.PARTICIPATION,
         amount_cents=5000,
@@ -484,6 +461,35 @@ async def _compact(demo: _Demo) -> None:
     await demo.add(commission_fee)
     for email, given, family, role, state_code, grants in STAFF:
         await demo.user(email, given, family, role, state_code, **{state_code: grants})
+
+
+async def _fee_and_contacts(demo: _Demo, state: State) -> None:
+    """Give a live state the privilege fee, email lists, and administrator its pages and notifications need."""
+    fee = Fee(
+        state_code=state.code,
+        fee_type=FeeType.PRIVILEGE,
+        amount_cents=10000,
+        effective_from=demo.day(-365),
+        created_by=demo.ctx.user_id,
+    )
+    await demo.add(fee)
+    for purpose in EMAIL_LIST_PURPOSES:
+        contact = StateContact(
+            state_code=state.code,
+            purpose=purpose,
+            email=f'{state.code.lower()}-{purpose}@demo.example',
+            created_by=demo.ctx.user_id,
+        )
+        await demo.add(contact)
+    administrator = StateContact(
+        state_code=state.code,
+        purpose=ContactPurpose.ADMINISTRATOR,
+        email=f'{state.code.lower()}-licensing@demo.example',
+        name=f'{state.name} Licensing',
+        phone='555-0100',
+        created_by=demo.ctx.user_id,
+    )
+    await demo.add(administrator)
 
 
 async def _applications(demo: _Demo) -> None:
