@@ -829,7 +829,6 @@
         "description": "A state's settings form as the Commission sees it, with what only the Commission sets.",
         "properties": {
           "accepts_sql_applications": {
-            "default": false,
             "title": "Accepts Sql Applications",
             "type": "boolean"
           },
@@ -844,7 +843,6 @@
             ]
           },
           "applications_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -855,7 +853,6 @@
             "type": "array"
           },
           "discipline_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -914,7 +911,6 @@
             "title": "Privilege Fee Cents"
           },
           "privileges_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -941,10 +937,19 @@
           }
         },
         "required": [
+          "privilege_fee_cents",
           "jurisprudence_requirement",
           "supervision_agreement_requirement",
           "prescriptive_authority_requirement",
-          "other_compliance_requirement"
+          "other_compliance_requirement",
+          "practice_requirements_url",
+          "applications_emails",
+          "privileges_emails",
+          "discipline_emails",
+          "administrator",
+          "member_effective_on",
+          "accepts_sql_applications",
+          "sql_applications_note"
         ],
         "title": "CommissionStateSettingsIn",
         "type": "object"
@@ -2611,7 +2616,7 @@
       },
       "StateSettingsIn": {
         "additionalProperties": false,
-        "description": "Everything on a state's settings form. Saving replaces each email list with the one given;\na null ``privilege_fee_cents`` leaves the fee as it is, as when the Commission adds a member\nbefore the state has set one.",
+        "description": "Everything on a state's settings form. Every field is required, so a form sent with a field\nmissing is rejected rather than taken to clear it. Saving replaces each email list with the one\ngiven, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves\nthe fee as it is, as when the Commission adds a member before the state has set one.",
         "properties": {
           "administrator": {
             "anyOf": [
@@ -2624,7 +2629,6 @@
             ]
           },
           "applications_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -2635,7 +2639,6 @@
             "type": "array"
           },
           "discipline_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -2682,7 +2685,6 @@
             "title": "Privilege Fee Cents"
           },
           "privileges_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -2697,10 +2699,16 @@
           }
         },
         "required": [
+          "privilege_fee_cents",
           "jurisprudence_requirement",
           "supervision_agreement_requirement",
           "prescriptive_authority_requirement",
-          "other_compliance_requirement"
+          "other_compliance_requirement",
+          "practice_requirements_url",
+          "applications_emails",
+          "privileges_emails",
+          "discipline_emails",
+          "administrator"
         ],
         "title": "StateSettingsIn",
         "type": "object"
@@ -3416,7 +3424,7 @@
     "/api/commission/member-contacts": {
       "get": {
         "description": "Every member state's contact for other states, by state name. Staff in member states and the Commission see it; PAs and the public cannot.",
-        "operationId": "List_member_state_contacts_api_commission_member_contacts_get",
+        "operationId": "List_member_state_contacts_for_the_Commission_api_commission_member_contacts_get",
         "responses": {
           "200": {
             "content": {
@@ -3444,7 +3452,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List Member State Contacts",
+        "summary": "List Member State Contacts For The Commission",
         "tags": [
           "commission"
         ]
@@ -3490,7 +3498,7 @@
     "/api/commission/states/{state_code}": {
       "get": {
         "description": "Any state's settings and its standing in the compact.",
-        "operationId": "Get_a_state_s_settings_api_commission_states__state_code__get",
+        "operationId": "Get_any_state_settings_api_commission_states__state_code__get",
         "parameters": [
           {
             "description": "Two-letter state code",
@@ -3516,6 +3524,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such state"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -3532,14 +3550,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Get A State'S Settings",
+        "summary": "Get Any State Settings",
         "tags": [
           "commission"
         ]
       },
       "put": {
         "description": "Replaces a state's settings, and its membership and whether it accepts applications to join, which only the Commission sets. A live state stays a member, and only a live state accepts applications to join.",
-        "operationId": "Save_a_state_s_settings_api_commission_states__state_code__put",
+        "operationId": "Save_any_state_settings_api_commission_states__state_code__put",
         "parameters": [
           {
             "description": "Two-letter state code",
@@ -3575,6 +3593,26 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A change the state's standing does not allow"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -3591,7 +3629,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Save A State'S Settings",
+        "summary": "Save Any State Settings",
         "tags": [
           "commission"
         ]
@@ -3599,7 +3637,7 @@
     },
     "/api/commission/states/{state_code}/go-live": {
       "post": {
-        "description": "Lets PAs pick the state. Only a member can go live, and it cannot be undone.",
+        "description": "Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started and it has a privilege fee in force.",
         "operationId": "Make_a_state_live_api_commission_states__state_code__go_live_post",
         "parameters": [
           {
@@ -3625,6 +3663,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A change the state's standing does not allow"
           },
           "422": {
             "content": {
@@ -4932,7 +4990,7 @@
     "/api/states/{state_code}/settings": {
       "get": {
         "description": "The state's fee in force today, what a PA must provide, its practice requirements link, who gets its emails, and its contact for other states.",
-        "operationId": "Get_my_state_s_settings_api_states__state_code__settings_get",
+        "operationId": "Get_state_settings_api_states__state_code__settings_get",
         "parameters": [
           {
             "description": "Two-letter state code",
@@ -4974,14 +5032,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Get My State'S Settings",
+        "summary": "Get State Settings",
         "tags": [
           "states"
         ]
       },
       "put": {
-        "description": "Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept.",
-        "operationId": "Save_my_state_s_settings_api_states__state_code__settings_put",
+        "description": "Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept. A practice requirements link replaces any practice requirements document.",
+        "operationId": "Save_state_settings_api_states__state_code__settings_put",
         "parameters": [
           {
             "description": "Two-letter state code",
@@ -5033,7 +5091,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Save My State'S Settings",
+        "summary": "Save State Settings",
         "tags": [
           "states"
         ]
