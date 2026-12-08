@@ -30,6 +30,18 @@ def test_jwks_url_uses_the_configured_endpoint():
     )
 
 
+def test_issuer_is_the_pool_under_the_cognito_service_for_the_region():
+    settings = Settings(
+        cognito_endpoint_url='', cognito_region='us-west-2', cognito_user_pool_id='us-west-2_pool'
+    )
+
+    assert settings.cognito_issuer == 'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_pool'
+
+
+def test_totp_is_required_unless_a_setting_turns_it_off():
+    assert Settings.model_fields['cognito_require_mfa'].default is True
+
+
 @pytest.mark.parametrize('name', ['LOCAL_DEV', 'STAGING', 'PROD'])
 def test_environment_accepts_each_deployed_environment_name(name: str):
     assert Settings(environment=name).environment == name
