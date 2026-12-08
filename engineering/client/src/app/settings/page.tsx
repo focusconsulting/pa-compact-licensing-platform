@@ -35,7 +35,7 @@ type Notice =
   | { kind: "madeLive"; state: string }
   | { kind: "failed" };
 
-/** The Commission's settings (ST1): its fee, and every member state with "Make live" (ST1c). */
+/** The Commission's settings: its fee, and every member state, each with a button to make it live. */
 function CompactSettingsPage() {
   const { t } = useTranslation("settings");
   const router = useRouter();
@@ -151,7 +151,7 @@ function CompactSettingsPage() {
   );
 }
 
-/** A state administrator's own state's settings (ST2). */
+/** A state administrator's own state's settings. */
 function OwnStateSettings({ code }: { code: string }) {
   const [settings, setSettings] = useState<StateSettings | null>(null);
   const [failed, setFailed] = useState(false);

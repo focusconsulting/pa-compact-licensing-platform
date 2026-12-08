@@ -46,7 +46,17 @@ interface Values
 
 /** What to fix, in the order the fields come on the page. */
 type Fixable =
-  "fee" | "practiceUrl" | EmailList | "contactName" | "contactEmail";
+  | "fee"
+  | "practiceUrl"
+  | EmailList
+  | "contactName"
+  | "contactEmail"
+  | "contactEmailFormat";
+
+/** The field each problem is about, for the error summary's link and the field's message. */
+const FIELD_OF: Partial<Record<Fixable, string>> = {
+  contactEmailFormat: "contactEmail",
+};
 
 const HTTPS = /^https:\/\/\S+$/;
 
@@ -85,10 +95,11 @@ function problems(values: Values, feeOptional: boolean): Fixable[] {
   });
   const name = values.contactName.trim();
   const email = values.contactEmail.trim();
-  if (email && !name) found.push("contactName");
-  if ((name && !email) || (email && !emailsLookValid([email]))) {
-    found.push("contactEmail");
-  }
+  const phone = values.contactPhone.trim();
+  // The contact is sent only with a name, so an address or phone without one would be lost.
+  if ((email || phone) && !name) found.push("contactName");
+  if (name && !email) found.push("contactEmail");
+  if (email && !emailsLookValid([email])) found.push("contactEmailFormat");
   return found;
 }
 
@@ -213,7 +224,7 @@ export interface StateSettingsFormProps {
 }
 
 /**
- * A state's settings form (ST2): its fee, what a PA must provide, its practice requirements
+ * A state's settings form: its fee, what a PA must provide, its practice requirements
  * link, who gets its emails, and its contact for other states. The state's standing is read
  * only for its administrator and editable for the Commission.
  */
@@ -227,9 +238,13 @@ export default function StateSettingsForm({
   const [shown, setShown] = useState(settings);
   const [missing, setMissing] = useState<Fixable[]>([]);
   const [outcome, setOutcome] = useState<"saved" | "failed" | null>(null);
+  // While a save runs the form is disabled, so it can't be sent twice or edited and then reset.
+  const [saving, setSaving] = useState(false);
   const state = shown.status.name;
-  const fix = (field: Fixable) =>
-    missing.includes(field) ? t(`fix.${field}`) : undefined;
+  const fix = (field: string) => {
+    const found = missing.find((item) => (FIELD_OF[item] ?? item) === field);
+    return found ? t(`fix.${found}`) : undefined;
+  };
   // The outcome shows at the top of a long form, so it takes focus, as the error summary does.
   const outcomeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -254,14 +269,16 @@ export default function StateSettingsForm({
     const found = problems(values, commission);
     setMissing(found);
     setOutcome(null);
-    if (found.length > 0) return;
+    if (found.length > 0 || saving) return;
+    setSaving(true);
     save(values)
       .then((saved) => {
         setShown(saved);
         form.reset(valuesFrom(saved));
         setOutcome("saved");
       })
-      .catch(() => setOutcome("failed"));
+      .catch(() => setOutcome("failed"))
+      .finally(() => setSaving(false));
   };
 
   return (
@@ -273,7 +290,7 @@ export default function StateSettingsForm({
           <ErrorSummary
             heading={t("fix.heading")}
             items={missing.map((field) => ({
-              id: field,
+              id: FIELD_OF[field] ?? field,
               message: t(`fix.${field}`),
             }))}
           />
@@ -290,77 +307,79 @@ export default function StateSettingsForm({
             </AlertBanner>
           )}
         </div>
-        {commission ? (
-          <StandingFields state={state} />
-        ) : (
-          <Standing settings={shown} />
-        )}
+        <fieldset disabled={saving} className="usa-fieldset">
+          {commission ? (
+            <StandingFields state={state} />
+          ) : (
+            <Standing settings={shown} />
+          )}
 
-        <h2>{t("state.feesHeading")}</h2>
-        <FeeField
-          id="fee"
-          label={t("state.fee", { state })}
-          hint={t("state.feeHint", { state })}
-          error={fix("fee")}
-        />
-        <p>{t("state.feeHistory")}</p>
+          <h2>{t("state.feesHeading")}</h2>
+          <FeeField
+            id="fee"
+            label={t("state.fee", { state })}
+            hint={t("state.feeHint", { state })}
+            error={fix("fee")}
+          />
+          <p>{t("state.feeHistory")}</p>
 
-        <h2>{t("state.provideHeading")}</h2>
-        {REQUIREMENTS.map((requirement) => (
-          <ProofQuestion key={requirement} requirement={requirement} />
-        ))}
+          <h2>{t("state.provideHeading")}</h2>
+          {REQUIREMENTS.map((requirement) => (
+            <ProofQuestion key={requirement} requirement={requirement} />
+          ))}
 
-        <h2>{t("state.practiceHeading")}</h2>
-        <TextField
-          id="practiceUrl"
-          type="url"
-          label={t("state.practiceUrl", { state })}
-          hint={t("state.practiceUrlHint", { state })}
-          optional
-          showOptional={false}
-          error={fix("practiceUrl")}
-        />
-
-        <h2>{t("state.emailsHeading")}</h2>
-        <p>{t("state.emailsIntro")}</p>
-        {EMAIL_LISTS.map((list) => (
+          <h2>{t("state.practiceHeading")}</h2>
           <TextField
-            key={list}
-            id={list}
-            label={t(`state.${list}`, { state })}
+            id="practiceUrl"
+            type="url"
+            label={t("state.practiceUrl", { state })}
+            hint={t("state.practiceUrlHint", { state })}
             optional
             showOptional={false}
-            error={fix(list)}
+            error={fix("practiceUrl")}
           />
-        ))}
 
-        <h2>{t("state.contactHeading")}</h2>
-        <p>{t("state.contactIntro")}</p>
-        <TextField
-          id="contactName"
-          label={t("state.contactName")}
-          optional
-          showOptional={false}
-          error={fix("contactName")}
-        />
-        <TextField
-          id="contactEmail"
-          type="email"
-          label={t("state.contactEmail")}
-          optional
-          showOptional={false}
-          error={fix("contactEmail")}
-        />
-        <TextField
-          id="contactPhone"
-          type="tel"
-          label={t("state.contactPhone")}
-          optional
-          showOptional={false}
-        />
-        <Button type="submit" className="margin-top-4">
-          {t("state.save")}
-        </Button>
+          <h2>{t("state.emailsHeading")}</h2>
+          <p>{t("state.emailsIntro")}</p>
+          {EMAIL_LISTS.map((list) => (
+            <TextField
+              key={list}
+              id={list}
+              label={t(`state.${list}`, { state })}
+              optional
+              showOptional={false}
+              error={fix(list)}
+            />
+          ))}
+
+          <h2>{t("state.contactHeading")}</h2>
+          <p>{t("state.contactIntro")}</p>
+          <TextField
+            id="contactName"
+            label={t("state.contactName")}
+            optional
+            showOptional={false}
+            error={fix("contactName")}
+          />
+          <TextField
+            id="contactEmail"
+            type="email"
+            label={t("state.contactEmail")}
+            optional
+            showOptional={false}
+            error={fix("contactEmail")}
+          />
+          <TextField
+            id="contactPhone"
+            type="tel"
+            label={t("state.contactPhone")}
+            optional
+            showOptional={false}
+          />
+          <Button type="submit" className="margin-top-4">
+            {t("state.save")}
+          </Button>
+        </fieldset>
       </Form>
     </FormProvider>
   );

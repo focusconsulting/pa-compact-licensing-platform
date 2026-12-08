@@ -78,13 +78,14 @@
   },
   "fix": {
     "heading": "Fix these to save:",
-    "fee": "Enter the fee in dollars, such as 100.00.",
+    "fee": "Enter the fee in dollars, up to 100000.00, such as 100.00.",
     "practiceUrl": "Enter a link that starts with https://.",
     "applications_emails": "Check the email addresses for applications to join.",
     "privileges_emails": "Check the email addresses for Compact Privilege applications.",
     "discipline_emails": "Check the email addresses for adverse actions and investigations.",
-    "contactName": "Enter the contact's name, or clear the contact's email address.",
-    "contactEmail": "Enter the contact's email address, or clear the contact's name."
+    "contactName": "Enter the contact's name, or clear the contact's email address and phone.",
+    "contactEmail": "Enter the contact's email address, or clear the contact's name.",
+    "contactEmailFormat": "Enter the contact's email address in the format name@example.org."
   },
   "contacts": {
     "title": "State contacts",

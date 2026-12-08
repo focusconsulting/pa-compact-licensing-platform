@@ -16,7 +16,7 @@ const meta: Meta<typeof CommissionStateSettings> = {
 export default meta;
 type Story = StoryObj<typeof CommissionStateSettings>;
 
-/** ST2 as the Commission sees it: a member that isn't live yet, so it can't yet be a state of qualifying license. */
+/** A state's settings as the Commission sees it: a member that isn't live yet, so it can't yet be a state of qualifying license. */
 export const ForTheCommission: Story = {
   beforeEach: () =>
     stubApi({

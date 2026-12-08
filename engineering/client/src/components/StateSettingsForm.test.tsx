@@ -96,6 +96,7 @@ describe("a state's settings, as its administrator sees them", () => {
     );
     await replace("Name", "");
     await replace("Email address", "");
+    await replace("Phone", "");
     await save();
 
     expect(await screen.findByText("Your changes are saved.")).toBeVisible();
@@ -157,19 +158,22 @@ describe("a state's settings, as its administrator sees them", () => {
     await save();
 
     expect(await summaryLinks("Fix these to save:")).toEqual([
-      "Enter the fee in dollars, such as 100.00.",
+      "Enter the fee in dollars, up to 100000.00, such as 100.00.",
       "Enter a link that starts with https://.",
       "Check the email addresses for applications to join.",
       "Check the email addresses for Compact Privilege applications.",
       "Check the email addresses for adverse actions and investigations.",
-      "Enter the contact's name, or clear the contact's email address.",
+      "Enter the contact's name, or clear the contact's email address and phone.",
     ]);
     expect(onSave).not.toHaveBeenCalled();
   });
 
   it.each([
     ["", "Enter the contact's email address, or clear the contact's name."],
-    ["kai", "Enter the contact's email address, or clear the contact's name."],
+    [
+      "kai",
+      "Enter the contact's email address in the format name@example.org.",
+    ],
   ])("asks for a contact's email address it can use", async (email, fix) => {
     render(<StateSettingsForm settings={stateSettings()} onSave={vi.fn()} />);
 
@@ -177,6 +181,42 @@ describe("a state's settings, as its administrator sees them", () => {
     await save();
 
     expect(await summaryLinks("Fix these to save:")).toEqual([fix]);
+  });
+
+  it("asks for the contact's name rather than drop a phone number given without one", async () => {
+    const onSave = vi.fn();
+    render(<StateSettingsForm settings={stateSettings()} onSave={onSave} />);
+
+    await replace("Name", "");
+    await replace("Email address", "");
+    await save();
+
+    expect(await summaryLinks("Fix these to save:")).toEqual([
+      "Enter the contact's name, or clear the contact's email address and phone.",
+    ]);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("can't be changed or sent again while a save is running", async () => {
+    let finishSave: (
+      saved: ReturnType<typeof stateSettings>,
+    ) => void = () => {};
+    const onSave = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof stateSettings>>((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    render(<StateSettingsForm settings={stateSettings()} onSave={onSave} />);
+
+    await save();
+    await save();
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(field("Name")).toBeDisabled();
+    finishSave(stateSettings());
+    expect(await screen.findByText("Your changes are saved.")).toBeVisible();
+    expect(field("Name")).toBeEnabled();
   });
 
   it("says when the changes couldn't be saved", async () => {

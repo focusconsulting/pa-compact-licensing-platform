@@ -131,11 +131,16 @@ export function centsToDollars(cents: number | null | undefined): string {
   return cents == null ? "" : (cents / 100).toFixed(2);
 }
 
-/** Dollars typed into the form as cents, or null when it isn't an amount. */
+/** The largest fee the API takes: $100,000.00. */
+export const MAX_FEE_CENTS = 10_000_000;
+
+/** Dollars typed into the form as cents, or null when it isn't an amount the API takes. */
 export function dollarsToCents(dollars: string): number | null {
-  const match = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/.exec(dollars.trim());
+  const match = /^\$?\s*(\d{1,9})(?:\.(\d{1,2}))?$/.exec(dollars.trim());
   if (!match) return null;
-  return Number(match[1]) * 100 + Number((match[2] ?? "0").padEnd(2, "0"));
+  const cents =
+    Number(match[1]) * 100 + Number((match[2] ?? "0").padEnd(2, "0"));
+  return cents <= MAX_FEE_CENTS ? cents : null;
 }
 
 /** Comma-separated addresses as a list, without blanks. */

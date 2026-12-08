@@ -13,7 +13,7 @@ const meta: Meta<typeof Settings> = {
 export default meta;
 type Story = StoryObj<typeof Settings>;
 
-/** ST2: Kansas's administrator, who can change everything but the state's standing. */
+/** Kansas's administrator, who can change everything but the state's standing. */
 export const ForAStateAdministrator: Story = {
   beforeEach: () =>
     stubApi({
@@ -38,7 +38,7 @@ const COMMISSION = currentUser({
   permissions: ["read_general", "read_private", "compact_admin"],
 });
 
-/** ST1: the Commission's fee, and each member state with what PAs can do there. "Make Nebraska live" opens ST1c. */
+/** The Commission's fee, and each member state with what PAs can do there. "Make Nebraska live" opens a confirmation. */
 export const ForTheCommission: Story = {
   beforeEach: () =>
     stubApi({

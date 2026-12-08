@@ -71,8 +71,8 @@ export interface StatesTableProps {
 }
 
 /**
- * Every member state and what PAs can do there (ST1), with "Make {state} live" behind
- * a confirm (ST1c), since going live can't be undone.
+ * Every member state and what PAs can do there, with "Make {state} live" behind a
+ * confirmation, since going live can't be undone.
  */
 export default function StatesTable({ states, onMakeLive }: StatesTableProps) {
   const { t } = useTranslation("settings");

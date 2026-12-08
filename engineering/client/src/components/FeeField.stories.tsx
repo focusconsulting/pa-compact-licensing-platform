@@ -26,10 +26,10 @@ const meta: Meta<typeof FeeField> = {
 export default meta;
 type Story = StoryObj<typeof FeeField>;
 
-/** ST2: the state's fee. */
+/** The state's fee. */
 export const Default: Story = {};
 
 /** An amount that isn't in dollars. */
 export const WithError: Story = {
-  args: { error: "Enter the fee in dollars, such as 100.00." },
+  args: { error: "Enter the fee in dollars, up to 100000.00, such as 100.00." },
 };
