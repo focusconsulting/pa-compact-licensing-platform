@@ -42,6 +42,16 @@ def test_me_unknown_email_returns_403(client, auth_header):
     assert 'User not found' in body['details']
 
 
+def test_a_sign_in_without_a_totp_code_is_refused(client, auth_header, route_db_session):
+    email = _email()
+    client.portal.call(lambda: make_user(route_db_session, email=email))
+
+    response = client.get('/api/me', headers=auth_header(email, amr=['pwd']))
+
+    assert response.status_code == 401
+    assert response.json()['code'] == ErrorCode.MfaRequired
+
+
 def test_me_backfills_public_id_on_first_login(client, auth_header, route_db_session):
     email = _email()
     client.portal.call(lambda: make_user(route_db_session, email=email))

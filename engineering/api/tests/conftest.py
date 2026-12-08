@@ -26,7 +26,9 @@ from licensing_api.storage import Storage, create_storage
 from tests.record_guard import RecordGuard
 
 TEST_SETTINGS = Settings(
-    cognito_client_id='test-client-id', cognito_user_pool_id='us-east-1_testpool'
+    cognito_client_id='test-client-id',
+    cognito_user_pool_id='us-east-1_testpool',
+    cognito_require_mfa=True,
 )
 
 _TEST_CLIENT_ID = 'test-client-id'
@@ -181,17 +183,20 @@ def route_db_session(client) -> Generator[AsyncSession]:
 
 
 @pytest.fixture(scope='module')
-def auth_header(_private_key) -> Callable[[str], dict]:
-    """Returns a helper that builds a signed Authorization Bearer header for the given email."""
+def auth_header(_private_key) -> Callable[..., dict]:
+    """Returns a helper that builds a signed Authorization Bearer header for the given email, after a TOTP sign-in unless ``claims`` replace any."""
 
-    def _make(email: str) -> dict:
+    def _make(email: str, **claims: object) -> dict:
         token = jwt.encode(
             {
                 'sub': str(uuid.uuid5(uuid.NAMESPACE_URL, email)),
                 'email': email,
                 'token_use': 'id',
                 'email_verified': True,
+                'amr': ['pwd', 'otp', 'mfa'],
                 'aud': _TEST_CLIENT_ID,
+                'iss': TEST_SETTINGS.cognito_issuer,
+                **claims,
             },
             _private_key,
             algorithm='RS256',
