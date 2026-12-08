@@ -183,6 +183,72 @@ describe("the Commission's settings", () => {
     ).toBeNull();
   });
 
+  it("says a state is live even when the list can't be refreshed after it", async () => {
+    routeFetch({
+      "GET /api/me": COMMISSION,
+      "GET /api/commission/settings": [
+        ok(compactSettings()),
+        failure("INTERNAL_ERROR", 500),
+      ],
+      "POST /api/commission/states/NE/go-live": ok(stateSettings()),
+    });
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Make Nebraska live" }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Make Nebraska live",
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Nebraska is live, but the list couldn't be refreshed. Refresh the page to see it.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(
+        "Your changes couldn't be saved. Check them and try again.",
+      ),
+    ).toBeNull();
+  });
+
+  it("sends the fee once while it saves", async () => {
+    let finishSave: (response: Response) => void = () => {};
+    const spy = routeFetch({
+      "GET /api/me": COMMISSION,
+      "GET /api/commission/settings": ok(compactSettings()),
+      "PUT /api/commission/fee": () => ok(compactSettings()),
+    });
+    const answer = spy.getMockImplementation();
+    spy.mockImplementation(async (input, init) => {
+      if ((input as Request).method === "PUT") {
+        return new Promise<Response>((resolve) => {
+          finishSave = resolve;
+        });
+      }
+      return answer!(input, init);
+    });
+    renderPage();
+    const saveFee = await screen.findByRole("button", { name: "Save fee" });
+
+    await userEvent.click(saveFee);
+    await userEvent.click(saveFee);
+
+    const puts = spy.mock.calls.filter(
+      ([input]) => (input as Request).method === "PUT",
+    );
+    expect(puts).toHaveLength(1);
+    expect(saveFee).toBeDisabled();
+    finishSave(ok(compactSettings()));
+    expect(
+      await screen.findByText("The PA Compact fee is saved."),
+    ).toBeVisible();
+    expect(saveFee).toBeEnabled();
+  });
+
   it("says when a state couldn't be made live", async () => {
     routeFetch({
       "GET /api/me": COMMISSION,
@@ -217,6 +283,7 @@ describe("the Commission's settings", () => {
 
     await userEvent.click(add);
     expect(push).not.toHaveBeenCalled();
+    expect(screen.getAllByText("Choose a state to add.")[0]).toBeVisible();
     await userEvent.selectOptions(
       screen.getByRole("combobox", { name: /Add a member state/ }),
       "TX",
@@ -248,7 +315,7 @@ describe("a state administrator's settings", () => {
       "GET /api/states/KS/settings": ok(stateSettings()),
       "PUT /api/states/KS/settings": ok(stateSettings()),
     });
-    renderPage();
+    const { container } = renderPage();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Save changes" }),
@@ -271,6 +338,7 @@ describe("a state administrator's settings", () => {
       "privileges_emails",
       "supervision_agreement_requirement",
     ]);
+    await expectNoAxeViolations(container);
   });
 
   it("says when the state's settings couldn't be loaded", async () => {

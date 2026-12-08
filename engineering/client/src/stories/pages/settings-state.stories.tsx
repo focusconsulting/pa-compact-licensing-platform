@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import CommissionStateSettings from "../../app/settings/state/page";
 import { standing, stateSettings } from "../../tests/settings";
-import { stubApi } from "../../tests/stubApi";
+import { currentUser, stubApi } from "../../tests/stubApi";
 
 const meta: Meta<typeof CommissionStateSettings> = {
   title: "App/Settings/State",
@@ -20,6 +20,13 @@ type Story = StoryObj<typeof CommissionStateSettings>;
 export const ForTheCommission: Story = {
   beforeEach: () =>
     stubApi({
+      "GET /api/me": currentUser({
+        email: "avery.sample@pacompact.example",
+        given_name: "Avery",
+        role: "compact_admin",
+        state_code: null,
+        permissions: ["read_general", "read_private", "compact_admin"],
+      }),
       "GET /api/commission/states/NE": stateSettings({
         status: standing({
           code: "NE",

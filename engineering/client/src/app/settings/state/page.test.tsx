@@ -4,6 +4,7 @@ import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuth } from "src/contexts/AuthContext";
+import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import { getCurrentSession } from "src/lib/auth";
 import { failure, ok } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
@@ -51,13 +52,37 @@ beforeEach(() => {
   } as CognitoUserSession);
 });
 
+function me(state: string | null, permissions: string[]) {
+  return ok({
+    user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
+    email: "commission@example.org",
+    given_name: "Avery",
+    family_name: "Sample",
+    role: state ? "state_admin" : "compact_admin",
+    state_code: state,
+    is_active: true,
+    permissions,
+  });
+}
+
+const COMMISSION = me(null, ["read_general", "compact_admin"]);
+
+function renderPage() {
+  return render(
+    <CurrentUserProvider>
+      <Page />
+    </CurrentUserProvider>,
+  );
+}
+
 describe("a state's settings, for the Commission", () => {
   it("makes a state a member from the date given", async () => {
     const spy = routeFetch({
+      "GET /api/me": COMMISSION,
       "GET /api/commission/states/TX": ok(TEXAS),
       "PUT /api/commission/states/TX": ok(TEXAS),
     });
-    const { container } = render(<Page />);
+    const { container } = renderPage();
 
     const since = within(
       await screen.findByRole("group", { name: "Member since" }),
@@ -84,22 +109,42 @@ describe("a state's settings, for the Commission", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("loads nothing without a state to show", async () => {
+  it("asks the API for nothing without a state to show", async () => {
     query = "";
-    routeFetch({});
-    render(<Page />);
+    const spy = routeFetch({ "GET /api/me": COMMISSION });
+    renderPage();
 
     expect(
       await screen.findByText(
         "The settings couldn't be loaded. Refresh the page to try again.",
       ),
     ).toBeVisible();
+    expect(
+      spy.mock.calls.map(([input]) => new URL((input as Request).url).pathname),
+    ).toEqual(["/api/me"]);
+  });
+
+  it("tells a state's administrator that only the Commission can open it", async () => {
+    const spy = routeFetch({
+      "GET /api/me": me("KS", ["read_general", "admin"]),
+    });
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        "Only the Commission can change another state's settings.",
+      ),
+    ).toBeVisible();
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   it("says when the state couldn't be loaded", async () => {
     query = "code=ZZ";
-    routeFetch({ "GET /api/commission/states/ZZ": failure("NOT_FOUND", 404) });
-    render(<Page />);
+    routeFetch({
+      "GET /api/me": COMMISSION,
+      "GET /api/commission/states/ZZ": failure("NOT_FOUND", 404),
+    });
+    renderPage();
 
     expect(
       await screen.findByText(

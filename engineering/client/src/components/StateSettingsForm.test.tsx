@@ -299,4 +299,52 @@ describe("a state's settings, as the Commission sees them", () => {
       ),
     );
   });
+
+  it.each([
+    ["only part of it", "", "2026"],
+    ["a day that doesn't exist", "31", "2026"],
+    ["a day no month has", "99", "2026"],
+    ["a two-digit year", "1", "26"],
+  ])(
+    "refuses a membership date with %s rather than end the membership",
+    async (_case, day, year) => {
+      const onSave = vi.fn();
+      render(
+        <StateSettingsForm
+          commission
+          settings={stateSettings()}
+          onSave={onSave}
+        />,
+      );
+      const since = within(screen.getByRole("group", { name: "Member since" }));
+      await userEvent.selectOptions(since.getByRole("combobox"), "02");
+      const [dayField, yearField] = since.getAllByRole("textbox");
+      await userEvent.clear(dayField);
+      if (day) await userEvent.type(dayField, day);
+      await userEvent.clear(yearField);
+      await userEvent.type(yearField, year);
+      await save();
+
+      expect(await summaryLinks("Fix these to save:")).toEqual([
+        "Enter the whole date the state became a member, or leave all of it empty.",
+      ]);
+      expect(onSave).not.toHaveBeenCalled();
+    },
+  );
+
+  it("marks the fee and the membership date as ones the Commission may leave empty", () => {
+    render(
+      <StateSettingsForm
+        commission
+        settings={stateSettings()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(field(/^Fee for a Compact Privilege in Kansas/)).not.toBeRequired();
+    const since = within(screen.getByRole("group", { name: "Member since" }));
+    since
+      .getAllByRole("textbox")
+      .forEach((part) => expect(part).not.toBeRequired());
+  });
 });

@@ -33,6 +33,7 @@ import {
 type Notice =
   | { kind: "feeSaved" }
   | { kind: "madeLive"; state: string }
+  | { kind: "madeLiveNotShown"; state: string }
   | { kind: "failed" };
 
 /** The Commission's settings: its fee, and every member state, each with a button to make it live. */
@@ -43,6 +44,9 @@ function CompactSettingsPage() {
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [badFee, setBadFee] = useState(false);
+  // While the fee saves, its form is disabled so it can't be sent twice.
+  const [savingFee, setSavingFee] = useState(false);
+  const [noStateChosen, setNoStateChosen] = useState(false);
   const feeForm = useForm<{ fee: string }>();
   const addForm = useForm<{ addMember: string | null }>();
 
@@ -65,29 +69,38 @@ function CompactSettingsPage() {
     const cents = dollarsToCents(feeForm.getValues("fee"));
     setBadFee(cents === null);
     setNotice(null);
-    if (cents === null) return;
+    if (cents === null || savingFee) return;
+    setSavingFee(true);
     saveCompactFee(cents)
       .then((saved) => {
         show(saved);
         setNotice({ kind: "feeSaved" });
       })
-      .catch(() => setNotice({ kind: "failed" }));
+      .catch(() => setNotice({ kind: "failed" }))
+      .finally(() => setSavingFee(false));
   };
 
   const makeLive = (state: StateStatus) => {
     setNotice(null);
-    makeStateLive(state.code)
-      .then(() => loadCompactSettings())
-      .then((loaded) => {
-        show(loaded);
-        setNotice({ kind: "madeLive", state: state.name });
-      })
-      .catch(() => setNotice({ kind: "failed" }));
+    makeStateLive(state.code).then(
+      // The state is live once this succeeds, so a failed reload is not a failed change.
+      () =>
+        loadCompactSettings()
+          .then((loaded) => {
+            show(loaded);
+            setNotice({ kind: "madeLive", state: state.name });
+          })
+          .catch(() =>
+            setNotice({ kind: "madeLiveNotShown", state: state.name }),
+          ),
+      () => setNotice({ kind: "failed" }),
+    );
   };
 
   const addMember = (event: FormEvent) => {
     event.preventDefault();
     const code = addForm.getValues("addMember");
+    setNoStateChosen(!code);
     if (code) router.push(`/settings/state?code=${code}`);
   };
 
@@ -113,6 +126,11 @@ function CompactSettingsPage() {
           {t("compact.madeLive", { state: notice.state })}
         </AlertBanner>
       )}
+      {notice?.kind === "madeLiveNotShown" && (
+        <AlertBanner type="warning" slim>
+          {t("compact.madeLiveNotShown", { state: notice.state })}
+        </AlertBanner>
+      )}
       <FormProvider {...feeForm}>
         <Form onSubmit={saveFee} large noValidate>
           <h2>{t("compact.feeHeading")}</h2>
@@ -122,14 +140,16 @@ function CompactSettingsPage() {
               items={[{ id: "fee", message: t("fix.fee") }]}
             />
           )}
-          <FeeField
-            id="fee"
-            label={t("compact.fee")}
-            hint={t("compact.feeHint")}
-            error={badFee ? t("fix.fee") : undefined}
-          />
-          <p>{t("state.feeHistory")}</p>
-          <Button type="submit">{t("compact.saveFee")}</Button>
+          <fieldset disabled={savingFee} className="usa-fieldset">
+            <FeeField
+              id="fee"
+              label={t("compact.fee")}
+              hint={t("compact.feeHint")}
+              error={badFee ? t("fix.fee") : undefined}
+            />
+            <p>{t("state.feeHistory")}</p>
+            <Button type="submit">{t("compact.saveFee")}</Button>
+          </fieldset>
         </Form>
       </FormProvider>
       <h2>{t("compact.statesHeading")}</h2>
@@ -143,6 +163,7 @@ function CompactSettingsPage() {
             label={t("compact.addMember")}
             hint={t("compact.addMemberHint")}
             options={others.map((state) => [state.code, state.name])}
+            error={noStateChosen ? t("compact.chooseState") : undefined}
           />
           <Button type="submit">{t("compact.add")}</Button>
         </Form>
