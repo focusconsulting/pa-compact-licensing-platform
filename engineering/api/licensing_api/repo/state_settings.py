@@ -101,24 +101,8 @@ async def save_state_settings(
     One ``state.configured`` event covers every change; a save that changes nothing writes no
     history and no event.
     """
-    values: dict[str, Any] = {
-        'jurisprudence_requirement': settings.requirements.jurisprudence,
-        'supervision_agreement_requirement': settings.requirements.supervision_agreement,
-        'prescriptive_authority_requirement': settings.requirements.prescriptive_authority,
-        'other_compliance_requirement': settings.requirements.other_compliance,
-        'practice_requirements_url': settings.practice_requirements_url,
-    }
-    changed = await _update(session, ctx, state, values)
-    if settings.privilege_fee_cents is not None:
-        fee = await set_fee(
-            session,
-            ctx,
-            state_code=state.code,
-            fee_type=FeeType.PRIVILEGE,
-            amount_cents=settings.privilege_fee_cents,
-            today=today,
-        )
-        changed = fee is not None or changed
+    changed = await _save_state_columns(session, ctx, state, settings)
+    changed = await _save_privilege_fee(session, ctx, state.code, settings, today) or changed
     for purpose in EMAIL_LIST_PURPOSES:
         emails = settings.email_lists.get(purpose, ())
         changed = await _replace_email_list(session, ctx, state.code, purpose, emails) or changed
@@ -126,6 +110,40 @@ async def save_state_settings(
     if changed:
         await emit(session, ctx, EventType.STATE_CONFIGURED, state)
     return changed
+
+
+async def _save_state_columns(
+    session: AsyncSession, ctx: ChangeContext, state: State, settings: StateSettings
+) -> bool:
+    """Save the settings held on the state's own row: its proofs and practice requirements link."""
+    values: dict[str, Any] = {
+        'jurisprudence_requirement': settings.requirements.jurisprudence,
+        'supervision_agreement_requirement': settings.requirements.supervision_agreement,
+        'prescriptive_authority_requirement': settings.requirements.prescriptive_authority,
+        'other_compliance_requirement': settings.requirements.other_compliance,
+        'practice_requirements_url': settings.practice_requirements_url,
+    }
+    if settings.practice_requirements_url is not None:
+        # A state has a practice requirements link or document, not both, so a link replaces it.
+        values['practice_requirements_document_id'] = None
+    return await _update(session, ctx, state, values)
+
+
+async def _save_privilege_fee(
+    session: AsyncSession, ctx: ChangeContext, state_code: str, settings: StateSettings, today: date
+) -> bool:
+    """Save the privilege fee from ``today``; None in the settings leaves the fee as it is."""
+    if settings.privilege_fee_cents is None:
+        return False
+    fee = await set_fee(
+        session,
+        ctx,
+        state_code=state_code,
+        fee_type=FeeType.PRIVILEGE,
+        amount_cents=settings.privilege_fee_cents,
+        today=today,
+    )
+    return fee is not None
 
 
 async def set_fee(
@@ -220,14 +238,17 @@ async def _replace_email_list(
     purpose: ContactPurpose,
     emails: tuple[str, ...],
 ) -> bool:
-    """Make ``emails`` the state's list for ``purpose``: retire the rest, and bring back a retired address."""
+    """Make ``emails`` the state's list for ``purpose``: retire the rest, and bring back a retired address.
+
+    Addresses are matched without regard to case, so a stored address in capitals is kept, not added again.
+    """
     wanted = dict.fromkeys(email.lower() for email in emails)
     changed = False
     existing = await _contacts(session, state_code, purpose)
     for contact in existing:
-        retired_at = None if contact.email in wanted else contact.retired_at or utc_now()
+        retired_at = None if contact.email.lower() in wanted else contact.retired_at or utc_now()
         changed = await _update(session, ctx, contact, {'retired_at': retired_at}) or changed
-    known = {contact.email for contact in existing}
+    known = {contact.email.lower() for contact in existing}
     for email in wanted:
         if email not in known:
             await _add_contact(session, ctx, state_code, purpose, email)
@@ -241,18 +262,33 @@ async def _save_administrator(
     state_code: str,
     administrator: AdministratorContact | None,
 ) -> bool:
-    """Make ``administrator`` the state's one current contact, reusing a retired row with the same address."""
+    """Make ``administrator`` the state's one current contact, reusing a row with the same address,
+    matched without regard to case."""
     rows = await _contacts(session, state_code, ContactPurpose.ADMINISTRATOR)
     current = next((row for row in rows if row.retired_at is None), None)
     email = administrator.email.lower() if administrator else None
-    target = next((row for row in rows if row.email == email), None)
+    target = next((row for row in rows if row.email.lower() == email), None)
     changed = False
     if current is not None and current is not target:
         # Retired first: only one administrator may be current, and write_history flushes it.
         changed = await _update(session, ctx, current, {'retired_at': utc_now()})
     if administrator is None:
         return changed
-    if target is None:
+    return (
+        await _make_administrator_current(session, ctx, state_code, administrator, target)
+        or changed
+    )
+
+
+async def _make_administrator_current(
+    session: AsyncSession,
+    ctx: ChangeContext,
+    state_code: str,
+    administrator: AdministratorContact,
+    existing_row: StateContact | None,
+) -> bool:
+    """Add ``administrator`` as a new row, or update and bring back the row with the same address."""
+    if existing_row is None:
         await _add_contact(
             session,
             ctx,
@@ -264,7 +300,7 @@ async def _save_administrator(
         )
         return True
     values = {'name': administrator.name, 'phone': administrator.phone, 'retired_at': None}
-    return await _update(session, ctx, target, values) or changed
+    return await _update(session, ctx, existing_row, values)
 
 
 async def _add_contact(

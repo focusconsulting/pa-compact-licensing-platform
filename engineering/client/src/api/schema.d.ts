@@ -84,6 +84,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/commission/member-contacts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Member State Contacts For The Commission
+     * @description Every member state's contact for other states, by state name. Staff in member states and the Commission see it; PAs and the public cannot.
+     */
+    get: operations["List_member_state_contacts_for_the_Commission_api_commission_member_contacts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/health/live": {
     parameters: {
       query?: never;
@@ -544,15 +564,15 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get My State'S Settings
+     * Get State Settings
      * @description The state's fee in force today, what a PA must provide, its practice requirements link, who gets its emails, and its contact for other states.
      */
-    get: operations["Get_my_state_s_settings_api_states__state_code__settings_get"];
+    get: operations["Get_state_settings_api_states__state_code__settings_get"];
     /**
-     * Save My State'S Settings
-     * @description Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept.
+     * Save State Settings
+     * @description Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept. A practice requirements link replaces any practice requirements document.
      */
-    put: operations["Save_my_state_s_settings_api_states__state_code__settings_put"];
+    put: operations["Save_state_settings_api_states__state_code__settings_put"];
     post?: never;
     delete?: never;
     options?: never;
@@ -1662,32 +1682,25 @@ export interface components {
     };
     /**
      * StateSettingsIn
-     * @description Everything on a state's settings form. Saving replaces each email list with the one given;
-     *     a null ``privilege_fee_cents`` leaves the fee as it is.
+     * @description Everything on a state's settings form. Every field is required, so a form sent with a field
+     *     missing is rejected rather than taken to clear it. Saving replaces each email list with the one
+     *     given, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves
+     *     the fee as it is.
      */
     StateSettingsIn: {
-      administrator?: components["schemas"]["AdministratorIn"] | null;
-      /**
-       * Applications Emails
-       * @default []
-       */
+      administrator: components["schemas"]["AdministratorIn"] | null;
+      /** Applications Emails */
       applications_emails: string[];
-      /**
-       * Discipline Emails
-       * @default []
-       */
+      /** Discipline Emails */
       discipline_emails: string[];
       jurisprudence_requirement: components["schemas"]["ProofRequirement"];
       other_compliance_requirement: components["schemas"]["ProofRequirement"];
       /** Practice Requirements Url */
-      practice_requirements_url?: string | null;
+      practice_requirements_url: string | null;
       prescriptive_authority_requirement: components["schemas"]["ProofRequirement"];
       /** Privilege Fee Cents */
-      privilege_fee_cents?: number | null;
-      /**
-       * Privileges Emails
-       * @default []
-       */
+      privilege_fee_cents: number | null;
+      /** Privileges Emails */
       privileges_emails: string[];
       supervision_agreement_requirement: components["schemas"]["ProofRequirement"];
     };
@@ -1983,6 +1996,35 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_DocumentDownload_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  List_member_state_contacts_for_the_Commission_api_commission_member_contacts_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_list_MemberContactOut__"];
         };
       };
       /** @description Unprocessable Content */
@@ -2819,7 +2861,7 @@ export interface operations {
       };
     };
   };
-  Get_my_state_s_settings_api_states__state_code__settings_get: {
+  Get_state_settings_api_states__state_code__settings_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -2851,7 +2893,7 @@ export interface operations {
       };
     };
   };
-  Save_my_state_s_settings_api_states__state_code__settings_put: {
+  Save_state_settings_api_states__state_code__settings_put: {
     parameters: {
       query?: never;
       header?: never;

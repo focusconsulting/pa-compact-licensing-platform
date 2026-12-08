@@ -29,6 +29,7 @@ from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 
 states = APIRouter()
+commission = APIRouter()
 
 StateCode = Annotated[str, Path(pattern=r'^[A-Za-z]{2}$', description='Two-letter state code')]
 # A plain check, not full address validation: the address is only ever an email recipient.
@@ -72,21 +73,23 @@ class AdministratorOut(BaseModel):
 
 
 class StateSettingsIn(BaseModel):
-    """Everything on a state's settings form. Saving replaces each email list with the one given;
-    a null ``privilege_fee_cents`` leaves the fee as it is."""
+    """Everything on a state's settings form. Every field is required, so a form sent with a field
+    missing is rejected rather than taken to clear it. Saving replaces each email list with the one
+    given, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves
+    the fee as it is."""
 
     model_config = ConfigDict(extra='forbid')
 
-    privilege_fee_cents: FeeCents | None = None
+    privilege_fee_cents: FeeCents | None
     jurisprudence_requirement: ProofRequirement
     supervision_agreement_requirement: ProofRequirement
     prescriptive_authority_requirement: ProofRequirement
     other_compliance_requirement: ProofRequirement
-    practice_requirements_url: PracticeRequirementsUrl | None = None
-    applications_emails: EmailList = []
-    privileges_emails: EmailList = []
-    discipline_emails: EmailList = []
-    administrator: AdministratorIn | None = None
+    practice_requirements_url: PracticeRequirementsUrl | None
+    applications_emails: EmailList
+    privileges_emails: EmailList
+    discipline_emails: EmailList
+    administrator: AdministratorIn | None
 
 
 class StateStatusOut(BaseModel):
@@ -171,7 +174,7 @@ _DIRECTORY_DESCRIPTION = (
 
 @states.get(
     '/settings',
-    name="Get my state's settings",
+    name='Get state settings',
     description="The state's fee in force today, what a PA must provide, its practice requirements link, who gets its emails, and its contact for other states.",
 )
 async def get_state_settings(
@@ -186,8 +189,11 @@ async def get_state_settings(
 
 @states.put(
     '/settings',
-    name="Save my state's settings",
-    description='Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept.',
+    name='Save state settings',
+    description=(
+        'Replaces the settings with the form given. A new fee takes effect today; earlier fees '
+        'are kept. A practice requirements link replaces any practice requirements document.'
+    ),
 )
 async def save_my_state_settings(
     state_code: StateCode,
@@ -215,6 +221,19 @@ async def list_member_contacts_for_state(
 ) -> Data[list[MemberContactOut]]:
     """The directory, for staff in a member state; a state that is not a member is not shown it."""
     await _member_state(session, state_code)
+    return Data(data=await _directory(session))
+
+
+@commission.get(
+    '/member-contacts',
+    name='List member state contacts for the Commission',
+    description=_DIRECTORY_DESCRIPTION,
+)
+async def list_member_contacts_for_commission(
+    _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Data[list[MemberContactOut]]:
+    """The directory, for Commission staff."""
     return Data(data=await _directory(session))
 
 

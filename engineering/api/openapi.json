@@ -2419,7 +2419,7 @@
       },
       "StateSettingsIn": {
         "additionalProperties": false,
-        "description": "Everything on a state's settings form. Saving replaces each email list with the one given;\na null ``privilege_fee_cents`` leaves the fee as it is.",
+        "description": "Everything on a state's settings form. Every field is required, so a form sent with a field\nmissing is rejected rather than taken to clear it. Saving replaces each email list with the one\ngiven, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves\nthe fee as it is.",
         "properties": {
           "administrator": {
             "anyOf": [
@@ -2432,7 +2432,6 @@
             ]
           },
           "applications_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -2443,7 +2442,6 @@
             "type": "array"
           },
           "discipline_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -2490,7 +2488,6 @@
             "title": "Privilege Fee Cents"
           },
           "privileges_emails": {
-            "default": [],
             "items": {
               "maxLength": 254,
               "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -2505,10 +2502,16 @@
           }
         },
         "required": [
+          "privilege_fee_cents",
           "jurisprudence_requirement",
           "supervision_agreement_requirement",
           "prescriptive_authority_requirement",
-          "other_compliance_requirement"
+          "other_compliance_requirement",
+          "practice_requirements_url",
+          "applications_emails",
+          "privileges_emails",
+          "discipline_emails",
+          "administrator"
         ],
         "title": "StateSettingsIn",
         "type": "object"
@@ -3169,6 +3172,43 @@
           }
         ],
         "summary": "Download Any Document",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/member-contacts": {
+      "get": {
+        "description": "Every member state's contact for other states, by state name. Staff in member states and the Commission see it; PAs and the public cannot.",
+        "operationId": "List_member_state_contacts_for_the_Commission_api_commission_member_contacts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_list_MemberContactOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Member State Contacts For The Commission",
         "tags": [
           "commission"
         ]
@@ -4458,7 +4498,7 @@
     "/api/states/{state_code}/settings": {
       "get": {
         "description": "The state's fee in force today, what a PA must provide, its practice requirements link, who gets its emails, and its contact for other states.",
-        "operationId": "Get_my_state_s_settings_api_states__state_code__settings_get",
+        "operationId": "Get_state_settings_api_states__state_code__settings_get",
         "parameters": [
           {
             "description": "Two-letter state code",
@@ -4500,14 +4540,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Get My State'S Settings",
+        "summary": "Get State Settings",
         "tags": [
           "states"
         ]
       },
       "put": {
-        "description": "Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept.",
-        "operationId": "Save_my_state_s_settings_api_states__state_code__settings_put",
+        "description": "Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept. A practice requirements link replaces any practice requirements document.",
+        "operationId": "Save_state_settings_api_states__state_code__settings_put",
         "parameters": [
           {
             "description": "Two-letter state code",
@@ -4559,7 +4599,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Save My State'S Settings",
+        "summary": "Save State Settings",
         "tags": [
           "states"
         ]

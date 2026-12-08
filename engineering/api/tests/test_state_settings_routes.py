@@ -1,18 +1,21 @@
-"""State and compact settings: a state's administrator, the Commission, and the contacts directory."""
+"""A state's settings, which its administrator saves, and the contacts directory that state staff
+and the Commission read."""
 
 from datetime import date
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import update
 from sqlmodel import col, select
 
+from licensing_api.repo.document import Document
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.fee import Fee, FeeType
 from licensing_api.repo.history import FeeHistory, StateContactHistory, StateHistory
 from licensing_api.repo.state import State
-from licensing_api.repo.state_contact import StateContact
+from licensing_api.repo.state_contact import ContactPurpose, StateContact
 from licensing_api.repo.user import User
-from tests.factories import make_practitioner, make_user
+from tests.factories import make_practitioner, make_state_contact, make_user
 
 _KS = '/api/states/KS/settings'
 _FORM = {
@@ -177,6 +180,36 @@ def test_a_state_that_is_not_a_member_has_no_settings_page(client, auth_header, 
     assert (response.status_code, response.json()['code']) == (404, 'NOT_FOUND')
 
 
+def test_a_state_code_that_does_not_exist_has_no_settings_page(
+    client, auth_header, route_db_session, members
+):
+    admin = _call(
+        client,
+        lambda: make_user(
+            route_db_session, role='state_admin', state_code='KS', permissions={'ZZ': ['admin']}
+        ),
+    )
+
+    response = client.get('/api/states/ZZ/settings', headers=auth_header(admin.email))
+
+    assert (response.status_code, response.json()['code']) == (404, 'NOT_FOUND')
+
+
+@pytest.mark.parametrize('left_out', ['administrator', 'applications_emails'])
+def test_a_form_with_a_field_left_out_is_rejected_and_keeps_the_contacts(
+    client, auth_header, route_db_session, ks_admin, left_out
+):
+    headers = auth_header(ks_admin)
+    client.put(_KS, json=_FORM, headers=headers)
+    before = _contacts(client, route_db_session)
+    form = {name: value for name, value in _FORM.items() if name != left_out}
+
+    response = client.put(_KS, json=form, headers=headers)
+
+    assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
+    assert _contacts(client, route_db_session) == before
+
+
 @pytest.mark.parametrize(
     'change',
     [
@@ -193,6 +226,61 @@ def test_a_form_that_does_not_validate_changes_nothing(client, auth_header, ks_a
     response = client.put(_KS, json=_FORM | change, headers=auth_header(ks_admin))
 
     assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
+
+
+def _give_ks_a_practice_requirements_document(client, session):
+    async def _give():
+        public_id = uuid4()
+        document = Document(
+            public_id=public_id,
+            owner_type='state',
+            owner_key='KS',
+            kind='practice_requirements',
+            file_name='practice.pdf',
+            content_type='application/pdf',
+            size_bytes=1000,
+            storage_key=f'documents/{public_id}',
+            created_by=1,
+        )
+        session.add(document)
+        await session.flush()
+        await session.execute(
+            update(State)
+            .where(col(State.code) == 'KS')
+            .values(practice_requirements_document_id=document.id)
+        )
+        return document.id
+
+    return _call(client, _give)
+
+
+def _ks(client, session) -> State:
+    return _rows(client, session, select(State).where(col(State.code) == 'KS'))[0]
+
+
+def test_saving_a_practice_requirements_link_replaces_the_state_s_document(
+    client, auth_header, route_db_session, ks_admin
+):
+    _give_ks_a_practice_requirements_document(client, route_db_session)
+
+    response = client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+
+    assert response.status_code == 200
+    ks = _ks(client, route_db_session)
+    assert ks.practice_requirements_url == 'https://ks.example/pa-practice'
+    assert ks.practice_requirements_document_id is None
+
+
+def test_saving_without_a_practice_requirements_link_keeps_the_state_s_document(
+    client, auth_header, route_db_session, ks_admin
+):
+    document_id = _give_ks_a_practice_requirements_document(client, route_db_session)
+
+    form = _FORM | {'practice_requirements_url': None}
+    response = client.put(_KS, json=form, headers=auth_header(ks_admin))
+
+    assert response.status_code == 200
+    assert _ks(client, route_db_session).practice_requirements_document_id == document_id
 
 
 # Fees
@@ -282,6 +370,34 @@ def test_saving_a_list_retires_addresses_left_out_and_brings_back_one_added_agai
     assert [list(row.removed) for row in brought_back] == [['retired_at']]
 
 
+def test_a_stored_address_in_capitals_is_kept_rather_than_added_again(
+    client, auth_header, route_db_session, ks_admin
+):
+    async def _stored_in_capitals():
+        await make_state_contact(
+            route_db_session, 'KS', ContactPurpose.APPLICATIONS, 'Licensing@KS.example'
+        )
+        route_db_session.add(
+            StateContact(
+                state_code='KS',
+                purpose=ContactPurpose.ADMINISTRATOR,
+                email='Kai@KS.example',
+                name='Kai Kansas',
+                created_by=1,
+            )
+        )
+        await route_db_session.flush()
+
+    _call(client, _stored_in_capitals)
+
+    client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+
+    contacts = _contacts(client, route_db_session)
+    assert ('applications', 'Licensing@KS.example', True) in contacts
+    assert ('administrator', 'Kai@KS.example', True) in contacts
+    assert len([c for c in contacts if c[0] in ('applications', 'administrator')]) == 2
+
+
 def test_changing_the_contact_retires_the_old_one_and_reuses_a_returning_address(
     client, auth_header, route_db_session, ks_admin
 ):
@@ -349,6 +465,29 @@ def test_state_staff_see_every_member_state_s_contact(
         },
         {'state_code': 'OK', 'state_name': 'Oklahoma', 'contact': None},
     ]
+
+
+def test_commission_staff_see_every_member_state_s_contact(
+    client, auth_header, route_db_session, ks_admin
+):
+    client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+    commission = _call(client, lambda: make_user(route_db_session, role='compact_admin'))
+
+    response = client.get('/api/commission/member-contacts', headers=auth_header(commission.email))
+
+    assert response.status_code == 200
+    assert [row['state_code'] for row in response.json()['data']] == ['KS', 'OK']
+    assert response.json()['data'][0]['contact']['email'] == 'kai@ks.example'
+
+
+def test_state_staff_cannot_use_the_commission_s_contacts_directory(
+    client, auth_header, route_db_session, members
+):
+    staff = _call(client, lambda: make_user(route_db_session, role='state_staff', state_code='KS'))
+
+    response = client.get('/api/commission/member-contacts', headers=auth_header(staff.email))
+
+    assert response.status_code == 403
 
 
 def test_staff_in_a_state_that_is_not_a_member_cannot_see_the_contacts_directory(
