@@ -13,7 +13,7 @@ const meta: Meta<typeof Contacts> = {
 export default meta;
 type Story = StoryObj<typeof Contacts>;
 
-/** ST3: Oklahoma's staff see every member state's contact; Oklahoma hasn't added one yet. */
+/** Oklahoma's staff see every member state's contact; Oklahoma hasn't added one yet. */
 export const ForStateStaff: Story = {
   beforeEach: () =>
     stubApi({

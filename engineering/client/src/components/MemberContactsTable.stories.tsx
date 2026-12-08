@@ -12,5 +12,5 @@ const meta: Meta<typeof MemberContactsTable> = {
 export default meta;
 type Story = StoryObj<typeof MemberContactsTable>;
 
-/** ST3: a state with a contact, and one with none yet. */
+/** A state with a contact, and one with none yet. */
 export const Default: Story = {};
