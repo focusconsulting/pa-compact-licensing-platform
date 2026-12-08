@@ -46,6 +46,10 @@ RUN apk upgrade --no-cache zlib libcrypto3 libssl3 && \
 # BusyBox 1.37.0-r32 (CVE-2026-140044), also released after the pinned base image was built.
 RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
 
+# SQLite 3.54.1, which fixes CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, and six
+# medium-severity issues, also released after the pinned base image was built.
+RUN apk upgrade --no-cache sqlite-libs
+
 RUN mkdir /app && chown python:python /app
 WORKDIR /app
 
