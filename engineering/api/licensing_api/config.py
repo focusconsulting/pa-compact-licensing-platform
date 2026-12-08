@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     cognito_client_id: str = 'invalid'
     # The Cognito API base URL. Unset in AWS; the local stack points it at the Cognito mock.
     cognito_endpoint_url: str | None = None
+    # Whether an ID token must show a second factor (TOTP) in its `amr` claim. Turned off only by
+    # the local `.env`: the local Cognito mock cannot sign in with TOTP, so its tokens have no `amr`.
+    cognito_require_mfa: bool = True
 
     cors_origins: list[str] = ['http://localhost:3000']
 
@@ -90,12 +93,17 @@ class Settings(BaseSettings):
         return f'{quote(self.db_user, safe="")}:{quote(self.db_password, safe="")}'
 
     @property
-    def cognito_jwks_url(self) -> str:
-        """The user pool's JWKS URL, under ``cognito_endpoint_url`` when it is set (the local Cognito mock)."""
+    def cognito_issuer(self) -> str:
+        """The ``iss`` claim of the user pool's tokens, under ``cognito_endpoint_url`` when it is set (the local Cognito mock)."""
         endpoint = (
             self.cognito_endpoint_url or f'https://cognito-idp.{self.cognito_region}.amazonaws.com'
         )
-        return f'{endpoint.rstrip("/")}/{self.cognito_user_pool_id}/.well-known/jwks.json'
+        return f'{endpoint.rstrip("/")}/{self.cognito_user_pool_id}'
+
+    @property
+    def cognito_jwks_url(self) -> str:
+        """The user pool's JWKS URL, which Cognito serves under the pool's issuer."""
+        return f'{self.cognito_issuer}/.well-known/jwks.json'
 
 
 settings = Settings()

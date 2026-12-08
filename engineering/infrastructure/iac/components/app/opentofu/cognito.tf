@@ -43,6 +43,13 @@ resource "aws_cognito_user_pool" "main" {
     allow_admin_create_user_only = true
   }
 
+  # Every sign-in needs a code from an authenticator app. A user without one is asked to add one
+  # at their next sign-in. The API also refuses a token that does not show the code was given.
+  mfa_configuration = "ON"
+  software_token_mfa_configuration {
+    enabled = true
+  }
+
   password_policy {
     minimum_length                   = 12
     require_lowercase                = true
@@ -66,6 +73,10 @@ resource "aws_cognito_user_pool_client" "web" {
   logout_urls   = [local.cognito_logout_url]
 
   supported_identity_providers = ["COGNITO"]
+
+  # Minutes a sign-in may take between steps, the longest Cognito allows (its default is 3), so a
+  # new user has time to install an authenticator app and scan the code.
+  auth_session_validity = 15
 
   explicit_auth_flows = [
     "ALLOW_USER_SRP_AUTH", # used by amazon-cognito-identity-js in the browser
