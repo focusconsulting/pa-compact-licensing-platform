@@ -640,6 +640,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/qualifying-licenses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Record A State'S Qualifying License
+     * @description Creates the license, or updates the one with this number in the state, and links it to a PA when `match` identifies exactly one. A license already linked to a PA stays with them. A write that changes nothing records nothing.
+     */
+    put: operations["Record_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/qualifying-licenses/{license_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get A State'S Qualifying License
+     * @description One of the state's licenses, with each change labelled a renewal, deactivation, reinstatement, or other.
+     */
+    get: operations["Get_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses__license_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/states/{state_code}/settings": {
     parameters: {
       query?: never;
@@ -1171,6 +1211,10 @@ export interface components {
     Data_DocumentUpload_: {
       data: components["schemas"]["DocumentUpload"];
     };
+    /** Data[LicenseDetailOut] */
+    Data_LicenseDetailOut_: {
+      data: components["schemas"]["LicenseDetailOut"];
+    };
     /** Data[PrivilegeHolder] */
     Data_PrivilegeHolder_: {
       data: components["schemas"]["PrivilegeHolder"];
@@ -1178,6 +1222,10 @@ export interface components {
     /** Data[ProfileOut] */
     Data_ProfileOut_: {
       data: components["schemas"]["ProfileOut"];
+    };
+    /** Data[RecordedLicenseOut] */
+    Data_RecordedLicenseOut_: {
+      data: components["schemas"]["RecordedLicenseOut"];
     };
     /** Data[StateSettingsOut] */
     Data_StateSettingsOut_: {
@@ -1381,6 +1429,12 @@ export interface components {
       | "eligibility_withdrawn"
       | "superseded";
     /**
+     * LicenseChange
+     * @description The kind of change one history row records, so code that reacts can tell a renewal from a deactivation.
+     * @enum {string}
+     */
+    LicenseChange: "renewal" | "deactivation" | "reinstatement" | "other";
+    /**
      * LicenseComputedStatus
      * @description The statuses ``QualifyingLicenseStatus`` reports: the state's reported statuses, plus ``encumbered``.
      * @enum {string}
@@ -1393,6 +1447,158 @@ export interface components {
       | "terminated"
       | "encumbered";
     /**
+     * LicenseDetailOut
+     * @description A qualifying license with its history, newest first.
+     * @example {
+     *       "expires_on": "2027-12-31",
+     *       "history": [
+     *         {
+     *           "changed_at": "2026-12-01T15:00:00Z",
+     *           "changed_fields": [
+     *             "expires_on"
+     *           ],
+     *           "changes": [
+     *             "renewal"
+     *           ]
+     *         }
+     *       ],
+     *       "id": "0b9a3f4e-2d1c-4e8b-9a7f-6c5d4e3b2a10",
+     *       "is_unrestricted": true,
+     *       "issued_on": "2024-01-01",
+     *       "license_number": "PA-000123",
+     *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+     *       "source": "manual",
+     *       "state_code": "KS",
+     *       "state_reported_status": "active",
+     *       "status": "active",
+     *       "status_effective_on": "2024-01-01",
+     *       "verified_at": null
+     *     }
+     */
+    LicenseDetailOut: {
+      /** Expires On */
+      expires_on: string | null;
+      /** History */
+      history: components["schemas"]["LicenseHistoryEntry"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Unrestricted */
+      is_unrestricted: boolean;
+      /** Issued On */
+      issued_on: string | null;
+      /** License Number */
+      license_number: string;
+      /** Practitioner Id */
+      practitioner_id: string | null;
+      /** Source */
+      source: string;
+      /** State Code */
+      state_code: string;
+      /** State Reported Status */
+      state_reported_status: string;
+      /** Status */
+      status: string;
+      /**
+       * Status Effective On
+       * Format: date
+       */
+      status_effective_on: string;
+      /** Verified At */
+      verified_at: string | null;
+    };
+    /**
+     * LicenseHistoryEntry
+     * @description One change to a license: when, what kind, and which fields changed.
+     */
+    LicenseHistoryEntry: {
+      /**
+       * Changed At
+       * Format: date-time
+       */
+      changed_at: string;
+      /** Changed Fields */
+      changed_fields: string[];
+      /** Changes */
+      changes: components["schemas"]["LicenseChange"][];
+    };
+    /**
+     * LicenseIn
+     * @description A license as the state reports it, and optionally who it belongs to.
+     * @example {
+     *       "expires_on": "2027-12-31",
+     *       "is_unrestricted": true,
+     *       "issued_on": "2024-01-01",
+     *       "license_number": "PA-000123",
+     *       "match": {
+     *         "npi": "1234567890"
+     *       },
+     *       "state_reported_status": "active",
+     *       "status_effective_on": "2024-01-01"
+     *     }
+     */
+    LicenseIn: {
+      /** Expires On */
+      expires_on: string | null;
+      /** Is Unrestricted */
+      is_unrestricted: boolean;
+      /** Issued On */
+      issued_on: string | null;
+      /** License Number */
+      license_number: string;
+      match?: components["schemas"]["MatchKeysIn"] | null;
+      state_reported_status: components["schemas"]["LicenseStatus"];
+      /**
+       * Status Effective On
+       * Format: date
+       */
+      status_effective_on: string;
+    };
+    /**
+     * LicenseOut
+     * @description A qualifying license. ``status`` is whether it is in effect today, worked out from its dates and the state's status.
+     */
+    LicenseOut: {
+      /** Expires On */
+      expires_on: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Unrestricted */
+      is_unrestricted: boolean;
+      /** Issued On */
+      issued_on: string | null;
+      /** License Number */
+      license_number: string;
+      /** Practitioner Id */
+      practitioner_id: string | null;
+      /** Source */
+      source: string;
+      /** State Code */
+      state_code: string;
+      /** State Reported Status */
+      state_reported_status: string;
+      /** Status */
+      status: string;
+      /**
+       * Status Effective On
+       * Format: date
+       */
+      status_effective_on: string;
+      /** Verified At */
+      verified_at: string | null;
+    };
+    /**
+     * LicenseStatus
+     * @description The status the issuing state reports. Reinstatement returns a license to ``active``.
+     * @enum {string}
+     */
+    LicenseStatus: "active" | "expired" | "lapsed" | "inactive" | "terminated";
+    /**
      * LiveResp
      * @description The liveness response: ``status`` is always ``ok``.
      * @example {
@@ -1402,6 +1608,22 @@ export interface components {
     LiveResp: {
       /** Status */
       status: string;
+    };
+    /**
+     * MatchKeysIn
+     * @description Who the license belongs to: the NPI, or all four of the legal name, birth date, and SSN's last four digits.
+     */
+    MatchKeysIn: {
+      /** Date Of Birth */
+      date_of_birth?: string | null;
+      /** First Name */
+      first_name?: string | null;
+      /** Last Name */
+      last_name?: string | null;
+      /** Npi */
+      npi?: string | null;
+      /** Ssn Last4 */
+      ssn_last4?: string | null;
     };
     /**
      * MemberContactOut
@@ -1762,6 +1984,37 @@ export interface components {
     ReadyResp: {
       /** Db */
       db: boolean;
+    };
+    /**
+     * RecordedLicenseOut
+     * @description The license after a write, and what the write did. ``link_conflict`` is true when the match named a PA other than the one the license is linked to.
+     * @example {
+     *       "created": true,
+     *       "license": {
+     *         "expires_on": "2027-12-31",
+     *         "id": "0b9a3f4e-2d1c-4e8b-9a7f-6c5d4e3b2a10",
+     *         "is_unrestricted": true,
+     *         "issued_on": "2024-01-01",
+     *         "license_number": "PA-000123",
+     *         "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+     *         "source": "manual",
+     *         "state_code": "KS",
+     *         "state_reported_status": "active",
+     *         "status": "active",
+     *         "status_effective_on": "2024-01-01"
+     *       },
+     *       "link_conflict": false,
+     *       "linked_by_this_write": true
+     *     }
+     */
+    RecordedLicenseOut: {
+      /** Created */
+      created: boolean;
+      license: components["schemas"]["LicenseOut"];
+      /** Link Conflict */
+      link_conflict: boolean;
+      /** Linked By This Write */
+      linked_by_this_write: boolean;
     };
     /**
      * Residence
@@ -3205,6 +3458,84 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_list_MemberContactOut__"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Record_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LicenseIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_RecordedLicenseOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Get_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses__license_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        license_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_LicenseDetailOut_"];
+        };
+      };
+      /** @description No such license in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Unprocessable Content */

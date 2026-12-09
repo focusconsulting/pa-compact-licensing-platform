@@ -1253,6 +1253,18 @@
         "title": "Data[DocumentUpload]",
         "type": "object"
       },
+      "Data_LicenseDetailOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LicenseDetailOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[LicenseDetailOut]",
+        "type": "object"
+      },
       "Data_PrivilegeHolder_": {
         "properties": {
           "data": {
@@ -1275,6 +1287,18 @@
           "data"
         ],
         "title": "Data[ProfileOut]",
+        "type": "object"
+      },
+      "Data_RecordedLicenseOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RecordedLicenseOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[RecordedLicenseOut]",
         "type": "object"
       },
       "Data_StateSettingsOut_": {
@@ -1656,6 +1680,17 @@
         "title": "EventKind",
         "type": "string"
       },
+      "LicenseChange": {
+        "description": "The kind of change one history row records, so code that reacts can tell a renewal from a deactivation.",
+        "enum": [
+          "renewal",
+          "deactivation",
+          "reinstatement",
+          "other"
+        ],
+        "title": "LicenseChange",
+        "type": "string"
+      },
       "LicenseComputedStatus": {
         "description": "The statuses ``QualifyingLicenseStatus`` reports: the state's reported statuses, plus ``encumbered``.",
         "enum": [
@@ -1667,6 +1702,371 @@
           "encumbered"
         ],
         "title": "LicenseComputedStatus",
+        "type": "string"
+      },
+      "LicenseDetailOut": {
+        "description": "A qualifying license with its history, newest first.",
+        "examples": [
+          {
+            "expires_on": "2027-12-31",
+            "history": [
+              {
+                "changed_at": "2026-12-01T15:00:00Z",
+                "changed_fields": [
+                  "expires_on"
+                ],
+                "changes": [
+                  "renewal"
+                ]
+              }
+            ],
+            "id": "0b9a3f4e-2d1c-4e8b-9a7f-6c5d4e3b2a10",
+            "is_unrestricted": true,
+            "issued_on": "2024-01-01",
+            "license_number": "PA-000123",
+            "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+            "source": "manual",
+            "state_code": "KS",
+            "state_reported_status": "active",
+            "status": "active",
+            "status_effective_on": "2024-01-01",
+            "verified_at": null
+          }
+        ],
+        "properties": {
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/LicenseHistoryEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_unrestricted": {
+            "title": "Is Unrestricted",
+            "type": "boolean"
+          },
+          "issued_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued On"
+          },
+          "license_number": {
+            "title": "License Number",
+            "type": "string"
+          },
+          "practitioner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practitioner Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "state_reported_status": {
+            "title": "State Reported Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_effective_on": {
+            "format": "date",
+            "title": "Status Effective On",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "id",
+          "state_code",
+          "license_number",
+          "state_reported_status",
+          "status_effective_on",
+          "issued_on",
+          "expires_on",
+          "is_unrestricted",
+          "source",
+          "status",
+          "practitioner_id",
+          "verified_at",
+          "history"
+        ],
+        "title": "LicenseDetailOut",
+        "type": "object"
+      },
+      "LicenseHistoryEntry": {
+        "description": "One change to a license: when, what kind, and which fields changed.",
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/LicenseChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed_at",
+          "changes",
+          "changed_fields"
+        ],
+        "title": "LicenseHistoryEntry",
+        "type": "object"
+      },
+      "LicenseIn": {
+        "additionalProperties": false,
+        "description": "A license as the state reports it, and optionally who it belongs to.",
+        "examples": [
+          {
+            "expires_on": "2027-12-31",
+            "is_unrestricted": true,
+            "issued_on": "2024-01-01",
+            "license_number": "PA-000123",
+            "match": {
+              "npi": "1234567890"
+            },
+            "state_reported_status": "active",
+            "status_effective_on": "2024-01-01"
+          }
+        ],
+        "properties": {
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "is_unrestricted": {
+            "title": "Is Unrestricted",
+            "type": "boolean"
+          },
+          "issued_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued On"
+          },
+          "license_number": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "License Number",
+            "type": "string"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchKeysIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state_reported_status": {
+            "$ref": "#/components/schemas/LicenseStatus"
+          },
+          "status_effective_on": {
+            "format": "date",
+            "title": "Status Effective On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "license_number",
+          "state_reported_status",
+          "status_effective_on",
+          "issued_on",
+          "expires_on",
+          "is_unrestricted"
+        ],
+        "title": "LicenseIn",
+        "type": "object"
+      },
+      "LicenseOut": {
+        "description": "A qualifying license. ``status`` is whether it is in effect today, worked out from its dates and the state's status.",
+        "properties": {
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_unrestricted": {
+            "title": "Is Unrestricted",
+            "type": "boolean"
+          },
+          "issued_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued On"
+          },
+          "license_number": {
+            "title": "License Number",
+            "type": "string"
+          },
+          "practitioner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practitioner Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "state_reported_status": {
+            "title": "State Reported Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_effective_on": {
+            "format": "date",
+            "title": "Status Effective On",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "id",
+          "state_code",
+          "license_number",
+          "state_reported_status",
+          "status_effective_on",
+          "issued_on",
+          "expires_on",
+          "is_unrestricted",
+          "source",
+          "status",
+          "practitioner_id",
+          "verified_at"
+        ],
+        "title": "LicenseOut",
+        "type": "object"
+      },
+      "LicenseStatus": {
+        "description": "The status the issuing state reports. Reinstatement returns a license to ``active``.",
+        "enum": [
+          "active",
+          "expired",
+          "lapsed",
+          "inactive",
+          "terminated"
+        ],
+        "title": "LicenseStatus",
         "type": "string"
       },
       "LiveResp": {
@@ -1686,6 +2086,76 @@
           "status"
         ],
         "title": "LiveResp",
+        "type": "object"
+      },
+      "MatchKeysIn": {
+        "additionalProperties": false,
+        "description": "Who the license belongs to: the NPI, or all four of the legal name, birth date, and SSN's last four digits.",
+        "properties": {
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "npi": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npi"
+          },
+          "ssn_last4": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssn Last4"
+          }
+        },
+        "title": "MatchKeysIn",
         "type": "object"
       },
       "MemberContactOut": {
@@ -2451,6 +2921,54 @@
           "db"
         ],
         "title": "ReadyResp",
+        "type": "object"
+      },
+      "RecordedLicenseOut": {
+        "description": "The license after a write, and what the write did. ``link_conflict`` is true when the match named a PA other than the one the license is linked to.",
+        "examples": [
+          {
+            "created": true,
+            "license": {
+              "expires_on": "2027-12-31",
+              "id": "0b9a3f4e-2d1c-4e8b-9a7f-6c5d4e3b2a10",
+              "is_unrestricted": true,
+              "issued_on": "2024-01-01",
+              "license_number": "PA-000123",
+              "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+              "source": "manual",
+              "state_code": "KS",
+              "state_reported_status": "active",
+              "status": "active",
+              "status_effective_on": "2024-01-01"
+            },
+            "link_conflict": false,
+            "linked_by_this_write": true
+          }
+        ],
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "license": {
+            "$ref": "#/components/schemas/LicenseOut"
+          },
+          "link_conflict": {
+            "title": "Link Conflict",
+            "type": "boolean"
+          },
+          "linked_by_this_write": {
+            "title": "Linked By This Write",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "license",
+          "created",
+          "linked_by_this_write",
+          "link_conflict"
+        ],
+        "title": "RecordedLicenseOut",
         "type": "object"
       },
       "Residence": {
@@ -4983,6 +5501,138 @@
           }
         ],
         "summary": "List Member State Contacts",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/qualifying-licenses": {
+      "put": {
+        "description": "Creates the license, or updates the one with this number in the state, and links it to a PA when `match` identifies exactly one. A license already linked to a PA stays with them. A write that changes nothing records nothing.",
+        "operationId": "Record_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses_put",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_RecordedLicenseOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record A State'S Qualifying License",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/qualifying-licenses/{license_id}": {
+      "get": {
+        "description": "One of the state's licenses, with each change labelled a renewal, deactivation, reinstatement, or other.",
+        "operationId": "Get_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses__license_id__get",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "license_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "License Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_LicenseDetailOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such license in this state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get A State'S Qualifying License",
         "tags": [
           "states"
         ]
