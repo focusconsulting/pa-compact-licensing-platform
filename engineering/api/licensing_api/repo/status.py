@@ -1,9 +1,9 @@
-"""Statuses worked out on read, never stored: the queries, SQL functions, and read-only view models.
+"""Statuses that are worked out each time they are read, and never stored: a license's, a privilege's, and a PA's eligibility.
 
-Each status is a query written against the models, so a renamed or removed column
-fails the type checker and the tests rather than a function in the database. The
-``post-apply`` migration hook runs ``status_ddl()`` on every startup (ADR-0005), so
-the functions in the database are always these queries.
+Each status is a query written here against the models, so a renamed or removed column
+fails the type checker and the tests rather than a function in the database. Every time the
+API starts, ``db-migrations/post-apply.py`` runs the statements ``status_ddl()`` returns
+(ADR-0005), which replace the database's functions and views with these queries.
 
 Each function takes the date to evaluate (``as_of``); each view evaluates it as of
 ``compact_today()`` in the reference time zone (ADR-0006). To ask "as of" another
@@ -36,6 +36,7 @@ from sqlalchemy import (
     or_,
 )
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import Mapped
 from sqlmodel import Field, SQLModel, col, select
 
 from licensing_api.repo.adverse_action import AdverseAction, AdverseActionTarget
@@ -79,7 +80,7 @@ class PublicPrivilegeStatus(StrEnum):
     INACTIVE = 'inactive'
 
 
-PUBLIC_STATUS: Mapping[PrivilegeComputedStatus, PublicPrivilegeStatus] = {
+PUBLIC_STATUS_BY_COMPUTED_STATUS: Mapping[PrivilegeComputedStatus, PublicPrivilegeStatus] = {
     PrivilegeComputedStatus.ACTIVE: PublicPrivilegeStatus.ACTIVE,
     PrivilegeComputedStatus.EXPIRED: PublicPrivilegeStatus.EXPIRED,
     PrivilegeComputedStatus.ENCUMBERED: PublicPrivilegeStatus.INACTIVE,
@@ -123,10 +124,16 @@ class CompactEligibility(SQLModel, table=True):
     eligible_again_on: date | None = None
 
 
-def _in_force(target: Any, target_id: Any) -> Exists:
-    """An adverse action against ``target_id`` in force on ``as_of``: started, and not yet ended."""
+def _adverse_action_in_force_against(
+    target_column: Mapped[int | None], target_id: Mapped[int | None]
+) -> Exists:
+    """Build the condition that an adverse action against a license or privilege is in force on ``as_of``: it has started and not yet ended.
+
+    ``target_column`` is the adverse action column that points at the license or the
+    privilege, and ``target_id`` the ID column of the license or privilege being checked.
+    """
     return exists().where(
-        col(target) == target_id,
+        target_column == target_id,
         col(AdverseAction.effective_from) <= AS_OF,
         or_(
             col(AdverseAction.effective_until).is_(None),
@@ -136,7 +143,9 @@ def _in_force(target: Any, target_id: Any) -> Exists:
 
 
 def qualifying_license_status_query() -> Select[Any]:
-    """``(qualifying_license_id, status)``; the status is the first case below that applies.
+    """Build the query that returns ``(qualifying_license_id, status)`` for every qualifying license.
+
+    The status is the first case below that applies.
 
     The state's reported status is always its latest, whatever ``as_of`` is; ``as_of`` is
     compared only with the dates.
@@ -160,7 +169,9 @@ def qualifying_license_status_query() -> Select[Any]:
         ),
         # A qualifying license is unrestricted (ML §2.R); an adverse action restricts it (ML §2.A).
         (
-            _in_force(AdverseAction.qualifying_license_id, col(license.id)),
+            _adverse_action_in_force_against(
+                col(AdverseAction.qualifying_license_id), col(license.id)
+            ),
             LicenseComputedStatus.ENCUMBERED.value,
         ),
         else_=LicenseComputedStatus.ACTIVE.value,
@@ -169,7 +180,9 @@ def qualifying_license_status_query() -> Select[Any]:
 
 
 def privilege_status_query() -> Select[Any]:
-    """``(privilege_id, status, status_reason)``; the status is the first case below that applies.
+    """Build the query that returns ``(privilege_id, status, status_reason)`` for every privilege.
+
+    The status is the first case below that applies.
 
     An adverse action against the qualifying license reaches privileges through the
     code that deactivates them when it is reported (ADR-0005), not through this query.
@@ -183,7 +196,7 @@ def privilege_status_query() -> Select[Any]:
         (AS_OF > col(privilege.expires_on), PrivilegeComputedStatus.EXPIRED.value),
         # A privilege is valid unless an adverse action terminates it (ML §4.B).
         (
-            _in_force(AdverseAction.privilege_id, col(privilege.id)),
+            _adverse_action_in_force_against(col(AdverseAction.privilege_id), col(privilege.id)),
             PrivilegeComputedStatus.ENCUMBERED.value,
         ),
         else_=PrivilegeComputedStatus.ACTIVE.value,
@@ -193,7 +206,7 @@ def privilege_status_query() -> Select[Any]:
 
 
 def compact_eligibility_query() -> Select[Any]:
-    """``(practitioner_id, is_barred, eligible_again_on)``: the two-year bar (ML §4.A.8).
+    """Build the query that returns ``(practitioner_id, is_barred, eligible_again_on)`` for every practitioner: the two-year bar (ML §4.A.8).
 
     A PA is barred while an adverse action against a qualifying license is in force,
     and for two years from "the date on which the License ... is no longer limited or
@@ -273,8 +286,8 @@ STATUS_FUNCTIONS = (
 )
 
 
-def function_body(function: StatusFunction) -> str:
-    """The function's query as the SQL Postgres stores as its body."""
+def get_function_body_sql(function: StatusFunction) -> str:
+    """Return the function's query as SQL text, which becomes the body of the function in Postgres."""
     compiled = function.query().compile(
         dialect=postgresql.dialect(), compile_kwargs={'literal_binds': True}
     )
@@ -282,7 +295,7 @@ def function_body(function: StatusFunction) -> str:
 
 
 def status_ddl() -> list[str]:
-    """``CREATE OR REPLACE`` statements for every status function, then every view.
+    """Return the ``CREATE OR REPLACE`` statements that define every status function, then every view, in the database.
 
     ``CREATE OR REPLACE`` keeps anything that depends on them. It cannot change a
     function's output columns: that change needs a migration that drops the view and
@@ -290,7 +303,7 @@ def status_ddl() -> list[str]:
     """
     functions = [
         f'CREATE OR REPLACE FUNCTION {f.name}(as_of DATE) RETURNS TABLE ({f.returns}) '
-        f'LANGUAGE sql STABLE AS $body${function_body(f)}$body$'
+        f'LANGUAGE sql STABLE AS $body${get_function_body_sql(f)}$body$'
         for f in STATUS_FUNCTIONS
     ]
     views = [

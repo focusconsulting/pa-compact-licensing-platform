@@ -46,7 +46,7 @@ describe("api", () => {
 });
 
 describe("publicApi", () => {
-  it("calls the API with no session and no token", async () => {
+  it("calls the API with no Authorization header when nobody is signed in", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     const fetchSpy = answerFetch({ data: [] });
 
@@ -87,14 +87,14 @@ describe("authFetch", () => {
 });
 
 describe("without NEXT_PUBLIC_API_BASE_URL", () => {
-  it("calls the page's own origin", async () => {
+  it("requests the path with no host, so the browser uses the page's own origin", async () => {
     vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", undefined);
     vi.resetModules();
     const fetchSpy = answerFetch({});
-    const { authFetch: relativeFetch } = await import("./api");
+    const { authFetch: authFetchWithoutBaseUrl } = await import("./api");
     signInWith("token");
 
-    await relativeFetch("/api/test");
+    await authFetchWithoutBaseUrl("/api/test");
 
     expect(fetchSpy).toHaveBeenCalledWith("/api/test", expect.anything());
     vi.unstubAllEnvs();

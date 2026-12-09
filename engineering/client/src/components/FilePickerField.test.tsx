@@ -12,9 +12,9 @@ import { expectNoAxeViolations } from "../tests/axe";
 
 vi.mock("src/lib/auth");
 
-const ID = "0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e70";
-const DOCUMENT = {
-  id: ID,
+const DOCUMENT_ID = "0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e70";
+const PENDING_DOCUMENT = {
+  id: DOCUMENT_ID,
   file_name: "proof.pdf",
   content_type: "application/pdf",
   size_bytes: 1,
@@ -23,16 +23,20 @@ const DOCUMENT = {
   created_at: "2026-11-05T15:04:05Z",
 };
 
-function upload(scanStatus: string | string[]) {
+/**
+ * Answers the three requests of an upload: creating the document, posting the file to storage,
+ * and reading the document, whose scan status is each of `scanStatus` in turn.
+ */
+function routeUploadWithScanStatus(scanStatus: string | string[]) {
   const statuses = Array.isArray(scanStatus) ? scanStatus : [scanStatus];
   return routeFetch({
     "POST /api/me/documents": Response.json(
       {
         data: {
-          document: DOCUMENT,
+          document: PENDING_DOCUMENT,
           upload: {
             url: "http://storage.test/documents",
-            fields: { key: `documents/${ID}` },
+            fields: { key: `documents/${DOCUMENT_ID}` },
             expires_at: "2026-11-05T15:09:05Z",
           },
         },
@@ -40,8 +44,8 @@ function upload(scanStatus: string | string[]) {
       { status: 201 },
     ),
     "POST /documents": new Response(null, { status: 204 }),
-    [`GET /api/me/documents/${ID}`]: statuses.map((scan_status) =>
-      Response.json({ data: { ...DOCUMENT, scan_status } }),
+    [`GET /api/me/documents/${DOCUMENT_ID}`]: statuses.map((scan_status) =>
+      Response.json({ data: { ...PENDING_DOCUMENT, scan_status } }),
     ),
   });
 }
@@ -101,10 +105,10 @@ describe("FilePickerField component", () => {
     expect(fileInput()).toHaveAttribute("accept", ".pdf");
   });
 
-  it("uploads the file, waits for its scan, and stores the document", async () => {
+  it("stores the document's id and file name in the form once its scan is clean", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
-    upload("clean");
+    routeUploadWithScanStatus("clean");
     renderWithForm(
       <FilePickerField
         id="doc"
@@ -123,14 +127,14 @@ describe("FilePickerField component", () => {
     await user.click(screen.getByRole("button", { name: "Submit" }));
 
     expect(onSubmit.mock.calls[0][0].doc).toEqual({
-      id: ID,
+      id: DOCUMENT_ID,
       fileName: "proof.pdf",
     });
   });
 
   it("puts the status on its own line below the hint", async () => {
     const user = userEvent.setup();
-    upload("clean");
+    routeUploadWithScanStatus("clean");
     renderWithForm(
       <FilePickerField
         id="doc"
@@ -153,7 +157,7 @@ describe("FilePickerField component", () => {
 
   it("says it is checking the file while the scan runs", async () => {
     const user = userEvent.setup();
-    upload("pending");
+    routeUploadWithScanStatus("pending");
     renderWithForm(
       <FilePickerField id="doc" label="Upload document" kind="proof" />,
     );
@@ -174,27 +178,30 @@ describe("FilePickerField component", () => {
       "error",
       "proof.pdf could not be uploaded. Try again, or choose another file.",
     ],
-  ])("leaves the field empty when the scan is %s", async (status, message) => {
-    const user = userEvent.setup();
-    const onSubmit = vi.fn();
-    upload(status);
-    renderWithForm(
-      <FilePickerField
-        id="doc"
-        label="Upload document"
-        kind="proof"
-        optional
-      />,
-      { onSubmit },
-    );
+  ])(
+    "shows an error and leaves the field empty when the scan is %s",
+    async (status, message) => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      routeUploadWithScanStatus(status);
+      renderWithForm(
+        <FilePickerField
+          id="doc"
+          label="Upload document"
+          kind="proof"
+          optional
+        />,
+        { onSubmit },
+      );
 
-    await user.upload(fileInput(), new File(["%"], "proof.pdf"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    await user.click(screen.getByRole("button", { name: "Submit" }));
+      await user.upload(fileInput(), new File(["%"], "proof.pdf"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      await user.click(screen.getByRole("button", { name: "Submit" }));
 
-    expect(onSubmit.mock.calls[0][0].doc).toBeUndefined();
-    expect(fileInput().getAttribute("aria-describedby")).toBe("docStatus");
-  });
+      expect(onSubmit.mock.calls[0][0].doc).toBeUndefined();
+      expect(fileInput().getAttribute("aria-describedby")).toBe("docStatus");
+    },
+  );
 
   it("refuses a file of a type the API does not accept, without uploading it", async () => {
     const user = userEvent.setup();
@@ -215,10 +222,12 @@ describe("FilePickerField component", () => {
     renderWithForm(
       <FilePickerField id="doc" label="Upload document" kind="proof" />,
     );
-    const big = new File(["%"], "scan.pdf");
-    Object.defineProperty(big, "size", { value: MAX_UPLOAD_BYTES + 1 });
+    const oversizedFile = new File(["%"], "scan.pdf");
+    Object.defineProperty(oversizedFile, "size", {
+      value: MAX_UPLOAD_BYTES + 1,
+    });
 
-    await user.upload(fileInput(), big);
+    await user.upload(fileInput(), oversizedFile);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       "scan.pdf is larger than 20 MB.",
@@ -226,7 +235,7 @@ describe("FilePickerField component", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it("clears the message when the choice is cleared", async () => {
+  it("clears the error message when the chosen file is cleared", async () => {
     const user = userEvent.setup();
     renderWithForm(
       <FilePickerField id="doc" label="Upload document" kind="proof" />,
@@ -238,10 +247,10 @@ describe("FilePickerField component", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("drops an earlier upload's scan when another file is chosen", async () => {
+  it("shows the second file's error when it is chosen while the first is still being scanned", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
-    upload(["pending", "pending", "clean"]);
+    routeUploadWithScanStatus(["pending", "pending", "clean"]);
     renderWithForm(
       <FilePickerField
         id="doc"
@@ -261,24 +270,24 @@ describe("FilePickerField component", () => {
     );
   });
 
-  it("stops checking when it unmounts", async () => {
+  it("sends no more requests after it unmounts while a scan is running", async () => {
     const user = userEvent.setup();
-    const fetchSpy = upload("pending");
+    const fetchSpy = routeUploadWithScanStatus("pending");
     const { unmount } = renderWithForm(
       <FilePickerField id="doc" label="Upload document" kind="proof" />,
     );
     await user.upload(fileInput(), new File(["%"], "proof.pdf"));
     await screen.findByText("Checking proof.pdf for viruses…");
-    const calls = fetchSpy.mock.calls.length;
+    const callsBeforeUnmount = fetchSpy.mock.calls.length;
 
     unmount();
 
-    expect(fetchSpy.mock.calls.length).toBe(calls);
+    expect(fetchSpy.mock.calls.length).toBe(callsBeforeUnmount);
   });
 
-  it("uploads to a state's documents", async () => {
+  it("sends a state's upload to that state's endpoint, and says it failed when the API answers 403", async () => {
     const user = userEvent.setup();
-    routeFetch({
+    const fetchSpy = routeFetch({
       "POST /api/states/KS/documents": Response.json(
         { code: "FORBIDDEN", details: [] },
         { status: 403 },
@@ -298,9 +307,12 @@ describe("FilePickerField component", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "order.pdf could not be uploaded.",
     );
+    const [request] = fetchSpy.mock.calls[0] as [Request];
+    expect(new URL(request.url).pathname).toBe("/api/states/KS/documents");
+    expect(fetchSpy).toHaveBeenCalledOnce();
   });
 
-  it("says the upload failed when the network does", async () => {
+  it("says the upload failed when the API cannot be reached", async () => {
     const user = userEvent.setup();
     routeFetch({});
     renderWithForm(
@@ -317,11 +329,11 @@ describe("FilePickerField component", () => {
   it("shows a document from the form defaults as the chosen file", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
-    const earlier = { id: ID, fileName: "earlier.pdf" };
+    const earlierDocument = { id: DOCUMENT_ID, fileName: "earlier.pdf" };
     renderWithForm(
       <FilePickerField id="doc" label="Upload document" kind="proof" />,
       {
-        defaultValues: { doc: earlier },
+        defaultValues: { doc: earlierDocument },
         onSubmit,
       },
     );
@@ -329,24 +341,24 @@ describe("FilePickerField component", () => {
     expect(fileInput()).not.toBeRequired();
     expect(screen.getByText("earlier.pdf uploaded.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Submit" }));
-    expect(onSubmit.mock.calls[0][0].doc).toEqual(earlier);
+    expect(onSubmit.mock.calls[0][0].doc).toEqual(earlierDocument);
   });
 
-  it("restores a document inside a field array", async () => {
+  it("keeps a document from the form defaults when the field is one of a list", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
-    const first = { id: ID, fileName: "first.pdf" };
+    const firstProof = { id: DOCUMENT_ID, fileName: "first.pdf" };
     renderWithForm(
       <FilePickerField
         id="proofs.0.file"
         label="Upload document"
         kind="proof"
       />,
-      { defaultValues: { proofs: [{ file: first }] }, onSubmit },
+      { defaultValues: { proofs: [{ file: firstProof }] }, onSubmit },
     );
 
     await user.click(screen.getByRole("button", { name: "Submit" }));
-    expect(onSubmit.mock.calls[0][0].proofs).toEqual([{ file: first }]);
+    expect(onSubmit.mock.calls[0][0].proofs).toEqual([{ file: firstProof }]);
   });
 
   it("has no axe violations", async () => {

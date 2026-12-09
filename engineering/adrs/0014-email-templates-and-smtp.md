@@ -16,7 +16,7 @@ Proposed
 
 ## Context
 
-Handlers queue email as `notifications` rows with `notify` (backlog D7); nothing sends them yet. SCRUM-80 asks for the sender: HTML and text templates kept in the repo, a banner outside prod so test-system email is never mistaken for real, snapshot tests of every template, and delivery through SES deployed and maildev locally. The [platform contract](../docs/platform-contract.md) fixes the transport as SMTP, so the same code reaches maildev and SES's SMTP interface and only settings differ (Principle IV).
+Handlers queue email as `notifications` rows with `queue_notification` (backlog D7); nothing sends them yet. SCRUM-80 asks for the sender: HTML and text templates kept in the repo, a banner outside prod so test-system email is never mistaken for real, snapshot tests of every template, and delivery through SES deployed and maildev locally. The [platform contract](../docs/platform-contract.md) fixes the transport as SMTP, so the same code reaches maildev and SES's SMTP interface and only settings differ (Principle IV).
 
 Two choices remain: how templates are rendered, and how the Worker, which is async, talks SMTP.
 
@@ -63,5 +63,5 @@ Template values include practitioner names and other text a person typed, so the
 - New API dependency: `jinja2`. Listed in the API README.
 - Settings: `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM_ADDRESS`, `CLIENT_BASE_URL`. In AWS, the SMTP credentials come from Secrets Manager.
 - `notifications.next_attempt_at` is added (migration `20261027_100000_notification_retry.sql`). A failed send is retried after 30 seconds, doubling, and the fifth failure marks it `failed` and logs `outcome=failed`, which an alarm watches.
-- Sending is at least once: if the commit after a successful send fails, the email is sent again. The idempotency key still prevents a repeated `notify` from queueing it twice.
+- Sending is at least once: if the commit after a successful send fails, the email is sent again. The idempotency key still prevents a repeated `queue_notification` from queueing it twice.
 - A handler adds a template and its sample context together; a test fails a template without one.

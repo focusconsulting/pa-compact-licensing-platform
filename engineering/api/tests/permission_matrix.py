@@ -1,4 +1,4 @@
-"""The permission matrix in the roles and permissions document, read into rows."""
+"""Reads the permission matrix, the table in ``engineering/docs/roles-and-permissions.md`` that says which role may call which routes, into rows that tests compare the code with."""
 
 import re
 from dataclasses import dataclass
@@ -6,12 +6,17 @@ from pathlib import Path
 
 from licensing_api.permissions import Role
 
-ROLES_DOC = Path(__file__).parents[2] / 'docs/roles-and-permissions.md'
+ROLES_DOC_PATH = Path(__file__).parents[2] / 'docs/roles-and-permissions.md'
 
 
 @dataclass(frozen=True)
 class MatrixRow:
-    """One row of the permission matrix: what the route family declares, and each role's cell."""
+    """One row of the permission matrix.
+
+    ``family`` is the row's first cell, which names a group of routes, and ``namespace`` the
+    URL prefix those routes are under. ``declares`` holds the names in the row's second cell:
+    ``require`` or ``public``, and any permission. ``cells`` holds the text of each role's cell.
+    """
 
     index: int
     family: str
@@ -23,8 +28,8 @@ class MatrixRow:
 NAMESPACES = ('/me', '/public', '/states', '/commission', '/admin')
 
 
-def _matrix() -> list[MatrixRow]:
-    section = ROLES_DOC.read_text().split('## Permission matrix\n')[1].split('\n## ')[0]
+def _read_permission_matrix() -> list[MatrixRow]:
+    section = ROLES_DOC_PATH.read_text().split('## Permission matrix\n')[1].split('\n## ')[0]
     lines = [line for line in section.splitlines() if line.startswith('| ')][1:]
     rows: list[MatrixRow] = []
     namespace = ''
@@ -46,4 +51,4 @@ def _matrix() -> list[MatrixRow]:
     return rows
 
 
-MATRIX = _matrix()
+PERMISSION_MATRIX = _read_permission_matrix()

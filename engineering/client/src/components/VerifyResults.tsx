@@ -7,16 +7,20 @@ import DataTable, { type Column } from "src/components/DataTable";
 import EmptyState from "src/components/EmptyState";
 import {
   fullName,
-  searchQuery,
+  searchToQueryString,
   type HolderSummary,
   type ResultsPage,
   type Search,
 } from "src/lib/verification";
 
-type Translate = TFunction<"verify">;
-
-/** Each PA's link carries the search, so their page can lead back to these results. */
-function columnsFor(t: Translate, back: string): Column<HolderSummary>[] {
+/**
+ * Returns the results table's columns. `searchQueryString` is the search and page of results being
+ * shown; each PA's link carries it, so that their page can link back to these results.
+ */
+function resultColumns(
+  t: TFunction<"verify">,
+  searchQueryString: string,
+): Column<HolderSummary>[] {
   return [
     {
       key: "name",
@@ -24,7 +28,7 @@ function columnsFor(t: Translate, back: string): Column<HolderSummary>[] {
       cell: (holder) => (
         <Link
           className="usa-link"
-          href={`/verify/practitioner?id=${holder.id}&${back}`}
+          href={`/verify/practitioner?id=${holder.id}&${searchQueryString}`}
         >
           {fullName(holder)}
         </Link>
@@ -52,9 +56,9 @@ export interface VerifyResultsProps {
 }
 
 /**
- * The PAs a public search found, each linked to their page, or what the
- * search needs when it found no one. Drawn as wireframe V2 in
- * `engineering/docs/design/wireframe-kit.md`.
+ * The PAs a public search found, each linked to their page. When the search
+ * found no one, it says so and repeats what was searched for. It follows
+ * wireframe V2 in `engineering/docs/design/wireframe-kit.md`.
  */
 export default function VerifyResults({
   search,
@@ -63,7 +67,7 @@ export default function VerifyResults({
   onPage,
 }: VerifyResultsProps) {
   const { t } = useTranslation("verify");
-  const pages = Math.ceil(page.total / page.size);
+  const totalPages = Math.ceil(page.total / page.size);
 
   return (
     <>
@@ -81,17 +85,17 @@ export default function VerifyResults({
       ) : (
         <DataTable
           caption={t("results.caption")}
-          columns={columnsFor(t, searchQuery(search, page.number))}
+          columns={resultColumns(t, searchToQueryString(search, page.number))}
           rows={holders}
           rowKey={(holder) => holder.id}
         />
       )}
-      {pages > 1 && (
+      {totalPages > 1 && (
         <Pagination
           aria-label={t("results.pages")}
           pathname="/verify"
           currentPage={page.number}
-          totalPages={pages}
+          totalPages={totalPages}
           onClickNext={() => onPage(page.number + 1)}
           onClickPrevious={() => onPage(page.number - 1)}
           onClickPageNumber={(_, number) => onPage(number)}
