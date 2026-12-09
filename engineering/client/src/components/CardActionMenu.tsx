@@ -15,9 +15,9 @@ export interface CardActionMenuProps {
 }
 
 /**
- * The staff actions on a license or privilege card, such as Deactivate or
- * Report discipline. USWDS has no menu, so this is a
- * disclosure: a button that shows and hides a list of buttons.
+ * The actions staff can take on a license or privilege card, such as
+ * Deactivate or Report discipline. USWDS has no menu component, so this is a
+ * button that shows and hides a list of buttons.
  */
 export default function CardActionMenu({
   record,
@@ -32,7 +32,8 @@ export default function CardActionMenu({
   };
 
   return (
-    // The keydown is the menu's Escape handling; the buttons inside are what take focus.
+    // The lint rule expects a key handler only on an element that takes focus. This one closes the
+    // menu when Escape is pressed while one of the buttons inside it has focus.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div className="position-relative" onKeyDown={closeOnEscape}>
       <Button

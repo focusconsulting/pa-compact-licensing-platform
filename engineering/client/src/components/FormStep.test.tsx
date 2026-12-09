@@ -100,7 +100,7 @@ describe("FormStep component", () => {
     expect(onSubmit).toHaveBeenCalled();
   });
 
-  it("submits natively without a spinner when asked to", () => {
+  it("leaves the submit to the browser, and shows no spinner, when given noPreventDefault and noSpinner", () => {
     render(
       <FormStep noSpinner noPreventDefault>
         <p>Content</p>
@@ -130,19 +130,19 @@ describe("FormStep component", () => {
   });
 
   it("provides the form to its children when given one", () => {
-    function Reader() {
+    function ShowNameFromForm() {
       return <p>{useFormContext().getValues("name") as string}</p>;
     }
-    function WithForm() {
+    function FormStepWithForm() {
       const form = useForm({ defaultValues: { name: "Ada" } });
       return (
         <FormStep form={form}>
-          <Reader />
+          <ShowNameFromForm />
         </FormStep>
       );
     }
 
-    render(<WithForm />);
+    render(<FormStepWithForm />);
 
     expect(screen.getByText("Ada")).toBeInTheDocument();
   });

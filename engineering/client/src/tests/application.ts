@@ -11,7 +11,9 @@ import type {
 export const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
 
 /** A draft in Kansas with nothing entered past the state. */
-export function application(overrides: Partial<Application> = {}): Application {
+export function makeApplication(
+  overrides: Partial<Application> = {},
+): Application {
   return {
     id: APPLICATION_ID,
     kind: "initial",
@@ -43,7 +45,7 @@ export function verifiedByKansas(...fields: string[]): Profile["verified"] {
 }
 
 /** A PA who has registered and entered nothing else. */
-export function profile(overrides: Partial<Profile> = {}): Profile {
+export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
     legal_first_name: "Jordan",
     legal_last_name: "Sample",
@@ -84,17 +86,21 @@ export const ATTESTATIONS: Attestation[] = [
 ];
 
 /** `{ data }`, as every API success answers. */
-export function ok(data: unknown, status = 200) {
+export function successResponse(data: unknown, status = 200) {
   return Response.json({ data }, { status });
 }
 
 /** `{ code, details }`, as every API error answers. */
-export function failure(code: string, status = 409, details: string[] = []) {
+export function errorResponse(
+  code: string,
+  status = 409,
+  details: string[] = [],
+) {
   return Response.json({ code, details }, { status });
 }
 
-/** The error summary's links, once it shows under `heading`. */
-export async function summaryLinks(heading: string) {
+/** The text of each link in the error summary, once the summary shows under `heading`. */
+export async function errorSummaryLinks(heading: string) {
   const summary = await screen.findByRole("alert");
   expect(within(summary).getByRole("heading")).toHaveTextContent(heading);
   return within(summary)

@@ -38,7 +38,7 @@ describe("SelectField component", () => {
     expect(placeholder).toBeVisible();
   });
 
-  it("renders required correctly with disabled placeholder", () => {
+  it("is required, with a placeholder that cannot be chosen, when given the required flag", () => {
     renderWithForm(<SelectField id="req" label="required" required />);
     expect(screen.getByRole("combobox", { name: /required/ })).toBeRequired();
     const placeholder = screen.getByText("- Select -");
@@ -55,35 +55,35 @@ describe("SelectField component", () => {
     });
   });
 
-  it("renders and submits form default value", async () => {
+  it("shows and submits the value already in the form", async () => {
     const user = userEvent.setup();
-    const handler = vi.fn();
+    const onSubmit = vi.fn();
     renderWithForm(
       <SelectField id="some-id" label="some-name" options={options} />,
-      { defaultValues: { "some-id": "bar" }, onSubmit: handler },
+      { defaultValues: { "some-id": "bar" }, onSubmit },
     );
     expect(screen.getByRole("combobox", { name: /some-name/ })).toHaveValue(
       "bar",
     );
     await user.click(screen.getByRole("button", { name: "Submit" }));
-    expect(handler).toHaveBeenCalledWith(
+    expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ "some-id": "bar" }),
     );
   });
 
   it("submits user-selected value", async () => {
     const user = userEvent.setup();
-    const handler = vi.fn();
+    const onSubmit = vi.fn();
     renderWithForm(
       <SelectField id="some-id" label="some-name" options={options} />,
-      { defaultValues: { "some-id": "bar" }, onSubmit: handler },
+      { defaultValues: { "some-id": "bar" }, onSubmit },
     );
     await user.selectOptions(
       screen.getByRole("combobox", { name: /some-name/ }),
       "foo",
     );
     await user.click(screen.getByRole("button", { name: "Submit" }));
-    expect(handler).toHaveBeenCalledWith(
+    expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ "some-id": "foo" }),
     );
   });
@@ -94,10 +94,11 @@ describe("SelectField component", () => {
     const field = screen.getByRole("combobox");
     expect(field).toHaveAttribute("name", "");
     expect(field.querySelectorAll("option")).toHaveLength(1);
+    // An empty list of options must not be rendered as the text "0".
     expect(field).not.toHaveTextContent("0");
   });
 
-  it("uses a caller's ref instead of registering with the form", () => {
+  it("attaches the inputRef it is given to the select", () => {
     const ref = createRef<HTMLSelectElement>();
     renderWithForm(
       <SelectField id="pick" label="Pick" options={options} inputRef={ref} />,

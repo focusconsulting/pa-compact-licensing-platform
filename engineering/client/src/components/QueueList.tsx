@@ -6,29 +6,28 @@ import DataTable, { type Column } from "src/components/DataTable";
 import EmptyState from "src/components/EmptyState";
 
 export interface QueueListProps<T> {
-  /** The group's name; its count follows it, as in wireframe C3's "Needs work (1)". */
+  /** The group's name. The number of records follows it, as in "Needs work (1)". */
   heading: string;
-  /** The line under the heading, only where the wireframe draws one. */
   intro?: ReactNode;
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
-  /** When each record arrived (`YYYY-MM-DD`); adds the age column. */
+  /** Returns the date a record arrived (`YYYY-MM-DD`). When given, the table gains a column for how many days ago that was. */
   receivedOn?: (row: T) => string;
   /** Shown instead of the table when the group is empty. */
   empty: ReactNode;
-  /** What the list is filtered by, shown as CompactConnect's "Viewing: … ×" chip. */
+  /** What the list is filtered by, shown as a "Viewing: … ×" tag, as CompactConnect does. */
   filters?: string[];
   onClearFilters?: () => void;
 }
 
-const DAY = 24 * 60 * 60 * 1000;
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
-/** Whole days from `date` to today, counted in calendar days. */
+/** Returns how many calendar days ago `date` (`YYYY-MM-DD`) was: 0 for today, 1 for yesterday. */
 export function daysSince(date: string, today = new Date()): number {
   const from = Date.parse(`${date}T00:00:00Z`);
   const to = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-  return Math.floor((to - from) / DAY);
+  return Math.floor((to - from) / MILLISECONDS_PER_DAY);
 }
 
 /**
@@ -49,7 +48,7 @@ export default function QueueList<T>({
   const { t } = useTranslation("common");
   const headingId = useId();
   const title = t("queue.heading", { heading, count: rows.length });
-  const withAge: Column<T>[] = receivedOn
+  const columnsWithAge: Column<T>[] = receivedOn
     ? [
         ...columns,
         {
@@ -80,7 +79,7 @@ export default function QueueList<T>({
       )}
       {rows.length > 0 ? (
         <DataTable
-          columns={withAge}
+          columns={columnsWithAge}
           rows={rows}
           rowKey={rowKey}
           caption={title}

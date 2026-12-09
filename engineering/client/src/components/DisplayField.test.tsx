@@ -31,7 +31,7 @@ describe("DisplayField component", () => {
     expect(screen.getByText("John")).toBeInTheDocument();
   });
 
-  it("renders current date when asCurrentDateInput is true", () => {
+  it("shows today's date when asCurrentDateInput is true and the form has none", () => {
     const today = new Date();
     const month = (today.getMonth() + 1).toString().padStart(2, "0");
     const day = today.getDate().toString().padStart(2, "0");
@@ -44,7 +44,7 @@ describe("DisplayField component", () => {
     expect(screen.getByText(expectedDisplay)).toBeInTheDocument();
   });
 
-  it("formats existing form date value", () => {
+  it("shows a date already in the form as MM/DD/YYYY", () => {
     renderWithForm(
       <DisplayField id="dateField" label="Date" asCurrentDateInput />,
       { defaultValues: { dateField: "2025-03-15" } },

@@ -5,7 +5,7 @@ Which event emails whom, and with which template.
 ## How email is sent
 
 1. A request changes a record and writes a `domain_events` row in the same transaction.
-2. The Worker's dispatcher runs each handler registered for the event ([ADR-0012](../adrs/0012-outbox-dispatcher.md)). An email handler queues one `notifications` row per recipient with `notify`, keyed `<event_id>:<template>:<address>`, so a handler that runs twice queues nothing new.
+2. The Worker's dispatcher runs each handler registered for the event ([ADR-0012](../adrs/0012-outbox-dispatcher.md)). An email handler queues one `notifications` row per recipient with `queue_notification`, keyed `<event_id>:<template>:<address>`, so a handler that runs twice queues nothing new.
 3. The Worker's sender renders each row and sends it over SMTP: maildev locally, SES in AWS ([ADR-0014](../adrs/0014-email-templates-and-smtp.md)). A failed send is retried four times over about eight minutes, then marked `failed`, which raises an alarm.
 
 Outside PROD, every email's subject starts with the environment, such as `[DEV]`, and the email says it comes from a test system.
@@ -49,4 +49,4 @@ Each handler's handler name is `notifications.<handler>`, which keys its deliver
 
 1. Add `<name>.txt` (blocks `subject` and `message`) and `<name>.html` (block `message`), extending `pa` or `staff`.
 2. Add a sample context to `SAMPLE_CONTEXTS` in `licensing_api/notifications/preview.py` and run `UPDATE_SNAPSHOTS=1 just test tests/test_email_render.py`; review the new snapshot files.
-3. Queue it from a handler with `recipients.queue`, register the handler in `licensing_api/handlers.py`, and add a row to the table above.
+3. Queue it from a handler with `recipients.queue_email_to_recipients`, register the handler in `licensing_api/handlers.py`, and add a row to the table above.

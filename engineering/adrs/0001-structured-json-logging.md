@@ -25,7 +25,7 @@ Additionally, there was no guarantee that sensitive values (passwords, tokens, s
 
 ### Option 1: Custom `JsonFormatter` in `__main__.py`
 
-Implement a `logging.Formatter` subclass that serialises each `LogRecord` to a JSON object. Wire it to the root logger and to Uvicorn via its `log_config` dict. Add a `_mask_sensitive` helper that recursively masks dict/list/Pydantic values whose key matches `password|token|secret`.
+Implement a `logging.Formatter` subclass that serialises each `LogRecord` to a JSON object. Wire it to the root logger and to Uvicorn via its `log_config` dict. Add a `_mask_sensitive_values` helper that recursively masks dict/list/Pydantic values whose key matches `password|token|secret`.
 
 **Pros:**
 
@@ -72,7 +72,7 @@ Keep plaintext logs; let the log collector parse/transform them.
 
 **Chosen option:** Option 1 (custom `JsonFormatter`), because it satisfies all drivers with no new dependencies and keeps the formatter co-located with the app entrypoint where it is easy to find and modify.
 
-The `_mask_sensitive` function is applied unconditionally inside `JsonFormatter.format`, so masking cannot be accidentally bypassed by a future caller.
+The `_mask_sensitive_values` function is applied unconditionally inside `JsonFormatter.format`, so masking cannot be accidentally bypassed by a future caller.
 
 ## Consequences
 

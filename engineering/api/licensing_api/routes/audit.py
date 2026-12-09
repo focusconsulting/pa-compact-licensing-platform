@@ -8,9 +8,9 @@ from sqlmodel import col
 
 from licensing_api.dependencies import get_db_session
 from licensing_api.permissions import Permission, require
-from licensing_api.repo.audit_log import AuditLogEntry, audit_entries
+from licensing_api.repo.audit_log import AuditLogEntry, select_audit_entries
 from licensing_api.repo.pagination import paginate
-from licensing_api.repo.user import User, emails_by_id, get_user_by_email
+from licensing_api.repo.user import User, get_user_by_email, get_user_emails_by_id
 from licensing_api.responses import Paged, PageQuery, example, page_query
 
 router = APIRouter(prefix='/audit')
@@ -67,14 +67,14 @@ async def list_audit_entries(
     occurred_from: datetime | None = None,
     occurred_to: datetime | None = None,
 ) -> Paged[AuditEntryOut]:
-    """Page through the audit log; an unknown ``actor_email`` matches nothing."""
+    """Return one page of audit log entries that match the filters. An ``actor_email`` that belongs to no user matches nothing."""
     actor_user_id = None
     if actor_email is not None:
         actor = await get_user_by_email(session, actor_email)
         if actor is None:
-            return Paged(data=[], page=query.page_of(0))
+            return Paged(data=[], page=query.build_page(0))
         actor_user_id = actor.id
-    statement = audit_entries(
+    statement = select_audit_entries(
         action=action,
         entity_type=entity_type,
         entity_id=entity_id,
@@ -90,7 +90,9 @@ async def list_audit_entries(
         {'occurred_at': col(AuditLogEntry.occurred_at)},
         tiebreaker=col(AuditLogEntry.id),
     )
-    emails = await emails_by_id(session, (r.actor_user_id for r in rows if r.actor_user_id))
+    emails = await get_user_emails_by_id(
+        session, (r.actor_user_id for r in rows if r.actor_user_id)
+    )
     return Paged(
         data=[
             AuditEntryOut.model_validate(
@@ -98,5 +100,5 @@ async def list_audit_entries(
             )
             for row in rows
         ],
-        page=query.page_of(total),
+        page=query.build_page(total),
     )
