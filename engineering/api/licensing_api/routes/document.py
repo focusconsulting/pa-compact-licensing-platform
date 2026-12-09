@@ -246,6 +246,8 @@ async def get_my_document(
     return Data(data=DocumentOut.model_validate(document))
 
 
+# One download route for each kind of caller, because a route's path decides its permission
+# check, and a staff download is audited while a PA's own is not.
 @me.get('/{document_id}/download', name='Download my document', description=_DOWNLOAD_DESCRIPTION)
 async def download_my_document(
     document_id: DocumentId,
@@ -403,11 +405,19 @@ async def _create_audited_download_link(
 def _create_download_link(storage: Storage, document: Document) -> DocumentDownload:
     # The link downloads only the version of the file that was scanned. The upload link can be
     # used more than once, so a newer version that has not been scanned may exist.
-    if document.scan_status != ScanStatus.CLEAN or not document.scanned_version_id:
+    if document.scan_status != ScanStatus.CLEAN:
         raise AppError(
             409,
             ErrorCode.DocumentNotClean,
             [f'The document cannot be downloaded: its malware scan is {document.scan_status}'],
+        )
+    if not document.scanned_version_id:
+        raise AppError(
+            409,
+            ErrorCode.DocumentNotClean,
+            [
+                'The document cannot be downloaded: no record says which version of the file was scanned'
+            ],
         )
     url = storage.presign_download(
         document.storage_key,

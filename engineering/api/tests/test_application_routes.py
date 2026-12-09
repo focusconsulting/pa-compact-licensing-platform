@@ -472,8 +472,9 @@ def test_changing_the_state_of_an_application_the_state_has_received_returns_409
         409,
         {
             'code': 'INVALID_TRANSITION',
-            # "SQL" is the state of qualifying license.
-            'details': ['The state cannot change once the SQL has the application'],
+            'details': [
+                'The state cannot change once the state of qualifying license has the application'
+            ],
         },
     )
 
