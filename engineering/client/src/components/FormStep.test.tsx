@@ -100,6 +100,21 @@ describe("FormStep component", () => {
     expect(onSubmit).toHaveBeenCalled();
   });
 
+  it("shows a spinner, described for screen readers, once the form is submitted", async () => {
+    const user = userEvent.setup();
+    render(
+      <FormStep>
+        <p>Content</p>
+      </FormStep>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Save and Continue/ }));
+
+    expect(
+      screen.getByAltText("A spinner indicating the form is being submitted"),
+    ).toBeInTheDocument();
+  });
+
   it("leaves the submit to the browser, and shows no spinner, when given noPreventDefault and noSpinner", () => {
     render(
       <FormStep noSpinner noPreventDefault>

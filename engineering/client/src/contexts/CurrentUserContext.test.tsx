@@ -37,7 +37,7 @@ function mockAuthWithIdToken(idToken: string | null) {
 
 function ShowUserEmailOrError() {
   const { user, error } = useCurrentUser();
-  return <p>{user?.email ?? error ?? "nobody"}</p>;
+  return <p>{user?.email ?? (error ? JSON.stringify(error) : "nobody")}</p>;
 }
 
 function renderProvider() {
@@ -113,6 +113,37 @@ describe("CurrentUserProvider", () => {
     await act(() => request.answer({ data: KS_STATE_STAFF_USER }));
 
     expect(screen.getByText("nobody")).toBeInTheDocument();
+  });
+
+  it('provides the error key "notAuthenticated" when the signed-in user has no session', async () => {
+    mockAuthWithIdToken("token");
+    vi.mocked(getCurrentSession).mockResolvedValue(null);
+
+    renderProvider();
+
+    expect(
+      await screen.findByText('{"key":"notAuthenticated"}'),
+    ).toBeInTheDocument();
+  });
+
+  it("provides the HTTP status as the error detail when /api/me answers 403", async () => {
+    mockAuthWithIdToken("token");
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      Response.json({ code: "FORBIDDEN", details: [] }, { status: 403 }),
+    );
+
+    renderProvider();
+
+    expect(await screen.findByText('{"detail":"403"}')).toBeInTheDocument();
+  });
+
+  it('provides the error key "load" when the request fails with a value that is not an Error', async () => {
+    mockAuthWithIdToken("token");
+    vi.mocked(getCurrentSession).mockRejectedValue("offline");
+
+    renderProvider();
+
+    expect(await screen.findByText('{"key":"load"}')).toBeInTheDocument();
   });
 
   it("shows no error when /api/me fails after the provider is unmounted", async () => {
