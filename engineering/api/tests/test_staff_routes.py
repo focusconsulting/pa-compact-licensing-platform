@@ -99,6 +99,7 @@ def test_a_state_administrator_manages_their_own_states_staff(
     permitted = client.put(
         f'{base}/permissions', headers=headers, json={'email': email, 'grants': ['read_private']}
     )
+    resent = client.post(f'{base}/resend-invite', headers=headers, json={'email': email})
     reset = client.post(f'{base}/reset-mfa', headers=headers, json={'email': email})
     deactivated = client.post(f'{base}/deactivate', headers=headers, json={'email': email})
 
@@ -113,12 +114,13 @@ def test_a_state_administrator_manages_their_own_states_staff(
         'grants': ['read_private', 'write'],
     }
     assert permitted.json()['data']['grants'] == ['read_private']
-    assert reset.status_code == 200
+    assert (resent.status_code, reset.status_code) == (200, 200)
     assert deactivated.json()['data']['is_active'] is False
     staff = recorded(email)
     assert [(e.action, e.actor_user_id) for e in staff.audit] == [
         ('user.created', admin_id),
         ('user.permissions_changed', admin_id),
+        ('user.invite_resent', admin_id),
         ('user.mfa_reset', admin_id),
         ('user.deactivated', admin_id),
     ]
@@ -131,7 +133,7 @@ def test_a_state_administrator_manages_their_own_states_staff(
         {'KS': ['read_private', 'write']},
         {'KS': ['read_private']},
     )
-    assert staff.events == ['user.invited', 'user.mfa_reset']
+    assert staff.events == ['user.invited', 'user.invited', 'user.mfa_reset']
     assert (staff.user.public_id, staff.user.updated_by) == (None, admin_id)
 
 
@@ -180,6 +182,7 @@ def test_the_commission_manages_any_states_staff(client, auth_header, add_user, 
 
     created = client.post(base, headers=headers, json=_new(email, 'state_admin', grants=['admin']))
     client.put(f'{base}/permissions', headers=headers, json={'email': email, 'grants': []})
+    client.post(f'{base}/resend-invite', headers=headers, json={'email': email})
     client.post(f'{base}/reset-mfa', headers=headers, json={'email': email})
     client.post(f'{base}/deactivate', headers=headers, json={'email': email})
 
@@ -189,11 +192,12 @@ def test_the_commission_manages_any_states_staff(client, auth_header, add_user, 
     assert [e.action for e in staff.audit] == [
         'user.created',
         'user.permissions_changed',
+        'user.invite_resent',
         'user.mfa_reset',
         'user.deactivated',
     ]
     assert staff.user.permissions == {'MO': []}
-    assert staff.events == ['user.invited', 'user.mfa_reset']
+    assert staff.events == ['user.invited', 'user.invited', 'user.mfa_reset']
 
 
 def test_the_commission_cannot_use_a_states_own_routes_or_an_unknown_state(
@@ -242,6 +246,7 @@ def test_only_the_system_operator_manages_commission_accounts(
     permitted = client.put(
         '/api/admin/staff/permissions', headers=operator, json={'email': email, 'grants': []}
     )
+    resent = client.post('/api/admin/staff/resend-invite', headers=operator, json={'email': email})
     deactivated = client.post(
         '/api/admin/staff/deactivate', headers=operator, json={'email': email}
     )
@@ -252,8 +257,9 @@ def test_only_the_system_operator_manages_commission_accounts(
     assert (commission_account['role'], commission_account['state_code']) == ('compact_admin', None)
     assert commission_account['grants'] == ['read_ssn']
     assert permitted.json()['data']['grants'] == []
+    assert resent.status_code == 200
     assert deactivated.json()['data']['is_active'] is False
-    assert recorded(email).events == ['user.invited']
+    assert recorded(email).events == ['user.invited', 'user.invited']
 
 
 def test_a_commission_account_may_be_granted_only_read_ssn(client, auth_header, add_user):
@@ -360,3 +366,20 @@ def test_repeating_a_change_records_nothing_more(
     assert again.json()['data']['is_active'] is False
     assert recorded(staff).audit == []
     assert recorded(deactivated).audit == []
+
+
+def test_a_deactivated_users_invitation_is_not_sent_again(
+    client, auth_header, add_user, recorded, kansas_admin
+):
+    deactivated = add_user('state_staff', 'KS', is_active=False)
+
+    response = client.post(
+        '/api/states/KS/staff/resend-invite',
+        headers=auth_header(kansas_admin[0]),
+        json={'email': deactivated},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {'code': 'USER_INACTIVE', 'details': ['The account is deactivated']}
+    assert recorded(deactivated).audit == []
+    assert recorded(deactivated).events == []

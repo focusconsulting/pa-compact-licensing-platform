@@ -64,6 +64,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/admin/staff/resend-invite": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Resend A Commission Staff Member'S Invitation
+     * @description Emails the person a new invitation with a new temporary password, for when the first one expired or was lost. Once the person has signed in, nothing is sent. `409 USER_INACTIVE` when the account is deactivated.
+     */
+    post: operations["Resend_a_Commission_staff_member_s_invitation_api_admin_staff_resend_invite_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/admin/status": {
     parameters: {
       query?: never;
@@ -198,6 +218,26 @@ export interface paths {
      */
     put: operations["Change_any_state_s_staff_member_s_grants_api_commission_states__state_code__staff_permissions_put"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/states/{state_code}/staff/resend-invite": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Resend Any State'S Staff Member'S Invitation
+     * @description Emails the person a new invitation with a new temporary password, for when the first one expired or was lost. Once the person has signed in, nothing is sent. `409 USER_INACTIVE` when the account is deactivated.
+     */
+    post: operations["Resend_any_state_s_staff_member_s_invitation_api_commission_states__state_code__staff_resend_invite_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -730,6 +770,26 @@ export interface paths {
      */
     put: operations["Change_a_state_s_staff_member_s_grants_api_states__state_code__staff_permissions_put"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/staff/resend-invite": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Resend A State'S Staff Member'S Invitation
+     * @description Emails the person a new invitation with a new temporary password, for when the first one expired or was lost. Once the person has signed in, nothing is sent. `409 USER_INACTIVE` when the account is deactivated.
+     */
+    post: operations["Resend_a_state_s_staff_member_s_invitation_api_states__state_code__staff_resend_invite_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2085,6 +2145,39 @@ export interface operations {
       };
     };
   };
+  Resend_a_Commission_staff_member_s_invitation_api_admin_staff_resend_invite_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   Get_the_system_status_api_admin_status_get: {
     parameters: {
       query?: never;
@@ -2305,6 +2398,42 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["Grants"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Resend_any_state_s_staff_member_s_invitation_api_commission_states__state_code__staff_resend_invite_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
       };
     };
     responses: {
@@ -3273,6 +3402,42 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["Grants"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Resend_a_state_s_staff_member_s_invitation_api_states__state_code__staff_resend_invite_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
       };
     };
     responses: {

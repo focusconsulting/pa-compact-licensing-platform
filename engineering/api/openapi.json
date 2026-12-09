@@ -2778,6 +2778,53 @@
         ]
       }
     },
+    "/api/admin/staff/resend-invite": {
+      "post": {
+        "description": "Emails the person a new invitation with a new temporary password, for when the first one expired or was lost. Once the person has signed in, nothing is sent. `409 USER_INACTIVE` when the account is deactivated.",
+        "operationId": "Resend_a_Commission_staff_member_s_invitation_api_admin_staff_resend_invite_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend A Commission Staff Member'S Invitation",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/status": {
       "get": {
         "description": "The deployed version, environment, when this task started and how long it has run, and the database's response time and newest migration. Needs `system_admin`.",
@@ -3291,6 +3338,67 @@
           }
         ],
         "summary": "Change Any State'S Staff Member'S Grants",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/states/{state_code}/staff/resend-invite": {
+      "post": {
+        "description": "Emails the person a new invitation with a new temporary password, for when the first one expired or was lost. Once the person has signed in, nothing is sent. `409 USER_INACTIVE` when the account is deactivated.",
+        "operationId": "Resend_any_state_s_staff_member_s_invitation_api_commission_states__state_code__staff_resend_invite_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend Any State'S Staff Member'S Invitation",
         "tags": [
           "commission"
         ]
@@ -4812,6 +4920,67 @@
           }
         ],
         "summary": "Change A State'S Staff Member'S Grants",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/staff/resend-invite": {
+      "post": {
+        "description": "Emails the person a new invitation with a new temporary password, for when the first one expired or was lost. Once the person has signed in, nothing is sent. `409 USER_INACTIVE` when the account is deactivated.",
+        "operationId": "Resend_a_state_s_staff_member_s_invitation_api_states__state_code__staff_resend_invite_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend A State'S Staff Member'S Invitation",
         "tags": [
           "states"
         ]

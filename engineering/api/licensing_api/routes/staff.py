@@ -1,13 +1,13 @@
-"""Staff accounts: create them, change what they may do in a state, deactivate them, and reset
-their authenticator app.
+"""Staff accounts: create them, change what they may do in a state, deactivate them, send their
+invitation again, and reset their authenticator app.
 
 A state's administrators manage their own state's staff, under ``/states/{state_code}/staff``
 (Rule 4 §4.6(a): a state's access is to its own records). The Commission manages any state's
 staff under ``/commission``, and the system operator manages Commission accounts under
 ``/admin/staff``. A user outside the route's scope is ``404``, whatever the reason.
 
-Each change writes an audit log entry naming the caller. Creating a user and resetting their
-authenticator also emit an event, and the Worker makes the Cognito call.
+Each change writes an audit log entry naming the caller. Creating a user, sending their invitation
+again, and resetting their authenticator also emit an event, and the Worker makes the Cognito call.
 """
 
 from __future__ import annotations
@@ -136,6 +136,11 @@ _DEACTIVATE = (
     'Refuses every request the user makes from now on. Deactivating an inactive user changes '
     'nothing.'
 )
+_RESEND = (
+    'Emails the person a new invitation with a new temporary password, for when the first one '
+    'expired or was lost. Once the person has signed in, nothing is sent. '
+    '`409 USER_INACTIVE` when the account is deactivated.'
+)
 _RESET = (
     "Removes the user's authenticator app, so at their next sign-in they set up a new one. Check "
     "the person's identity some other way before calling this."
@@ -172,6 +177,17 @@ async def deactivate_state_staff(
     """Stop one of the state's staff using the system."""
     user = await _state_staff(session, body.email, state_code)
     return Data(data=await _deactivate(session, ctx, user, state_code.upper()))
+
+
+@states.post(
+    '/resend-invite', name="Resend a state's staff member's invitation", description=_RESEND
+)
+async def resend_state_staff_invite(
+    state_code: StateCode, body: StaffRef, _caller: StateAdmin, ctx: Context, session: Session
+) -> Data[StaffOut]:
+    """Send one of the state's staff their invitation again."""
+    user = await _state_staff(session, body.email, state_code)
+    return Data(data=await _resend_invite(session, ctx, user, state_code.upper()))
 
 
 @states.post('/reset-mfa', name="Reset a state's staff member's authenticator", description=_RESET)
@@ -214,6 +230,17 @@ async def deactivate_any_state_staff(
     """Stop a state's staff member using the system."""
     user = await _state_staff(session, body.email, state_code)
     return Data(data=await _deactivate(session, ctx, user, state_code.upper()))
+
+
+@commission.post(
+    '/resend-invite', name="Resend any state's staff member's invitation", description=_RESEND
+)
+async def resend_any_state_staff_invite(
+    state_code: StateCode, body: StaffRef, _caller: CompactAdmin, ctx: Context, session: Session
+) -> Data[StaffOut]:
+    """Send a state's staff member their invitation again."""
+    user = await _state_staff(session, body.email, state_code)
+    return Data(data=await _resend_invite(session, ctx, user, state_code.upper()))
 
 
 @commission.post(
@@ -265,6 +292,17 @@ async def deactivate_commission_staff(
     """Stop a ``compact_admin`` using the system."""
     user = await _commission_staff(session, body.email)
     return Data(data=await _deactivate(session, ctx, user, COMMISSION_KEY))
+
+
+@admin.post(
+    '/resend-invite', name="Resend a Commission staff member's invitation", description=_RESEND
+)
+async def resend_commission_staff_invite(
+    body: StaffRef, _caller: SystemAdmin, ctx: Context, session: Session
+) -> Data[StaffOut]:
+    """Send a ``compact_admin`` their invitation again."""
+    user = await _commission_staff(session, body.email)
+    return Data(data=await _resend_invite(session, ctx, user, COMMISSION_KEY))
 
 
 async def _create(
@@ -326,6 +364,17 @@ async def _deactivate(session: AsyncSession, ctx: ChangeContext, user: User, key
             after={'is_active': False},
         )
         await session.commit()
+    return _out(user, key)
+
+
+async def _resend_invite(
+    session: AsyncSession, ctx: ChangeContext, user: User, key: str
+) -> StaffOut:
+    if not user.is_active:
+        raise AppError(409, ErrorCode.UserInactive, ['The account is deactivated'])
+    await write_audit_entry(session, ctx, 'user.invite_resent', user)
+    await emit(session, ctx, EventType.USER_INVITED, user)
+    await session.commit()
     return _out(user, key)
 
 
