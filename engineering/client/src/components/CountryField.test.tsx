@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
 
+import country from "src/i18n/en/country.json";
 import CountryField from "./CountryField";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
@@ -13,11 +14,13 @@ describe("CountryField component", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders country options from i18n", () => {
+  it("offers every country in the translations", () => {
     renderWithForm(<CountryField id="country" label="Country" />);
     const select = screen.getByRole("combobox", { name: /Country/ });
-    // The select should have options populated from the country translations
-    expect(select.querySelectorAll("option").length).toBeGreaterThan(1);
+    // One more than the countries, for the "- Select -" placeholder.
+    expect(select.querySelectorAll("option")).toHaveLength(
+      country.countries.length + 1,
+    );
   });
 
   it("is not required by default", () => {
@@ -27,7 +30,7 @@ describe("CountryField component", () => {
     ).not.toBeRequired();
   });
 
-  it("can be marked as required", () => {
+  it("is required when given the required flag", () => {
     renderWithForm(<CountryField id="country" label="Country" required />);
     expect(screen.getByRole("combobox", { name: /Country/ })).toBeRequired();
   });

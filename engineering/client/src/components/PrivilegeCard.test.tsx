@@ -5,7 +5,7 @@ import { CardGroup } from "@trussworks/react-uswds";
 import { expectNoAxeViolations } from "src/tests/axe";
 import PrivilegeCard, { type PrivilegeCardProps } from "./PrivilegeCard";
 
-const BASE: PrivilegeCardProps = {
+const ACTIVE_KANSAS_PRIVILEGE: PrivilegeCardProps = {
   state: "Kansas",
   number: "PA-KS-000001",
   status: "active",
@@ -17,11 +17,13 @@ function renderCard(props: Partial<PrivilegeCardProps> = {}) {
   return render(
     <CardGroup>
       <PrivilegeCard
-        state={BASE.state}
-        number={BASE.number}
-        status={props.status ?? BASE.status}
-        activeFrom={BASE.activeFrom}
-        expires={"expires" in props ? props.expires : BASE.expires}
+        state={ACTIVE_KANSAS_PRIVILEGE.state}
+        number={ACTIVE_KANSAS_PRIVILEGE.number}
+        status={props.status ?? ACTIVE_KANSAS_PRIVILEGE.status}
+        activeFrom={ACTIVE_KANSAS_PRIVILEGE.activeFrom}
+        expires={
+          "expires" in props ? props.expires : ACTIVE_KANSAS_PRIVILEGE.expires
+        }
         view={props.view}
         inactiveQualifier={props.inactiveQualifier}
         discipline={props.discipline}
@@ -32,7 +34,7 @@ function renderCard(props: Partial<PrivilegeCardProps> = {}) {
 }
 
 describe("PrivilegeCard", () => {
-  it("names the state and shows the privilege's number and start", async () => {
+  it("shows the state as a heading, the privilege's number and start date, and a link to its details", async () => {
     const { container } = renderCard({ detailsHref: "/privileges/1" });
 
     expect(
@@ -46,7 +48,7 @@ describe("PrivilegeCard", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("follows an active privilege's tag with when it expires", () => {
+  it("shows an active privilege's expiry date, not in red", () => {
     renderCard();
 
     expect(screen.getByText("Active")).toBeInTheDocument();
@@ -64,33 +66,33 @@ describe("PrivilegeCard", () => {
     );
   });
 
-  it("says only that a privilege expired when it has no date", () => {
+  it('shows only "Expired" for an expired privilege with no expiry date', () => {
     renderCard({ status: "expired", expires: null });
 
     expect(screen.getByText("Inactive")).toBeInTheDocument();
     expect(screen.getByText("Expired")).toHaveClass("text-error-dark");
   });
 
-  it("gives an active privilege with no date no qualifier", () => {
+  it("shows no expiry line for an active privilege with no expiry date", () => {
     renderCard({ expires: null });
 
     expect(screen.queryByText(/Expires/)).toBeNull();
   });
 
-  it("says a deactivated privilege was deactivated", () => {
+  it('shows staff "Deactivated" for an inactive privilege', () => {
     renderCard({ status: "inactive", view: "staff" });
 
     expect(screen.getByText("Deactivated")).toBeInTheDocument();
   });
 
-  it("says only that a privilege is inactive where the reason is not shown", () => {
+  it('shows only "Inactive" for an inactive privilege when inactiveQualifier is false', () => {
     renderCard({ status: "inactive", inactiveQualifier: false });
 
     expect(screen.getByText("Inactive")).toBeInTheDocument();
     expect(screen.queryByText("Deactivated")).toBeNull();
   });
 
-  it("gives an encumbered privilege no qualifier, and staff its status", () => {
+  it("shows staff an encumbered privilege as Encumbered with its discipline, and no expiry line or details link", () => {
     renderCard({
       status: "encumbered",
       view: "staff",

@@ -10,17 +10,21 @@ import VerifyResults from "src/components/VerifyResults";
 import VerifySearchForm from "src/components/VerifySearchForm";
 import {
   VerificationError,
-  pageFrom,
-  searchFrom,
+  pageNumberFromQueryParams,
+  searchFromQueryParams,
   searchHolders,
-  searchQuery,
+  searchToQueryString,
 } from "src/lib/verification";
 
-type Found = Awaited<ReturnType<typeof searchHolders>>;
+type SearchResults = Awaited<ReturnType<typeof searchHolders>>;
 
-/** One search's results, or why it failed. `query` is the address's query string it ran for. */
-type Outcome = { query: string } & (
-  { found: Found } | { problem: "limited" | "load" }
+/**
+ * How one search ended: its results, or why it failed. `query` is the query string of the page
+ * address the search ran for. `problem` is `limited` when the rate limit was reached and `load`
+ * for any other failure.
+ */
+type SearchOutcome = { query: string } & (
+  { results: SearchResults } | { problem: "limited" | "load" }
 );
 
 /**
@@ -33,67 +37,76 @@ function Verify() {
   const router = useRouter();
   const params = useSearchParams();
   const query = params.toString();
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // The address whose results the visitor cleared by switching the kind of search.
-  const [cleared, setCleared] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<SearchOutcome | null>(null);
+  // The query string whose results are hidden because the visitor switched to the other kind of search.
+  const [clearedQuery, setClearedQuery] = useState<string | null>(null);
 
   useEffect(() => {
-    const asked = new URLSearchParams(query);
-    const search = searchFrom(asked);
+    const queryParams = new URLSearchParams(query);
+    const search = searchFromQueryParams(queryParams);
     if (!search) return undefined;
-    let current = true;
-    searchHolders(search, pageFrom(asked))
-      .then((found) => {
-        if (current) setOutcome({ query, found });
+    let isLatestRequest = true;
+    searchHolders(search, pageNumberFromQueryParams(queryParams))
+      .then((results) => {
+        if (isLatestRequest) setOutcome({ query, results });
       })
-      .catch((e: unknown) => {
-        const limited = e instanceof VerificationError && e.status === 429;
-        if (current)
-          setOutcome({ query, problem: limited ? "limited" : "load" });
+      .catch((error: unknown) => {
+        const rateLimited =
+          error instanceof VerificationError && error.status === 429;
+        if (isLatestRequest)
+          setOutcome({ query, problem: rateLimited ? "limited" : "load" });
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
   }, [query]);
 
-  const search = searchFrom(params);
-  // Show an outcome only if it is for the search now in the address.
-  const shown = outcome?.query === query && cleared !== query ? outcome : null;
+  const search = searchFromQueryParams(params);
+  // Show an outcome only if it is for the search now in the page address.
+  const shownOutcome =
+    outcome?.query === query && clearedQuery !== query ? outcome : null;
 
   return (
     <div className="usa-section">
       <div className="grid-container">
         <div className="grid-row">
           <div className="grid-col-12 desktop:grid-col-8">
-            {shown && "problem" in shown && shown.problem === "limited" && (
-              <AlertBanner type="warning" heading={t("errors.limitedHeading")}>
-                {t("errors.limited")}
-              </AlertBanner>
-            )}
-            {shown && "problem" in shown && shown.problem === "load" && (
-              <AlertBanner type="error" heading={t("errors.heading")}>
-                {t("errors.load")}
-              </AlertBanner>
-            )}
+            {shownOutcome &&
+              "problem" in shownOutcome &&
+              shownOutcome.problem === "limited" && (
+                <AlertBanner
+                  type="warning"
+                  heading={t("errors.limitedHeading")}
+                >
+                  {t("errors.limited")}
+                </AlertBanner>
+              )}
+            {shownOutcome &&
+              "problem" in shownOutcome &&
+              shownOutcome.problem === "load" && (
+                <AlertBanner type="error" heading={t("errors.heading")}>
+                  {t("errors.load")}
+                </AlertBanner>
+              )}
             <PageHeading title={t("title")} intro={t("intro")} />
             <div className="bg-base-lightest padding-3 border border-base-lighter radius-md">
               <VerifySearchForm
                 key={query}
                 search={search}
                 onSearch={(next) => {
-                  setCleared(null);
-                  router.push(`/verify?${searchQuery(next)}`);
+                  setClearedQuery(null);
+                  router.push(`/verify?${searchToQueryString(next)}`);
                 }}
-                onSwitch={() => setCleared(query)}
+                onSwitch={() => setClearedQuery(query)}
               />
             </div>
-            {search && shown && "found" in shown && (
+            {search && shownOutcome && "results" in shownOutcome && (
               <VerifyResults
                 search={search}
-                holders={shown.found.data}
-                page={shown.found.page}
+                holders={shownOutcome.results.data}
+                page={shownOutcome.results.page}
                 onPage={(page) =>
-                  router.push(`/verify?${searchQuery(search, page)}`)
+                  router.push(`/verify?${searchToQueryString(search, page)}`)
                 }
               />
             )}
@@ -104,9 +117,9 @@ function Verify() {
   );
 }
 
-/** Public verification: anyone looks up a PA's compact privileges, with no account. */
+/** The public lookup: anyone can search for a PA and see their compact privileges, without an account. */
 export default function Page() {
-  // A static export needs <Suspense> around anything that reads the address's query string.
+  // The client is built as static pages, and Next.js then requires <Suspense> around a component that reads the query string.
   return (
     <Suspense>
       <Verify />

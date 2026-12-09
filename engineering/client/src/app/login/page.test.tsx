@@ -37,7 +37,7 @@ describe("LoginPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("redirects to home after successful sign-in", async () => {
+  it("goes to the dashboard after a successful sign-in", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({ type: "success", session: {} });
 
@@ -52,7 +52,7 @@ describe("LoginPage", () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 
-  it("shows set-password form when newPasswordRequired", async () => {
+  it("shows the set-password form when sign-in answers newPasswordRequired", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -75,7 +75,7 @@ describe("LoginPage", () => {
     );
   });
 
-  it("shows error when sign-in fails", async () => {
+  it("shows the error's message when sign-in fails", async () => {
     const user = userEvent.setup();
     mockSignIn.mockRejectedValue(new Error("Incorrect username or password"));
 
@@ -94,7 +94,7 @@ describe("LoginPage", () => {
     );
   });
 
-  it("shows error when new passwords do not match", async () => {
+  it("says the passwords do not match when the two new passwords differ", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -121,7 +121,7 @@ describe("LoginPage", () => {
     expect(screen.getByText(/Passwords do not match/i)).toBeInTheDocument();
   });
 
-  it("redirects to home after successful password change", async () => {
+  it("goes to the dashboard after a successful password change", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -149,7 +149,7 @@ describe("LoginPage", () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 
-  it("shows error when password change fails", async () => {
+  it("shows the error's message when the password change fails", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -258,7 +258,7 @@ describe("LoginPage, in a build that sets the local password", () => {
    * Imports the page afresh with the password set, because the page decides whether to
    * list the seeded users when its module loads.
    */
-  async function renderDevPage() {
+  async function renderPageWithLocalPassword() {
     vi.stubEnv("NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD", "Local-Passw0rd!");
     vi.resetModules();
     vi.doMock("src/lib/devSignIns", () => ({
@@ -273,15 +273,15 @@ describe("LoginPage, in a build that sets the local password", () => {
       idToken: null,
       email: null,
     } as ReturnType<typeof useAuth>);
-    const { default: DevLoginPage } = await import("./page");
-    const view = render(<DevLoginPage />);
+    const { default: LoginPageWithLocalPassword } = await import("./page");
+    const view = render(<LoginPageWithLocalPassword />);
     vi.unstubAllEnvs();
     return view;
   }
 
-  it("signs in as a seeded user in one click, showing what it tried", async () => {
+  it("signs in with the local password when a seeded user is clicked, and fills the form with what it sent", async () => {
     mockSignIn.mockResolvedValue({ type: "success", session: {} });
-    await renderDevPage();
+    await renderPageWithLocalPassword();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "avery.active@demo.example" }),
@@ -299,7 +299,7 @@ describe("LoginPage, in a build that sets the local password", () => {
   });
 });
 
-describe("LoginPage, in a build for a deployed environment", () => {
+describe("LoginPage, in a build that does not set the local password", () => {
   it("has no list of seeded users", () => {
     render(<LoginPage />);
 

@@ -18,7 +18,7 @@ Proposed
 
 Epic 5's contract step (SCRUM-103) fixes the permission matrix every later route builds against. Three gaps in [ADR-0009](0009-route-authorization-and-change-context.md) show up once the matrix is written out:
 
-- **Role permissions hold in every state.** `held_permissions` adds a role's permissions to whatever state the route names. A `/states/MO/...` route that requires `read_general` therefore admits a Kansas staff member, and `compact_admin` passes every `/states/{state_code}` route that asks for `read_general` or `read_private`.
+- **Role permissions hold in every state.** `get_held_permissions` adds a role's permissions to whatever state the route names. A `/states/MO/...` route that requires `read_general` therefore admits a Kansas staff member, and `compact_admin` passes every `/states/{state_code}` route that asks for `read_general` or `read_private`.
 - **A Commission user's `read_ssn` has nowhere to live.** It is a per-state grant, and a Commission user has no `state_code`, so on a `/commission` route no grant ever applies. ADR-0009 left this to epic 5.
 - **"My state is the SQL for this PA" and "my state is a remote state for this PA" are undefined.** Constitution Principle II scopes state staff by that relationship, and Rule 4 §4.6(a) gives a state the uniform data set of "every applicant and licensee who holds a Qualifying License or Compact Privilege" there. No code or document says which rows establish it.
 
@@ -45,7 +45,7 @@ Epic 5's contract step (SCRUM-103) fixes the permission matrix every later route
 
 ## Consequences
 
-- SCRUM-104 adds the standing check and the `*` key to `require` and `held_permissions`, and adds `repo/scope.py` with tests. The [permission matrix](../docs/roles-and-permissions.md#permission-matrix) is the table its role × endpoint test drives.
+- SCRUM-104 adds the standing check and the `*` key to `require` and `get_held_permissions`, and adds `repo/scope.py` with tests. The [permission matrix](../docs/roles-and-permissions.md#permission-matrix) is the table its role × endpoint test drives.
 - A `/commission` route that also needs `read_ssn` declares `require(Permission.COMPACT_ADMIN)` on its router and `require(Permission.READ_SSN)` on the route. The namespace rule reads the router's declaration.
 - A Commission user configuring one state uses a `/commission/states/{state_code}` route, not the state's own settings route.
 - Search (epic 10), document downloads (SCRUM-81), and every state queue use the same predicates, so "who can see this PA" has one answer.

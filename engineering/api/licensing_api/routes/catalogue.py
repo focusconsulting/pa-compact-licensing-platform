@@ -1,4 +1,4 @@
-"""Published configuration the application wizard reads: the current attestations and the states."""
+"""Routes for the public configuration the application form reads: the current attestations and the list of states."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from sqlmodel import col, select
 
 from licensing_api.dependencies import get_db_session
 from licensing_api.permissions import public
-from licensing_api.repo.attestation import AttestationAppliesTo, current_attestations
+from licensing_api.repo.attestation import AttestationAppliesTo, select_current_attestations
 from licensing_api.repo.state import State
 from licensing_api.responses import Data, example
 
@@ -61,8 +61,8 @@ async def list_attestations(
     applies_to: AttestationAppliesTo,
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[AttestationOut]]:
-    """Public: the texts are what every applicant reads."""
-    attestations = (await session.scalars(current_attestations(applies_to))).all()
+    """Return the current attestations for participation applications or for privilege requests. Public, because every applicant reads these texts."""
+    attestations = (await session.scalars(select_current_attestations(applies_to))).all()
     return Data(data=[AttestationOut.model_validate(a) for a in attestations])
 
 
@@ -75,6 +75,6 @@ async def list_attestations(
 async def list_states(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[StateOut]]:
-    """Public: membership and go-live are published configuration."""
+    """Return every state. Public, because which states are members, and which are taking applications, is published."""
     states = (await session.scalars(select(State).order_by(col(State.name)))).all()
     return Data(data=[StateOut.model_validate(s) for s in states])

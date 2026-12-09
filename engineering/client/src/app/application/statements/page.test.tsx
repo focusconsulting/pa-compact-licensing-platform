@@ -9,13 +9,13 @@ import {
   APPLICATION_ID,
   ATTESTATIONS,
   STATES,
-  application,
-  failure,
-  ok,
-  summaryLinks,
+  errorResponse,
+  errorSummaryLinks,
+  makeApplication,
+  successResponse,
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
-import { routeFetch } from "src/tests/fetch";
+import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
@@ -24,8 +24,8 @@ const push = vi.fn();
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 
-const ACCEPT = `POST /api/me/applications/${APPLICATION_ID}/attestations`;
-const SUBMIT = `POST /api/me/applications/${APPLICATION_ID}/submit`;
+const ACCEPT_STATEMENT_ROUTE = `POST /api/me/applications/${APPLICATION_ID}/attestations`;
+const SUBMIT_APPLICATION_ROUTE = `POST /api/me/applications/${APPLICATION_ID}/submit`;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -42,33 +42,33 @@ beforeEach(() => {
   } as CognitoUserSession);
 });
 
-function answers(overrides: Record<string, Response | Response[]> = {}) {
+/** Answers the page's requests for a PA with a draft application, unless `overrides` says otherwise. */
+function routeStatementsPageRequests(
+  overrides: Record<string, Response | Response[]> = {},
+) {
   return routeFetch({
-    "GET /api/me/applications": ok([application()]),
-    "GET /api/public/attestations": ok(ATTESTATIONS),
-    "GET /api/public/states": ok(STATES),
-    [ACCEPT]: ok(application(), 201),
-    [SUBMIT]: ok(application({ status: "submitted" })),
+    "GET /api/me/applications": successResponse([makeApplication()]),
+    "GET /api/public/attestations": successResponse(ATTESTATIONS),
+    "GET /api/public/states": successResponse(STATES),
+    [ACCEPT_STATEMENT_ROUTE]: successResponse(makeApplication(), 201),
+    [SUBMIT_APPLICATION_ROUTE]: successResponse(
+      makeApplication({ status: "submitted" }),
+    ),
     ...overrides,
   });
 }
 
-async function bodies(spy: ReturnType<typeof routeFetch>, route: string) {
-  const sent = spy.mock.calls
-    .map(([input]) => input as Request)
-    .filter((r) => `${r.method} ${new URL(r.url).pathname}` === route);
-  return Promise.all(sent.map((r) => r.clone().json()));
-}
-
-async function check(name: string) {
+/** Checks the checkbox labelled `name`, unless it is already checked. */
+async function checkBoxLabelled(name: string) {
   const box = await screen.findByRole("checkbox", { name });
   if (!(box as HTMLInputElement).checked) await userEvent.click(box);
 }
 
-async function agreeToEverything() {
-  await check("I hold a current NCCPA certification.");
-  await check("I understand");
-  await check(
+/** Checks the three statements the page shows and types the PA's name to sign. */
+async function checkEveryStatementAndSign() {
+  await checkBoxLabelled("I hold a current NCCPA certification.");
+  await checkBoxLabelled("I understand");
+  await checkBoxLabelled(
     "I swear that the information in this application is true and accurate.",
   );
   await userEvent.type(
@@ -77,9 +77,20 @@ async function agreeToEverything() {
   );
 }
 
+const INFORMATION_REQUESTED_WITH_ONE_UPLOAD = {
+  "GET /api/me/applications": successResponse([
+    makeApplication({
+      status: "info_requested",
+      requested_at: "2026-10-19T15:00:00Z",
+      attestations: [],
+    }),
+  ]),
+  "GET /api/me/documents/unattached": successResponse([{ id: "d1" }]),
+};
+
 describe("the application's statements and submit step", () => {
-  it("accepts each statement, then submits with the sworn name", async () => {
-    const spy = answers();
+  it("accepts each statement, then submits with the typed name, when every box is checked", async () => {
+    const fetchSpy = routeStatementsPageRequests();
     const { container } = render(<Page />);
 
     expect(
@@ -87,7 +98,7 @@ describe("the application's statements and submit step", () => {
         "To join the PA Compact, submit to a criminal background check, including fingerprints, through Kansas' process within 60 days of applying.",
       ),
     ).toBeInTheDocument();
-    await agreeToEverything();
+    await checkEveryStatementAndSign();
     await userEvent.click(
       screen.getByRole("button", { name: "Submit application" }),
     );
@@ -95,31 +106,26 @@ describe("the application's statements and submit step", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/application/received"),
     );
-    const accepted = await bodies(spy, ACCEPT);
-    expect(accepted).toEqual(
-      expect.arrayContaining([
-        { code: "nccpa_current", version: 1 },
-        { code: "background_check", version: 1 },
-        { code: "truthfulness", version: 2 },
-      ]),
+    // The statements are accepted in parallel, so they are sorted before comparing.
+    const accepted = await requestBodiesSentTo(
+      fetchSpy,
+      ACCEPT_STATEMENT_ROUTE,
     );
-    expect(await bodies(spy, SUBMIT)).toEqual([
+    expect(accepted.sort((a, b) => a.code.localeCompare(b.code))).toEqual([
+      { code: "background_check", version: 1 },
+      { code: "nccpa_current", version: 1 },
+      { code: "truthfulness", version: 2 },
+    ]);
+    expect(
+      await requestBodiesSentTo(fetchSpy, SUBMIT_APPLICATION_ROUTE),
+    ).toEqual([
       { sworn: true, sworn_name: "Jordan Alex Sample", document_ids: [] },
     ]);
     await expectNoAxeViolations(container);
   });
 
-  it("asks for every statement again to resubmit, and sends the PA's upload", async () => {
-    const spy = answers({
-      "GET /api/me/applications": ok([
-        application({
-          status: "info_requested",
-          requested_at: "2026-10-19T15:00:00Z",
-          attestations: [],
-        }),
-      ]),
-      "GET /api/me/documents/unattached": ok([{ id: "d1" }]),
-    });
+  it("starts a resubmission with every statement unchecked", async () => {
+    routeStatementsPageRequests(INFORMATION_REQUESTED_WITH_ONE_UPLOAD);
     const { container } = render(<Page />);
 
     expect(
@@ -128,10 +134,17 @@ describe("the application's statements and submit step", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("checkbox", { name: "I understand" }),
-    ).not.toBeChecked();
+      screen.getAllByRole("checkbox").filter((box) => box.matches(":checked")),
+    ).toEqual([]);
     await expectNoAxeViolations(container);
-    await agreeToEverything();
+  });
+
+  it("accepts every statement again, and sends the id of the PA's upload, when resubmitting", async () => {
+    const fetchSpy = routeStatementsPageRequests(
+      INFORMATION_REQUESTED_WITH_ONE_UPLOAD,
+    );
+    render(<Page />);
+    await checkEveryStatementAndSign();
     await userEvent.click(
       screen.getByRole("button", { name: "Resubmit application" }),
     );
@@ -139,18 +152,22 @@ describe("the application's statements and submit step", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/application/received"),
     );
-    expect(await bodies(spy, ACCEPT)).toHaveLength(ATTESTATIONS.length);
-    expect(await bodies(spy, SUBMIT)).toEqual([
+    expect(
+      await requestBodiesSentTo(fetchSpy, ACCEPT_STATEMENT_ROUTE),
+    ).toHaveLength(ATTESTATIONS.length);
+    expect(
+      await requestBodiesSentTo(fetchSpy, SUBMIT_APPLICATION_ROUTE),
+    ).toEqual([
       { sworn: true, sworn_name: "Jordan Alex Sample", document_ids: ["d1"] },
     ]);
   });
 
-  it("says which answers need fixing, and accepts nothing", async () => {
-    const spy = answers();
+  it("lists the missing answers, and sends nothing, when the PA submits without them", async () => {
+    const fetchSpy = routeStatementsPageRequests();
     const { container } = render(<Page />);
 
-    await check("I understand");
-    await check(
+    await checkBoxLabelled("I understand");
+    await checkBoxLabelled(
       "I swear that the information in this application is true and accurate.",
     );
     await userEvent.click(
@@ -158,7 +175,9 @@ describe("the application's statements and submit step", () => {
     );
 
     expect(
-      await summaryLinks("Complete these items to submit your application:"),
+      await errorSummaryLinks(
+        "Complete these items to submit your application:",
+      ),
     ).toEqual([
       "Check the boxes to agree to the statements.",
       "Type your full legal name to sign.",
@@ -178,16 +197,20 @@ describe("the application's statements and submit step", () => {
         name: "I hold a current NCCPA certification.",
       }),
     ).toHaveFocus();
-    expect(await bodies(spy, ACCEPT)).toEqual([]);
-    expect(await bodies(spy, SUBMIT)).toEqual([]);
+    expect(await requestBodiesSentTo(fetchSpy, ACCEPT_STATEMENT_ROUTE)).toEqual(
+      [],
+    );
+    expect(
+      await requestBodiesSentTo(fetchSpy, SUBMIT_APPLICATION_ROUTE),
+    ).toEqual([]);
     await expectNoAxeViolations(container);
   });
 
-  it("asks for the background check and the sworn statement on their own", async () => {
-    answers();
+  it("lists the background check and the sworn statement as separate errors when only those are unchecked", async () => {
+    routeStatementsPageRequests();
     render(<Page />);
 
-    await check("I hold a current NCCPA certification.");
+    await checkBoxLabelled("I hold a current NCCPA certification.");
     await userEvent.type(
       screen.getByRole("textbox", { name: "Type your full legal name *" }),
       "Jordan Alex Sample",
@@ -197,17 +220,20 @@ describe("the application's statements and submit step", () => {
     );
 
     expect(
-      await summaryLinks("Complete these items to submit your application:"),
+      await errorSummaryLinks(
+        "Complete these items to submit your application:",
+      ),
     ).toEqual([
       "Check the box to confirm you understand the background check.",
       "Check the box to agree to the sworn statement.",
     ]);
   });
 
-  it("checks what the PA already accepted, and accepts only what is new", async () => {
-    const spy = answers({
-      "GET /api/me/applications": ok([
-        application({
+  // The PA accepted version 1 of the sworn statement, and the current version is 2.
+  it("pre-checks a statement already accepted at its current version, and sends only the others", async () => {
+    const fetchSpy = routeStatementsPageRequests({
+      "GET /api/me/applications": successResponse([
+        makeApplication({
           attestations: [
             {
               code: "nccpa_current",
@@ -235,20 +261,23 @@ describe("the application's statements and submit step", () => {
         name: "I swear that the information in this application is true and accurate.",
       }),
     ).not.toBeChecked();
-    await agreeToEverything();
+    await checkEveryStatementAndSign();
     await userEvent.click(
       screen.getByRole("button", { name: "Submit application" }),
     );
 
     await waitFor(() => expect(push).toHaveBeenCalled());
-    expect((await bodies(spy, ACCEPT)).map((b) => b.code).sort()).toEqual([
-      "background_check",
-      "truthfulness",
-    ]);
+    expect(
+      (await requestBodiesSentTo(fetchSpy, ACCEPT_STATEMENT_ROUTE))
+        .map((body) => body.code)
+        .sort(),
+    ).toEqual(["background_check", "truthfulness"]);
   });
 
   it("says the application cannot be loaded when its state is not listed", async () => {
-    answers({ "GET /api/public/states": ok([]) });
+    routeStatementsPageRequests({
+      "GET /api/public/states": successResponse([]),
+    });
     render(<Page />);
 
     expect(
@@ -258,8 +287,8 @@ describe("the application's statements and submit step", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not submit until every statement is checked", async () => {
-    const spy = answers();
+  it("does not submit when no statement is checked", async () => {
+    const fetchSpy = routeStatementsPageRequests();
     render(<Page />);
     await userEvent.type(
       await screen.findByRole("textbox", {
@@ -272,22 +301,28 @@ describe("the application's statements and submit step", () => {
       screen.getByRole("button", { name: "Submit application" }),
     );
 
-    expect(await bodies(spy, SUBMIT)).toEqual([]);
+    expect(
+      await requestBodiesSentTo(fetchSpy, SUBMIT_APPLICATION_ROUTE),
+    ).toEqual([]);
   });
 
-  it("asks the PA to read the statements again when one changed", async () => {
-    answers({
-      [SUBMIT]: failure("ATTESTATIONS_OUT_OF_DATE", 409, ["nccpa_current"]),
+  it("loads the statements again, with the reworded one unchecked, when submit answers ATTESTATIONS_OUT_OF_DATE", async () => {
+    routeStatementsPageRequests({
+      [SUBMIT_APPLICATION_ROUTE]: errorResponse(
+        "ATTESTATIONS_OUT_OF_DATE",
+        409,
+        ["nccpa_current"],
+      ),
       "GET /api/public/attestations": [
-        ok(ATTESTATIONS),
-        ok([
+        successResponse(ATTESTATIONS),
+        successResponse([
           { ...ATTESTATIONS[0], version: 2, text: "Reworded." },
           ...ATTESTATIONS.slice(1),
         ]),
       ],
     });
     render(<Page />);
-    await agreeToEverything();
+    await checkEveryStatementAndSign();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Submit application" }),
@@ -310,9 +345,11 @@ describe("the application's statements and submit step", () => {
     ],
     ["INVALID_TRANSITION", "We couldn't save your answers. Try again."],
   ])("says what went wrong when submit answers %s", async (code, message) => {
-    answers({ [SUBMIT]: failure(code) });
+    routeStatementsPageRequests({
+      [SUBMIT_APPLICATION_ROUTE]: errorResponse(code),
+    });
     render(<Page />);
-    await agreeToEverything();
+    await checkEveryStatementAndSign();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Submit application" }),
@@ -322,9 +359,9 @@ describe("the application's statements and submit step", () => {
   });
 
   it("says the answers were not saved when the network fails", async () => {
-    answers();
+    routeStatementsPageRequests();
     render(<Page />);
-    await agreeToEverything();
+    await checkEveryStatementAndSign();
     vi.mocked(globalThis.fetch).mockRejectedValue(new TypeError("offline"));
 
     await userEvent.click(
@@ -336,8 +373,8 @@ describe("the application's statements and submit step", () => {
     ).toBeInTheDocument();
   });
 
-  it("goes back to the first step", async () => {
-    answers();
+  it("links Back to the first step", async () => {
+    routeStatementsPageRequests();
     render(<Page />);
 
     expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute(
@@ -347,14 +384,18 @@ describe("the application's statements and submit step", () => {
   });
 
   it("sends a PA with no open application to the first step", async () => {
-    answers({ "GET /api/me/applications": ok([]) });
+    routeStatementsPageRequests({
+      "GET /api/me/applications": successResponse([]),
+    });
     render(<Page />);
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/application"));
   });
 
-  it("leaves out sections whose statements the catalogue does not have", async () => {
-    answers({ "GET /api/public/attestations": ok([ATTESTATIONS[0]]) });
+  it("leaves out the background check and sworn statement sections when the API lists no statement for them", async () => {
+    routeStatementsPageRequests({
+      "GET /api/public/attestations": successResponse([ATTESTATIONS[0]]),
+    });
     render(<Page />);
 
     expect(
@@ -368,8 +409,10 @@ describe("the application's statements and submit step", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says when the application cannot be loaded", async () => {
-    answers({ "GET /api/public/attestations": failure("NOT_FOUND", 404) });
+  it("says the application cannot be loaded when the statements request answers 404", async () => {
+    routeStatementsPageRequests({
+      "GET /api/public/attestations": errorResponse("NOT_FOUND", 404),
+    });
     render(<Page />);
 
     expect(
@@ -379,18 +422,25 @@ describe("the application's statements and submit step", () => {
     ).toBeInTheDocument();
   });
 
+  // Protects against updating a page that is no longer on screen.
   it.each([
     ["loads", {}],
-    ["fails", { "GET /api/public/attestations": failure("NOT_FOUND", 404) }],
-  ])("ignores what %s after the PA has left", async (_, overrides) => {
-    answers(overrides);
-    const { unmount, container } = render(<Page />);
-    unmount();
+    [
+      "fails",
+      { "GET /api/public/attestations": errorResponse("NOT_FOUND", 404) },
+    ],
+  ])(
+    "renders nothing when the page's data %s after the page is unmounted",
+    async (_, overrides) => {
+      routeStatementsPageRequests(overrides);
+      const { unmount, container } = render(<Page />);
+      unmount();
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
-    expect(container).toBeEmptyDOMElement();
-  });
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
 });

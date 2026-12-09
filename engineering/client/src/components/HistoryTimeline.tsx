@@ -8,7 +8,9 @@ export interface HistoryEvent {
   id: string;
   /** When it happened: an ISO date or timestamp. */
   on: string;
+  /** What happened. */
   what: ReactNode;
+  /** Who did it. */
   by: ReactNode;
 }
 
@@ -18,13 +20,14 @@ export interface HistoryTimelineProps {
   caption?: string;
 }
 
+/** The date an event happened, kept on one line. */
 const dateCell = (event: HistoryEvent) => (
   <span className="text-no-wrap">{formatDate(event.on)}</span>
 );
 
 /**
- * What happened to a record, newest first. Applications, privileges, and the staff
- * record all show their history with this component.
+ * A table of what happened to a record, newest first. Every page that shows a record's history
+ * uses this component.
  */
 export default function HistoryTimeline({
   events,
@@ -32,7 +35,7 @@ export default function HistoryTimeline({
 }: HistoryTimelineProps) {
   const { t } = useTranslation("common");
   const newestFirst = [...events].sort(
-    (a, b) => Date.parse(b.on) - Date.parse(a.on),
+    (earlier, later) => Date.parse(later.on) - Date.parse(earlier.on),
   );
   return (
     <DataTable

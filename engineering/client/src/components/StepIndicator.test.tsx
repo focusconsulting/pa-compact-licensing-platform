@@ -6,26 +6,27 @@ import StepIndicator from "./StepIndicator";
 
 const STEPS = ["Your license and details", "Statements and submit", "Review"];
 
-const segment = (label: string) => screen.getAllByText(label)[0].closest("li");
+const stepListItem = (label: string) =>
+  screen.getAllByText(label)[0].closest("li");
 
 describe("StepIndicator", () => {
   it("marks steps before the current one complete, and those after it not", async () => {
     const { container } = render(<StepIndicator steps={STEPS} current={1} />);
 
-    expect(segment(STEPS[0])).toHaveClass(
+    expect(stepListItem(STEPS[0])).toHaveClass(
       "usa-step-indicator__segment--complete",
     );
-    expect(segment(STEPS[1])).toHaveClass(
+    expect(stepListItem(STEPS[1])).toHaveClass(
       "usa-step-indicator__segment--current",
     );
-    expect(segment(STEPS[2])).not.toHaveClass(
+    expect(stepListItem(STEPS[2])).not.toHaveClass(
       "usa-step-indicator__segment--complete",
       "usa-step-indicator__segment--current",
     );
     await expectNoAxeViolations(container);
   });
 
-  it("heads with the current step, at h2 unless told otherwise", () => {
+  it("shows the current step in a level 2 heading by default", () => {
     render(<StepIndicator steps={STEPS} current={0} />);
 
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
@@ -33,7 +34,7 @@ describe("StepIndicator", () => {
     );
   });
 
-  it("takes another heading level", () => {
+  it("uses a level 3 heading when headingLevel is h3", () => {
     render(<StepIndicator steps={STEPS} current={0} headingLevel="h3" />);
 
     expect(screen.getByRole("heading", { level: 3 })).toBeInTheDocument();

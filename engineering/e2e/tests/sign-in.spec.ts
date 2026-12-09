@@ -1,4 +1,4 @@
-import { ADMIN, expect, signIn, test } from "./fixtures";
+import { ADMIN_USER, expect, signIn, test } from "./fixtures";
 
 test.describe("Signing in", () => {
   test("A registered user signs in and sees their account on the dashboard", async ({
@@ -12,8 +12,8 @@ test.describe("Signing in", () => {
     });
 
     await test.step("Sign in with their email and password", async () => {
-      await page.getByLabel("Email address").fill(ADMIN.email);
-      await page.getByLabel("Password").fill(ADMIN.password);
+      await page.getByLabel("Email address").fill(ADMIN_USER.email);
+      await page.getByLabel("Password").fill(ADMIN_USER.password);
       await page.getByRole("button", { name: "Sign in" }).click();
     });
 
@@ -21,7 +21,7 @@ test.describe("Signing in", () => {
       await expect(page).toHaveURL("/dashboard");
       const dashboard = page.getByRole("main");
       await expect(dashboard.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-      await expect(dashboard.getByText(ADMIN.email)).toBeVisible();
+      await expect(dashboard.getByText(ADMIN_USER.email)).toBeVisible();
       await expect(dashboard.getByText("Alex Admin")).toBeVisible();
       await expect(dashboard.getByRole("cell", { name: "admin", exact: true })).toBeVisible();
       await expect(page.getByRole("banner").getByText("Alex Admin")).toBeVisible();
@@ -29,7 +29,7 @@ test.describe("Signing in", () => {
     });
   });
 
-  test("A visitor reaches sign-in from the front door", async ({ page, expectAccessible }) => {
+  test("A visitor reaches sign-in from the home page", async ({ page, expectAccessible }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "PA Compact", level: 1 })).toBeVisible();
     await expectAccessible(page);
@@ -39,17 +39,17 @@ test.describe("Signing in", () => {
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   });
 
-  test("A signed-in user's own card on the front door leads to their dashboard", async ({
+  test("A signed-in user's own card on the home page leads to their dashboard", async ({
     page,
     expectAccessible,
   }) => {
-    await signIn(page, ADMIN);
+    await signIn(page, ADMIN_USER);
     await page.getByRole("link", { name: "PA Compact" }).first().click();
 
-    const own = page.getByRole("link", { name: "Go to your dashboard" });
-    await expect(own).toBeVisible();
+    const dashboardLink = page.getByRole("link", { name: "Go to your dashboard" });
+    await expect(dashboardLink).toBeVisible();
     await expectAccessible(page);
-    await own.click();
+    await dashboardLink.click();
 
     await expect(page).toHaveURL("/dashboard");
   });
@@ -59,7 +59,7 @@ test.describe("Signing in", () => {
     expectAccessible,
   }) => {
     await page.goto("/login");
-    await page.getByLabel("Email address").fill(ADMIN.email);
+    await page.getByLabel("Email address").fill(ADMIN_USER.email);
     await page.getByLabel("Password").fill("Not-the-passw0rd");
     await page.getByRole("button", { name: "Sign in" }).click();
 

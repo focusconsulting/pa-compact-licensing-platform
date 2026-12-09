@@ -1,13 +1,13 @@
 import { ReactNode } from "react";
 
 export interface EmptyStateProps {
-  /** What isn't here yet, in the words the wireframe uses. */
+  /** Text that says what is not here yet. */
   children: ReactNode;
-  /** The next step, such as a Button, where the design has one. */
+  /** What the user can do next, such as a `Button`. */
   action?: ReactNode;
 }
 
-/** Stands in for a list or section with nothing in it yet. */
+/** Shown in place of a list or section that has nothing in it yet. */
 export default function EmptyState({ children, action }: EmptyStateProps) {
   return (
     <div className="margin-bottom-4">

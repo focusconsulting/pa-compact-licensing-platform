@@ -15,26 +15,27 @@ export interface DevSignInsProps {
 }
 
 /**
- * Every user in the local Cognito mock, each a button that signs in as them.
- * For local development only: the sign-in page loads this module only in a
- * build that sets the mock's shared password (ADR-0020), so its strings stay
- * here, out of the i18n bundle every build ships.
+ * A list of every user in the local Cognito mock, each a button that signs in
+ * as them. It is for local development only: the sign-in page loads this
+ * module only in a build that sets the mock's shared password (ADR-0020). Its
+ * text is written here, not in the translation files, so that a build for a
+ * deployed environment does not contain it.
  */
 export default function DevSignIns({ onPick }: DevSignInsProps) {
   const [emails, setEmails] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let current = true;
+    let isLatestRequest = true;
     listMockUsers()
       .then((found) => {
-        if (current) setEmails(found);
+        if (isLatestRequest) setEmails(found);
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (isLatestRequest) setFailed(true);
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
   }, []);
 
