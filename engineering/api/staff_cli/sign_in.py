@@ -1,0 +1,108 @@
+"""Signs the operator in to Cognito with their password and authenticator code, for an ID token.
+
+Deployed app clients allow only SRP sign-in, which proves the password without sending it.
+boto3 does not compute SRP, so pycognito does. The token is kept in memory and never written
+anywhere.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from getpass import getpass
+from typing import TYPE_CHECKING, Any
+
+import boto3
+from botocore.exceptions import ClientError
+from pycognito.aws_srp import AWSSRP
+from pycognito.exceptions import ForceChangePasswordException, SoftwareTokenMFAChallengeException
+
+from staff_cli.settings import Settings
+
+if TYPE_CHECKING:
+    from mypy_boto3_cognito_idp import CognitoIdentityProviderClient
+
+# Cognito asks a user who has never signed in to choose a password, and a user without an
+# authenticator app (new, or after a reset) to set one up. Only the web application does both.
+_SET_UP_IN_BROWSER = {'NEW_PASSWORD_REQUIRED', 'MFA_SETUP'}
+_SET_UP_FIRST = 'Sign in to the web application first to set your password and authenticator app.'
+
+
+class SignInError(Exception):
+    """Sign-in did not end with a token. The message is for the operator."""
+
+
+def sign_in(settings: Settings, cognito: CognitoIdentityProviderClient | None = None) -> str:
+    """Ask for the operator's email, password, and authenticator code, and return their ID token."""
+    cognito = cognito or _cognito(settings)
+    email = input('Email: ').strip().lower()
+    # getpass's own prompt asks for the password without showing what is typed.
+    entered_password = getpass()
+    try:
+        response = _start(settings, cognito, email, entered_password)
+        if response.get('ChallengeName') == 'SOFTWARE_TOKEN_MFA':
+            response = _answer_authenticator_code(settings, cognito, email, response)
+    except ClientError as error:
+        # Cognito's message, such as "Incorrect username or password.", is meant for the user.
+        raise SignInError(f'Sign-in failed: {error.response.get("Error", {}).get("Message")}')
+    if 'AuthenticationResult' in response:
+        return response['AuthenticationResult']['IdToken']
+    challenge = response.get('ChallengeName')
+    if challenge in _SET_UP_IN_BROWSER:
+        raise SignInError(_SET_UP_FIRST)
+    raise SignInError(f'Sign-in asked for {challenge}, which this tool cannot answer.')
+
+
+def _start(
+    settings: Settings,
+    cognito: CognitoIdentityProviderClient,
+    email: str,
+    entered_password: str,
+) -> Mapping[str, Any]:
+    """Tokens, or the challenge Cognito sets after checking the password."""
+    if settings.cognito_auth_flow == 'USER_PASSWORD_AUTH':
+        return cognito.initiate_auth(
+            AuthFlow='USER_PASSWORD_AUTH',
+            ClientId=settings.cognito_client_id,
+            AuthParameters={'USERNAME': email, 'PASSWORD': entered_password},
+        )
+    srp = AWSSRP(
+        email,
+        entered_password,
+        pool_id=settings.cognito_user_pool_id,
+        client_id=settings.cognito_client_id,
+        client=cognito,
+    )
+    # pycognito raises its own exceptions for two challenges. These turn them back into the
+    # challenge names the password flow returns, so both flows end the same way.
+    try:
+        return srp.authenticate_user()
+    except ForceChangePasswordException:
+        return {'ChallengeName': 'NEW_PASSWORD_REQUIRED'}
+    except SoftwareTokenMFAChallengeException as challenge:
+        return challenge.get_tokens()
+
+
+def _answer_authenticator_code(
+    settings: Settings,
+    cognito: CognitoIdentityProviderClient,
+    email: str,
+    challenge: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    code = input('Authenticator code: ').strip()
+    # After SRP, Cognito names the user by its own ID rather than the email they typed.
+    username = challenge.get('ChallengeParameters', {}).get('USER_ID_FOR_SRP', email)
+    return cognito.respond_to_auth_challenge(
+        ClientId=settings.cognito_client_id,
+        ChallengeName='SOFTWARE_TOKEN_MFA',
+        Session=challenge['Session'],
+        ChallengeResponses={'USERNAME': username, 'SOFTWARE_TOKEN_MFA_CODE': code},
+    )
+
+
+def _cognito(settings: Settings) -> CognitoIdentityProviderClient:
+    # Signing in needs no AWS credentials, only the app client's ID.
+    return boto3.client(
+        'cognito-idp',
+        endpoint_url=settings.cognito_endpoint_url,
+        region_name=settings.cognito_region,
+    )

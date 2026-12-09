@@ -1,0 +1,134 @@
+"""``python -m staff_cli``: create staff accounts, change their grants, deactivate them, and reset
+their authenticator app, signed in as the person running it.
+
+``just staff ...`` and ``just user ...`` run it; ``engineering/docs/staff-accounts.md`` has examples.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Callable, Sequence
+from typing import Any
+
+import httpx
+
+from staff_cli.client import ApiError, StaffApi
+from staff_cli.settings import Settings
+from staff_cli.sign_in import SignInError, sign_in
+
+Command = Callable[[StaffApi, argparse.Namespace], dict[str, Any]]
+
+
+def _create(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        'email': args.email,
+        'given_name': args.given_name,
+        'family_name': args.family_name,
+        'grants': args.grant,
+    }
+    # Commission accounts have one role, so only a state account is sent one.
+    if args.role is not None:
+        body['role'] = args.role
+    return api.send('POST', api.staff_path(args.state), body)
+
+
+def _permit(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    body = {'email': args.email, 'grants': args.grant}
+    return api.send('PUT', f'{api.staff_path(args.state)}/permissions', body)
+
+
+def _deactivate(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    return api.send('POST', f'{api.staff_path(args.state)}/deactivate', {'email': args.email})
+
+
+def _reset_mfa(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    return api.send('POST', api.reset_path(args.state), {'email': args.email})
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog='python -m staff_cli')
+    groups = parser.add_subparsers(dest='group', required=True)
+
+    staff = groups.add_parser('staff', help='Create, change, and deactivate staff accounts')
+    actions = staff.add_subparsers(dest='action', required=True)
+    create = _command(actions, 'create', _create, 'Create an account and email an invitation')
+    create.add_argument('--role', help='state_staff or state_admin; only with --state')
+    create.add_argument('--given-name', required=True)
+    create.add_argument('--family-name', required=True)
+    _grants(create)
+    _grants(_command(actions, 'permit', _permit, "Replace the account's grants"))
+    _command(actions, 'deactivate', _deactivate, "Refuse the account's requests from now on")
+
+    user = groups.add_parser('user', help="Act on any staff member's sign-in")
+    _command(
+        user.add_subparsers(dest='action', required=True),
+        'reset-mfa',
+        _reset_mfa,
+        'Make the person set up a new authenticator app at their next sign-in',
+    )
+    return parser
+
+
+def _command(
+    actions: argparse._SubParsersAction[argparse.ArgumentParser],
+    name: str,
+    run: Command,
+    help_text: str,
+) -> argparse.ArgumentParser:
+    command = actions.add_parser(name, help=help_text)
+    command.add_argument('email')
+    command.add_argument(
+        '--state', help='The state the account is in; leave out for a Commission account'
+    )
+    command.set_defaults(run=run)
+    return command
+
+
+def _grants(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        '--grant',
+        action='append',
+        default=[],
+        help='A permission in the state (or for a Commission account); repeat for more than one',
+    )
+
+
+def _describe(staff: dict[str, Any]) -> str:
+    where = f' in {staff["state_code"]}' if staff['state_code'] else ''
+    status = 'active' if staff['is_active'] else 'deactivated'
+    grants = ', '.join(staff['grants']) or 'none'
+    return (
+        f'{staff["email"]} ({staff["given_name"]} {staff["family_name"]}): '
+        f'{staff["role"]}{where}, {status}\nGrants: {grants}'
+    )
+
+
+def main(argv: Sequence[str], transport: httpx.BaseTransport | None = None) -> int:
+    """Run the command in ``argv``. Returns the process exit code: 0 when the API made the change.
+
+    ``transport`` replaces the network, so tests can call the API in the same process.
+    """
+    args = _parser().parse_args(argv)
+    settings = Settings()
+    try:
+        id_token = sign_in(settings)
+        with httpx.Client(
+            base_url=settings.api_base_url,
+            headers={'Authorization': f'Bearer {id_token}'},
+            transport=transport,
+            timeout=30,
+        ) as http:
+            staff = args.run(StaffApi(http), args)
+    except (SignInError, ApiError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    except httpx.HTTPError as error:
+        print(f'Could not reach the API at {settings.api_base_url}: {error}', file=sys.stderr)
+        return 1
+    print(_describe(staff))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

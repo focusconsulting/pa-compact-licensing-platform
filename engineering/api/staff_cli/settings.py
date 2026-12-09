@@ -1,0 +1,25 @@
+"""The staff tool's settings: the local `.env`, or exports from `just cognito-env <env>`."""
+
+from typing import Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    """Where the tool signs in and which API it calls, read from environment variables."""
+
+    api_base_url: str = 'http://localhost:8000'
+    cognito_region: str = 'us-east-1'
+    cognito_user_pool_id: str = 'invalid'
+    cognito_client_id: str = 'invalid'
+    # The Cognito API base URL. Unset or empty in AWS; the local stack points it at the Cognito mock.
+    cognito_endpoint_url: str | None = None
+    # SRP, as deployed app clients allow. Only the local `.env` names password sign-in, because the
+    # Cognito mock cannot do SRP.
+    cognito_auth_flow: Literal['USER_SRP_AUTH', 'USER_PASSWORD_AUTH'] = 'USER_SRP_AUTH'
+
+    @field_validator('cognito_endpoint_url')
+    @classmethod
+    def _empty_is_unset(cls, value: str | None) -> str | None:
+        return value or None

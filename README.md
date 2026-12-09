@@ -154,6 +154,7 @@ just seed demo         # Add demo practitioners in every status (engineering/doc
 just dev               # Run API with hot reload (localhost:8000/docs)
 just worker            # Run the Worker, which sends email and runs event handlers
 just job heartbeat     # Run one scheduled job once
+just staff --help      # Manage staff accounts as yourself (engineering/docs/staff-accounts.md)
 ```
 
 `just test` also needs `just infra` running.

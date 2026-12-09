@@ -25,6 +25,10 @@ dependencies = [
 ]
 
 [dependency-groups]
+# The staff command-line tool (staff_cli). Installed locally, never in the API image.
+cli = [
+    "pycognito>=2024.5.1",
+]
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
@@ -35,6 +39,10 @@ dev = [
     "boto3-stubs[cognito-idp,s3]>=1.44.9",
 ]
 
+[tool.uv]
+# `uv sync` installs both; the Dockerfile installs neither.
+default-groups = ["dev", "cli"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
@@ -43,7 +51,7 @@ asyncio_mode = "auto"
 [tool.coverage.run]
 concurrency = ["greenlet", "thread"]
 branch = true
-source = ["licensing_api"]
+source = ["licensing_api", "staff_cli"]
 
 [tool.coverage.report]
 # Constitution Principle III: 100% line and branch coverage.
