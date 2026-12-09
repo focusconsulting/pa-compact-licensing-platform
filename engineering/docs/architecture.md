@@ -124,7 +124,7 @@ and [`engineering/api/.env.example`](../api/.env.example).
 | SES | maildev |
 | EventBridge Scheduler | None: run a job by hand with `just job <name>` |
 | S3 | RustFS |
-| GuardDuty Malware Protection | A tagger that writes the same tag, `THREATS_FOUND` for the EICAR test file ([`engineering/mocks/malware-scanner`](../mocks/malware-scanner/README.md)); not started in CI |
+| GuardDuty Malware Protection | A tagger that writes the same tag, `THREATS_FOUND` for the EICAR test file ([`engineering/mocks/malware-scanner`](../mocks/malware-scanner/scanner.py)); not started in CI |
 | FSMB Physician Data Center | WireMock with fixed reports ([`engineering/mocks/fsmb`](../mocks/fsmb/README.md)); FSMB's demo server in staging ([`fsmb.md`](fsmb.md)) |
 | NCCPA Board Certification Status | WireMock with fixed PAs ([`engineering/mocks/nccpa`](../mocks/nccpa/README.md)); no AWS environment reaches NCCPA yet ([`nccpa.md`](nccpa.md)) |
 | Payment Provider | A mock server, built with the ticket that writes its client |

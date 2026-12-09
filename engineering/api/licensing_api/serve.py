@@ -1,4 +1,4 @@
-"""Start the API in a deployed container: gunicorn serving TLS (ADR-0019).
+"""Start the API in a deployed container: gunicorn serving HTTPS with a certificate made at start-up (ADR-0019).
 
 The load balancer encrypts its connection to the container but does not validate the
 certificate it is shown, so each container makes its own at start. Local development
@@ -24,7 +24,7 @@ TLS_DIR = Path('/dev/shm/licensing-api-tls')
 CERTIFICATE_LIFETIME = timedelta(days=365)
 
 
-def write_certificate(directory: Path) -> tuple[Path, Path]:
+def write_self_signed_certificate(directory: Path) -> tuple[Path, Path]:
     """Write a new private key and a self-signed certificate for ``localhost``; return their paths.
 
     The certificate is its own issuer, marked as a CA so a client given the file as its
@@ -78,7 +78,7 @@ def write_certificate(directory: Path) -> tuple[Path, Path]:
 
 def main() -> None:
     """Replace this process with gunicorn, serving TLS on port 8000 with a new certificate."""
-    cert_path, key_path = write_certificate(TLS_DIR)
+    cert_path, key_path = write_self_signed_certificate(TLS_DIR)
     os.execvp(
         'gunicorn',
         [

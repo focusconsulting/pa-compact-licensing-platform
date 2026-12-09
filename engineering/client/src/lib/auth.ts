@@ -6,8 +6,8 @@ import {
   IAuthenticationCallback,
 } from "amazon-cognito-identity-js";
 
-// Lazily initialized — CognitoUserPool accesses localStorage which is browser-only.
-// Module-level initialization would throw during Next.js static pre-rendering.
+// Created on first use, not when this module loads: CognitoUserPool reads the browser's
+// localStorage, which does not exist while Next.js pre-renders the pages at build time.
 let userPool: CognitoUserPool | null = null;
 
 function getUserPool(): CognitoUserPool {
@@ -15,16 +15,20 @@ function getUserPool(): CognitoUserPool {
     userPool = new CognitoUserPool({
       UserPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID!,
       ClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID!,
-      // Unset in AWS, so the SDK calls Cognito; the local stack points it at the Cognito mock.
+      // Unset in AWS, so the library calls Cognito itself. Local development sets it to the Cognito mock's address.
       endpoint: process.env.NEXT_PUBLIC_COGNITO_ENDPOINT_URL || undefined,
     });
   }
   return userPool;
 }
 
-/** Shown as the account's name in an authenticator app. */
+/** The name an authenticator app shows for the account. */
 const TOTP_ISSUER = "PA Compact Data System";
 
+/**
+ * How a sign-in step ended: with a session, or with the challenge Cognito asks the user to answer
+ * next. TOTP is the time-based one-time password, the six-digit code an authenticator app shows.
+ */
 export type SignInResult =
   | { type: "success"; session: CognitoUserSession }
   | {
@@ -35,17 +39,17 @@ export type SignInResult =
   | { type: "totpSetupRequired"; user: CognitoUser; secret: string }
   | { type: "totpRequired"; user: CognitoUser };
 
-/** Resolves a sign-in step with the session, or with the next challenge Cognito sets. */
+/** The callbacks that settle a sign-in step's promise: with the session, with the next challenge, or with the error. */
 function challengeCallbacks(
   user: CognitoUser,
   resolve: (result: SignInResult) => void,
-  reject: (err: unknown) => void,
+  reject: (error: unknown) => void,
 ): IAuthenticationCallback {
   return {
     onSuccess: (session) => resolve({ type: "success", session }),
     onFailure: reject,
     newPasswordRequired: (userAttributes) => {
-      // Cognito rejects attempts to write back read-only attributes
+      // Cognito refuses a new password sent with attributes the user cannot change, so they are left out.
       const {
         email_verified: readOnlyEmailVerified,
         email: readOnlyEmail,
@@ -68,10 +72,12 @@ function challengeCallbacks(
 }
 
 /**
- * Signs in with Cognito, using SRP unless `NEXT_PUBLIC_COGNITO_AUTH_FLOW` names
- * another flow (cognito-local has no SRP; ADR-0010). Resolves with the session,
- * or with the challenge to answer next: a new password for a user an admin
- * created, enrolling an authenticator app, or a code from it.
+ * Signs in with Cognito. The password is proved with the Secure Remote Password
+ * protocol, which never sends it, unless `NEXT_PUBLIC_COGNITO_AUTH_FLOW` names
+ * another flow: the local Cognito mock does not support that protocol
+ * (ADR-0010). Resolves with the session, or with the challenge to answer next:
+ * a new password for a user an admin created, enrolling an authenticator app,
+ * or a code from it.
  */
 export function signIn(email: string, password: string): Promise<SignInResult> {
   return new Promise((resolve, reject) => {
@@ -79,19 +85,19 @@ export function signIn(email: string, password: string): Promise<SignInResult> {
     user.setAuthenticationFlowType(
       process.env.NEXT_PUBLIC_COGNITO_AUTH_FLOW || "USER_SRP_AUTH",
     );
-    const authDetails = new AuthenticationDetails({
+    const authenticationDetails = new AuthenticationDetails({
       Username: email,
       Password: password,
     });
 
     user.authenticateUser(
-      authDetails,
+      authenticationDetails,
       challengeCallbacks(user, resolve, reject),
     );
   });
 }
 
-/** Answers a new-password challenge; a user yet to enrol TOTP is then asked to. */
+/** Answers a new-password challenge. Resolves with the session, or with the next challenge: a user with no authenticator app is asked to enrol one. */
 export function completeNewPassword(
   user: CognitoUser,
   newPassword: string,
@@ -106,7 +112,7 @@ export function completeNewPassword(
   });
 }
 
-/** Confirms enrolment with the first code from the authenticator app, finishing sign-in. */
+/** Finishes enrolling an authenticator app with the first code it shows. Resolves with the session, which completes the sign-in. */
 export function verifyTotpSetup(
   user: CognitoUser,
   code: string,
@@ -119,7 +125,7 @@ export function verifyTotpSetup(
   });
 }
 
-/** Answers a TOTP challenge with the code from the authenticator app. */
+/** Answers a request for a one-time code with the code the authenticator app shows. Resolves with the session. */
 export function answerTotp(
   user: CognitoUser,
   code: string,
@@ -133,7 +139,7 @@ export function answerTotp(
   });
 }
 
-/** The `otpauth://` URI an authenticator app enrols from (Key URI Format). */
+/** Returns the `otpauth://` address that enrols an authenticator app, as a QR code or a link. `secret` is the key Cognito issued for the user. */
 export function totpUri(email: string, secret: string): string {
   const label = encodeURIComponent(`${TOTP_ISSUER}:${email}`);
   const issuer = encodeURIComponent(TOTP_ISSUER);
@@ -141,13 +147,14 @@ export function totpUri(email: string, secret: string): string {
 }
 
 /**
- * Whether answering a challenge failed because Cognito's sign-in session
- * lapsed (three minutes by default), so the user must sign in again.
+ * Returns whether answering a challenge failed because the user took too long.
+ * Cognito allows three minutes by default between starting a sign-in and
+ * answering its challenges; after that the user must sign in again.
  */
-export function isSessionExpired(err: unknown): boolean {
+export function isSessionExpired(error: unknown): boolean {
   return (
-    err instanceof Error &&
-    (err as Error & { code?: string }).code === "NotAuthorizedException"
+    error instanceof Error &&
+    (error as Error & { code?: string }).code === "NotAuthorizedException"
   );
 }
 
@@ -156,7 +163,7 @@ export function signOut(): void {
   getUserPool().getCurrentUser()?.signOut();
 }
 
-/** The stored session if it is still valid (refreshing it if needed), otherwise null. */
+/** Returns the session stored in this browser if it is still valid, refreshing it first when it has expired. Returns null when there is none. */
 export function getCurrentSession(): Promise<CognitoUserSession | null> {
   return new Promise((resolve) => {
     const user = getUserPool().getCurrentUser();
@@ -164,12 +171,14 @@ export function getCurrentSession(): Promise<CognitoUserSession | null> {
       resolve(null);
       return;
     }
-    user.getSession((err: Error | null, session: CognitoUserSession | null) => {
-      if (err || !session?.isValid()) {
-        resolve(null);
-      } else {
-        resolve(session);
-      }
-    });
+    user.getSession(
+      (error: Error | null, session: CognitoUserSession | null) => {
+        if (error || !session?.isValid()) {
+          resolve(null);
+        } else {
+          resolve(session);
+        }
+      },
+    );
   });
 }

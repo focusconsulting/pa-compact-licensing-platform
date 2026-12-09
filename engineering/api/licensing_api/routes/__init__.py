@@ -1,8 +1,9 @@
-"""The persona namespaces every ``/api`` route lives under.
+"""The URL prefixes every ``/api`` route lives under, one for each kind of caller, such as ``/me`` for a PA.
 
-A resource module's router carries no namespace; it is listed here under the
-namespace of the people who call it. ``tests/test_route_access.py`` holds each
-namespace to its rule, which ``engineering/docs/roles-and-permissions.md`` lists.
+A module in this package defines its routes with no prefix. This file gives each router the
+prefix of the people who call it. ``engineering/docs/roles-and-permissions.md`` lists who may
+call the routes under each prefix, and ``tests/test_route_access.py`` fails when a route
+does not follow that rule.
 """
 
 from collections.abc import Mapping, Sequence

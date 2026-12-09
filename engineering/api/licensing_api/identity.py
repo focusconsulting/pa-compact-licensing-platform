@@ -24,33 +24,35 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # A user who has never signed in still has the temporary password Cognito emailed them.
-_NOT_YET_SIGNED_IN = 'FORCE_CHANGE_PASSWORD'
+_NEVER_SIGNED_IN_STATUS = 'FORCE_CHANGE_PASSWORD'
 
 
 class IdentityProvider:
-    """One user pool. Users are named by email, which the pool uses as the username."""
+    """Creates and updates users in one Cognito user pool. A user's email is their username in the pool."""
 
     def __init__(self, client: CognitoIdentityProviderClient, user_pool_id: str) -> None:
         self._client = client
         self._user_pool_id = user_pool_id
 
-    async def invite(self, email: str) -> None:
+    async def invite_user(self, email: str) -> None:
         """Create the user, and Cognito emails them a temporary password.
 
         Safe to repeat: if the user exists and has not yet signed in, the invitation is sent
         again with a new temporary password; if they have signed in, nothing happens.
         """
         try:
-            await self._call('admin_create_user', lambda: self._create(email))
+            await self._call_cognito('admin_create_user', lambda: self._create_user(email))
         except ClientError as error:
-            if _code(error) != 'UsernameExistsException':
+            if _error_code(error) != 'UsernameExistsException':
                 raise
-            existing = await self._call(
+            existing = await self._call_cognito(
                 'admin_get_user',
                 lambda: self._client.admin_get_user(UserPoolId=self._user_pool_id, Username=email),
             )
-            if existing.get('UserStatus') == _NOT_YET_SIGNED_IN:
-                await self._call('admin_create_user', lambda: self._create(email, resend=True))
+            if existing.get('UserStatus') == _NEVER_SIGNED_IN_STATUS:
+                await self._call_cognito(
+                    'admin_create_user', lambda: self._create_user(email, resend=True)
+                )
 
     async def remove_authenticator(self, email: str) -> None:
         """Remove the user's authenticator app, so their next sign-in asks them to add one.
@@ -58,17 +60,18 @@ class IdentityProvider:
         A user with no authenticator is already in that state.
         """
         try:
-            await self._call(
+            await self._call_cognito(
                 'admin_delete_software_token',
                 lambda: self._client.admin_delete_software_token(
                     UserPoolId=self._user_pool_id, Username=email
                 ),
             )
         except ClientError as error:
-            if _code(error) != 'ResourceNotFoundException':
+            if _error_code(error) != 'ResourceNotFoundException':
                 raise
 
-    def _create(self, email: str, *, resend: bool = False) -> object:
+    def _create_user(self, email: str, *, resend: bool = False) -> object:
+        """Create the user in Cognito, or with ``resend`` email an existing user a new temporary password."""
         if resend:
             return self._client.admin_create_user(
                 UserPoolId=self._user_pool_id,
@@ -86,7 +89,7 @@ class IdentityProvider:
             DesiredDeliveryMediums=['EMAIL'],
         )
 
-    async def _call[T](self, operation: str, call: Callable[[], T]) -> T:
+    async def _call_cognito[T](self, operation: str, call: Callable[[], T]) -> T:
         started = time.monotonic()
         try:
             result = await asyncio.to_thread(call)
@@ -95,29 +98,33 @@ class IdentityProvider:
                 'Cognito call',
                 extra={
                     'operation': operation,
-                    'duration_ms': _since(started),
+                    'duration_ms': _milliseconds_since(started),
                     'outcome': 'error',
-                    'error_code': _code(error),
+                    'error_code': _error_code(error),
                 },
             )
             raise
         logger.info(
             'Cognito call',
-            extra={'operation': operation, 'duration_ms': _since(started), 'outcome': 'ok'},
+            extra={
+                'operation': operation,
+                'duration_ms': _milliseconds_since(started),
+                'outcome': 'ok',
+            },
         )
         return result
 
 
-def _code(error: ClientError) -> str:
+def _error_code(error: ClientError) -> str:
     return error.response.get('Error', {}).get('Code', '')
 
 
-def _since(started: float) -> int:
+def _milliseconds_since(started: float) -> int:
     return round((time.monotonic() - started) * 1000)
 
 
 def create_identity_provider(settings: Settings) -> IdentityProvider:
-    """The user pool for these settings.
+    """Build the ``IdentityProvider`` for the user pool these settings name.
 
     Credentials come from boto3's own chain, never from settings: the task role in AWS, the
     standard ``AWS_*`` variables locally, which the Cognito mock accepts whatever their value.

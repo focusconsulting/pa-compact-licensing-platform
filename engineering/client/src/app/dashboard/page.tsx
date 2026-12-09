@@ -5,6 +5,7 @@ import { useCurrentUser } from "src/contexts/CurrentUserContext";
 import { portalFor } from "src/lib/navigation";
 import PaDashboard from "./PaDashboard";
 
+/** Shows a PA their dashboard, and any other signed-in user their own account's details. */
 function Dashboard() {
   const { user, error } = useCurrentUser();
 

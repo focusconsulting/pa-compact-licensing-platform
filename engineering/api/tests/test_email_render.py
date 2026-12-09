@@ -3,15 +3,15 @@
 from pathlib import Path
 
 import pytest
-from jinja2 import TemplateNotFound, UndefinedError
+from jinja2 import Environment, TemplateNotFound, UndefinedError
 
 from licensing_api.notifications.preview import SAMPLE_CONTEXTS
 from licensing_api.notifications.render import (
     TEMPLATES_DIR,
-    long_date,
-    render,
-    template_environment,
-    template_names,
+    create_template_environment,
+    format_long_date,
+    list_template_names,
+    render_email,
 )
 from tests.conftest import TEST_SETTINGS
 from tests.snapshots import assert_matches_snapshot
@@ -25,50 +25,63 @@ _EXAMPLE_CONTEXT = {
 }
 
 
-def _environment():
-    return template_environment((TEST_TEMPLATES_DIR, TEMPLATES_DIR))
+def _create_environment_with_the_test_template() -> Environment:
+    """Return a template environment that loads the ``example`` template in ``tests/email_templates`` as well as the real templates and layouts."""
+    return create_template_environment((TEST_TEMPLATES_DIR, TEMPLATES_DIR))
 
 
 def test_every_template_has_a_sample_context():
-    assert template_names() == sorted(SAMPLE_CONTEXTS)
+    assert list_template_names() == sorted(SAMPLE_CONTEXTS)
 
 
-@pytest.mark.parametrize('template', template_names())
+@pytest.mark.parametrize('template', list_template_names())
 def test_every_template_matches_its_snapshot(template):
-    email = render(template_environment(), template, SAMPLE_CONTEXTS[template], TEST_SETTINGS)
+    email = render_email(
+        create_template_environment(), template, SAMPLE_CONTEXTS[template], TEST_SETTINGS
+    )
 
     assert_matches_snapshot(f'{template}.subject.txt', email.subject + '\n')
     assert_matches_snapshot(f'{template}.txt', email.text)
     assert_matches_snapshot(f'{template}.html', email.html)
 
 
-def test_layouts_are_not_templates_that_can_be_sent():
-    assert template_names(TEST_TEMPLATES_DIR) == ['example']
-    assert 'base' not in template_names()
+def test_list_template_names_returns_templates_and_leaves_out_layouts():
+    """A layout, such as ``base``, is a file other templates extend. It lives beside them but is not an email that can be sent."""
+    # The test directory holds one template and no layout.
+    assert list_template_names(TEST_TEMPLATES_DIR) == ['example']
+    # The real directory holds the layout ``base``.
+    assert (TEMPLATES_DIR / 'base.txt').exists()
+    assert 'base' not in list_template_names(TEMPLATES_DIR)
 
 
 def test_outside_prod_the_subject_and_body_say_it_is_a_test_system():
-    email = render(_environment(), 'example', _EXAMPLE_CONTEXT, TEST_SETTINGS)
+    email = render_email(
+        _create_environment_with_the_test_template(), 'example', _EXAMPLE_CONTEXT, TEST_SETTINGS
+    )
 
     assert email.subject == '[LOCAL_DEV] Your application to Kansas was received'
     assert_matches_snapshot('example.txt', email.text)
     assert_matches_snapshot('example.html', email.html)
 
 
-def test_in_prod_there_is_no_banner():
+def test_in_prod_the_subject_and_body_do_not_say_it_is_a_test_system():
     prod = TEST_SETTINGS.model_copy(update={'environment': 'PROD'})
 
-    email = render(_environment(), 'example', _EXAMPLE_CONTEXT, prod)
+    email = render_email(
+        _create_environment_with_the_test_template(), 'example', _EXAMPLE_CONTEXT, prod
+    )
 
     assert email.subject == 'Your application to Kansas was received'
     assert 'test system' not in email.text
     assert 'test system' not in email.html
 
 
-def test_links_use_the_client_origin_without_a_doubled_slash():
+def test_a_trailing_slash_on_the_client_base_url_is_not_doubled_in_links():
     settings = TEST_SETTINGS.model_copy(update={'client_base_url': 'https://pa.example.gov/'})
 
-    email = render(_environment(), 'example', _EXAMPLE_CONTEXT, settings)
+    email = render_email(
+        _create_environment_with_the_test_template(), 'example', _EXAMPLE_CONTEXT, settings
+    )
 
     assert 'https://pa.example.gov/applications/7' in email.text
     assert 'href="https://pa.example.gov/applications/7"' in email.html
@@ -77,7 +90,9 @@ def test_links_use_the_client_origin_without_a_doubled_slash():
 def test_values_are_escaped_in_html_but_not_in_text():
     context = {**_EXAMPLE_CONTEXT, 'practitioner_name': '<b>Avery</b> & Co'}
 
-    email = render(_environment(), 'example', context, TEST_SETTINGS)
+    email = render_email(
+        _create_environment_with_the_test_template(), 'example', context, TEST_SETTINGS
+    )
 
     assert 'Hello &lt;b&gt;Avery&lt;/b&gt; &amp; Co' in email.html
     assert 'Hello <b>Avery</b> & Co' in email.text
@@ -85,15 +100,20 @@ def test_values_are_escaped_in_html_but_not_in_text():
 
 def test_a_missing_value_raises_rather_than_rendering_blank():
     with pytest.raises(UndefinedError, match='practitioner_name'):
-        render(
-            _environment(), 'example', {'state_name': 'Kansas', 'application_id': 7}, TEST_SETTINGS
+        render_email(
+            _create_environment_with_the_test_template(),
+            'example',
+            {'state_name': 'Kansas', 'application_id': 7},
+            TEST_SETTINGS,
         )
 
 
-def test_an_unknown_template_raises():
+def test_an_unknown_template_raises_template_not_found():
     with pytest.raises(TemplateNotFound):
-        render(_environment(), 'no_such_template', {}, TEST_SETTINGS)
+        render_email(
+            _create_environment_with_the_test_template(), 'no_such_template', {}, TEST_SETTINGS
+        )
 
 
-def test_dates_read_as_words():
-    assert long_date('2027-12-01') == 'December 1, 2027'
+def test_format_long_date_writes_an_iso_date_as_month_day_year():
+    assert format_long_date('2027-12-01') == 'December 1, 2027'

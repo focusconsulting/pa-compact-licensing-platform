@@ -1,20 +1,21 @@
-"""Run an email handler as the Worker would and read back what it queued."""
+"""Helpers for tests of the email handlers: run a handler as the Worker would, and read back the emails it queued."""
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel, col, select
 
-from licensing_api.context import system_context
+from licensing_api.context import get_system_context
 from licensing_api.events import Handler
-from licensing_api.repo.domain_event import EventType, emit
+from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.notification import Notification
 from licensing_api.repo.state_contact import ContactPurpose
 from tests.factories import make_state_contact
 
-OPS = 'commission-ops@demo.example'
+# The Commission operations mailbox that tests set ``commission_ops_email`` to.
+OPS_TEST_EMAIL = 'commission-ops@demo.example'
 
 
-async def add_contacts(session: AsyncSession, *states: str) -> None:
-    """A contact per purpose for each state, addressed ``<state>-<purpose>@demo.example``."""
+async def generate_test_contacts(session: AsyncSession, *states: str) -> None:
+    """Insert one contact for each notification purpose in each of ``states``, with the address ``<state>-<purpose>@demo.example``."""
     for state in states:
         for purpose in ContactPurpose:
             await make_state_contact(
@@ -25,9 +26,13 @@ async def add_contacts(session: AsyncSession, *states: str) -> None:
 async def run_handler(
     session: AsyncSession, declared: Handler, event_type: EventType, aggregate: SQLModel
 ) -> list[tuple[str, str, dict]]:
-    """Emit the event, run the handler, and return each queued (template, address, context)."""
-    ctx = await system_context(session)
-    event = await emit(session, ctx, event_type, aggregate)
+    """Emit an ``event_type`` event about ``aggregate``, run the handler ``declared`` for it, and return every queued notification.
+
+    Each notification is returned as a ``(template, recipient address, context)`` tuple, in
+    the order they were queued.
+    """
+    ctx = await get_system_context(session)
+    event = await emit_event(session, ctx, event_type, aggregate)
     await declared.run(session, ctx, event)
     statement = select(Notification).order_by(col(Notification.id))
     return [

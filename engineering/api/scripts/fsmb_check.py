@@ -1,7 +1,8 @@
 """Fetch one FSMB report and say whether it fits the models, without showing what it holds.
 
 Run with ``just fsmb-check <fid>`` against the FSMB that ``FSMB_API_URL`` names. A report that
-doesn't fit prints each field and why, as the Worker logs it; docs/fsmb.md says what to do next.
+doesn't fit prints each field and why, as the Worker logs it; engineering/docs/fsmb.md says what
+to do next.
 """
 
 import asyncio
@@ -11,8 +12,8 @@ from licensing_api.config import Settings
 from licensing_api.fsmb import REPORT_NOT_READY, FsmbError, create_fsmb_client
 
 
-async def check(fid: str) -> int:
-    """Print the outcome for one FID; 1 when FSMB failed or the report doesn't fit."""
+async def check_fsmb_report(fid: str) -> int:
+    """Return the exit code: 1 when FSMB failed or the report doesn't fit, otherwise 0."""
     settings = Settings()
     fsmb = create_fsmb_client(settings)
     try:
@@ -32,4 +33,4 @@ async def check(fid: str) -> int:
 
 
 if __name__ == '__main__':
-    sys.exit(asyncio.run(check(sys.argv[1])))
+    sys.exit(asyncio.run(check_fsmb_report(sys.argv[1])))

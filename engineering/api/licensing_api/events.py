@@ -1,4 +1,4 @@
-"""Handler declarations: what the Worker runs for each event."""
+"""Event handlers: the functions the Worker runs when an event of a given type is stored."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.context import ChangeContext
-from licensing_api.repo.base import DOTTED_NAME
+from licensing_api.repo.base import DOTTED_NAME_PATTERN
 from licensing_api.repo.domain_event import DomainEvent, EventType
 
 HandlerFn = Callable[[AsyncSession, ChangeContext, DomainEvent], Awaitable[None]]
@@ -16,7 +16,7 @@ HandlerFn = Callable[[AsyncSession, ChangeContext, DomainEvent], Awaitable[None]
 
 @dataclass(frozen=True)
 class Handler:
-    """One consumer of one or more event types.
+    """A function the Worker runs for each event of the listed types.
 
     ``name`` identifies the handler in its ``domain_event_deliveries`` rows, so it must not
     change while they exist; it is never derived from the import path, which a rename would
@@ -29,8 +29,12 @@ class Handler:
 
 
 def handler(name: str, *event_types: EventType) -> Callable[[HandlerFn], Handler]:
-    """Declare a handler, registering nothing: the Worker runs only those ``worker_handlers`` returns."""
-    if not DOTTED_NAME.fullmatch(name):
+    """Decorator that turns a function into a ``Handler`` named ``name`` for ``event_types``.
+
+    The decorator adds the handler to no list: the Worker runs only the handlers that
+    ``handlers.worker_handlers`` returns.
+    """
+    if not DOTTED_NAME_PATTERN.fullmatch(name):
         raise ValueError(
             f'Handler name {name!r} must be "<owning module>.<what it does>" in lower snake case'
         )
@@ -54,14 +58,14 @@ class HandlerRegistry:
             by_name[declared.name] = declared
         self._handlers = tuple(by_name.values())
 
-    def for_event(self, event_type: str) -> tuple[Handler, ...]:
-        """The handlers that consume ``event_type``, in the order they were registered.
+    def get_handlers_for_event(self, event_type: str) -> tuple[Handler, ...]:
+        """Return the handlers that run for ``event_type``, in the order they were registered.
 
         ``event_type`` is the string stored on the event, so a stored event whose type has since
         been removed from ``EventType`` matches no handler.
         """
         return tuple(h for h in self._handlers if event_type in h.event_types)
 
-    def named(self, name: str) -> Handler | None:
-        """The handler registered as ``name``, or None once it has been removed."""
+    def get_handler_by_name(self, name: str) -> Handler | None:
+        """Return the handler registered as ``name``, or None for one removed from the code."""
         return next((h for h in self._handlers if h.name == name), None)

@@ -1,7 +1,8 @@
 """The flow documents in product/context/flows/ and the code say the same thing.
 
-These tests read documents that are not delivered to the client's repository, so this
-directory is not delivered either (scripts/deliver/exclude.txt).
+The flows are what product and engineering agree a status or event means, so these tests fail
+when the code changes without its flow. They read documents that are not delivered to the
+client's repository, so this directory is not delivered either (scripts/deliver/exclude.txt).
 """
 
 import re
@@ -18,7 +19,7 @@ _FLOW_06 = _FLOWS / '06-state-machines.md'
 _FLOW_07 = _FLOWS / '07-domain-event-catalogue.md'
 
 
-def _diagram_edges() -> set[tuple[str, str]]:
+def _read_diagram_transitions() -> set[tuple[str, str]]:
     section = _FLOW_06.read_text().split('## Participation application')[1].split('\n## ')[0]
     diagram = section.split('```mermaid')[1].split('```')[0]
     return {
@@ -35,16 +36,16 @@ def test_flow_06_has_exactly_the_coded_transitions():
         for target in targets
     }
 
-    assert _diagram_edges() == coded
+    assert _read_diagram_transitions() == coded
 
 
 def test_every_status_is_reachable_in_flow_06():
-    named = {status for edge in _diagram_edges() for status in edge}
+    named = {status for edge in _read_diagram_transitions() for status in edge}
 
     assert named == {status.value for status in ApplicationStatus}
 
 
-def _pilot_event_names() -> set[str]:
+def _read_pilot_event_names() -> set[str]:
     """Event names in FLOW-07's pilot table; ``a.b`` / ``.c`` is shorthand for ``a.b`` and ``a.c``."""
     section = _FLOW_07.read_text().split('## Events the pilot builds')[1].split('\n## ')[0]
     names: set[str] = set()
@@ -62,4 +63,4 @@ def _pilot_event_names() -> set[str]:
 
 
 def test_event_types_match_the_flow_07_catalogue():
-    assert {event.value for event in EventType} == _pilot_event_names()
+    assert {event.value for event in EventType} == _read_pilot_event_names()

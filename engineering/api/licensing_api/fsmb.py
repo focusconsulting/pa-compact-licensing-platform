@@ -1,12 +1,13 @@
 """FSMB's Physician Data Center (PDC) API: a roster member's current PDC report by FID, and a search
 for a physician's FID.
 
-FSMB authenticates with OAuth2 client credentials (docs/fsmb.md). The bearer is cached per client,
-fetched again a minute before FSMB says it expires, and fetched again once when FSMB answers 401
-to it. The report models and the search request follow FSMB's OpenAPI documents, which
-tests/fsmb_openapi*.json vendor and tests/test_fsmb_openapi.py holds them to: their fields, required
-fields, nullability, and string constraints, and no field they do not name. The search results
-follow FSMB's written documentation instead, because the OpenAPI document disagrees with it.
+FSMB authenticates with OAuth2 client credentials (engineering/docs/fsmb.md). The client keeps
+the access token FSMB issues (the bearer token) in memory, fetches a new one a minute before FSMB
+says it expires, and fetches a new one once when FSMB answers 401 to it. The report models and
+the search request follow FSMB's OpenAPI documents. Copies of those documents are in
+tests/fsmb_openapi*.json, and tests/test_fsmb_openapi.py fails when a model differs from them in
+its fields, required fields, nullability, or string constraints. The search results follow
+FSMB's written documentation instead, because the OpenAPI document disagrees with it.
 """
 
 from __future__ import annotations
@@ -36,10 +37,10 @@ from licensing_api.config import Settings
 
 logger = logging.getLogger(__name__)
 
-SCOPE = 'pdc.member_read pdc.search'
+OAUTH_SCOPE = 'pdc.member_read pdc.search'
 # The system's practitioners are all PAs; FSMB's search also covers MDs and DOs.
 PRACTITIONER_TYPE = 'PA'
-_FID = re.compile(r'\d{9}')
+_FID_PATTERN = re.compile(r'\d{9}')
 _EXPIRY_MARGIN_SECONDS = 60
 
 
@@ -63,7 +64,11 @@ def _reject_null(value: object) -> object:
 
 
 def _as_utc(value: datetime) -> datetime:
-    # The field is named ...Utc; FSMB's sample carries a Z, but a bare time means UTC too.
+    """Return ``value`` with UTC as its time zone when it has none.
+
+    The field is named ...Utc. FSMB's sample value ends in Z, but a time with no zone means UTC
+    too.
+    """
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
@@ -380,8 +385,8 @@ class FsmbPhysicianSearchResults(_FsmbBody):
     items: list[FsmbPhysicianSearchResult]
 
 
-def single_match(results: FsmbPhysicianSearchResults) -> str | None:
-    """The FID when the search found exactly one physician, otherwise None.
+def get_fid_of_single_match(results: FsmbPhysicianSearchResults) -> str | None:
+    """Return the FID from search results that hold exactly one physician, otherwise None.
 
     FSMB doesn't rank its matches, so several can't be told apart, and taking the wrong FID would
     attach another physician's record.
@@ -403,7 +408,7 @@ class _Grant(BaseModel):
 
 
 class FsmbClient:
-    """The connection pool and cached bearer for one process; share one instance."""
+    """Calls FSMB's API. It holds the HTTP connection pool and the current bearer token, so a process shares one instance."""
 
     def __init__(
         self, http: httpx.AsyncClient, *, client_id: str, client_secret: str, customer_key: str
@@ -413,7 +418,7 @@ class FsmbClient:
             'grant_type': 'client_credentials',
             'client_id': client_id,
             'client_secret': client_secret,
-            'scope': SCOPE,
+            'scope': OAUTH_SCOPE,
         }
         self._roster_path = f'/v1/rosters/{quote(customer_key, safe="")}/members'
         self._search_path = f'/v2/rosters/{quote(customer_key, safe="")}/search'
@@ -424,21 +429,25 @@ class FsmbClient:
     async def get_current_report(
         self, fid: str
     ) -> FsmbReport | Literal[ReportNotReady.REPORT_NOT_READY] | None:
-        """The member's current report; ``REPORT_NOT_READY`` while FSMB has none to give (204), or
-        ``None`` when the roster has no such member or the member has no report (404)."""
-        if not _FID.fullmatch(fid):
+        """Fetch the current report for the roster member with this FID.
+
+        Returns ``REPORT_NOT_READY`` while FSMB has no report to give yet (204), and ``None``
+        when the roster has no such member or the member has no report (404). Raises
+        ``ValueError`` for an FID that is not nine digits and ``FsmbError`` for any other answer.
+        """
+        if not _FID_PATTERN.fullmatch(fid):
             raise ValueError('An FID is nine digits.')
         path = f'{self._roster_path}/{fid}/reports/current/data'
-        response = await self._authorized('get_current_report', 'GET', path)
+        response = await self._send_authorized_request('get_current_report', 'GET', path)
         if response.status_code == 204:
             return REPORT_NOT_READY
         if response.status_code == 404:
             return None
         if response.status_code != 200:
             raise FsmbError(f'FSMB answered {response.status_code} to a report request.')
-        return _parse(FsmbReport, response)
+        return _parse_response_body(FsmbReport, response)
 
-    async def search(
+    async def search_physicians(
         self,
         *,
         name: str,
@@ -449,8 +458,10 @@ class FsmbClient:
         medical_school: str | None = None,
         graduation_year: str | None = None,
     ) -> FsmbPhysicianSearchResults:
-        """PAs who may match: the first page of FSMB's v2 Physician Search. It never adds anyone to
-        the roster. ``single_match`` takes an FID from the results only when one PA matched.
+        """Search FSMB for PAs by name and return the first page of possible matches.
+
+        This calls FSMB's v2 Physician Search, which never adds anyone to the roster.
+        ``get_fid_of_single_match`` takes an FID from the results only when one PA matched.
 
         Raises ``ValueError``, without calling FSMB, when none of birth date, NPI, and license
         number is given or a value breaks FSMB's constraints; the message names the fields, never
@@ -475,18 +486,24 @@ class FsmbClient:
             )
             raise ValueError(f'FSMB would refuse this search: {fields}.') from None
         body = criteria.model_dump(mode='json', by_alias=True, exclude_none=True)
-        response = await self._authorized('search', 'POST', self._search_path, json=body)
+        response = await self._send_authorized_request(
+            'search', 'POST', self._search_path, json=body
+        )
         if response.status_code != 200:
             raise FsmbError(f'FSMB answered {response.status_code} to a search.')
-        return _parse(FsmbPhysicianSearchResults, response)
+        return _parse_response_body(FsmbPhysicianSearchResults, response)
 
     async def aclose(self) -> None:
         """Close the connection pool."""
         await self._http.aclose()
 
-    async def _current_bearer(self, *, rejected: str | None = None) -> str:
-        # The lock makes concurrent callers share one grant request; a caller whose bearer was
-        # rejected gets the one another caller has already fetched in its place.
+    async def _get_bearer_token(self, *, rejected: str | None = None) -> str:
+        """Return a bearer token FSMB should accept, fetching a new one when the cached one has
+        expired or is the ``rejected`` one FSMB just answered 401 to.
+
+        The lock makes concurrent callers share one token request. A caller whose token was
+        rejected gets the one another caller has already fetched in its place.
+        """
         async with self._bearer_lock:
             if (
                 self._bearer is not None
@@ -494,26 +511,28 @@ class FsmbClient:
                 and time.monotonic() < self._bearer_expires_at
             ):
                 return self._bearer
-            response = await self._send('grant', 'POST', '/connect/token', data=self._credentials)
+            response = await self._send_request(
+                'grant', 'POST', '/connect/token', data=self._credentials
+            )
             if response.status_code != 200:
                 raise FsmbError(f'FSMB refused the client credentials ({response.status_code}).')
-            grant = _parse(_Grant, response)
+            grant = _parse_response_body(_Grant, response)
             self._bearer_expires_at = time.monotonic() + grant.expires_in - _EXPIRY_MARGIN_SECONDS
             self._bearer = grant.bearer
             return self._bearer
 
-    async def _authorized(
+    async def _send_authorized_request(
         self, operation: str, method: str, path: str, *, json: dict[str, Any] | None = None
     ) -> httpx.Response:
-        """Call with the current bearer, and once more with a new one if FSMB answers 401."""
-        bearer = await self._current_bearer()
-        response = await self._send(operation, method, path, bearer=bearer, json=json)
+        """Send a request with the current bearer token, and once more with a new token if FSMB answers 401."""
+        bearer = await self._get_bearer_token()
+        response = await self._send_request(operation, method, path, bearer=bearer, json=json)
         if response.status_code == 401:
-            bearer = await self._current_bearer(rejected=bearer)
-            response = await self._send(operation, method, path, bearer=bearer, json=json)
+            bearer = await self._get_bearer_token(rejected=bearer)
+            response = await self._send_request(operation, method, path, bearer=bearer, json=json)
         return response
 
-    async def _send(
+    async def _send_request(
         self,
         operation: str,
         method: str,
@@ -523,6 +542,10 @@ class FsmbClient:
         data: dict[str, str] | None = None,
         json: dict[str, Any] | None = None,
     ) -> httpx.Response:
+        """Send one request to FSMB and log its outcome and duration under the name ``operation``.
+
+        Raises ``FsmbError`` when the request fails before FSMB answers.
+        """
         headers = {'Authorization': f'Bearer {bearer}'} if bearer else None
         log: dict[str, object] = {'operation': operation}
         started = time.monotonic()
@@ -548,13 +571,15 @@ class FsmbClient:
         return response
 
 
-def _parse[M: BaseModel](model: type[M], response: httpx.Response) -> M:
+def _parse_response_body[M: BaseModel](model: type[M], response: httpx.Response) -> M:
+    """Read the response's JSON body as ``model``. Raises ``FsmbError``, naming the fields that do not fit, when it is not one."""
     try:
         return model.model_validate_json(response.content)
     except ValidationError as error:
         # Name each field and why, never its value, and drop the cause: a ValidationError carries
         # the input, which here is a physician's identity and disciplinary record or a bearer.
-        # Where real reports differ from FSMB's document, these lines say how (docs/fsmb.md).
+        # Where real reports differ from FSMB's document, these log lines say how
+        # (engineering/docs/fsmb.md).
         rejected = [
             f'{".".join(str(part) for part in e["loc"])} ({e["type"]})' for e in error.errors()
         ]
@@ -567,7 +592,10 @@ def _parse[M: BaseModel](model: type[M], response: httpx.Response) -> M:
 
 
 def create_fsmb_client(settings: Settings) -> FsmbClient:
-    """The FSMB client for these settings; a failed connection is retried twice, an answer never."""
+    """Build the FSMB client for these settings.
+
+    A connection that fails is retried twice. A request FSMB has answered is never retried.
+    """
     http = httpx.AsyncClient(
         base_url=settings.fsmb_api_url,
         headers={'Accept': 'application/json'},

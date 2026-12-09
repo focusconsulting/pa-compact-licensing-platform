@@ -38,7 +38,7 @@ class Job:
 
 
 async def _heartbeat(session_factory: async_sessionmaker[AsyncSession]) -> None:
-    """Does nothing: its run proves the scheduler still starts jobs, and an alarm fires when it stops."""
+    """Do nothing. A run of this job shows the scheduler still starts jobs; an alarm fires when the runs stop."""
 
 
 JOBS = (Job('heartbeat', _heartbeat),)
@@ -59,7 +59,7 @@ async def run_job(session_factory: async_sessionmaker[AsyncSession], job: Job) -
         await job.run(session_factory)
     # A job may raise anything; the run is recorded as failed and the task exits non-zero.
     except Exception as error:
-        await _finish(
+        await _record_job_outcome(
             session_factory,
             run,
             JobOutcome.FAILED,
@@ -67,7 +67,7 @@ async def run_job(session_factory: async_sessionmaker[AsyncSession], job: Job) -
         )
         logger.exception('Job failed', extra={**log, 'outcome': JobOutcome.FAILED})
         return JobOutcome.FAILED
-    await _finish(session_factory, run, JobOutcome.SUCCEEDED)
+    await _record_job_outcome(session_factory, run, JobOutcome.SUCCEEDED)
     duration_ms = round((time.monotonic() - started) * 1000)
     logger.info(
         'Job finished',
@@ -76,7 +76,7 @@ async def run_job(session_factory: async_sessionmaker[AsyncSession], job: Job) -
     return JobOutcome.SUCCEEDED
 
 
-async def _finish(
+async def _record_job_outcome(
     session_factory: async_sessionmaker[AsyncSession],
     run: JobRun,
     outcome: JobOutcome,

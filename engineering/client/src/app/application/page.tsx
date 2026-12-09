@@ -35,16 +35,16 @@ import {
   loadApplications,
   loadProfile,
   loadStates,
-  loadUnattached,
+  loadUnattachedDocuments,
   nameOfState,
-  openApplication,
+  findEditableApplication,
   saveApplication,
   saveProfile,
   startApplication,
 } from "src/lib/application";
 import { formatDate } from "src/lib/dates";
 
-interface StartValues {
+interface LicenseAndDetailsValues {
   residenceLine1: string;
   residenceLine2: string;
   residenceCity: string;
@@ -65,8 +65,8 @@ interface StartValues {
 
 type ErrorKey = "load" | "save" | "stateNotLive";
 
-/** The answers step 1 requires, each with what to fix when it is missing. */
-const REQUIRED = [
+/** The fields the first step requires. Each has a message under `fix` in `src/i18n/en/application.json` that says what to fix when it is empty. */
+const REQUIRED_FIELDS = [
   "residenceLine1",
   "residenceCity",
   "residenceRegion",
@@ -77,11 +77,11 @@ const REQUIRED = [
   "dateOfBirth",
   "nccpa",
 ] as const;
-type Required = (typeof REQUIRED)[number];
-/** A required answer that's missing, or another name given without its last name. */
-type Fixable = Required | "otherLastName";
-/** The order the questions come in on the page, which the error summary keeps. */
-const ON_PAGE: Fixable[] = [
+type RequiredField = (typeof REQUIRED_FIELDS)[number];
+/** A field the PA must fix: a required field left empty, or the last name of another name they started to give. */
+type FieldToFix = RequiredField | "otherLastName";
+/** The fields in the order the page asks for them. The error summary lists what to fix in the same order. */
+const FIELDS_IN_PAGE_ORDER: FieldToFix[] = [
   "residenceLine1",
   "residenceCity",
   "residenceRegion",
@@ -93,24 +93,28 @@ const ON_PAGE: Fixable[] = [
   "otherLastName",
   "nccpa",
 ];
-/** A date question's summary link goes to its month. */
-const DATES: Partial<Record<Fixable, string>> = {
+/** The first input of each date field, the month, which the error summary's link moves to. */
+const FIRST_INPUT_OF_DATE_FIELD: Partial<Record<FieldToFix, string>> = {
   licenseExpires: "licenseExpiresMonth",
   dateOfBirth: "dateOfBirthMonth",
 };
 
-interface Loaded {
+interface ApplicationFormData {
   application?: Application;
   profile: Profile;
   states: State[];
-  /** While the state waits on information: the upload the PA already chose, if any. */
+  /** The document the PA has already uploaded in answer to the state's request for information, if any. */
   upload?: UploadedDocument;
 }
 
 const blankToNull = (value: string) => value.trim() || null;
 
-function defaults({ application, profile, upload }: Loaded): StartValues {
-  const [other] = profile.other_names;
+function initialFormValues({
+  application,
+  profile,
+  upload,
+}: ApplicationFormData): LicenseAndDetailsValues {
+  const [firstOtherName] = profile.other_names;
   return {
     residenceLine1: profile.residence?.line1 ?? "",
     residenceLine2: profile.residence?.line2 ?? "",
@@ -121,18 +125,18 @@ function defaults({ application, profile, upload }: Loaded): StartValues {
     licenseNumber: application?.claimed_license_number ?? "",
     licenseExpires: application?.claimed_license_expires_on ?? null,
     dateOfBirth: profile.date_of_birth ?? null,
-    otherFirstName: other?.first_name ?? "",
-    otherMiddleName: other?.middle_name ?? "",
-    otherLastName: other?.last_name ?? "",
-    otherSuffix: other?.name_suffix ?? "",
+    otherFirstName: firstOtherName?.first_name ?? "",
+    otherMiddleName: firstOtherName?.middle_name ?? "",
+    otherLastName: firstOtherName?.last_name ?? "",
+    otherSuffix: firstOtherName?.name_suffix ?? "",
     nccpa: profile.nccpa_certification_number ?? "",
     responseNote: application?.response_note ?? "",
     document: upload,
   };
 }
 
-/** A detail the state verified: shown, not editable, with who verified it and when. */
-function Fixed({
+/** A detail a state has verified. It is shown as text, not as an input, with which state verified it and when. */
+function VerifiedDetail({
   label,
   value,
   verifiedBy,
@@ -150,7 +154,7 @@ function Fixed({
   );
 }
 
-/** A month, day, and year question, with what to fix under its legend. */
+/** A date asked for as a month, a day, and a year. `error` is what to fix, shown under the legend. */
 function DateQuestion({
   id,
   legend,
@@ -177,17 +181,20 @@ function DateQuestion({
   );
 }
 
-/** What the state asked for, when, and by when to resubmit. */
+/** A banner with what the state asked for, when it asked, and the date to resubmit by. */
 function InformationRequest({
   application,
-  state,
+  stateName,
 }: {
   application: Application;
-  state: string;
+  stateName: string;
 }) {
   const { t } = useTranslation("application");
   return (
-    <AlertBanner type="info" heading={t("update.alertHeading", { state })}>
+    <AlertBanner
+      type="info"
+      heading={t("update.alertHeading", { state: stateName })}
+    >
       <span className="display-block">{application.request_note}</span>
       <span className="display-block margin-top-2">
         {t("update.askedOn", {
@@ -199,42 +206,50 @@ function InformationRequest({
   );
 }
 
-/** Step 1 of the application: where the PA lives, their state of qualifying license, their license, and details. When the state asked for more, it also shows what the state asked for. */
-function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
+/**
+ * The form for step 1 of the application: where the PA lives, their state of qualifying license,
+ * their license, and details about them. When the state has asked for more information, the form
+ * also shows the request, and takes a reply and a document.
+ */
+function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
   const { t } = useTranslation(["application", "address", "basic", "common"]);
   const router = useRouter();
-  const form = useForm<StartValues>({ defaultValues: defaults(loaded) });
-  const [error, setError] = useState<ErrorKey | null>(null);
+  const form = useForm<LicenseAndDetailsValues>({
+    defaultValues: initialFormValues(loaded),
+  });
+  const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
   const { application, profile, states } = loaded;
-  const live = states.filter((s) => s.is_live);
-  const draft = !application || application.status === "draft";
+  const liveStates = states.filter((state) => state.is_live);
+  const isDraft = !application || application.status === "draft";
   const { verified } = profile;
-  // A verified field that is still empty stays the PA's to fill in, as the API allows.
-  const fixedDateOfBirth =
+  // The PA cannot change a field a state has verified. The API still lets them fill in a verified
+  // field that is empty, so the form asks for it.
+  const dateOfBirthIsVerified =
     "date_of_birth" in verified && profile.date_of_birth != null;
-  const fixedNccpa =
+  const nccpaIsVerified =
     "nccpa_certification_number" in verified &&
     profile.nccpa_certification_number != null;
-  const fixedOtherNames = "other_names" in verified;
+  const otherNamesAreVerified = "other_names" in verified;
   const verifiedBy = (field: string) =>
     t("start.verifiedBy", {
       state: nameOfState(states, verified[field].state_code),
       date: formatDate(verified[field].verified_at),
     });
-  const asked = application?.status === "info_requested";
-  const reply = form.register("responseNote");
-  const [missing, setMissing] = useState<Fixable[]>([]);
-  const fix = (field: Fixable) =>
-    missing.includes(field) ? t(`fix.${field}`) : undefined;
+  const informationRequested = application?.status === "info_requested";
+  const responseNoteField = form.register("responseNote");
+  const [fieldsToFix, setFieldsToFix] = useState<FieldToFix[]>([]);
+  const fixMessage = (field: FieldToFix) =>
+    fieldsToFix.includes(field) ? t(`fix.${field}`) : undefined;
 
-  // The loader checked an application's state is listed; a new one has none yet.
-  const state = application
+  // `StartPage` already checked that the application's state is listed, so this does not throw.
+  // A PA who has not started an application has no state yet.
+  const stateName = application
     ? nameOfState(states, application.sql_state_code)
     : "";
 
-  async function save(values: StartValues) {
-    setError(null);
-    const other = {
+  async function saveAnswers(values: LicenseAndDetailsValues) {
+    setErrorKey(null);
+    const otherName = {
       first_name: blankToNull(values.otherFirstName),
       middle_name: blankToNull(values.otherMiddleName),
       last_name: blankToNull(values.otherLastName),
@@ -250,106 +265,117 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           postal_code: blankToNull(values.residenceZip),
           country_code: "US",
         },
-        ...(fixedDateOfBirth ? {} : { date_of_birth: values.dateOfBirth }),
-        ...(fixedNccpa ? {} : { nccpa_certification_number: values.nccpa }),
-        ...(fixedOtherNames
+        ...(dateOfBirthIsVerified ? {} : { date_of_birth: values.dateOfBirth }),
+        ...(nccpaIsVerified
+          ? {}
+          : { nccpa_certification_number: values.nccpa }),
+        ...(otherNamesAreVerified
           ? {}
           : {
               other_names: [
-                ...(other.last_name
-                  ? [{ ...other, last_name: other.last_name }]
+                ...(otherName.last_name
+                  ? [{ ...otherName, last_name: otherName.last_name }]
                   : []),
                 ...profile.other_names.slice(1),
               ],
             }),
       });
-      const current =
+      const savedApplication =
         application ?? (await startApplication(values.sqlStateCode as string));
-      const moved = draft && current.sql_state_code !== values.sqlStateCode;
-      await saveApplication(current.id, {
+      const stateChanged =
+        isDraft && savedApplication.sql_state_code !== values.sqlStateCode;
+      await saveApplication(savedApplication.id, {
         claimed_license_number: values.licenseNumber,
         claimed_license_expires_on: values.licenseExpires,
-        ...(moved ? { sql_state_code: values.sqlStateCode } : {}),
-        ...(asked ? { response_note: values.responseNote } : {}),
+        ...(stateChanged ? { sql_state_code: values.sqlStateCode } : {}),
+        ...(informationRequested ? { response_note: values.responseNote } : {}),
       });
       router.push("/application/statements");
-    } catch (e) {
+    } catch (error) {
       const notLive =
-        e instanceof ApplicationError && e.code === "STATE_NOT_LIVE";
-      setError(notLive ? "stateNotLive" : "save");
+        error instanceof ApplicationError && error.code === "STATE_NOT_LIVE";
+      setErrorKey(notLive ? "stateNotLive" : "save");
     }
   }
 
-  const submit = (event: FormEvent) => {
+  const validateThenSave = (event: FormEvent) => {
     event.preventDefault();
     const values = form.getValues();
-    const asks = REQUIRED.filter(
+    const fieldsRequiredNow = REQUIRED_FIELDS.filter(
       (field) =>
-        (field !== "sqlStateCode" || draft) &&
-        (field !== "dateOfBirth" || !fixedDateOfBirth) &&
-        (field !== "nccpa" || !fixedNccpa),
+        (field !== "sqlStateCode" || isDraft) &&
+        (field !== "dateOfBirth" || !dateOfBirthIsVerified) &&
+        (field !== "nccpa" || !nccpaIsVerified),
     );
-    const found: Fixable[] = asks.filter(
+    const emptyFields: FieldToFix[] = fieldsRequiredNow.filter(
       (field) => !String(values[field] ?? "").trim(),
     );
-    const otherName = [
+    const startedAnotherName = [
       values.otherFirstName,
       values.otherMiddleName,
       values.otherSuffix,
     ].some((part) => part.trim());
-    if (!fixedOtherNames && otherName && !values.otherLastName.trim()) {
-      found.push("otherLastName");
+    if (
+      !otherNamesAreVerified &&
+      startedAnotherName &&
+      !values.otherLastName.trim()
+    ) {
+      emptyFields.push("otherLastName");
     }
-    setMissing(ON_PAGE.filter((field) => found.includes(field)));
-    if (found.length === 0) void save(values);
+    setFieldsToFix(
+      FIELDS_IN_PAGE_ORDER.filter((field) => emptyFields.includes(field)),
+    );
+    if (emptyFields.length === 0) void saveAnswers(values);
   };
 
   return (
     <FormProvider {...form}>
-      <Form onSubmit={submit} large noValidate>
-        <PageHeading title={t(asked ? "update.title" : "start.title")} />
-        {missing.length > 0 && (
+      <Form onSubmit={validateThenSave} large noValidate>
+        <PageHeading
+          title={t(informationRequested ? "update.title" : "start.title")}
+        />
+        {fieldsToFix.length > 0 && (
           <ErrorSummary
             heading={t("fix.continue")}
-            items={missing.map((field) => ({
-              id: DATES[field] ?? field,
+            items={fieldsToFix.map((field) => ({
+              id: FIRST_INPUT_OF_DATE_FIELD[field] ?? field,
               message: t(`fix.${field}`),
             }))}
           />
         )}
-        {asked ? (
-          <InformationRequest application={application} state={state} />
+        {informationRequested ? (
+          <InformationRequest application={application} stateName={stateName} />
         ) : (
           <p className="usa-intro margin-top-0">{t("start.intro")}</p>
         )}
-        {error && (
+        {errorKey && (
           <AlertBanner type="error" heading={t("errors.heading")}>
-            {t(`errors.${error}`)}
+            {t(`errors.${errorKey}`)}
           </AlertBanner>
         )}
         <p className="text-base">{t("required")}</p>
-        {asked && (
+        {informationRequested && (
           <>
             <Label htmlFor="responseNote" hint={t("common:optionalText")}>
-              {t("update.reply", { state })}
+              {t("update.reply", { state: stateName })}
             </Label>
             <div className="usa-hint" id="responseNoteHint">
-              {t("update.replyHint", { state })}
+              {t("update.replyHint", { state: stateName })}
             </div>
             <Textarea
               id="responseNote"
               aria-describedby="responseNoteHint"
               maxLength={4000}
-              inputRef={reply.ref}
-              name={reply.name}
-              onChange={reply.onChange}
-              onBlur={reply.onBlur}
+              inputRef={responseNoteField.ref}
+              name={responseNoteField.name}
+              onChange={responseNoteField.onChange}
+              onBlur={responseNoteField.onBlur}
             />
             <FilePickerField
               id="document"
               label={t("update.upload")}
               kind="information_response"
-              hint={t("update.uploadHint", { state })}
+              hint={t("update.uploadHint", { state: stateName })}
               optional
             />
           </>
@@ -362,7 +388,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           <TextField
             id="residenceLine1"
             label={t("start.streetAddress")}
-            error={fix("residenceLine1")}
+            error={fixMessage("residenceLine1")}
           />
           <TextField
             id="residenceLine2"
@@ -372,34 +398,34 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           <TextField
             id="residenceCity"
             label={t("start.city")}
-            error={fix("residenceCity")}
+            error={fixMessage("residenceCity")}
           />
           <SelectField
             id="residenceRegion"
             label={t("address:fields.address.stateTitle")}
-            options={states.map((s) => [s.code, s.name])}
+            options={states.map((state) => [state.code, state.name])}
             required
-            error={fix("residenceRegion")}
+            error={fixMessage("residenceRegion")}
           />
           <TextField
             id="residenceZip"
             label={t("address:fields.address.zipTitle")}
-            error={fix("residenceZip")}
+            error={fixMessage("residenceZip")}
           />
         </Fieldset>
         <h2>{t("start.sqlHeading")}</h2>
-        {draft ? (
+        {isDraft ? (
           <SelectField
             id="sqlStateCode"
             label={t("start.state")}
             hint={t("start.stateHint")}
-            options={live.map((s) => [s.code, s.name])}
+            options={liveStates.map((state) => [state.code, state.name])}
             required
-            error={fix("sqlStateCode")}
+            error={fixMessage("sqlStateCode")}
           />
         ) : (
           <>
-            <p>{state}</p>
+            <p>{stateName}</p>
             <p>{t("update.anotherState")}</p>
           </>
         )}
@@ -407,15 +433,15 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
         <TextField
           id="licenseNumber"
           label={t("start.licenseNumber")}
-          error={fix("licenseNumber")}
+          error={fixMessage("licenseNumber")}
         />
         <DateQuestion
           id="licenseExpires"
           legend={t("start.licenseExpires")}
-          error={fix("licenseExpires")}
+          error={fixMessage("licenseExpires")}
         />
-        {fixedDateOfBirth ? (
-          <Fixed
+        {dateOfBirthIsVerified ? (
+          <VerifiedDetail
             label={t("start.dateOfBirth")}
             value={formatDate(String(profile.date_of_birth))}
             verifiedBy={verifiedBy("date_of_birth")}
@@ -424,17 +450,22 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           <DateQuestion
             id="dateOfBirth"
             legend={t("start.dateOfBirth")}
-            error={fix("dateOfBirth")}
+            error={fixMessage("dateOfBirth")}
           />
         )}
         <h2>{t("start.detailsHeading")}</h2>
-        {fixedOtherNames ? (
+        {otherNamesAreVerified ? (
           profile.other_names.length > 0 && (
-            <Fixed
+            <VerifiedDetail
               label={t("start.otherNames")}
               value={profile.other_names
-                .map((n) =>
-                  [n.first_name, n.middle_name, n.last_name, n.name_suffix]
+                .map((name) =>
+                  [
+                    name.first_name,
+                    name.middle_name,
+                    name.last_name,
+                    name.name_suffix,
+                  ]
                     .filter(Boolean)
                     .join(" "),
                 )
@@ -459,7 +490,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
               label={t("basic:fields.name.lastNameTitle")}
               optional
               showOptional={false}
-              error={fix("otherLastName")}
+              error={fixMessage("otherLastName")}
             />
             <TextField
               id="otherSuffix"
@@ -468,14 +499,18 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
             />
           </Fieldset>
         )}
-        {fixedNccpa ? (
-          <Fixed
+        {nccpaIsVerified ? (
+          <VerifiedDetail
             label={t("start.nccpa")}
             value={String(profile.nccpa_certification_number)}
             verifiedBy={verifiedBy("nccpa_certification_number")}
           />
         ) : (
-          <TextField id="nccpa" label={t("start.nccpa")} error={fix("nccpa")} />
+          <TextField
+            id="nccpa"
+            label={t("start.nccpa")}
+            error={fixMessage("nccpa")}
+          />
         )}
         <Button type="submit" className="margin-top-4">
           {t("start.continue")}
@@ -485,11 +520,11 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   );
 }
 
-/** Before step 1: how joining works, and what to have ready. */
+/** Shown before step 1: how applying works, and what to have ready. */
 function Intro({ onStart }: { onStart: () => void }) {
   const { t } = useTranslation("application");
   const steps = ["step1", "step2", "step3", "step4"] as const;
-  const ready = [
+  const thingsToHaveReady = [
     "readyResidence",
     "readyLicense",
     "readyBirth",
@@ -510,7 +545,7 @@ function Intro({ onStart }: { onStart: () => void }) {
       </ProcessList>
       <p className="text-bold">{t("intro.haveReady")}</p>
       <ul className="usa-list">
-        {ready.map((item) => (
+        {thingsToHaveReady.map((item) => (
           <li key={item}>{t(`intro.${item}`)}</li>
         ))}
       </ul>
@@ -521,38 +556,41 @@ function Intro({ onStart }: { onStart: () => void }) {
   );
 }
 
+/** Loads the PA's application, profile, and the states, then shows the introduction or step 1. A PA with nothing left to fill in is sent to the page for where their application stands. */
 function StartPage() {
   const { t } = useTranslation("application");
   const router = useRouter();
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loaded, setLoaded] = useState<ApplicationFormData | null>(null);
   const [failed, setFailed] = useState(false);
   const [started, setStarted] = useState(false);
 
   useEffect(() => {
-    let current = true;
+    let isLatestRequest = true;
     Promise.all([loadApplications(), loadProfile(), loadStates()])
       .then(async ([applications, profile, states]) => {
-        if (applications.some((a) => a.status === "eligible")) {
+        if (applications.some((each) => each.status === "eligible")) {
           router.replace("/dashboard");
           return;
         }
-        const application = openApplication(applications);
+        const application = findEditableApplication(applications);
         if (
           !application &&
-          applications.some((a) => a.status === "submitted")
+          applications.some((each) => each.status === "submitted")
         ) {
           router.replace("/application/received");
           return;
         }
+        // `nameOfState` throws for a state code that is not listed. Calling it here fails the
+        // load, so that showing the page later cannot throw.
         if (application) nameOfState(states, application.sql_state_code);
-        Object.values(profile.verified).forEach((v) =>
-          nameOfState(states, v.state_code),
+        Object.values(profile.verified).forEach((verification) =>
+          nameOfState(states, verification.state_code),
         );
         const [upload] =
           application?.status === "info_requested"
-            ? await loadUnattached()
+            ? await loadUnattachedDocuments()
             : [];
-        if (current) {
+        if (isLatestRequest) {
           setLoaded({
             application,
             profile,
@@ -562,10 +600,10 @@ function StartPage() {
         }
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (isLatestRequest) setFailed(true);
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
   }, [router]);
 

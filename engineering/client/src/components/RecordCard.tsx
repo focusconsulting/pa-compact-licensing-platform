@@ -11,18 +11,18 @@ export interface RecordCardProps {
   /** The card's name: the state the license or privilege is in. */
   heading: string;
   headingLevel: HeadingLevel;
-  /** The StatusTag, then its qualifier where there is one. */
+  /** The `StatusTag`, then any text that follows it, such as an expiry date. */
   status: ReactNode;
   /** Label and value pairs, in order; a pair with no value is left out. */
   fields: [label: string, value: ReactNode][];
   /** A line the state wrote, shown under the fields. */
   note?: ReactNode;
-  /** A CardActionMenu, for staff. */
+  /** A `CardActionMenu`, on cards shown to staff. */
   actions?: ReactNode;
   footer?: ReactNode;
 }
 
-/** The layout LicenseCard and PrivilegeCard share, after CompactConnect's cards. Render it in a `CardGroup`. */
+/** The layout `LicenseCard` and `PrivilegeCard` share, modelled on CompactConnect's cards. It must be inside a USWDS `CardGroup`. */
 export default function RecordCard({
   heading,
   headingLevel: Heading,

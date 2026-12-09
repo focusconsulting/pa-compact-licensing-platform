@@ -26,7 +26,7 @@ describe("user pool endpoint", () => {
     vi.unstubAllEnvs();
   });
 
-  it("calls the configured endpoint when one is set", async () => {
+  it("creates the user pool with NEXT_PUBLIC_COGNITO_ENDPOINT_URL when it is set", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "http://localhost:9229");
     const { signOut } = await import("./auth");
 
@@ -39,7 +39,7 @@ describe("user pool endpoint", () => {
     });
   });
 
-  it("leaves the endpoint to the SDK's Cognito default when unset", async () => {
+  it("creates the user pool with no endpoint, so the SDK calls Cognito itself, when the variable is empty", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "");
     const { signOut } = await import("./auth");
 

@@ -18,13 +18,19 @@ from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from licensing_api.context import ChangeContext, change_context
+from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode
-from licensing_api.permissions import COMMISSION_KEY, GRANTABLE, Permission, Role, require
+from licensing_api.permissions import (
+    COMMISSION_KEY,
+    GRANTABLE_PERMISSIONS,
+    Permission,
+    Role,
+    require,
+)
 from licensing_api.repo import user as users
 from licensing_api.repo.audit_log import write_audit_entry
-from licensing_api.repo.domain_event import EventType, emit
+from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.state import State
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
@@ -147,7 +153,7 @@ _RESET = (
 )
 
 Session = Annotated[AsyncSession, Depends(get_db_session)]
-Context = Annotated[ChangeContext, Depends(change_context)]
+Context = Annotated[ChangeContext, Depends(get_change_context)]
 StateAdmin = Annotated[User, require(Permission.ADMIN, state_param='state_code')]
 CompactAdmin = Annotated[User, require(Permission.COMPACT_ADMIN)]
 SystemAdmin = Annotated[User, require(Permission.SYSTEM_ADMIN)]
@@ -328,7 +334,7 @@ async def _create(
     )
     after = {'role': role.value, 'state_code': state_code, 'permissions': user.permissions}
     await write_audit_entry(session, ctx, 'user.created', user, after=after)
-    await emit(session, ctx, EventType.USER_INVITED, user)
+    await emit_event(session, ctx, EventType.USER_INVITED, user)
     await session.commit()
     return _out(user, key)
 
@@ -373,21 +379,21 @@ async def _resend_invite(
     if not user.is_active:
         raise AppError(409, ErrorCode.UserInactive, ['The account is deactivated'])
     await write_audit_entry(session, ctx, 'user.invite_resent', user)
-    await emit(session, ctx, EventType.USER_INVITED, user)
+    await emit_event(session, ctx, EventType.USER_INVITED, user)
     await session.commit()
     return _out(user, key)
 
 
 async def _reset_mfa(session: AsyncSession, ctx: ChangeContext, user: User, key: str) -> StaffOut:
     await write_audit_entry(session, ctx, 'user.mfa_reset', user)
-    await emit(session, ctx, EventType.USER_MFA_RESET, user)
+    await emit_event(session, ctx, EventType.USER_MFA_RESET, user)
     await session.commit()
     return _out(user, key)
 
 
 def _checked(role: Role, grants: list[Permission]) -> list[str]:
     """``grants`` sorted without repeats, or ``422`` when the role may not hold one of them."""
-    if refused := sorted(set(grants) - GRANTABLE[role]):
+    if refused := sorted(set(grants) - GRANTABLE_PERMISSIONS[role]):
         raise AppError(
             422,
             ErrorCode.ValidationError,

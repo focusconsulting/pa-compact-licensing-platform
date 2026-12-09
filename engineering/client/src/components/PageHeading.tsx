@@ -2,11 +2,10 @@ import { ReactNode } from "react";
 
 export interface PageHeadingProps {
   title: ReactNode;
-  /** The line under the heading, only where the wireframe draws one. */
   intro?: ReactNode;
 }
 
-/** The page's one `h1`, and its intro line when the design has one. */
+/** The page's one `h1`, and the line of text under it when there is one. */
 export default function PageHeading({ title, intro }: PageHeadingProps) {
   return (
     <>

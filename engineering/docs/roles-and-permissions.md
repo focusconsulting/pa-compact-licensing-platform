@@ -56,7 +56,7 @@ The [confidentiality tiers](data-model.md#confidentiality-tiers) map onto these:
 
 A `compact_admin` user who may reveal SSNs holds `{"*": ["read_ssn"]}`. `*` is the only key a Commission user holds, `read_ssn` is the only permission granted under it, and it gives no standing in any state. Only a `compact_admin` may hold it.
 
-A value that names no permission matches nothing, so a typo denies rather than allows. So does a permission the role may not be granted (`GRANTABLE`): staff are granted only `read_private`, `read_ssn`, `write`, and `admin` under state codes, and a `compact_admin` only `read_ssn` under `*`. A role's own permissions, such as `compact_admin`, are never granted. Grants are read on every request, so a change takes effect on the user's next request. The [staff routes](#staff-accounts) change them.
+A value that names no permission matches nothing, so a typo denies rather than allows. So does a permission the role may not be granted (`GRANTABLE_PERMISSIONS`): staff are granted only `read_private`, `read_ssn`, `write`, and `admin` under state codes, and a `compact_admin` only `read_ssn` under `*`. A role's own permissions, such as `compact_admin`, are never granted. Grants are read on every request, so a change takes effect on the user's next request. The [staff routes](#staff-accounts) change them.
 
 ## Staff accounts
 
@@ -69,7 +69,7 @@ Staff accounts are created and changed through the API; there is no screen for i
 | `/commission/users/reset-mfa` | `compact_admin`, `admin` | Any `state_staff`, `state_admin`, or `compact_admin` |
 | `/admin/staff` | `admin` | `compact_admin`, with grants under `*` |
 
-Under each prefix, `POST ''` creates an account, `PUT /permissions` replaces its grants there, `POST /deactivate` refuses its requests from then on, `POST /resend-invite` emails a new invitation to someone who has not yet signed in, for example because their temporary password expired, and `POST /reset-mfa` (not under `/admin/staff`) makes the person set up a new authenticator app at their next sign-in. A new account's grants, and any change to them, must be ones its role may hold (`GRANTABLE`).
+Under each prefix, `POST ''` creates an account, `PUT /permissions` replaces its grants there, `POST /deactivate` refuses its requests from then on, `POST /resend-invite` emails a new invitation to someone who has not yet signed in, for example because their temporary password expired, and `POST /reset-mfa` (not under `/admin/staff`) makes the person set up a new authenticator app at their next sign-in. A new account's grants, and any change to them, must be ones its role may hold (`GRANTABLE_PERMISSIONS`).
 
 Creating an account sends the person an invitation with a temporary password. Each change is written to `audit_log`, naming the caller, as `user.created`, `user.permissions_changed` (with the grants before and after), `user.deactivated`, `user.invite_resent`, or `user.mfa_reset`. A deactivated user can still sign in to Cognito, but every API request they make returns `403 USER_INACTIVE`.
 
@@ -137,7 +137,7 @@ caller: Annotated[User, require(Permission.WRITE, state_param='state_code')]
 ## Changing roles and permissions
 
 - **What a role may do:** edit `ROLE_PERMISSIONS` and the Roles table above.
-- **A new permission:** add it to `Permission`, describe it in the Permissions table above, and give it to a role in `ROLE_PERMISSIONS` or make it grantable in `GRANTABLE`.
-- **A new role:** a migration extending the `chk_users_role` constraint, a `Role` member, and entries in `ROLE_PERMISSIONS` and `GRANTABLE`.
+- **A new permission:** add it to `Permission`, describe it in the Permissions table above, and give it to a role in `ROLE_PERMISSIONS` or make it grantable in `GRANTABLE_PERMISSIONS`.
+- **A new role:** a migration extending the `chk_users_role` constraint, a `Role` member, and entries in `ROLE_PERMISSIONS` and `GRANTABLE_PERMISSIONS`.
 
 `tests/docs/test_roles_and_permissions_doc.py` fails when these tables and the code disagree, and `tests/test_permissions.py` when `require()` does not enforce a cell of the permission matrix. A change to a role or permission is a platform change and needs the technical lead's review.
