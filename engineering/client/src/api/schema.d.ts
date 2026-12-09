@@ -313,7 +313,7 @@ export interface paths {
     };
     /**
      * Ready Check
-     * @description Check the database and other services are ready to accept requests
+     * @description Check the database is ready to accept requests. Answers 503 when it is not.
      */
     get: operations["Ready_check_api_health_ready_get"];
     put?: never;
@@ -2584,6 +2584,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The database did not answer. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReadinessResponse"];
         };
       };
     };

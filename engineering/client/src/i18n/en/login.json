@@ -1,0 +1,40 @@
+{
+  "error": {
+    "heading": "Error",
+    "signInFailed": "Sign in failed",
+    "passwordsDoNotMatch": "Passwords do not match",
+    "passwordChangeFailed": "Password change failed",
+    "codeNotAccepted": "Code not accepted",
+    "timedOut": "Your sign-in timed out. Sign in again."
+  },
+  "startOver": "Start over",
+  "signIn": {
+    "heading": "Sign in",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…"
+  },
+  "newPassword": {
+    "heading": "Set a new password",
+    "intro": "You must set a new password before continuing.",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "submit": "Set password",
+    "submitting": "Saving…"
+  },
+  "authenticator": {
+    "setupHeading": "Set up your authenticator app",
+    "codeHeading": "Enter your authentication code",
+    "scan": "Scan this QR code with an authenticator app, such as Google Authenticator or Microsoft Authenticator.",
+    "qrCodeTitle": "QR code for your authenticator app",
+    "openPrompt": "On this device, ",
+    "openLink": "open it in your authenticator app",
+    "setupKeyPrompt": "; or enter this setup key:",
+    "enterSetupCode": "Then enter the 6-digit code the app shows.",
+    "enterCode": "Enter the 6-digit code from your authenticator app.",
+    "code": "Authentication code",
+    "submit": "Continue",
+    "submitting": "Checking…"
+  }
+}

@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -55,10 +55,18 @@ async def live() -> LivenessResponse:
 @router.get(
     path='/ready',
     name='Ready check',
-    description='Check the database and other services are ready to accept requests',
+    description='Check the database is ready to accept requests. Answers 503 when it is not.',
+    responses={503: {'model': ReadinessResponse, 'description': 'The database did not answer.'}},
 )
 async def ready(
     engine: Annotated[AsyncEngine, Depends(get_db_engine)],
+    response: Response,
 ) -> ReadinessResponse:
-    """Return whether the database answers a query."""
-    return ReadinessResponse(db=await check_postgres(engine))
+    """Return whether the database answers a query, with status 503 when it does not.
+
+    The load balancer sends requests only to a task whose check returns 200.
+    """
+    database_answered = await check_postgres(engine)
+    if not database_answered:
+        response.status_code = 503
+    return ReadinessResponse(db=database_answered)
