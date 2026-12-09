@@ -16,7 +16,7 @@ describe("Card component", () => {
     expect(card).toHaveClass("bg-white", "padding-4", "shadow-2", "radius-lg");
   });
 
-  it("appends custom className", () => {
+  it("adds a custom className to the default classes", () => {
     render(<Card className="custom-class">Content</Card>);
     const card = screen.getByText("Content");
     expect(card).toHaveClass("custom-class");

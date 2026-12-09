@@ -44,7 +44,7 @@ function sessionToState(
   };
 }
 
-/** Holds the signed-in user's session, restoring it on load, and exposes sign-in and sign-out. */
+/** Holds the signed-in user's session, restores it when the app loads, and gives its children the functions that sign in and out. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>({
     isLoading: true,
@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     email: null,
   });
 
-  // On mount, attempt to restore session from tokens stored by the Cognito SDK
+  // When the app first loads, restore the session the Cognito library stored in this browser, if any.
   useEffect(() => {
     getCurrentSession()
       .then((session) => {
@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState({ isLoading: false, idToken: null, email: null });
   }, []);
 
-  // Memoised so consumers re-render only when the auth state changes.
+  // Kept the same object between renders, so the components that use it re-render only when the session changes.
   const value = useMemo(
     () => ({ ...state, signIn, completeNewPassword, signOut }),
     [state, signIn, completeNewPassword, signOut],
@@ -106,9 +106,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-/** The current auth state and actions; must be used inside `AuthProvider`. */
+/** Returns the signed-in user's session and the functions that sign in and out. Throws when called outside `AuthProvider`. */
 export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-  return ctx;
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used within AuthProvider");
+  return context;
 }

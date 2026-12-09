@@ -48,7 +48,7 @@ export function TextField({
   const { t } = useTranslation("common");
   const register = useFormContext()?.register;
 
-  // TODO: forward input props instead of drilling
+  // TODO: pass any other input props straight to `TextInput`, instead of naming each one here.
   return (
     <>
       <Label

@@ -28,14 +28,14 @@ import {
   loadApplications,
   loadProfile,
   loadStates,
-  openApplication,
+  findEditableApplication,
   saveApplication,
   saveProfile,
   startApplication,
 } from "src/lib/application";
 import { formatDate } from "src/lib/dates";
 
-interface StartValues {
+interface LicenseAndDetailsValues {
   residenceLine1: string;
   residenceLine2: string;
   residenceCity: string;
@@ -54,7 +54,7 @@ interface StartValues {
 
 type ErrorKey = "load" | "save" | "stateNotLive" | "otherNameLastName";
 
-interface Loaded {
+interface ApplicationFormData {
   application?: Application;
   profile: Profile;
   states: State[];
@@ -62,8 +62,11 @@ interface Loaded {
 
 const blankToNull = (value: string) => value.trim() || null;
 
-function defaults({ application, profile }: Loaded): StartValues {
-  const [other] = profile.other_names;
+function initialFormValues({
+  application,
+  profile,
+}: ApplicationFormData): LicenseAndDetailsValues {
+  const [firstOtherName] = profile.other_names;
   return {
     residenceLine1: profile.residence?.line1 ?? "",
     residenceLine2: profile.residence?.line2 ?? "",
@@ -74,16 +77,16 @@ function defaults({ application, profile }: Loaded): StartValues {
     licenseNumber: application?.claimed_license_number ?? "",
     licenseExpires: application?.claimed_license_expires_on ?? null,
     dateOfBirth: profile.date_of_birth ?? null,
-    otherFirstName: other?.first_name ?? "",
-    otherMiddleName: other?.middle_name ?? "",
-    otherLastName: other?.last_name ?? "",
-    otherSuffix: other?.name_suffix ?? "",
+    otherFirstName: firstOtherName?.first_name ?? "",
+    otherMiddleName: firstOtherName?.middle_name ?? "",
+    otherLastName: firstOtherName?.last_name ?? "",
+    otherSuffix: firstOtherName?.name_suffix ?? "",
     nccpa: profile.nccpa_certification_number ?? "",
   };
 }
 
-/** A detail the state verified: shown, not editable. */
-function Fixed({ label, value }: { label: string; value: string }) {
+/** A detail a state has verified. It is shown as text, not as an input. */
+function VerifiedDetail({ label, value }: { label: string; value: string }) {
   return (
     <div className="margin-top-3">
       <p className="text-bold margin-bottom-05">{label}</p>
@@ -92,38 +95,44 @@ function Fixed({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Step 1 of the application: where the PA lives, their state of qualifying license, their license, and details. */
-function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
+/**
+ * The form for step 1 of the application: where the PA lives, their state of qualifying license,
+ * their license, and details about them.
+ */
+function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
   const { t } = useTranslation(["application", "address", "basic", "status"]);
   const router = useRouter();
-  const form = useForm<StartValues>({ defaultValues: defaults(loaded) });
-  const [error, setError] = useState<ErrorKey | null>(null);
+  const form = useForm<LicenseAndDetailsValues>({
+    defaultValues: initialFormValues(loaded),
+  });
+  const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
   const { application, profile, states } = loaded;
-  const live = states.filter((s) => s.is_live);
-  const draft = !application || application.status === "draft";
+  const liveStates = states.filter((state) => state.is_live);
+  const isDraft = !application || application.status === "draft";
   const verified = new Set(profile.verified_fields);
-  // A verified field that is still empty stays the PA's to fill in, as the API allows.
-  const fixedDateOfBirth =
+  // The PA cannot change a field a state has verified. The API still lets them fill in a verified
+  // field that is empty, so the form asks for it.
+  const dateOfBirthIsVerified =
     verified.has("date_of_birth") && profile.date_of_birth != null;
-  const fixedNccpa =
+  const nccpaIsVerified =
     verified.has("nccpa_certification_number") &&
     profile.nccpa_certification_number != null;
-  const fixedOtherNames = verified.has("other_names");
+  const otherNamesAreVerified = verified.has("other_names");
 
-  async function save(values: StartValues) {
-    setError(null);
-    const other = {
+  async function saveAnswers(values: LicenseAndDetailsValues) {
+    setErrorKey(null);
+    const otherName = {
       first_name: blankToNull(values.otherFirstName),
       middle_name: blankToNull(values.otherMiddleName),
       last_name: blankToNull(values.otherLastName),
       name_suffix: blankToNull(values.otherSuffix),
     };
     if (
-      !fixedOtherNames &&
-      !other.last_name &&
-      (other.first_name || other.middle_name || other.name_suffix)
+      !otherNamesAreVerified &&
+      !otherName.last_name &&
+      (otherName.first_name || otherName.middle_name || otherName.name_suffix)
     ) {
-      setError("otherNameLastName");
+      setErrorKey("otherNameLastName");
       return;
     }
     try {
@@ -136,38 +145,41 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           postal_code: blankToNull(values.residenceZip),
           country_code: "US",
         },
-        ...(fixedDateOfBirth ? {} : { date_of_birth: values.dateOfBirth }),
-        ...(fixedNccpa ? {} : { nccpa_certification_number: values.nccpa }),
-        ...(fixedOtherNames
+        ...(dateOfBirthIsVerified ? {} : { date_of_birth: values.dateOfBirth }),
+        ...(nccpaIsVerified
+          ? {}
+          : { nccpa_certification_number: values.nccpa }),
+        ...(otherNamesAreVerified
           ? {}
           : {
               other_names: [
-                ...(other.last_name
-                  ? [{ ...other, last_name: other.last_name }]
+                ...(otherName.last_name
+                  ? [{ ...otherName, last_name: otherName.last_name }]
                   : []),
                 ...profile.other_names.slice(1),
               ],
             }),
       });
-      const current =
+      const savedApplication =
         application ?? (await startApplication(values.sqlStateCode as string));
-      const moved = draft && current.sql_state_code !== values.sqlStateCode;
-      await saveApplication(current.id, {
+      const stateChanged =
+        isDraft && savedApplication.sql_state_code !== values.sqlStateCode;
+      await saveApplication(savedApplication.id, {
         claimed_license_number: values.licenseNumber,
         claimed_license_expires_on: values.licenseExpires,
-        ...(moved ? { sql_state_code: values.sqlStateCode } : {}),
+        ...(stateChanged ? { sql_state_code: values.sqlStateCode } : {}),
       });
       router.push("/application/statements");
-    } catch (e) {
+    } catch (error) {
       const notLive =
-        e instanceof ApplicationError && e.code === "STATE_NOT_LIVE";
-      setError(notLive ? "stateNotLive" : "save");
+        error instanceof ApplicationError && error.code === "STATE_NOT_LIVE";
+      setErrorKey(notLive ? "stateNotLive" : "save");
     }
   }
 
   return (
     <FormProvider {...form}>
-      <Form onSubmit={form.handleSubmit(save)} large>
+      <Form onSubmit={form.handleSubmit(saveAnswers)} large>
         <PageHeading title={t("start.title")} intro={t("start.intro")} />
         {application?.status === "info_requested" && (
           <AlertBanner
@@ -177,9 +189,9 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
             {application.request_note}
           </AlertBanner>
         )}
-        {error && (
+        {errorKey && (
           <AlertBanner type="error" heading={t("errors.heading")}>
-            {t(`errors.${error}`)}
+            {t(`errors.${errorKey}`)}
           </AlertBanner>
         )}
         <p className="text-base">{t("required")}</p>
@@ -204,7 +216,7 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           <SelectField
             id="residenceRegion"
             label={t("address:fields.address.stateTitle")}
-            options={states.map((s) => [s.code, s.name])}
+            options={states.map((state) => [state.code, state.name])}
             required
           />
           <TextField
@@ -212,14 +224,14 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
             label={t("address:fields.address.zipTitle")}
           />
         </Fieldset>
-        {draft && (
+        {isDraft && (
           <>
             <h2>{t("start.sqlHeading")}</h2>
             <SelectField
               id="sqlStateCode"
               label={t("start.state")}
               hint={t("start.stateHint")}
-              options={live.map((s) => [s.code, s.name])}
+              options={liveStates.map((state) => [state.code, state.name])}
               required
             />
           </>
@@ -229,8 +241,8 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
         <Fieldset legend={t("start.licenseExpires")} className="margin-top-3">
           <DateFields id="licenseExpires" name="" />
         </Fieldset>
-        {fixedDateOfBirth ? (
-          <Fixed
+        {dateOfBirthIsVerified ? (
+          <VerifiedDetail
             label={t("start.dateOfBirth")}
             value={formatDate(String(profile.date_of_birth))}
           />
@@ -240,13 +252,18 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
           </Fieldset>
         )}
         <h2>{t("start.detailsHeading")}</h2>
-        {fixedOtherNames ? (
+        {otherNamesAreVerified ? (
           profile.other_names.length > 0 && (
-            <Fixed
+            <VerifiedDetail
               label={t("start.otherNames")}
               value={profile.other_names
-                .map((n) =>
-                  [n.first_name, n.middle_name, n.last_name, n.name_suffix]
+                .map((name) =>
+                  [
+                    name.first_name,
+                    name.middle_name,
+                    name.last_name,
+                    name.name_suffix,
+                  ]
                     .filter(Boolean)
                     .join(" "),
                 )
@@ -278,8 +295,8 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
             />
           </Fieldset>
         )}
-        {fixedNccpa ? (
-          <Fixed
+        {nccpaIsVerified ? (
+          <VerifiedDetail
             label={t("start.nccpa")}
             value={String(profile.nccpa_certification_number)}
           />
@@ -294,11 +311,11 @@ function LicenseAndDetails({ loaded }: { loaded: Loaded }) {
   );
 }
 
-/** Before step 1: how joining works, and what to have ready. */
+/** Shown before step 1: how applying works, and what to have ready. */
 function Intro({ onStart }: { onStart: () => void }) {
   const { t } = useTranslation("application");
   const steps = ["step1", "step2", "step3", "step4"] as const;
-  const ready = [
+  const thingsToHaveReady = [
     "readyResidence",
     "readyLicense",
     "readyBirth",
@@ -319,7 +336,7 @@ function Intro({ onStart }: { onStart: () => void }) {
       </ProcessList>
       <p className="text-bold">{t("intro.haveReady")}</p>
       <ul className="usa-list">
-        {ready.map((item) => (
+        {thingsToHaveReady.map((item) => (
           <li key={item}>{t(`intro.${item}`)}</li>
         ))}
       </ul>
@@ -330,36 +347,37 @@ function Intro({ onStart }: { onStart: () => void }) {
   );
 }
 
+/** Loads the PA's application, profile, and the states, then shows the introduction or step 1. A PA with nothing left to fill in is sent to the page for where their application stands. */
 function StartPage() {
   const { t } = useTranslation("application");
   const router = useRouter();
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loaded, setLoaded] = useState<ApplicationFormData | null>(null);
   const [failed, setFailed] = useState(false);
   const [started, setStarted] = useState(false);
 
   useEffect(() => {
-    let current = true;
+    let isLatestRequest = true;
     Promise.all([loadApplications(), loadProfile(), loadStates()])
       .then(([applications, profile, states]) => {
-        if (applications.some((a) => a.status === "eligible")) {
+        if (applications.some((each) => each.status === "eligible")) {
           router.replace("/dashboard");
           return;
         }
-        const application = openApplication(applications);
+        const application = findEditableApplication(applications);
         if (
           !application &&
-          applications.some((a) => a.status === "submitted")
+          applications.some((each) => each.status === "submitted")
         ) {
           router.replace("/application/received");
           return;
         }
-        if (current) setLoaded({ application, profile, states });
+        if (isLatestRequest) setLoaded({ application, profile, states });
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (isLatestRequest) setFailed(true);
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
   }, [router]);
 

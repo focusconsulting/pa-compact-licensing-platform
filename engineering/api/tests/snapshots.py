@@ -1,4 +1,7 @@
-"""Snapshot files: rendered output a reviewer reads in the diff. ``UPDATE_SNAPSHOTS=1 just test`` rewrites them."""
+"""Snapshot files: text the code produces, such as a rendered email, saved in ``tests/snapshots/`` so that a change to it shows in the diff.
+
+``UPDATE_SNAPSHOTS=1 just test`` rewrites the files.
+"""
 
 import os
 from pathlib import Path

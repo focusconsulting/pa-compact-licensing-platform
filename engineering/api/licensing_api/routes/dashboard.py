@@ -1,7 +1,7 @@
-"""The PA's dashboard: their license, applications, privileges, and what they can do next.
+"""The route for the PA's dashboard: their license, applications, privileges, and what they can do next.
 
-Every timeline is read from history rows, never from events, and every status is the one the
-database stores or computes on read.
+Every timeline is read from the history tables, never from events. Every status is either
+the one stored on the record or the one the database's status views work out.
 """
 
 from __future__ import annotations
@@ -20,13 +20,13 @@ from sqlmodel import col, select
 from licensing_api.days import (
     add_days,
     compact_date_at,
-    compact_today,
     days_between,
-    reference_time_zone,
+    get_compact_today,
+    get_reference_time_zone,
 )
 from licensing_api.dependencies import get_db_session
 from licensing_api.permissions import Permission, require
-from licensing_api.practitioners import own_practitioner_id
+from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
 from licensing_api.repo.history import ParticipationApplicationHistory, PrivilegeHistory
 from licensing_api.repo.participation_application import (
@@ -131,19 +131,19 @@ class PrivilegeSummary(BaseModel):
     history: list[PrivilegeEvent]
 
 
-_AT = datetime.fromisoformat('2026-10-14T15:00:00Z')
+_EXAMPLE_OPENED_AT = datetime.fromisoformat('2026-10-14T15:00:00Z')
 _EXAMPLE_APPLICATION = ApplicationSummary(
     id=UUID('3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36'),
     kind=ApplicationKind.INITIAL,
     status=ApplicationStatus.SUBMITTED,
     sql_state_code='KS',
     claimed_license_number='PA-000123',
-    opened_at=_AT,
+    opened_at=_EXAMPLE_OPENED_AT,
     decided_at=None,
     withdrawn_at=None,
     denial_reason=None,
     denial_reason_detail=None,
-    timeline=[ApplicationEvent(status=ApplicationStatus.SUBMITTED, at=_AT)],
+    timeline=[ApplicationEvent(status=ApplicationStatus.SUBMITTED, at=_EXAMPLE_OPENED_AT)],
 )
 _EXAMPLE_ACTION = Action(
     kind=ActionKind.APPLY_FOR_PRIVILEGES,
@@ -179,8 +179,8 @@ async def get_my_dashboard(
     caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[Dashboard]:
-    """One read of the PA's records; nothing is cached."""
-    practitioner_id = await own_practitioner_id(session, caller)
+    """Return everything the caller's dashboard shows. Each request reads the PA's records again; nothing is cached."""
+    practitioner_id = await get_own_practitioner_id(session, caller)
     applications = list(
         (
             await session.scalars(
@@ -196,16 +196,21 @@ async def get_my_dashboard(
     barred = await session.get(CompactEligibility, practitioner_id)
     return Data(
         data=Dashboard(
-            qualifying_license=await _license(session, applications),
-            applications=[await _application(session, a) for a in applications],
-            privileges=await _privileges(session, practitioner_id),
-            primary_action=_primary_action(applications, barred is not None and barred.is_barred),
+            qualifying_license=await _get_qualifying_license_summary(session, applications),
+            applications=[await _build_application_summary(session, a) for a in applications],
+            privileges=await _get_privilege_summaries(session, practitioner_id),
+            primary_action=_decide_primary_action(
+                applications, barred is not None and barred.is_barred
+            ),
         )
     )
 
 
-def _primary_action(applications: list[ParticipationApplication], barred: bool) -> Action:
-    """Apply for privileges once eligible, or once an application could make the PA eligible; else apply to participate.
+def _decide_primary_action(applications: list[ParticipationApplication], barred: bool) -> Action:
+    """Decide the one action the dashboard offers next, and whether the PA may take it yet.
+
+    The action is to apply for privileges once the PA is eligible, or has an application that
+    could make them eligible. Otherwise it is to apply to participate.
 
     A pending change of state of qualifying license does not block privileges: the PA stays
     eligible through their current state until the new one decides (Rule 3 §3.6). A barred PA
@@ -231,10 +236,14 @@ def _primary_action(applications: list[ParticipationApplication], barred: bool) 
     return Action(kind=ActionKind.APPLY_FOR_PRIVILEGES, available=not reasons, reasons=reasons)
 
 
-async def _license(
+async def _get_qualifying_license_summary(
     session: AsyncSession, applications: list[ParticipationApplication]
 ) -> QualifyingLicenseSummary | None:
-    """The license linked to the current eligible application, or else to the newest one that has one."""
+    """Return a summary of the PA's qualifying license, or None when no application is linked to one.
+
+    The license is the one linked to the eligible application, or else to the newest
+    application that has one.
+    """
     linked = sorted(
         (a for a in applications if a.qualifying_license_id is not None),
         key=lambda a: a.status != ApplicationStatus.ELIGIBLE,
@@ -263,9 +272,10 @@ async def _license(
     )
 
 
-async def _application(
+async def _build_application_summary(
     session: AsyncSession, application: ParticipationApplication
 ) -> ApplicationSummary:
+    """Build the dashboard's summary of one application, with its timeline read from the application's history."""
     rows = (
         await session.scalars(
             select(ParticipationApplicationHistory)
@@ -279,7 +289,7 @@ async def _application(
     # A step can carry its own date, such as the day the state reviewed the application. The
     # timeline shows that date rather than when the step was recorded.
     timeline = [
-        _application_event(row.effective_at or row.changed_at, row.updated or {}) for row in rows
+        _build_timeline_event(row.effective_at or row.changed_at, row.updated or {}) for row in rows
     ]
     denial = (
         await session.get(RefDenialReason, application.denial_reason_code)
@@ -301,8 +311,8 @@ async def _application(
     )
 
 
-def _application_event(at: datetime, updated: dict[str, Any]) -> ApplicationEvent | None:
-    """A history row that changed the status is a step; one that changed only other fields is not."""
+def _build_timeline_event(at: datetime, updated: dict[str, Any]) -> ApplicationEvent | None:
+    """Return the timeline step for a history row that changed the status, or None for a row that changed only other fields."""
     if 'status' not in updated:
         return None
     status = ApplicationStatus(updated['status'])
@@ -310,9 +320,12 @@ def _application_event(at: datetime, updated: dict[str, Any]) -> ApplicationEven
     return ApplicationEvent(status=status, at=at, note=note)
 
 
-async def _privileges(session: AsyncSession, practitioner_id: int) -> list[PrivilegeSummary]:
-    today = await compact_today(session)
-    time_zone = await reference_time_zone(session)
+async def _get_privilege_summaries(
+    session: AsyncSession, practitioner_id: int
+) -> list[PrivilegeSummary]:
+    """Return the dashboard's summary of each of the practitioner's privileges, newest first."""
+    today = await get_compact_today(session)
+    time_zone = await get_reference_time_zone(session)
     rows = (
         await session.execute(
             select(Privilege, PrivilegeStatus.status)
@@ -334,19 +347,24 @@ async def _privileges(session: AsyncSession, practitioner_id: int) -> list[Privi
                 issued_at=privilege.issued_at,
                 expires_on=privilege.expires_on,
                 expires_in_days=days_between(today, privilege.expires_on) if running else None,
-                history=await _privilege_history(session, privilege, today, time_zone),
+                history=await _build_privilege_history(session, privilege, today, time_zone),
             )
         )
     return summaries
 
 
-async def _privilege_history(
+async def _build_privilege_history(
     session: AsyncSession, privilege: Privilege, today: date, time_zone: ZoneInfo
 ) -> list[PrivilegeEvent]:
-    """Each day the privilege's status changed, by the precedence ``v_privilege_status`` uses.
+    """Return each day the privilege's status changed, and what it changed to, from the day it was issued until today.
 
-    The status comes from more than its history rows: an adverse action against the privilege
-    encumbers it while in force, and expiry is a date passing, which writes no row.
+    When more than one status could apply on a day, the one shown is chosen in the same order
+    as ``v_privilege_status``, the database view that works out a privilege's status today:
+    inactive, then expired, then encumbered, then active.
+
+    The status comes from more than the privilege's history rows: an adverse action against
+    the privilege encumbers it while the action is in force, and a privilege expires when a
+    date passes, which writes no row.
     """
     deactivations: list[tuple[date, str, str | None]] = [
         (

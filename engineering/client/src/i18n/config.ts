@@ -11,11 +11,12 @@ import application from "./en/application.json";
 import verify from "./en/verify.json";
 import home from "./en/home.json";
 
+/** The translation file a key is looked up in when it names no file. */
 export const defaultNS = "common";
 
-// Resources are bundled, so init completes synchronously and needs no loading state.
+// The translations are imported above, not fetched, so they are ready as soon as `init` returns.
 void i18next.use(initReactI18next).init({
-  lng: "en", // if you're using a language detector, do not define the lng option
+  lng: "en",
   resources: {
     en: {
       common,
@@ -31,11 +32,12 @@ void i18next.use(initReactI18next).init({
     },
   },
   defaultNS,
-  // React escapes what it renders; escaping here too shows "Kansas&#39;".
+  // React already escapes the text it renders. Escaping it here as well would show "Kansas&#39;".
   interpolation: { escapeValue: false },
 });
 
-// "Kansas'" and "Oklahoma's": a name that ends in s takes only the apostrophe. Use as {{state, possessive}}.
+// Adds a `possessive` format for translations, used as {{state, possessive}}. It gives
+// "Oklahoma's", and "Kansas'" for a name that ends in s.
 i18next.services.formatter?.add("possessive", (value: string) =>
   value.endsWith("s") ? `${value}'` : `${value}'s`,
 );

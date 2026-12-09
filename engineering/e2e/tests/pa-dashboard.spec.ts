@@ -26,7 +26,7 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
-  test("A withdrawn application says when", async ({ page, expectAccessible }) => {
+  test("A withdrawn application says when it was withdrawn", async ({ page, expectAccessible }) => {
     await signIn(page, demoPa("wren.withdrawn"));
 
     const main = page.getByRole("main");
@@ -47,7 +47,7 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
-  test("A barred PA is told why they can't apply, not sent to apply", async ({
+  test("A PA who is barred from applying is told they can't apply yet, and stays on the dashboard", async ({
     page,
     expectAccessible,
   }) => {
@@ -58,7 +58,7 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
-  test("A PA with a draft goes back to their application", async ({ page }) => {
+  test("A PA with a draft application is sent to it on signing in", async ({ page }) => {
     await signIn(page, demoPa("dana.draft"));
 
     await expect(page).toHaveURL(/\/application$/);

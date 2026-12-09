@@ -30,22 +30,25 @@ TEST_SETTINGS = Settings(
 )
 
 _TEST_CLIENT_ID = 'test-client-id'
-_MAILDEV = f'http://localhost:{os.environ.get("MAILDEV_UI_PORT", "1080")}'
-_TEST_KID = 'test-key-1'
+_MAILDEV_URL = f'http://localhost:{os.environ.get("MAILDEV_UI_PORT", "1080")}'
+_TEST_SIGNING_KEY_ID = 'test-key-1'
 
 
 def _int_to_base64url(n: int) -> str:
+    """Encode a number the way a JWKS document writes the parts of an RSA public key."""
     length = (n.bit_length() + 7) // 8
     return base64.urlsafe_b64encode(n.to_bytes(length, 'big')).rstrip(b'=').decode()
 
 
 @pytest.fixture(scope='module')
 def _private_key():
+    """The RSA private key that signs the test tokens ``auth_header`` builds."""
     return rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
 @pytest.fixture(scope='module')
 def jwks(_private_key):
+    """The public half of the test signing key, in the JSON form Cognito publishes its keys in (a JWKS document)."""
     pub = _private_key.public_key().public_numbers()
     return {
         'keys': [
@@ -53,7 +56,7 @@ def jwks(_private_key):
                 'kty': 'RSA',
                 'use': 'sig',
                 'alg': 'RS256',
-                'kid': _TEST_KID,
+                'kid': _TEST_SIGNING_KEY_ID,
                 'n': _int_to_base64url(pub.n),
                 'e': _int_to_base64url(pub.e),
             }
@@ -63,6 +66,7 @@ def jwks(_private_key):
 
 @pytest.fixture(scope='module')
 def client(jwks):
+    """A test client for the app, which uses ``TEST_SETTINGS`` and checks tokens against the test signing key."""
     # dependency_overrides replaces the stored function reference FastAPI holds
     # inside Depends(get_settings), which patch() on the module name cannot reach.
     app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
@@ -102,7 +106,7 @@ _JOB_TABLES = ('job_runs',)
 
 @pytest.fixture
 async def committed_sessions(client) -> AsyncGenerator[async_sessionmaker[AsyncSession]]:
-    """Sessions that really commit, for code that opens its own transactions, such as the dispatcher.
+    """A session factory whose sessions really commit, for code that opens its own transactions, such as the Worker's ``dispatch_events``.
 
     Every Worker-table and job-table row the test leaves is deleted afterwards.
     A test that commits rows to any other table must delete them itself.
@@ -130,7 +134,7 @@ async def committed_sessions(client) -> AsyncGenerator[async_sessionmaker[AsyncS
 
 @pytest.fixture
 def rolled_back_sessions(db_session) -> async_sessionmaker[AsyncSession]:
-    """Sessions for code that opens its own transactions, inside ``db_session``'s rolled-back one.
+    """A session factory for code that opens its own transactions, whose sessions all run inside ``db_session``'s transaction and are rolled back with it.
 
     Use instead of ``committed_sessions`` when the code writes history, which is append-only
     and so could not be cleaned up. Every session shares one connection, so row locks never
@@ -151,7 +155,7 @@ def route_db_session(client) -> Generator[AsyncSession]:
     still rolled back. The test fails if a route commits a change without an event.
     """
 
-    async def _open() -> tuple[AsyncConnection, AsyncTransaction, AsyncSession]:
+    async def _open_session() -> tuple[AsyncConnection, AsyncTransaction, AsyncSession]:
         connection = await app.state.db_engine.connect()
         transaction = await connection.begin()
         session = AsyncSession(
@@ -159,7 +163,7 @@ def route_db_session(client) -> Generator[AsyncSession]:
         )
         return connection, transaction, session
 
-    connection, transaction, session = client.portal.call(_open)
+    connection, transaction, session = client.portal.call(_open_session)
     guard = RecordGuard(session)
 
     async def _session_override() -> AsyncGenerator[AsyncSession]:
@@ -171,20 +175,23 @@ def route_db_session(client) -> Generator[AsyncSession]:
     finally:
         app.dependency_overrides.pop(get_db_session, None)
 
-        async def _close() -> None:
+        async def _close_session() -> None:
             await session.close()
             await transaction.rollback()
             await connection.close()
 
-        client.portal.call(_close)
+        client.portal.call(_close_session)
     assert not guard.violations, guard.violations
 
 
 @pytest.fixture(scope='module')
-def auth_header(_private_key) -> Callable[[str], dict]:
-    """Returns a helper that builds a signed Authorization Bearer header for the given email."""
+def auth_header(_private_key) -> Callable[..., dict]:
+    """Return a function that builds an ``Authorization: Bearer`` header holding a signed ID token for the given email.
 
-    def _make(email: str) -> dict:
+    Keyword arguments to the function replace or add claims.
+    """
+
+    def _build_auth_header(email: str, **claims: object) -> dict:
         token = jwt.encode(
             {
                 'sub': str(uuid.uuid5(uuid.NAMESPACE_URL, email)),
@@ -192,29 +199,30 @@ def auth_header(_private_key) -> Callable[[str], dict]:
                 'token_use': 'id',
                 'email_verified': True,
                 'aud': _TEST_CLIENT_ID,
+                **claims,
             },
             _private_key,
             algorithm='RS256',
-            headers={'kid': _TEST_KID},
+            headers={'kid': _TEST_SIGNING_KEY_ID},
         )
         return {'Authorization': f'Bearer {token}'}
 
-    return _make
+    return _build_auth_header
 
 
 @pytest.fixture(scope='session')
 def storage() -> Storage:
-    """The documents bucket in RustFS."""
+    """The documents bucket in RustFS, the local S3-compatible storage service."""
     return create_storage(TEST_SETTINGS)
 
 
 @pytest.fixture
 def maildev() -> Generator[httpx.Client]:
-    """maildev's REST API, emptied before the test."""
-    with httpx.Client(base_url=_MAILDEV) as client:
+    """An HTTP client for the REST API of maildev, the local mail server, with every email deleted before the test."""
+    with httpx.Client(base_url=_MAILDEV_URL) as client:
         client.delete('/email/all').raise_for_status()
         yield client
 
 
-def received_emails(maildev: httpx.Client) -> list[dict]:
+def get_received_emails(maildev: httpx.Client) -> list[dict]:
     return maildev.get('/email').raise_for_status().json()

@@ -18,7 +18,7 @@ test("A PA applies to join, signs the statements, and sees their application und
     await page.getByRole("button", { name: "Start your application" }).click();
   });
 
-  await test.step("Step 1 keeps their profile, and asks for their state and license", async () => {
+  await test.step("Step 1 shows the address already on their profile, and asks for their state and license", async () => {
     await expect(page.getByRole("textbox", { name: /Address Line 1/ })).toHaveValue(
       "100 Sample Street",
     );

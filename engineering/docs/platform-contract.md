@@ -9,12 +9,12 @@ This page is not for business logic. How an application, privilege request, or p
 A write validates, then changes its rows, writes a history row and an event, and commits once (constitution Principle VI). Nothing sends email or cascades inside the request: handlers do that later.
 
 ```python
-before = history.snapshot(license)
+before = history.snapshot_entity(license)
 license.state_reported_status = body.status
 license.updated_by = ctx.user_id
 await history.write_history(session, ctx, license, before=before)
-await emit(session, ctx, EventType.QUALIFYING_LICENSE_STATUS_CHANGED, license,
-           {'qualifying_license_id': license.id})
+await emit_event(session, ctx, EventType.QUALIFYING_LICENSE_STATUS_CHANGED, license,
+                 {'qualifying_license_id': license.id})
 await session.commit()
 ```
 
@@ -31,9 +31,9 @@ await audit_log.write_audit_entry(session, ctx, 'ssn.revealed', practitioner, re
 | Name | Use |
 |---|---|
 | `ChangeContext(user_id, request_id)` | Passed to every write helper; `user_id` goes into audit columns, history, events, and the audit log |
-| `current_user` | FastAPI dependency: the active user the token belongs to, linked by email on first sign-in. Runs once per request |
-| `change_context` | FastAPI dependency: the caller's context for this request |
-| `system_context(session, request_id=None)` | The Worker's and jobs' context, as the system user |
+| `get_current_user` | FastAPI dependency: the active user the token belongs to, linked by email on first sign-in. Runs once per request |
+| `get_change_context` | FastAPI dependency: the caller's context for this request |
+| `get_system_context(session, request_id=None)` | The Worker's and jobs' context, as the system user |
 
 Request IDs come from `RequestIdMiddleware`: the caller's `X-Request-ID` when it is a short token, otherwise a new one, returned on every response.
 
@@ -41,17 +41,17 @@ Request IDs come from `RequestIdMiddleware`: the caller's `X-Request-ID` when it
 
 | Function | Module | Contract |
 |---|---|---|
-| `emit(session, ctx, event_type, aggregate, payload=None) -> DomainEvent` | `repo/domain_event.py` | Raises `OutsideTransactionError` with no open transaction. Payload values are IDs, codes, and dates, never PII. `EventType` lists every event the system emits |
-| `history.snapshot(entity) -> dict` | `repo/history.py` | Take before changing the entity |
+| `emit_event(session, ctx, event_type, aggregate, payload=None) -> DomainEvent` | `repo/domain_event.py` | Raises `OutsideTransactionError` with no open transaction. Payload values are IDs, codes, and dates, never PII. `EventType` lists every event the system emits |
+| `history.snapshot_entity(entity) -> dict` | `repo/history.py` | Take before changing the entity |
 | `history.write_history(session, ctx, entity, *, before, effective_at=None) -> HistoryRecord \| None` | `repo/history.py` | `before=None` for a new row. Writes nothing when nothing changed. Raises `ValueError` for a model with no history table |
 | `audit_log.write_audit_entry(session, ctx, action, entity, *, before=None, after=None, reason=None) -> AuditLogEntry` | `repo/audit_log.py` | Reads of private data and security events only. `action` is `<entity>.<verb>`. `before`/`after` are for security events on rows with no history, such as a permission change. Never pass an SSN or an expunged value |
 | `handler(name, *event_types)` | `events.py` | Decorator returning a frozen `Handler`; `name` is `<owning module>.<what it does>` and never changes while its deliveries exist |
 | `HandlerRegistry(handlers)` | `events.py` | Built by the Worker from a constant tuple; rejects duplicate names |
 | `deactivate_privileges(session, ctx, *, practitioner_id, reason, effective_at, note=None, remote_state_code=None) -> list[Privilege]` | `repo/cascade.py` | Deactivates every active privilege of the practitioner, or only those in one remote state, in the caller's transaction: status, reason, `deactivated_at` (`effective_at`), note, one history row and one `privilege.deactivated` event each. Already inactive privileges keep their first reason |
 | `dispatch_events(session_factory, registry, *, batch_size=100) -> int` | `worker.py` | Fans new events out to a delivery per registered handler, then runs up to `batch_size` due deliveries, each in its own transaction ([ADR-0012](../adrs/0012-outbox-dispatcher.md)). Returns the number attempted. Tests drain the outbox by calling it |
-| `notify(session, ctx, *, template, recipient_email, recipient_user_id=None, context, idempotency_key) -> Notification` | `repo/notification.py` | Queues one email as a `pending` row; the Worker sends it. A repeated key queues nothing and returns the first row. Called from handlers, not routes. Copies the address at call time |
+| `queue_notification(session, ctx, *, template, recipient_email, recipient_user_id=None, context, idempotency_key) -> Notification` | `repo/notification.py` | Queues one email as a `pending` row; the Worker sends it. A repeated key queues nothing and returns the first row. Called from handlers, not routes. Copies the address at call time |
 
-A handler is `async def run(session, ctx, event) -> None`. The Worker's `dispatch_events` calls it with the system context and the event's request ID, inside a savepoint of a transaction it commits ([ADR-0012](../adrs/0012-outbox-dispatcher.md)): a handler never commits, and when it raises, its writes are rolled back and the delivery is retried, then dead-lettered after five attempts. A query that runs longer than 60 seconds is cancelled and counts as a failure. It must be safe to run twice for the same event, and it must cope with events out of order ([below](#handlers-and-event-order)). A handler that emails queues through `notifications.recipients.queue`, which keys each email `<event_id>:<template>:<address>`, so a retry sends once and one event can email several people.
+A handler is `async def run(session, ctx, event) -> None`. The Worker's `dispatch_events` calls it with the system context and the event's request ID, inside a savepoint of a transaction it commits ([ADR-0012](../adrs/0012-outbox-dispatcher.md)): a handler never commits, and when it raises, its writes are rolled back and the delivery is retried, then dead-lettered after five attempts. A query that runs longer than 60 seconds is cancelled and counts as a failure. It must be safe to run twice for the same event, and it must cope with events out of order ([below](#handlers-and-event-order)). A handler that emails queues through `notifications.recipients.queue_email_to_recipients`, which keys each email `<event_id>:<template>:<address>`, so a retry sends once and one event can email several people.
 
 #### Handlers and event order
 
@@ -111,19 +111,19 @@ async def list_applications(
 ) -> Paged[ApplicationOut]:
     rows, total = await paginate(session, applications_in_state(state_code), query,
                                  {'submitted_at': col(...), 'status': col(...)}, tiebreaker=col(...id))
-    return Paged(data=[ApplicationOut.model_validate(r) for r in rows], page=query.page_of(total))
+    return Paged(data=[ApplicationOut.model_validate(r) for r in rows], page=query.build_page(total))
 ```
 
 | Name | Contract |
 |---|---|
-| `require(permission=None, *, state_param=None)` | Yields the caller's `User` (from `current_user`). The caller passes when they hold `permission` through their role or as a grant in the route's state: the `state_param` path state, or their own. With no `permission`, any active user passes. Unknown user `403 USER_NOT_FOUND`, inactive `403 USER_INACTIVE`, missing permission `403 FORBIDDEN` |
+| `require(permission=None, *, state_param=None)` | Yields the caller's `User` (from `get_current_user`). The caller passes when they hold `permission` through their role or as a grant in the route's state: the `state_param` path state, or their own. With no `permission`, any active user passes. Unknown user `403 USER_NOT_FOUND`, inactive `403 USER_INACTIVE`, missing permission `403 FORBIDDEN` |
 | `public()` | For a route anyone may call, signed in or not; use in `dependencies=[...]` |
 | `Permission` | What a route asks for. `manage_own_record`, `read_general`, `compact_admin`, `system_admin` come from a role; `read_private`, `read_ssn`, `write`, `admin` are granted per state in `users.permissions` (the Commission roles also hold `read_private` everywhere) |
 | `ROLE_PERMISSIONS` | Each role's permissions. A role is never checked directly: change what a role may do here, not in routes |
 
 `require` decides who may call a route, not which rows they see: a record outside the caller's scope is filtered by the route's query and returns `404` (constitution Principle II). Which role reaches which route family is the [permission matrix](roles-and-permissions.md#permission-matrix).
 
-A route that needs two permissions, such as the Commission SSN reveal, declares the namespace's permission on its router and the second on the route. A route that returns private fields only to some callers decides it with `held_permissions(caller, st)`, not with a second route.
+A route that needs two permissions, such as the Commission SSN reveal, declares the namespace's permission on its router and the second on the route. A route that returns private fields only to some callers decides it with `get_held_permissions(caller, st)`, not with a second route.
 
 ### Relationships
 
@@ -157,8 +157,8 @@ Every `/api` route outside `/api/health` returns `Data`, `Paged`, or no body; `t
 
 | Function | Contract |
 |---|---|
-| `compact_today(session) -> date` | Today in the reference time zone, from the same SQL function the status views use |
-| `reference_time_zone(session) -> ZoneInfo` | `compact_settings.time_zone` |
+| `get_compact_today(session) -> date` | Today in the reference time zone, from the same SQL function the status views use |
+| `get_reference_time_zone(session) -> ZoneInfo` | `compact_settings.time_zone` |
 | `compact_date_at(instant, time_zone) -> date` | The day an aware instant falls on; a naive datetime is a `ValueError` |
 | `add_days(day, days)`, `days_between(start, end)` | Calendar days; `days_between` is 0 for the same day |
 | `is_business_day(day)`, `add_business_days(day, days)` | Counting starts the day after `day`, which need not be a business day |
@@ -173,15 +173,15 @@ Implemented: `deactivate_privileges` and `dispatch_events` are in [Helpers](#hel
 
 ### `.4` API rules, client generation, demo seed
 
-Builds on `require`, `public`, `route_access`, `Data`, `Paged`, `page_query`, and `paginate`. Adds the persona routers (`/me`, `/public`, `/states/{state_code}`, `/commission`, `/admin`), a test that every route returns `Data`, `Paged`, or no body, the OpenAPI drift check, the generated client, the Prism mock, `just seed demo`, and moves `/me` to `Data`.
+Builds on `require`, `public`, `get_route_access`, `Data`, `Paged`, `page_query`, and `paginate`. Adds the persona routers (`/me`, `/public`, `/states/{state_code}`, `/commission`, `/admin`), a test that every route returns `Data`, `Paged`, or no body, the OpenAPI drift check, the generated client, the Prism mock, `just seed demo`, and moves `/me` to `Data`.
 
 ### `.5` worker and notifications
 
-Builds on `handler`, `HandlerRegistry`, `system_context`, `notify`, and `.3`'s `dispatch_events`.
+Builds on `handler`, `HandlerRegistry`, `get_system_context`, `queue_notification`, and `.3`'s `dispatch_events`.
 
 ```python
 # licensing_api/notifications/sender.py
-async def send_pending(
+async def send_pending_notifications(
     session_factory: async_sessionmaker[AsyncSession], settings: Settings, *, batch_size: int = 100,
 ) -> int:
     """Claim pending notifications with FOR UPDATE SKIP LOCKED, render each template, send it over
@@ -189,7 +189,7 @@ async def send_pending(
     Returns the number sent."""
 ```
 
-Implemented: the Worker process runs `dispatch_events` then `send_pending` until SIGTERM (`just worker`), and `python -m licensing_api.jobs run <name>` runs a scheduled job (`just job <name>`). Templates are Jinja files rendered with a test-system banner outside PROD, sent over SMTP with the standard library ([ADR-0014](../adrs/0014-email-templates-and-smtp.md)). [Notifications](notifications.md) lists which event emails whom; `tests/test_event_catalogue.py` fails an event type with no handler, named owner, or test.
+Implemented: the Worker process runs `dispatch_events` then `send_pending_notifications` until SIGTERM (`just worker`), and `python -m licensing_api.jobs run <name>` runs a scheduled job (`just job <name>`). Templates are Jinja files rendered with a test-system banner outside PROD, sent over SMTP with the standard library ([ADR-0014](../adrs/0014-email-templates-and-smtp.md)). [Notifications](notifications.md) lists which event emails whom; `tests/test_event_catalogue.py` fails an event type with no handler, named owner, or test.
 
 ### `.6` documents
 
@@ -200,6 +200,6 @@ Builds on `require` (download permission, with record scoping in the query), `Ch
 | `attach_document_to_owner(session, ctx, document, *, owner_type, owner_id=None, owner_key=None) -> None` | `repo/document_owner.py` | Gives an unattached document to its owner in the caller's transaction and writes history; the caller emits its own event. Raises `ValueError` if the document is already attached. The caller checks its user may attach it, such as by having uploaded it |
 | `get_storage` | `dependencies.py` | FastAPI dependency: the documents bucket (`Storage`), built once at start-up ([ADR-0017](../adrs/0017-s3-client.md)) |
 
-Implemented: upload, scan, scoped details, and download, as [Documents](documents.md) describes. `visible_to_practitioner`, `visible_to_state`, and `visible_to_commission` (`repo/document_scope.py`) are the scope conditions every document query uses.
+Implemented: upload, scan, scoped details, and download, as [Documents](documents.md) describes. `documents_visible_to_practitioner`, `documents_visible_to_state`, and `documents_visible_to_commission` (`repo/document_scope.py`) are the scope conditions every document query uses.
 
 The Worker runs `check_document_scans(session_factory, storage, *, batch_size=20) -> int` (`scans.py`) in a loop of its own, apart from event delivery and email. It reads the `GuardDutyMalwareScanStatus` tag of each pending document's current version at most every 5 seconds, checks a clean file starts like its type, and records `clean`, `infected`, or `error` with the version, history, and `document.scanned`. No result within 15 minutes is `error`. Each result logs `Document scanned` with `outcome` and `reason`.

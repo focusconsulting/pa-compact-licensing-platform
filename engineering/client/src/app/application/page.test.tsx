@@ -8,13 +8,13 @@ import { getCurrentSession } from "src/lib/auth";
 import {
   APPLICATION_ID,
   STATES,
-  application,
-  failure,
-  ok,
-  profile,
+  errorResponse,
+  makeApplication,
+  makeProfile,
+  successResponse,
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
-import { routeFetch } from "src/tests/fetch";
+import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
@@ -23,7 +23,7 @@ const push = vi.fn();
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 
-const APPLICATION = `/api/me/applications/${APPLICATION_ID}`;
+const APPLICATION_PATH = `/api/me/applications/${APPLICATION_ID}`;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -40,26 +40,22 @@ beforeEach(() => {
   } as CognitoUserSession);
 });
 
-function answers(overrides: Record<string, Response | Response[]> = {}) {
+/** Answers the page's requests for a PA with no application yet, unless `overrides` says otherwise. */
+function routeApplicationPageRequests(
+  overrides: Record<string, Response | Response[]> = {},
+) {
   return routeFetch({
-    "GET /api/me/applications": ok([]),
-    "GET /api/me/profile": ok(profile()),
-    "GET /api/public/states": ok(STATES),
-    "PATCH /api/me/profile": ok(profile()),
-    "POST /api/me/applications": ok(application(), 201),
-    [`PATCH ${APPLICATION}`]: ok(application()),
+    "GET /api/me/applications": successResponse([]),
+    "GET /api/me/profile": successResponse(makeProfile()),
+    "GET /api/public/states": successResponse(STATES),
+    "PATCH /api/me/profile": successResponse(makeProfile()),
+    "POST /api/me/applications": successResponse(makeApplication(), 201),
+    [`PATCH ${APPLICATION_PATH}`]: successResponse(makeApplication()),
     ...overrides,
   });
 }
 
-async function bodies(spy: ReturnType<typeof routeFetch>, route: string) {
-  const sent = spy.mock.calls
-    .map(([input]) => input as Request)
-    .filter((r) => `${r.method} ${new URL(r.url).pathname}` === route);
-  return Promise.all(sent.map((r) => r.clone().json()));
-}
-
-async function fillDate(
+async function fillDateGroup(
   group: string,
   month: string,
   day: string,
@@ -72,7 +68,8 @@ async function fillDate(
   await userEvent.type(yearInput, year);
 }
 
-async function fillEverything() {
+/** Chooses Oklahoma as the state. */
+async function startApplicationAndFillEveryField() {
   await userEvent.click(
     await screen.findByRole("button", { name: "Start your application" }),
   );
@@ -100,26 +97,82 @@ async function fillEverything() {
     screen.getByRole("textbox", { name: "License number *" }),
     "PA-000123",
   );
-  await fillDate("License expiration date", "12", "31", "2027");
-  await fillDate("Date of birth", "03", "14", "1988");
+  await fillDateGroup("License expiration date", "12", "31", "2027");
+  await fillDateGroup("Date of birth", "03", "14", "1988");
   await userEvent.type(
     screen.getByRole("textbox", { name: "NCCPA certification number *" }),
     "1234567",
   );
 }
 
+const COMPLETE_PROFILE = {
+  date_of_birth: "1988-03-14",
+  residence: {
+    line1: "1 Main Street",
+    line2: null,
+    city: "Topeka",
+    region: "KS",
+    postal_code: "66601",
+    country_code: "US",
+  },
+  nccpa_certification_number: "1234567",
+};
+
+const DRAFT_WITH_TWO_OTHER_NAMES = {
+  "GET /api/me/applications": successResponse([
+    makeApplication({
+      claimed_license_number: "PA-9",
+      claimed_license_expires_on: "2027-01-31",
+    }),
+  ]),
+  "GET /api/me/profile": successResponse(
+    makeProfile({
+      ...COMPLETE_PROFILE,
+      residence: { ...COMPLETE_PROFILE.residence, line2: "Apt 2" },
+      other_names: [
+        {
+          first_name: "Jo",
+          middle_name: null,
+          last_name: "Smith",
+          name_suffix: null,
+        },
+        {
+          first_name: null,
+          middle_name: null,
+          last_name: "Jones",
+          name_suffix: null,
+        },
+      ],
+    }),
+  ),
+};
+
+const KANSAS_ASKED_FOR_INFORMATION = {
+  "GET /api/me/applications": successResponse([
+    makeApplication({
+      status: "info_requested",
+      request_note: "Upload your NCCPA certificate.",
+      claimed_license_number: "PA-9",
+      claimed_license_expires_on: "2027-01-31",
+    }),
+  ]),
+  "GET /api/me/profile": successResponse(makeProfile(COMPLETE_PROFILE)),
+};
+
 describe("the application's first step", () => {
-  it("starts a PA's application with their license and details", async () => {
-    const spy = answers();
+  it("saves the PA's details, creates the application with its license, then goes to the statements step", async () => {
+    const fetchSpy = routeApplicationPageRequests();
     const { container } = render(<Page />);
-    await fillEverything();
+    await startApplicationAndFillEveryField();
 
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/application/statements"),
     );
-    expect(await bodies(spy, "PATCH /api/me/profile")).toEqual([
+    expect(
+      await requestBodiesSentTo(fetchSpy, "PATCH /api/me/profile"),
+    ).toEqual([
       {
         date_of_birth: "1988-03-14",
         residence: {
@@ -134,10 +187,12 @@ describe("the application's first step", () => {
         other_names: [],
       },
     ]);
-    expect(await bodies(spy, "POST /api/me/applications")).toEqual([
-      { sql_state_code: "OK" },
-    ]);
-    expect(await bodies(spy, `PATCH ${APPLICATION}`)).toEqual([
+    expect(
+      await requestBodiesSentTo(fetchSpy, "POST /api/me/applications"),
+    ).toEqual([{ sql_state_code: "OK" }]);
+    expect(
+      await requestBodiesSentTo(fetchSpy, `PATCH ${APPLICATION_PATH}`),
+    ).toEqual([
       {
         claimed_license_number: "PA-000123",
         claimed_license_expires_on: "2027-12-31",
@@ -147,8 +202,8 @@ describe("the application's first step", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("explains how joining works before the first step", async () => {
-    answers();
+  it("explains how joining works, with no form yet, to a PA with no application", async () => {
+    routeApplicationPageRequests();
     const { container } = render(<Page />);
 
     expect(
@@ -166,56 +221,45 @@ describe("the application's first step", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("shows a draft as the PA left it, and keeps names it does not show", async () => {
-    const spy = answers({
-      "GET /api/me/applications": ok([
-        application({
-          claimed_license_number: "PA-9",
-          claimed_license_expires_on: "2027-01-31",
-        }),
-      ]),
-      "GET /api/me/profile": ok(
-        profile({
-          date_of_birth: "1988-03-14",
-          residence: {
-            line1: "1 Main Street",
-            line2: "Apt 2",
-            city: "Topeka",
-            region: "KS",
-            postal_code: "66601",
-            country_code: "US",
-          },
-          nccpa_certification_number: "1234567",
-          other_names: [
-            {
-              first_name: "Jo",
-              middle_name: null,
-              last_name: "Smith",
-              name_suffix: null,
-            },
-            {
-              first_name: null,
-              middle_name: null,
-              last_name: "Jones",
-              name_suffix: null,
-            },
-          ],
-        }),
-      ),
-    });
+  it("shows a draft's saved answers, and saves it without creating another application", async () => {
+    const fetchSpy = routeApplicationPageRequests(DRAFT_WITH_TWO_OTHER_NAMES);
     render(<Page />);
 
     expect(
       await screen.findByRole("textbox", { name: /^Address Line 2/ }),
     ).toHaveValue("Apt 2");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(
+      await requestBodiesSentTo(fetchSpy, "POST /api/me/applications"),
+    ).toEqual([]);
+    expect(
+      await requestBodiesSentTo(fetchSpy, `PATCH ${APPLICATION_PATH}`),
+    ).toEqual([
+      {
+        claimed_license_number: "PA-9",
+        claimed_license_expires_on: "2027-01-31",
+      },
+    ]);
+  });
+
+  // The form shows only the first other name. Saving sends the whole list, so the second must be sent back unchanged.
+  it("keeps a second other name, which the form does not show, when the first is changed", async () => {
+    const fetchSpy = routeApplicationPageRequests(DRAFT_WITH_TWO_OTHER_NAMES);
+    render(<Page />);
+
     await userEvent.type(
-      screen.getByRole("textbox", { name: /^Middle name/ }),
+      await screen.findByRole("textbox", { name: /^Middle name/ }),
       "Lee",
     );
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     await waitFor(() => expect(push).toHaveBeenCalled());
-    const [saved] = await bodies(spy, "PATCH /api/me/profile");
+    const [saved] = await requestBodiesSentTo(
+      fetchSpy,
+      "PATCH /api/me/profile",
+    );
     expect(saved.other_names).toEqual([
       {
         first_name: "Jo",
@@ -230,40 +274,10 @@ describe("the application's first step", () => {
         name_suffix: null,
       },
     ]);
-    expect(await bodies(spy, "POST /api/me/applications")).toEqual([]);
-    expect(await bodies(spy, `PATCH ${APPLICATION}`)).toEqual([
-      {
-        claimed_license_number: "PA-9",
-        claimed_license_expires_on: "2027-01-31",
-      },
-    ]);
   });
 
-  it("shows the state's request and leaves its state as it is", async () => {
-    const spy = answers({
-      "GET /api/me/applications": ok([
-        application({
-          status: "info_requested",
-          request_note: "Upload your NCCPA certificate.",
-          claimed_license_number: "PA-9",
-          claimed_license_expires_on: "2027-01-31",
-        }),
-      ]),
-      "GET /api/me/profile": ok(
-        profile({
-          date_of_birth: "1988-03-14",
-          residence: {
-            line1: "1 Main Street",
-            line2: null,
-            city: "Topeka",
-            region: "KS",
-            postal_code: "66601",
-            country_code: "US",
-          },
-          nccpa_certification_number: "1234567",
-        }),
-      ),
-    });
+  it("shows the state's request, and no input for the state, when the state asked for information", async () => {
+    routeApplicationPageRequests(KANSAS_ASKED_FOR_INFORMATION);
     render(<Page />);
 
     expect(
@@ -272,10 +286,20 @@ describe("the application's first step", () => {
     expect(
       screen.queryByRole("combobox", { name: "State *" }),
     ).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  });
+
+  it("saves the license, and without the state, when answering a request", async () => {
+    const fetchSpy = routeApplicationPageRequests(KANSAS_ASKED_FOR_INFORMATION);
+    render(<Page />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Continue" }),
+    );
 
     await waitFor(() => expect(push).toHaveBeenCalled());
-    expect(await bodies(spy, `PATCH ${APPLICATION}`)).toEqual([
+    expect(
+      await requestBodiesSentTo(fetchSpy, `PATCH ${APPLICATION_PATH}`),
+    ).toEqual([
       {
         claimed_license_number: "PA-9",
         claimed_license_expires_on: "2027-01-31",
@@ -283,9 +307,11 @@ describe("the application's first step", () => {
     ]);
   });
 
-  it("sends a PA whose application is with the state to its receipt", async () => {
-    answers({
-      "GET /api/me/applications": ok([application({ status: "submitted" })]),
+  it("redirects a PA whose application is submitted to the application received page", async () => {
+    routeApplicationPageRequests({
+      "GET /api/me/applications": successResponse([
+        makeApplication({ status: "submitted" }),
+      ]),
     });
     render(<Page />);
 
@@ -294,9 +320,11 @@ describe("the application's first step", () => {
     );
   });
 
-  it("sends an eligible PA to their dashboard", async () => {
-    answers({
-      "GET /api/me/applications": ok([application({ status: "eligible" })]),
+  it("redirects an eligible PA to their dashboard", async () => {
+    routeApplicationPageRequests({
+      "GET /api/me/applications": successResponse([
+        makeApplication({ status: "eligible" }),
+      ]),
     });
     render(<Page />);
 
@@ -307,15 +335,15 @@ describe("the application's first step", () => {
   });
 
   it("shows what the state verified as text, and doesn't send it", async () => {
-    const spy = answers({
-      "GET /api/me/applications": ok([
-        application({
+    const fetchSpy = routeApplicationPageRequests({
+      "GET /api/me/applications": successResponse([
+        makeApplication({
           claimed_license_number: "PA-9",
           claimed_license_expires_on: "2027-01-31",
         }),
       ]),
-      "GET /api/me/profile": ok(
-        profile({
+      "GET /api/me/profile": successResponse(
+        makeProfile({
           date_of_birth: "1988-03-14",
           residence: {
             line1: "1 Main Street",
@@ -353,14 +381,19 @@ describe("the application's first step", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     await waitFor(() => expect(push).toHaveBeenCalled());
-    const [saved] = await bodies(spy, "PATCH /api/me/profile");
+    const [saved] = await requestBodiesSentTo(
+      fetchSpy,
+      "PATCH /api/me/profile",
+    );
     expect(Object.keys(saved)).toEqual(["residence"]);
   });
 
-  it("leaves out verified other names when there are none", async () => {
-    answers({
-      "GET /api/me/applications": ok([application()]),
-      "GET /api/me/profile": ok(profile({ verified_fields: ["other_names"] })),
+  it("hides the other names inputs when the state verified that the PA has none", async () => {
+    routeApplicationPageRequests({
+      "GET /api/me/applications": successResponse([makeApplication()]),
+      "GET /api/me/profile": successResponse(
+        makeProfile({ verified_fields: ["other_names"] }),
+      ),
     });
     render(<Page />);
 
@@ -370,11 +403,11 @@ describe("the application's first step", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("asks for a verified date of birth the state left empty", async () => {
-    answers({
-      "GET /api/me/applications": ok([application()]),
-      "GET /api/me/profile": ok(
-        profile({ verified_fields: ["date_of_birth"] }),
+  it("shows the date of birth inputs when the date is marked verified but has no value", async () => {
+    routeApplicationPageRequests({
+      "GET /api/me/applications": successResponse([makeApplication()]),
+      "GET /api/me/profile": successResponse(
+        makeProfile({ verified_fields: ["date_of_birth"] }),
       ),
     });
     render(<Page />);
@@ -384,16 +417,16 @@ describe("the application's first step", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends another name's suffix", async () => {
-    const spy = answers({
-      "GET /api/me/applications": ok([
-        application({
+  it("saves the suffix entered for another name", async () => {
+    const fetchSpy = routeApplicationPageRequests({
+      "GET /api/me/applications": successResponse([
+        makeApplication({
           claimed_license_number: "PA-9",
           claimed_license_expires_on: "2027-01-31",
         }),
       ]),
-      "GET /api/me/profile": ok(
-        profile({
+      "GET /api/me/profile": successResponse(
+        makeProfile({
           date_of_birth: "1988-03-14",
           residence: {
             line1: "1 Main Street",
@@ -420,7 +453,10 @@ describe("the application's first step", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     await waitFor(() => expect(push).toHaveBeenCalled());
-    const [saved] = await bodies(spy, "PATCH /api/me/profile");
+    const [saved] = await requestBodiesSentTo(
+      fetchSpy,
+      "PATCH /api/me/profile",
+    );
     expect(saved.other_names).toEqual([
       {
         first_name: null,
@@ -432,9 +468,9 @@ describe("the application's first step", () => {
   });
 
   it("asks for a last name when another name has only a first name", async () => {
-    const spy = answers();
+    const fetchSpy = routeApplicationPageRequests();
     render(<Page />);
-    await fillEverything();
+    await startApplicationAndFillEveryField();
     await userEvent.type(
       screen.getByRole("textbox", { name: /^First name/ }),
       "Jo",
@@ -445,13 +481,17 @@ describe("the application's first step", () => {
     expect(
       await screen.findByText(/Enter a last name for the other name/),
     ).toBeInTheDocument();
-    expect(await bodies(spy, "PATCH /api/me/profile")).toEqual([]);
+    expect(
+      await requestBodiesSentTo(fetchSpy, "PATCH /api/me/profile"),
+    ).toEqual([]);
   });
 
-  it("says when the chosen state stopped taking applications", async () => {
-    answers({ "POST /api/me/applications": failure("STATE_NOT_LIVE") });
+  it("says the state isn't taking applications when creating the application answers STATE_NOT_LIVE", async () => {
+    routeApplicationPageRequests({
+      "POST /api/me/applications": errorResponse("STATE_NOT_LIVE"),
+    });
     render(<Page />);
-    await fillEverything();
+    await startApplicationAndFillEveryField();
 
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -464,12 +504,12 @@ describe("the application's first step", () => {
   });
 
   it.each([
-    ["the API refuses", failure("VALIDATION_ERROR", 422)],
+    ["the API refuses", errorResponse("VALIDATION_ERROR", 422)],
     ["the API answers with no code", new Response(null, { status: 500 })],
   ])("says the answers were not saved when %s", async (_, answer) => {
-    answers({ "PATCH /api/me/profile": answer });
+    routeApplicationPageRequests({ "PATCH /api/me/profile": answer });
     render(<Page />);
-    await fillEverything();
+    await startApplicationAndFillEveryField();
 
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -479,9 +519,9 @@ describe("the application's first step", () => {
   });
 
   it("says the answers were not saved when the network fails", async () => {
-    answers();
+    routeApplicationPageRequests();
     render(<Page />);
-    await fillEverything();
+    await startApplicationAndFillEveryField();
     vi.mocked(globalThis.fetch).mockRejectedValue(new TypeError("offline"));
 
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -491,8 +531,10 @@ describe("the application's first step", () => {
     ).toBeInTheDocument();
   });
 
-  it("says when the application cannot be loaded", async () => {
-    answers({ "GET /api/me/profile": failure("NOT_FOUND", 404) });
+  it("says the application cannot be loaded when the profile request answers 404", async () => {
+    routeApplicationPageRequests({
+      "GET /api/me/profile": errorResponse("NOT_FOUND", 404),
+    });
     render(<Page />);
 
     expect(
@@ -502,18 +544,22 @@ describe("the application's first step", () => {
     ).toBeInTheDocument();
   });
 
+  // Protects against updating a page that is no longer on screen.
   it.each([
     ["loads", {}],
-    ["fails", { "GET /api/me/profile": failure("NOT_FOUND", 404) }],
-  ])("ignores what %s after the PA has left", async (_, overrides) => {
-    answers(overrides);
-    const { unmount, container } = render(<Page />);
-    unmount();
+    ["fails", { "GET /api/me/profile": errorResponse("NOT_FOUND", 404) }],
+  ])(
+    "renders nothing when the page's data %s after the page is unmounted",
+    async (_, overrides) => {
+      routeApplicationPageRequests(overrides);
+      const { unmount, container } = render(<Page />);
+      unmount();
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
-    expect(container).toBeEmptyDOMElement();
-  });
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
 });

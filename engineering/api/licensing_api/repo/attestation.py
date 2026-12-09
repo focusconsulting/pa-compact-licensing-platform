@@ -1,4 +1,4 @@
-"""The attestations catalogue, and the attestations a PA accepted on an application."""
+"""Attestations: the statements a PA must accept, and the record of which ones a PA accepted on an application."""
 
 from __future__ import annotations
 
@@ -62,8 +62,12 @@ class ParticipationApplicationAttestation(AuditColumns, table=True):
     accepted_at: datetime = Field(default_factory=utc_now, sa_type=TimestampTZ)
 
 
-def current_attestations(applies_to: AttestationAppliesTo) -> SelectOfScalar[Attestation]:
-    """The highest unretired version of each code that applies to every state, in display order."""
+def select_current_attestations(applies_to: AttestationAppliesTo) -> SelectOfScalar[Attestation]:
+    """Build the query for the attestations a PA must currently accept for ``applies_to``, in the order to show them.
+
+    For each attestation code that applies in every state, the query returns the highest
+    version that has not been retired.
+    """
     latest = (
         select(Attestation.code, func.max(Attestation.version).label('version'))
         .where(
@@ -85,7 +89,7 @@ def current_attestations(applies_to: AttestationAppliesTo) -> SelectOfScalar[Att
     )
 
 
-async def accept_participation(
+async def accept_participation_attestation(
     session: AsyncSession, ctx: ChangeContext, application_id: int, attestation: Attestation
 ) -> None:
     """Record that the PA accepted this version on their application. Accepting the same version again is a no-op."""
@@ -105,13 +109,16 @@ async def accept_participation(
     await session.execute(statement)
 
 
-async def out_of_date_codes(session: AsyncSession, application_id: int) -> Sequence[str]:
-    """Current participation attestations the application has not accepted at their current version.
+async def get_out_of_date_attestation_codes(
+    session: AsyncSession, application_id: int
+) -> Sequence[str]:
+    """Return the codes of current participation attestations the PA still has to accept.
 
-    Submit and resubmit refuse while any are left: ``409 ATTESTATIONS_OUT_OF_DATE``.
+    One is outstanding when the application has no acceptance of its current version. Submit
+    and resubmit refuse while any are left: ``409 ATTESTATIONS_OUT_OF_DATE``.
     """
     current = (
-        await session.scalars(current_attestations(AttestationAppliesTo.PARTICIPATION))
+        await session.scalars(select_current_attestations(AttestationAppliesTo.PARTICIPATION))
     ).all()
     accepted = set(
         await session.execute(

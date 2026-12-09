@@ -14,17 +14,17 @@ import {
 } from "@trussworks/react-uswds";
 import { useAuth } from "src/contexts/AuthContext";
 
-// The local Cognito mock's shared password. A build for a deployed environment
-// leaves it empty, so that build contains neither the list of seeded users to sign in
-// as nor the module that draws it (ADR-0020).
+// The password every user in the local Cognito mock shares. A build for a deployed
+// environment leaves it unset, so that build contains neither the list of the mock's users
+// to sign in as nor the module that shows it (ADR-0020).
 const DEV_PASSWORD = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD;
 const DevSignIns = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD
   ? lazy(() => import("src/components/DevSignIns"))
   : null;
 
 /**
- * Sign-in page. Signs in with Cognito (SRP); an admin-created user is asked to
- * choose a new password before continuing to the dashboard.
+ * The sign-in page. It signs the user in with Cognito. A user an admin created
+ * chooses a new password before continuing to the dashboard.
  */
 export default function LoginPage() {
   const { signIn, completeNewPassword } = useAuth();
@@ -42,11 +42,11 @@ export default function LoginPage() {
     userAttributes: Record<string, string>;
   } | null>(null);
 
-  const submit = async (as: string, withPassword: string) => {
+  const signInWith = async (emailAddress: string, passwordEntered: string) => {
     setError(null);
     setIsSubmitting(true);
     try {
-      const result = await signIn(as, withPassword);
+      const result = await signIn(emailAddress, passwordEntered);
       if (result.type === "newPasswordRequired") {
         setPendingChallenge({
           user: result.user,
@@ -55,30 +55,34 @@ export default function LoginPage() {
       } else {
         router.push("/dashboard");
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Sign in failed");
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : "Sign in failed");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleSignIn = (e: React.FormEvent) => {
-    e.preventDefault();
-    void submit(email, password);
+  const handleSignIn = (event: React.FormEvent) => {
+    event.preventDefault();
+    void signInWith(email, password);
   };
 
-  // Fills the form as well as submitting, so a failure leaves what was tried.
-  const signInAs = (seeded: string) => {
-    setEmail(seeded);
+  // Signs in as one of the local Cognito mock's users. It fills in the form as well, so that a
+  // failed sign-in leaves what was tried on screen.
+  const signInAsMockUser = (mockUserEmail: string) => {
+    setEmail(mockUserEmail);
     setPassword(DEV_PASSWORD as string);
-    void submit(seeded, DEV_PASSWORD as string);
+    void signInWith(mockUserEmail, DEV_PASSWORD as string);
   };
 
   async function handleNewPassword(
-    e: React.FormEvent,
-    challenge: { user: CognitoUser; userAttributes: Record<string, string> },
+    event: React.FormEvent,
+    newPasswordChallenge: {
+      user: CognitoUser;
+      userAttributes: Record<string, string>;
+    },
   ) {
-    e.preventDefault();
+    event.preventDefault();
     if (newPassword !== confirmPassword) {
       setError("Passwords do not match");
       return;
@@ -87,13 +91,15 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       await completeNewPassword(
-        challenge.user,
+        newPasswordChallenge.user,
         newPassword,
-        challenge.userAttributes,
+        newPasswordChallenge.userAttributes,
       );
       router.push("/dashboard");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Password change failed");
+    } catch (caught: unknown) {
+      setError(
+        caught instanceof Error ? caught.message : "Password change failed",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -115,14 +121,16 @@ export default function LoginPage() {
                   <AlertText>{error}</AlertText>
                 </Alert>
               )}
-              <Form onSubmit={(e) => handleNewPassword(e, pendingChallenge)}>
+              <Form
+                onSubmit={(event) => handleNewPassword(event, pendingChallenge)}
+              >
                 <Label htmlFor="new-password">New password</Label>
                 <TextInput
                   id="new-password"
                   name="new-password"
                   type="password"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(event) => setNewPassword(event.target.value)}
                   required
                 />
                 <Label htmlFor="confirm-password">Confirm new password</Label>
@@ -131,7 +139,7 @@ export default function LoginPage() {
                   name="confirm-password"
                   type="password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
                   required
                 />
                 <Button
@@ -169,7 +177,7 @@ export default function LoginPage() {
                   name="email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(event) => setEmail(event.target.value)}
                   required
                 />
                 <Label htmlFor="password">Password</Label>
@@ -178,7 +186,7 @@ export default function LoginPage() {
                   name="password"
                   type="password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(event) => setPassword(event.target.value)}
                   required
                 />
                 <Button
@@ -192,7 +200,7 @@ export default function LoginPage() {
             </div>
             {DevSignIns && (
               <Suspense>
-                <DevSignIns onPick={signInAs} />
+                <DevSignIns onPick={signInAsMockUser} />
               </Suspense>
             )}
           </div>

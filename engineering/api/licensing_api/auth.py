@@ -16,7 +16,7 @@ from licensing_api.errors import AppError, ErrorCode
 
 logger = logging.getLogger(__name__)
 
-_bearer = HTTPBearer()
+_bearer_scheme = HTTPBearer()
 
 
 class AuthClaims(BaseModel):
@@ -30,7 +30,7 @@ class AuthClaims(BaseModel):
 
 @lru_cache
 def _get_jwks(jwks_url: str) -> dict:
-    """Fetch and cache Cognito JWKS. Cached per worker process."""
+    """Fetch the public keys Cognito signs tokens with (its JWKS document), once for each process."""
     with httpx.Client(timeout=10) as client:
         response = client.get(jwks_url)
         response.raise_for_status()
@@ -38,7 +38,10 @@ def _get_jwks(jwks_url: str) -> dict:
 
 
 def _verify_token(token: str, settings: Settings) -> dict:
-    """Validate a Cognito ID token and return its claims."""
+    """Check a Cognito ID token's signature, audience, and verified email, and return its claims.
+
+    Raises a 401 ``AppError`` when any check fails.
+    """
     try:
         unverified_header = jwt.get_unverified_header(token)
     except jwt.PyJWTError as e:
@@ -71,9 +74,12 @@ def _verify_token(token: str, settings: Settings) -> dict:
 
 
 async def get_auth_claims(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)],
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer_scheme)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthClaims:
-    """Unpacks relevant data from auth claims"""
+    """Validate the request's bearer token and return the user's ``sub`` and email from it.
+
+    A FastAPI dependency. Raises a 401 ``AppError`` for a missing or invalid token.
+    """
     claims = _verify_token(credentials.credentials, settings)
     return AuthClaims.model_validate(claims)

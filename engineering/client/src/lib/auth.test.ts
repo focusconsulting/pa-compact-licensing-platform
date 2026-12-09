@@ -40,7 +40,7 @@ beforeEach(() => {
 
 describe("user pool", () => {
   // The pool is created once per module, so each case loads a fresh copy.
-  async function poolConfig() {
+  async function userPoolConfigFromFreshModule() {
     vi.resetModules();
     const { CognitoUserPool } = await import("amazon-cognito-identity-js");
     const auth = await import("./auth");
@@ -48,23 +48,25 @@ describe("user pool", () => {
     return vi.mocked(CognitoUserPool).mock.calls[0][0];
   }
 
-  it("uses the configured endpoint", async () => {
+  it("is created with NEXT_PUBLIC_COGNITO_ENDPOINT_URL when it is set", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "http://localhost:9229");
 
-    expect((await poolConfig()).endpoint).toBe("http://localhost:9229");
+    expect((await userPoolConfigFromFreshModule()).endpoint).toBe(
+      "http://localhost:9229",
+    );
     vi.unstubAllEnvs();
   });
 
-  it("leaves the endpoint to the SDK when none is configured", async () => {
+  it("is created with no endpoint when the variable is empty", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "");
 
-    expect((await poolConfig()).endpoint).toBeUndefined();
+    expect((await userPoolConfigFromFreshModule()).endpoint).toBeUndefined();
     vi.unstubAllEnvs();
   });
 });
 
 describe("signIn", () => {
-  it("signs in with SRP when no auth flow is configured", async () => {
+  it("uses the USER_SRP_AUTH flow when no auth flow is configured", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_AUTH_FLOW", "");
     mockAuthenticateUser.mockImplementation(
       (_: unknown, callbacks: Record<string, Function>) => {
@@ -78,7 +80,7 @@ describe("signIn", () => {
     vi.unstubAllEnvs();
   });
 
-  it("signs in with the configured auth flow", async () => {
+  it("uses the auth flow in NEXT_PUBLIC_COGNITO_AUTH_FLOW when it is set", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_AUTH_FLOW", "USER_PASSWORD_AUTH");
     mockAuthenticateUser.mockImplementation(
       (_: unknown, callbacks: Record<string, Function>) => {
@@ -107,30 +109,26 @@ describe("signIn", () => {
     expect(result).toEqual({ type: "success", session: mockSession });
   });
 
-  it("resolves with newPasswordRequired and strips read-only attributes", async () => {
-    const rawAttrs = {
+  it("resolves with newPasswordRequired and only the attributes the user may change", async () => {
+    const attributesFromCognito = {
       phone_number: "+1234567890",
       email_verified: "true",
       email: "test@example.com",
     };
     mockAuthenticateUser.mockImplementation(
       (_: unknown, callbacks: Record<string, Function>) => {
-        callbacks.newPasswordRequired({ ...rawAttrs });
+        callbacks.newPasswordRequired({ ...attributesFromCognito });
       },
     );
 
     const result = await signIn("test@example.com", "password");
 
-    expect(result.type).toBe("newPasswordRequired");
-    const attrs = (
-      result as {
-        type: "newPasswordRequired";
-        userAttributes: Record<string, string>;
-      }
-    ).userAttributes;
-    expect(attrs).not.toHaveProperty("email_verified");
-    expect(attrs).not.toHaveProperty("email");
-    expect(attrs.phone_number).toBe("+1234567890");
+    // Cognito refuses a new password sent with `email` or `email_verified`, which the user cannot change.
+    expect(result).toEqual({
+      type: "newPasswordRequired",
+      user: expect.anything(),
+      userAttributes: { phone_number: "+1234567890" },
+    });
   });
 
   it("rejects when authentication fails", async () => {
@@ -169,7 +167,7 @@ describe("completeNewPassword", () => {
     expect(result).toBe(mockSession);
   });
 
-  it("rejects on failure", async () => {
+  it("rejects when Cognito refuses the new password", async () => {
     const error = new Error("Password does not conform to policy");
     const mockUser = {
       completeNewPasswordChallenge: vi
@@ -197,7 +195,7 @@ describe("signOut", () => {
     expect(mockUserSignOut).toHaveBeenCalled();
   });
 
-  it("does nothing when there is no current user", () => {
+  it("does not throw when there is no current user", () => {
     mockGetCurrentUser.mockReturnValue(null);
 
     expect(() => signOut()).not.toThrow();

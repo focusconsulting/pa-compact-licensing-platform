@@ -17,13 +17,37 @@ _TEST_CLIENT_ID = 'test-client-id'
 _TEST_KID = 'test-key-1'
 
 
-def _settings():
-    s = MagicMock()
-    s.cognito_client_id = _TEST_CLIENT_ID
-    return s
+def _cognito_settings() -> MagicMock:
+    """Stand in for ``Settings`` with the Cognito values ``_verify_token`` reads."""
+    settings = MagicMock()
+    settings.cognito_client_id = _TEST_CLIENT_ID
+    return settings
 
 
-# ── _get_jwks ────────────────────────────────────────────────────────────────
+def _id_token_claims(**changes: object) -> dict[str, object]:
+    """Return the claims of an ID token for a verified email, with ``changes`` applied; a ``None`` value drops the claim."""
+    claims = {
+        'sub': str(uuid.uuid4()),
+        'email': 'x@x.com',
+        'email_verified': True,
+        'token_use': 'id',
+        'aud': _TEST_CLIENT_ID,
+    } | changes
+    return {name: value for name, value in claims.items() if value is not None}
+
+
+def _sign_token(claims: dict[str, object], key: rsa.RSAPrivateKey, kid: str = _TEST_KID) -> str:
+    return jwt.encode(claims, key, algorithm='RS256', headers={'kid': kid})
+
+
+def _verify_token_error(
+    token: str, jwks: dict, settings: MagicMock
+) -> tuple[int, ErrorCode, list[str]]:
+    """Verify ``token`` against the test signing keys and return the status, code, and details of the ``AppError`` it raises."""
+    with patch('licensing_api.auth._get_jwks', return_value=jwks):
+        with pytest.raises(AppError) as raised:
+            _verify_token(token, settings)
+    return raised.value.status_code, raised.value.code, raised.value.details
 
 
 def test_get_jwks_fetches_url_and_returns_json():
@@ -38,115 +62,68 @@ def test_get_jwks_fetches_url_and_returns_json():
     assert result == {'keys': [{'kid': 'abc'}]}
 
 
-# ── _verify_token ────────────────────────────────────────────────────────────
+def test_verify_token_invalid_format_raises_401(jwks):
+    error = _verify_token_error('not.a.valid.jwt', jwks, _cognito_settings())
 
-
-def test_verify_token_invalid_format_raises_401():
-    """Malformed JWT string → PyJWTError at header parse → AppError 401 InvalidToken."""
-    with pytest.raises(AppError) as exc:
-        _verify_token('not.a.valid.jwt', _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Invalid token format' in exc.value.details
+    assert error == (401, ErrorCode.InvalidToken, ['Invalid token format'])
 
 
 def test_verify_token_unknown_signing_key_raises_401(jwks, _private_key):
-    """Token kid not in JWKS → AppError 401 InvalidToken."""
-    token = jwt.encode(
-        {'sub': str(uuid.uuid4()), 'email': 'x@x.com', 'token_use': 'id', 'aud': _TEST_CLIENT_ID},
-        _private_key,
-        algorithm='RS256',
-        headers={'kid': 'unknown-kid'},
-    )
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Unknown signing key' in exc.value.details
+    token = _sign_token(_id_token_claims(), _private_key, kid='unknown-kid')
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Unknown signing key'])
 
 
 def test_verify_token_wrong_signature_raises_401(jwks):
-    """Correct kid, signed by a different key → jwt.decode raises PyJWTError."""
+    """The token names the pool's key but was signed with a different one."""
     wrong_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    token = jwt.encode(
-        {'sub': str(uuid.uuid4()), 'email': 'x@x.com', 'token_use': 'id', 'aud': _TEST_CLIENT_ID},
-        wrong_key,
-        algorithm='RS256',
-        headers={'kid': _TEST_KID},
-    )
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Token validation failed' in exc.value.details
+    token = _sign_token(_id_token_claims(), wrong_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Token validation failed'])
 
 
-def test_verify_token_wrong_token_use_raises_401(jwks, _private_key):
-    """A token whose ``token_use`` claim is ``access``, not ``id``, is refused with 401 InvalidToken."""
-    token = jwt.encode(
-        {
-            'sub': str(uuid.uuid4()),
-            'email': 'x@x.com',
-            'token_use': 'access',
-            'aud': _TEST_CLIENT_ID,
-        },
-        _private_key,
-        algorithm='RS256',
-        headers={'kid': _TEST_KID},
-    )
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Expected Cognito ID token' in exc.value.details
+def test_verify_token_access_token_raises_401(jwks, _private_key):
+    token = _sign_token(_id_token_claims(token_use='access'), _private_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Expected Cognito ID token'])
 
 
 def test_verify_token_unverified_email_raises_401(jwks, _private_key):
-    """An ID token for an email address Cognito has not verified is refused with 401 InvalidToken."""
-    token = jwt.encode(
-        {
-            'sub': str(uuid.uuid4()),
-            'email': 'x@x.com',
-            'email_verified': False,
-            'token_use': 'id',
-            'aud': _TEST_CLIENT_ID,
-        },
-        _private_key,
-        algorithm='RS256',
-        headers={'kid': _TEST_KID},
-    )
+    token = _sign_token(_id_token_claims(email_verified=False), _private_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Email is not verified'])
+
+
+def test_verify_token_returns_the_claims_when_email_verified_is_the_string_true(jwks, _private_key):
+    """Cognito sends ``email_verified`` as a boolean; the local Cognito mock sends the string."""
+    claims = _id_token_claims(email_verified='true')
+
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Email is not verified' in exc.value.details
+        assert _verify_token(_sign_token(claims, _private_key), _cognito_settings()) == claims
 
 
-def test_verify_token_rejects_hmac_signed_with_the_public_key(jwks, _private_key):
-    """Algorithm confusion: an HS256 token keyed with the RSA public key must not verify."""
+def test_verify_token_signed_with_hmac_using_the_public_key_raises_401(jwks, _private_key):
+    """Anyone can read the pool's public key. A token signed with it as a shared secret (HS256) must not pass as one signed with the private key (RS256)."""
     public_pem = _private_key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     )
-    claims = {
-        'sub': str(uuid.uuid4()),
-        'email': 'x@x.com',
-        'token_use': 'id',
-        'aud': _TEST_CLIENT_ID,
-    }
     signing_input = b'.'.join(
         base64.urlsafe_b64encode(json.dumps(part).encode()).rstrip(b'=')
-        for part in ({'alg': 'HS256', 'typ': 'JWT', 'kid': _TEST_KID}, claims)
+        for part in ({'alg': 'HS256', 'typ': 'JWT', 'kid': _TEST_KID}, _id_token_claims())
     )
     signature = base64.urlsafe_b64encode(
         hmac.new(public_pem, signing_input, hashlib.sha256).digest()
     ).rstrip(b'=')
     token = (signing_input + b'.' + signature).decode()
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert 'Token validation failed' in exc.value.details
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Token validation failed'])

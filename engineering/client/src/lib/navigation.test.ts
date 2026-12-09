@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { navFor, portalFor, type Permission } from "./navigation";
+import { navItemsFor, portalFor, type Permission } from "./navigation";
 
-const keys = (permissions: Permission[]) =>
-  navFor(permissions).map((item) => item.key);
+const navItemKeysFor = (permissions: Permission[]) =>
+  navItemsFor(permissions).map((item) => item.key);
 
 describe("portalFor", () => {
   it.each<[Permission[], string | null]>([
@@ -11,18 +11,21 @@ describe("portalFor", () => {
     [["read_general", "read_private", "compact_admin"], "commission"],
     [["read_general", "write"], "state"],
     [[], null],
-  ])("%j is the %s portal", (permissions, portal) => {
+  ])("permissions %j give the %s portal", (permissions, portal) => {
     expect(portalFor(permissions)).toBe(portal);
   });
 });
 
-describe("navFor", () => {
+describe("navItemsFor", () => {
   it("gives a PA the dashboard and the application", () => {
-    expect(keys(["manage_own_record"])).toEqual(["dashboard", "application"]);
+    expect(navItemKeysFor(["manage_own_record"])).toEqual([
+      "dashboard",
+      "application",
+    ]);
   });
 
   it("gives state staff who can write every state item", () => {
-    expect(keys(["read_general", "write"])).toEqual([
+    expect(navItemKeysFor(["read_general", "write"])).toEqual([
       "home",
       "applications",
       "upload",
@@ -32,21 +35,19 @@ describe("navFor", () => {
   });
 
   it("hides the items that need write from read-only state staff", () => {
-    expect(keys(["read_general", "read_private"])).toEqual([
+    expect(navItemKeysFor(["read_general", "read_private"])).toEqual([
       "home",
       "practitioners",
     ]);
   });
 
   it("gives the Commission its items", () => {
-    expect(keys(["read_general", "read_private", "compact_admin"])).toEqual([
-      "home",
-      "practitioners",
-      "settings",
-    ]);
+    expect(
+      navItemKeysFor(["read_general", "read_private", "compact_admin"]),
+    ).toEqual(["home", "practitioners", "settings"]);
   });
 
-  it("gives a user with no portal nothing", () => {
-    expect(keys([])).toEqual([]);
+  it("gives a user with no permissions no items", () => {
+    expect(navItemKeysFor([])).toEqual([]);
   });
 });

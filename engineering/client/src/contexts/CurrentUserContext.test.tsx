@@ -10,7 +10,7 @@ import { CurrentUserProvider, useCurrentUser } from "./CurrentUserContext";
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
 
-const me = {
+const KS_STATE_STAFF_USER = {
   user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
   email: "pat@example.com",
   given_name: "Pat",
@@ -21,7 +21,8 @@ const me = {
   permissions: ["read_general"],
 };
 
-function signedIn(idToken: string | null) {
+/** Signs the user in with `idToken`, or out with `null`. */
+function mockAuthWithIdToken(idToken: string | null) {
   vi.mocked(useAuth).mockReturnValue({
     isLoading: false,
     idToken,
@@ -32,7 +33,7 @@ function signedIn(idToken: string | null) {
   });
 }
 
-function Probe() {
+function ShowUserEmailOrError() {
   const { user, error } = useCurrentUser();
   return <p>{user?.email ?? error ?? "nobody"}</p>;
 }
@@ -40,13 +41,13 @@ function Probe() {
 function renderProvider() {
   return render(
     <CurrentUserProvider>
-      <Probe />
+      <ShowUserEmailOrError />
     </CurrentUserProvider>,
   );
 }
 
-/** Holds `/api/me` open until the test answers or fails it. */
-function holdFetch() {
+/** Holds the request to `/api/me` open until the test answers or fails it. */
+function holdCurrentUserRequest() {
   let answer!: (response: Response) => void;
   let fail!: (reason: unknown) => void;
   vi.mocked(globalThis.fetch).mockImplementation(
@@ -77,18 +78,18 @@ beforeEach(() => {
 });
 
 describe("CurrentUserProvider", () => {
-  it("loads the signed-in user", async () => {
-    signedIn("token");
-    const request = holdFetch();
+  it("provides the signed-in user once /api/me answers", async () => {
+    mockAuthWithIdToken("token");
+    const request = holdCurrentUserRequest();
 
     renderProvider();
-    await act(() => request.answer({ data: me }));
+    await act(() => request.answer({ data: KS_STATE_STAFF_USER }));
 
     expect(await screen.findByText("pat@example.com")).toBeInTheDocument();
   });
 
-  it("asks for nobody while signed out", () => {
-    signedIn(null);
+  it("provides no user, and does not call the API, while signed out", () => {
+    mockAuthWithIdToken(null);
 
     renderProvider();
 
@@ -96,25 +97,25 @@ describe("CurrentUserProvider", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it("drops a user who arrives after signing out", async () => {
-    signedIn("token");
-    const request = holdFetch();
+  it("provides no user when /api/me answers after the user has signed out", async () => {
+    mockAuthWithIdToken("token");
+    const request = holdCurrentUserRequest();
     const { rerender } = renderProvider();
 
-    signedIn(null);
+    mockAuthWithIdToken(null);
     rerender(
       <CurrentUserProvider>
-        <Probe />
+        <ShowUserEmailOrError />
       </CurrentUserProvider>,
     );
-    await act(() => request.answer({ data: me }));
+    await act(() => request.answer({ data: KS_STATE_STAFF_USER }));
 
     expect(screen.getByText("nobody")).toBeInTheDocument();
   });
 
-  it("drops an error that arrives after signing out", async () => {
-    signedIn("token");
-    const request = holdFetch();
+  it("shows no error when /api/me fails after the provider is unmounted", async () => {
+    mockAuthWithIdToken("token");
+    const request = holdCurrentUserRequest();
     const { unmount } = renderProvider();
 
     unmount();

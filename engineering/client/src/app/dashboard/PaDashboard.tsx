@@ -24,19 +24,22 @@ import {
 } from "src/lib/application";
 import { formatDate } from "src/lib/dates";
 
-type Summary = Dashboard["applications"][number];
-type License = NonNullable<Dashboard["qualifying_license"]>;
+type ApplicationSummary = Dashboard["applications"][number];
+type QualifyingLicense = NonNullable<Dashboard["qualifying_license"]>;
 
-/** Statuses the dashboard does not show: a PA with one is sent to the application form. */
-const IN_WIZARD = new Set<Summary["status"]>(["draft", "info_requested"]);
+/** The statuses the dashboard does not show. A PA whose application has one is sent to the application form. */
+const STATUSES_EDITED_ON_APPLICATION_FORM = new Set<
+  ApplicationSummary["status"]
+>(["draft", "info_requested"]);
 
 interface ApplicationProps {
-  application: Summary;
+  application: ApplicationSummary;
+  /** The name of the state the application went to. */
   state: string;
   onWithdraw: () => Promise<void>;
 }
 
-/** The PA's application to join: under review, withdrawn, or not eligible. */
+/** Where the PA's application stands: under review, withdrawn, or not eligible. */
 function ApplicationSection({
   application,
   state,
@@ -44,16 +47,22 @@ function ApplicationSection({
 }: ApplicationProps) {
   const { t } = useTranslation("application");
   const modalRef = useRef<ModalRef>(null);
-  const date = (value?: string | null) => formatDate(String(value));
-  let when: string;
+  const formatNullableDate = (value?: string | null) =>
+    formatDate(String(value));
+  let statusDate: string;
   if (application.status === "submitted") {
-    when = t("dashboard.sent", { state, date: date(application.opened_at) });
-  } else if (application.status === "withdrawn") {
-    when = t("dashboard.withdrawnOn", { date: date(application.withdrawn_at) });
-  } else {
-    when = t("dashboard.decidedOn", {
+    statusDate = t("dashboard.sent", {
       state,
-      date: date(application.decided_at),
+      date: formatNullableDate(application.opened_at),
+    });
+  } else if (application.status === "withdrawn") {
+    statusDate = t("dashboard.withdrawnOn", {
+      date: formatNullableDate(application.withdrawn_at),
+    });
+  } else {
+    statusDate = t("dashboard.decidedOn", {
+      state,
+      date: formatNullableDate(application.decided_at),
     });
   }
 
@@ -67,7 +76,8 @@ function ApplicationSection({
         })}
       </p>
       <p>
-        <StatusTag kind="application" status={application.status} /> {when}
+        <StatusTag kind="application" status={application.status} />{" "}
+        {statusDate}
       </p>
       {application.status === "submitted" && (
         <>
@@ -108,10 +118,10 @@ interface EligibleProps {
   stateName: (code: string) => string;
 }
 
-/** An eligible PA: their qualifying license and their privileges. */
+/** Shown to a PA a state has found eligible: their qualifying license and a card for each privilege. */
 function EligibleSection({ dashboard, stateName }: EligibleProps) {
   const { t } = useTranslation(["application", "status"]);
-  const license = dashboard.qualifying_license as License;
+  const license = dashboard.qualifying_license as QualifyingLicense;
   const state = stateName(license.state_code);
 
   return (
@@ -156,7 +166,7 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
   );
 }
 
-/** The signed-in PA's dashboard, read from the API on each visit. */
+/** The signed-in PA's dashboard: where their application stands, or their license and privileges. It is loaded from the API on each visit. */
 export default function PaDashboard() {
   const { t } = useTranslation("application");
   const router = useRouter();
@@ -164,53 +174,64 @@ export default function PaDashboard() {
     dashboard: Dashboard;
     states: State[];
   } | null>(null);
-  const [version, setVersion] = useState(0);
+  // Raised to load the dashboard again after the PA withdraws.
+  const [reloadCount, setReloadCount] = useState(0);
   const [failed, setFailed] = useState(false);
   const [withdrew, setWithdrew] = useState(false);
   const [withdrawFailed, setWithdrawFailed] = useState(false);
 
   useEffect(() => {
-    let current = true;
+    let isLatestRequest = true;
     Promise.all([loadDashboard(), loadStates()])
       .then(([dashboard, states]) => {
+        // `nameOfState` throws for a state code that is not listed. Calling it here fails the
+        // load, so that showing the dashboard later cannot throw.
         [
-          ...dashboard.applications.map((a) => a.sql_state_code),
-          ...dashboard.privileges.map((p) => p.remote_state_code),
+          ...dashboard.applications.map(
+            (application) => application.sql_state_code,
+          ),
+          ...dashboard.privileges.map(
+            (privilege) => privilege.remote_state_code,
+          ),
           dashboard.qualifying_license?.state_code,
-        ].forEach((code) => code && nameOfState(states, code));
-        if (current) setLoaded({ dashboard, states });
+        ].forEach((stateCode) => stateCode && nameOfState(states, stateCode));
+        if (isLatestRequest) setLoaded({ dashboard, states });
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (isLatestRequest) setFailed(true);
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
-  }, [version]);
+  }, [reloadCount]);
 
   const applications = loaded?.dashboard.applications ?? [];
-  const eligible = applications.find((a) => a.status === "eligible");
-  const shown = eligible ?? applications[0];
-  const toWizard =
+  const eligibleApplication = applications.find(
+    (application) => application.status === "eligible",
+  );
+  const shownApplication = eligibleApplication ?? applications[0];
+  // A PA with a draft or a request for information to answer, or with no application who may
+  // start one, belongs on the application form.
+  const redirectToApplicationForm =
     loaded !== null &&
-    (shown
-      ? IN_WIZARD.has(shown.status)
+    (shownApplication
+      ? STATUSES_EDITED_ON_APPLICATION_FORM.has(shownApplication.status)
       : loaded.dashboard.primary_action.available);
 
   useEffect(() => {
-    if (toWizard) router.replace("/application");
-  }, [toWizard, router]);
+    if (redirectToApplicationForm) router.replace("/application");
+  }, [redirectToApplicationForm, router]);
 
-  // Called only after loading, which already found a name for every state the dashboard shows.
+  // Called only after loading, which already checked that every state the dashboard shows is listed.
   const stateName = (code: string) =>
     nameOfState((loaded as { states: State[] }).states, code);
 
-  async function withdraw(id: string) {
+  async function withdraw(applicationId: string) {
     setWithdrawFailed(false);
     try {
-      await withdrawApplication(id);
+      await withdrawApplication(applicationId);
       setWithdrew(true);
-      setVersion((v) => v + 1);
+      setReloadCount((count) => count + 1);
     } catch {
       setWithdrawFailed(true);
     }
@@ -231,36 +252,36 @@ export default function PaDashboard() {
                 {t("errors.withdraw")}
               </AlertBanner>
             )}
-            {withdrew && shown?.status === "withdrawn" && (
+            {withdrew && shownApplication?.status === "withdrawn" && (
               <AlertBanner
                 type="success"
                 heading={t("dashboard.withdrawnHeading")}
               >
                 {t("dashboard.withdrawnAlert", {
-                  date: formatDate(String(shown.withdrawn_at)),
-                  state: stateName(shown.sql_state_code),
+                  date: formatDate(String(shownApplication.withdrawn_at)),
+                  state: stateName(shownApplication.sql_state_code),
                 })}
               </AlertBanner>
             )}
-            {loaded && !shown && !toWizard && (
+            {loaded && !shownApplication && !redirectToApplicationForm && (
               <>
                 <PageHeading title={t("dashboard.title")} />
                 <p>{t("dashboard.barred")}</p>
               </>
             )}
-            {loaded && shown && !toWizard && (
+            {loaded && shownApplication && !redirectToApplicationForm && (
               <>
                 <PageHeading title={t("dashboard.title")} />
-                {eligible ? (
+                {eligibleApplication ? (
                   <EligibleSection
                     dashboard={loaded.dashboard}
                     stateName={stateName}
                   />
                 ) : (
                   <ApplicationSection
-                    application={shown}
-                    state={stateName(shown.sql_state_code)}
-                    onWithdraw={() => withdraw(shown.id)}
+                    application={shownApplication}
+                    state={stateName(shownApplication.sql_state_code)}
+                    onWithdraw={() => withdraw(shownApplication.id)}
                   />
                 )}
               </>

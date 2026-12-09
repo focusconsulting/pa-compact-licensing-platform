@@ -9,20 +9,21 @@ from typing import Any, cast
 
 from licensing_api.config import settings
 
-_SENSITIVE_PATTERN = re.compile(r'password|token|secret|cognito|ssn', re.IGNORECASE)
-_MASK = '****'
+_SENSITIVE_KEY_PATTERN = re.compile(r'password|token|secret|cognito|ssn', re.IGNORECASE)
+_MASKED_VALUE = '****'
 _LOG_RECORD_KEYS = frozenset(logging.LogRecord('', 0, '', 0, '', (), None).__dict__.keys())
 
 
-def _mask_sensitive(obj: object) -> object:
+def _mask_sensitive_values(obj: object) -> object:
     if hasattr(obj, 'model_dump'):
-        return _mask_sensitive(cast(Any, obj).model_dump())
+        return _mask_sensitive_values(cast(Any, obj).model_dump())
     if isinstance(obj, dict):
         return {
-            k: _MASK if _SENSITIVE_PATTERN.search(k) else _mask_sensitive(v) for k, v in obj.items()
+            k: _MASKED_VALUE if _SENSITIVE_KEY_PATTERN.search(k) else _mask_sensitive_values(v)
+            for k, v in obj.items()
         }
     if isinstance(obj, list):
-        return [_mask_sensitive(item) for item in obj]
+        return [_mask_sensitive_values(item) for item in obj]
     return obj
 
 
@@ -48,7 +49,7 @@ class JsonFormatter(logging.Formatter):
                 log_entry[key] = val
         if record.exc_info:
             log_entry['exception'] = self.formatException(record.exc_info).splitlines()
-        return json.dumps(_mask_sensitive(log_entry))
+        return json.dumps(_mask_sensitive_values(log_entry))
 
 
 LOG_CONFIG = {
