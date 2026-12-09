@@ -243,7 +243,7 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 | `source` | TEXT CHECK | `manual`, `upload`, `api`: how the latest change arrived (entered by state staff, uploaded in a file, or sent through the API). History keeps each one |
 | `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together, only when the state of qualifying license verifies the license; a later update to the license keeps them |
 
-Whether a license is in effect on a given day is computed, not stored.
+Whether a license is in effect on a given day is computed, not stored. Every license a route, an upload, or the API writes goes through the license-record service ([Qualifying licenses](qualifying-licenses.md)).
 
 ### `participation_applications`
 
