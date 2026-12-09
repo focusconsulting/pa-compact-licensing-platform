@@ -235,3 +235,37 @@ resource "aws_cloudwatch_metric_alarm" "jobs_not_running" {
   alarm_actions   = [aws_sns_topic.api_alerts.arn]
   ok_actions      = [aws_sns_topic.api_alerts.arn]
 }
+
+# Once a minute the Worker logs how long the oldest event still waiting for a handler has
+# waited (log_oldest_waiting_event_age in the API's worker.py). This filter publishes that
+# number as a metric. The line is logged at INFO, so the alarm below sees nothing when
+# log_level is set higher.
+resource "aws_cloudwatch_log_metric_filter" "oldest_waiting_event_age" {
+  name           = "${var.environment_name}-${local.application_name}-OldestWaitingEventAge"
+  log_group_name = aws_cloudwatch_log_group.worker_logs.name
+  pattern        = "{ $.oldest_waiting_event_age_seconds >= 0 }"
+
+  metric_transformation {
+    name      = "OldestWaitingEventAge"
+    namespace = local.worker_metrics_namespace
+    value     = "$.oldest_waiting_event_age_seconds"
+    unit      = "Seconds"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "events_waiting_too_long" {
+  alarm_name          = "${var.environment_name}-${local.application_name}-events-waiting-too-long"
+  alarm_description   = "An event has waited more than ${var.event_wait_alarm_seconds} seconds for its handlers for ten minutes: the Worker is not keeping up or a delivery is stuck, so email and other follow-up work are late. Check the Worker's log and the oldest rows in domain_event_deliveries with no handled_at"
+  namespace           = local.worker_metrics_namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.oldest_waiting_event_age.metric_transformation[0].name
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 2
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = var.event_wait_alarm_seconds
+  # A Worker that is not running logs no age, and worker-not-running reports that. With no
+  # data this alarm neither fires nor reports that all is well.
+  treat_missing_data = "missing"
+  alarm_actions      = [aws_sns_topic.api_alerts.arn]
+  ok_actions         = [aws_sns_topic.api_alerts.arn]
+}
