@@ -1006,6 +1006,18 @@
         "title": "Data[ProfileOut]",
         "type": "object"
       },
+      "Data_StaffOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StaffOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[StaffOut]",
+        "type": "object"
+      },
       "Data_StatusOut_": {
         "properties": {
           "data": {
@@ -1302,6 +1314,7 @@
           "MFA_REQUIRED",
           "USER_NOT_FOUND",
           "USER_INACTIVE",
+          "USER_EXISTS",
           "FORBIDDEN",
           "NOT_FOUND",
           "DOCUMENT_NOT_CLEAN",
@@ -1357,6 +1370,39 @@
         "title": "EventKind",
         "type": "string"
       },
+      "Grants": {
+        "additionalProperties": false,
+        "description": "The grants that replace the user's current ones in this state (or under ``*``).",
+        "examples": [
+          {
+            "email": "jo.smith@ks.example.gov",
+            "grants": [
+              "read_private"
+            ]
+          }
+        ],
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "title": "Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "email",
+          "grants"
+        ],
+        "title": "Grants",
+        "type": "object"
+      },
       "LicenseComputedStatus": {
         "description": "The statuses ``QualifyingLicenseStatus`` reports: the state's reported statuses, plus ``encumbered``.",
         "enum": [
@@ -1387,6 +1433,111 @@
           "status"
         ],
         "title": "LiveResp",
+        "type": "object"
+      },
+      "NewCommissionStaff": {
+        "additionalProperties": false,
+        "description": "A Commission staff member (``compact_admin``) to create. The only grant is ``read_ssn``.",
+        "examples": [
+          {
+            "email": "sam.lee@example.org",
+            "family_name": "Lee",
+            "given_name": "Sam",
+            "grants": []
+          }
+        ],
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "family_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Family Name",
+            "type": "string"
+          },
+          "given_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Given Name",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "title": "Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "email",
+          "given_name",
+          "family_name"
+        ],
+        "title": "NewCommissionStaff",
+        "type": "object"
+      },
+      "NewStateStaff": {
+        "additionalProperties": false,
+        "description": "A state staff member to create. ``grants`` are what they may do in the state.",
+        "examples": [
+          {
+            "email": "jo.smith@ks.example.gov",
+            "family_name": "Smith",
+            "given_name": "Jo",
+            "grants": [
+              "write",
+              "read_private"
+            ],
+            "role": "state_staff"
+          }
+        ],
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "family_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Family Name",
+            "type": "string"
+          },
+          "given_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Given Name",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "state_staff",
+              "state_admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "given_name",
+          "family_name",
+          "role"
+        ],
+        "title": "NewStateStaff",
         "type": "object"
       },
       "OtherName": {
@@ -2183,6 +2334,110 @@
         "title": "ScanStatus",
         "type": "string"
       },
+      "StaffOut": {
+        "description": "A staff account. ``grants`` are those held in the route's state, or under ``*``.",
+        "examples": [
+          {
+            "email": "jo.smith@ks.example.gov",
+            "family_name": "Smith",
+            "given_name": "Jo",
+            "grants": [
+              "read_private",
+              "write"
+            ],
+            "is_active": true,
+            "role": "state_staff",
+            "state_code": "KS"
+          }
+        ],
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "family_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Name"
+          },
+          "given_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given Name"
+          },
+          "grants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          }
+        },
+        "required": [
+          "email",
+          "given_name",
+          "family_name",
+          "role",
+          "state_code",
+          "is_active",
+          "grants"
+        ],
+        "title": "StaffOut",
+        "type": "object"
+      },
+      "StaffRef": {
+        "additionalProperties": false,
+        "description": "The staff member to act on. Emails go in the body, so they stay out of URLs and logs.",
+        "examples": [
+          {
+            "email": "jo.smith@ks.example.gov"
+          }
+        ],
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "StaffRef",
+        "type": "object"
+      },
       "StateOut": {
         "description": "A state, and whether it takes applications: only a live member does.",
         "examples": [
@@ -2382,6 +2637,147 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/staff": {
+      "post": {
+        "description": "Creates the account and emails the person an invitation with a temporary password. At their first sign-in they choose a password and set up an authenticator app. `409 USER_EXISTS` when any account already has the email.",
+        "operationId": "Create_a_Commission_staff_member_api_admin_staff_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCommissionStaff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create A Commission Staff Member",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/staff/deactivate": {
+      "post": {
+        "description": "Refuses every request the user makes from now on. Deactivating an inactive user changes nothing.",
+        "operationId": "Deactivate_a_Commission_staff_member_api_admin_staff_deactivate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate A Commission Staff Member",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/staff/permissions": {
+      "put": {
+        "description": "Replaces the user's grants in this state. The change applies from their next request.",
+        "operationId": "Change_a_Commission_staff_member_s_grants_api_admin_staff_permissions_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grants"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change A Commission Staff Member'S Grants",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/status": {
       "get": {
         "description": "The deployed version, environment, when this task started and how long it has run, and the database's response time and newest migration. Needs `system_admin`.",
@@ -2712,6 +3108,297 @@
           }
         ],
         "summary": "Download Any Document",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/states/{state_code}/staff": {
+      "post": {
+        "description": "Creates the account and emails the person an invitation with a temporary password. At their first sign-in they choose a password and set up an authenticator app. `409 USER_EXISTS` when any account already has the email.",
+        "operationId": "Create_any_state_s_staff_member_api_commission_states__state_code__staff_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStateStaff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Any State'S Staff Member",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/states/{state_code}/staff/deactivate": {
+      "post": {
+        "description": "Refuses every request the user makes from now on. Deactivating an inactive user changes nothing.",
+        "operationId": "Deactivate_any_state_s_staff_member_api_commission_states__state_code__staff_deactivate_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Any State'S Staff Member",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/states/{state_code}/staff/permissions": {
+      "put": {
+        "description": "Replaces the user's grants in this state. The change applies from their next request.",
+        "operationId": "Change_any_state_s_staff_member_s_grants_api_commission_states__state_code__staff_permissions_put",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grants"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Any State'S Staff Member'S Grants",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/states/{state_code}/staff/reset-mfa": {
+      "post": {
+        "description": "Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this.",
+        "operationId": "Reset_any_state_s_staff_member_s_authenticator_api_commission_states__state_code__staff_reset_mfa_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reset Any State'S Staff Member'S Authenticator",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/users/reset-mfa": {
+      "post": {
+        "description": "Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this. Any state or Commission staff member, but not the system operator.",
+        "operationId": "Reset_any_staff_user_s_authenticator_api_commission_users_reset_mfa_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reset Any Staff User'S Authenticator",
         "tags": [
           "commission"
         ]
@@ -3942,6 +4629,250 @@
           }
         ],
         "summary": "Download A State'S Document",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/staff": {
+      "post": {
+        "description": "Creates the account and emails the person an invitation with a temporary password. At their first sign-in they choose a password and set up an authenticator app. `409 USER_EXISTS` when any account already has the email.",
+        "operationId": "Create_a_state_s_staff_member_api_states__state_code__staff_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStateStaff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create A State'S Staff Member",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/staff/deactivate": {
+      "post": {
+        "description": "Refuses every request the user makes from now on. Deactivating an inactive user changes nothing.",
+        "operationId": "Deactivate_a_state_s_staff_member_api_states__state_code__staff_deactivate_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate A State'S Staff Member",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/staff/permissions": {
+      "put": {
+        "description": "Replaces the user's grants in this state. The change applies from their next request.",
+        "operationId": "Change_a_state_s_staff_member_s_grants_api_states__state_code__staff_permissions_put",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grants"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change A State'S Staff Member'S Grants",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/staff/reset-mfa": {
+      "post": {
+        "description": "Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this.",
+        "operationId": "Reset_a_state_s_staff_member_s_authenticator_api_states__state_code__staff_reset_mfa_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reset A State'S Staff Member'S Authenticator",
         "tags": [
           "states"
         ]

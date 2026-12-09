@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+  "/api/admin/staff": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create A Commission Staff Member
+     * @description Creates the account and emails the person an invitation with a temporary password. At their first sign-in they choose a password and set up an authenticator app. `409 USER_EXISTS` when any account already has the email.
+     */
+    post: operations["Create_a_Commission_staff_member_api_admin_staff_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/staff/deactivate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Deactivate A Commission Staff Member
+     * @description Refuses every request the user makes from now on. Deactivating an inactive user changes nothing.
+     */
+    post: operations["Deactivate_a_Commission_staff_member_api_admin_staff_deactivate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/staff/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change A Commission Staff Member'S Grants
+     * @description Replaces the user's grants in this state. The change applies from their next request.
+     */
+    put: operations["Change_a_Commission_staff_member_s_grants_api_admin_staff_permissions_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/admin/status": {
     parameters: {
       query?: never;
@@ -78,6 +138,106 @@ export interface paths {
     get: operations["Download_any_document_api_commission_documents__document_id__download_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/states/{state_code}/staff": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Any State'S Staff Member
+     * @description Creates the account and emails the person an invitation with a temporary password. At their first sign-in they choose a password and set up an authenticator app. `409 USER_EXISTS` when any account already has the email.
+     */
+    post: operations["Create_any_state_s_staff_member_api_commission_states__state_code__staff_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/states/{state_code}/staff/deactivate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Deactivate Any State'S Staff Member
+     * @description Refuses every request the user makes from now on. Deactivating an inactive user changes nothing.
+     */
+    post: operations["Deactivate_any_state_s_staff_member_api_commission_states__state_code__staff_deactivate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/states/{state_code}/staff/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change Any State'S Staff Member'S Grants
+     * @description Replaces the user's grants in this state. The change applies from their next request.
+     */
+    put: operations["Change_any_state_s_staff_member_s_grants_api_commission_states__state_code__staff_permissions_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/states/{state_code}/staff/reset-mfa": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reset Any State'S Staff Member'S Authenticator
+     * @description Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this.
+     */
+    post: operations["Reset_any_state_s_staff_member_s_authenticator_api_commission_states__state_code__staff_reset_mfa_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/users/reset-mfa": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reset Any Staff User'S Authenticator
+     * @description Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this. Any state or Commission staff member, but not the system operator.
+     */
+    post: operations["Reset_any_staff_user_s_authenticator_api_commission_users_reset_mfa_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -516,6 +676,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/staff": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create A State'S Staff Member
+     * @description Creates the account and emails the person an invitation with a temporary password. At their first sign-in they choose a password and set up an authenticator app. `409 USER_EXISTS` when any account already has the email.
+     */
+    post: operations["Create_a_state_s_staff_member_api_states__state_code__staff_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/staff/deactivate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Deactivate A State'S Staff Member
+     * @description Refuses every request the user makes from now on. Deactivating an inactive user changes nothing.
+     */
+    post: operations["Deactivate_a_state_s_staff_member_api_states__state_code__staff_deactivate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/staff/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change A State'S Staff Member'S Grants
+     * @description Replaces the user's grants in this state. The change applies from their next request.
+     */
+    put: operations["Change_a_state_s_staff_member_s_grants_api_states__state_code__staff_permissions_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/staff/reset-mfa": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reset A State'S Staff Member'S Authenticator
+     * @description Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this.
+     */
+    post: operations["Reset_a_state_s_staff_member_s_authenticator_api_states__state_code__staff_reset_mfa_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -937,6 +1177,10 @@ export interface components {
     Data_ProfileOut_: {
       data: components["schemas"]["ProfileOut"];
     };
+    /** Data[StaffOut] */
+    Data_StaffOut_: {
+      data: components["schemas"]["StaffOut"];
+    };
     /** Data[StatusOut] */
     Data_StatusOut_: {
       data: components["schemas"]["StatusOut"];
@@ -1091,6 +1335,7 @@ export interface components {
       | "MFA_REQUIRED"
       | "USER_NOT_FOUND"
       | "USER_INACTIVE"
+      | "USER_EXISTS"
       | "FORBIDDEN"
       | "NOT_FOUND"
       | "DOCUMENT_NOT_CLEAN"
@@ -1130,6 +1375,22 @@ export interface components {
       | "eligibility_withdrawn"
       | "superseded";
     /**
+     * Grants
+     * @description The grants that replace the user's current ones in this state (or under ``*``).
+     * @example {
+     *       "email": "jo.smith@ks.example.gov",
+     *       "grants": [
+     *         "read_private"
+     *       ]
+     *     }
+     */
+    Grants: {
+      /** Email */
+      email: string;
+      /** Grants */
+      grants: components["schemas"]["Permission"][];
+    };
+    /**
      * LicenseComputedStatus
      * @description The statuses ``QualifyingLicenseStatus`` reports: the state's reported statuses, plus ``encumbered``.
      * @enum {string}
@@ -1151,6 +1412,55 @@ export interface components {
     LiveResp: {
       /** Status */
       status: string;
+    };
+    /**
+     * NewCommissionStaff
+     * @description A Commission staff member (``compact_admin``) to create. The only grant is ``read_ssn``.
+     * @example {
+     *       "email": "sam.lee@example.org",
+     *       "family_name": "Lee",
+     *       "given_name": "Sam",
+     *       "grants": []
+     *     }
+     */
+    NewCommissionStaff: {
+      /** Email */
+      email: string;
+      /** Family Name */
+      family_name: string;
+      /** Given Name */
+      given_name: string;
+      /** Grants */
+      grants?: components["schemas"]["Permission"][];
+    };
+    /**
+     * NewStateStaff
+     * @description A state staff member to create. ``grants`` are what they may do in the state.
+     * @example {
+     *       "email": "jo.smith@ks.example.gov",
+     *       "family_name": "Smith",
+     *       "given_name": "Jo",
+     *       "grants": [
+     *         "write",
+     *         "read_private"
+     *       ],
+     *       "role": "state_staff"
+     *     }
+     */
+    NewStateStaff: {
+      /** Email */
+      email: string;
+      /** Family Name */
+      family_name: string;
+      /** Given Name */
+      given_name: string;
+      /** Grants */
+      grants?: components["schemas"]["Permission"][];
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: "state_staff" | "state_admin";
     };
     /**
      * OtherName
@@ -1511,6 +1821,49 @@ export interface components {
      */
     ScanStatus: "pending" | "clean" | "infected" | "error";
     /**
+     * StaffOut
+     * @description A staff account. ``grants`` are those held in the route's state, or under ``*``.
+     * @example {
+     *       "email": "jo.smith@ks.example.gov",
+     *       "family_name": "Smith",
+     *       "given_name": "Jo",
+     *       "grants": [
+     *         "read_private",
+     *         "write"
+     *       ],
+     *       "is_active": true,
+     *       "role": "state_staff",
+     *       "state_code": "KS"
+     *     }
+     */
+    StaffOut: {
+      /** Email */
+      email: string;
+      /** Family Name */
+      family_name: string | null;
+      /** Given Name */
+      given_name: string | null;
+      /** Grants */
+      grants: string[];
+      /** Is Active */
+      is_active: boolean;
+      /** Role */
+      role: string;
+      /** State Code */
+      state_code: string | null;
+    };
+    /**
+     * StaffRef
+     * @description The staff member to act on. Emails go in the body, so they stay out of URLs and logs.
+     * @example {
+     *       "email": "jo.smith@ks.example.gov"
+     *     }
+     */
+    StaffRef: {
+      /** Email */
+      email: string;
+    };
+    /**
      * StateOut
      * @description A state, and whether it takes applications: only a live member does.
      * @example {
@@ -1633,6 +1986,105 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  Create_a_Commission_staff_member_api_admin_staff_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewCommissionStaff"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Deactivate_a_Commission_staff_member_api_admin_staff_deactivate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Change_a_Commission_staff_member_s_grants_api_admin_staff_permissions_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Grants"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   Get_the_system_status_api_admin_status_get: {
     parameters: {
       query?: never;
@@ -1755,6 +2207,183 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_DocumentDownload_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Create_any_state_s_staff_member_api_commission_states__state_code__staff_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewStateStaff"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Deactivate_any_state_s_staff_member_api_commission_states__state_code__staff_deactivate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Change_any_state_s_staff_member_s_grants_api_commission_states__state_code__staff_permissions_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Grants"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Reset_any_state_s_staff_member_s_authenticator_api_commission_states__state_code__staff_reset_mfa_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Reset_any_staff_user_s_authenticator_api_commission_users_reset_mfa_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
         };
       };
       /** @description Unprocessable Content */
@@ -2546,6 +3175,150 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_DocumentDownload_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Create_a_state_s_staff_member_api_states__state_code__staff_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewStateStaff"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Deactivate_a_state_s_staff_member_api_states__state_code__staff_deactivate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Change_a_state_s_staff_member_s_grants_api_states__state_code__staff_permissions_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Grants"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Reset_a_state_s_staff_member_s_authenticator_api_states__state_code__staff_reset_mfa_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffRef"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StaffOut_"];
         };
       };
       /** @description Unprocessable Content */
