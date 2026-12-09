@@ -13,7 +13,7 @@ one a state submits (Rule 4 §4.3(e)(4)). A document is never deleted.
    CSV, DOCX, at most 20 MiB. Event: `document.uploaded`.
 2. **Scan.** GuardDuty Malware Protection scans each new object version and tags
    it `GuardDutyMalwareScanStatus` (locally,
-   [`malware-scanner`](../mocks/malware-scanner/README.md) does the same). The
+   [`malware-scanner`](../mocks/malware-scanner/scanner.py) does the same). The
    Worker reads the tag of each pending document's current version, checks a
    clean file starts like its type, and records `clean`, `infected`, or `error`
    with that version. No result within 15 minutes is `error`. Event:

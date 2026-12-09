@@ -27,10 +27,11 @@ class NotificationStatus(StrEnum):
 
 
 class Notification(AuditColumns, table=True):
-    """An email the worker sends; requests only write the row.
+    """An email waiting to be sent, or already sent. The API only writes the row; the Worker sends the email.
 
-    ``idempotency_key`` makes a repeated request send once. ``sent_at`` is set
-    exactly when ``status`` is ``sent`` (``chk_notifications_sent_at``).
+    ``idempotency_key`` is unique, so queueing the same email twice sends it once.
+    ``sent_at`` is set exactly when ``status`` is ``sent`` (the ``chk_notifications_sent_at``
+    check constraint).
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -54,7 +55,7 @@ class Notification(AuditColumns, table=True):
     next_attempt_at: datetime = Field(default_factory=utc_now, sa_type=TimestampTZ)
 
 
-async def notify(
+async def queue_notification(
     session: AsyncSession,
     ctx: ChangeContext,
     *,
@@ -64,12 +65,13 @@ async def notify(
     context: Mapping[str, Any],
     idempotency_key: str,
 ) -> Notification:
-    """Queue one email for the Worker to send, in the caller's transaction.
+    """Queue one email for the Worker to send, in the caller's transaction, and return its row.
 
-    A repeated ``idempotency_key`` queues nothing and returns the row already queued
-    under it, so a handler that runs twice sends once. The address is copied now: the
-    rules send to "the e-mail address currently on-file" (Rule 3 §3.5(b)). Called by
-    event handlers, not by routes.
+    ``template`` names the email template and ``context`` holds the values it is filled with.
+    A repeated ``idempotency_key`` queues nothing and returns the row already queued under
+    it, so a handler that runs twice sends once. The address is copied onto the row now: the
+    rules send to "the e-mail address currently on-file" (Rule 3 §3.5(b)). Called by event
+    handlers, not by routes.
     """
     statement = (
         insert(Notification)

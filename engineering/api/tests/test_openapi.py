@@ -8,51 +8,69 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from licensing_api.__main__ import app
 from licensing_api.responses import example
-from scripts.export_openapi import STATUS_ENUMS, document
+from scripts.export_openapi import STATUS_ENUMS, build_openapi_document
 
-_DOCUMENT = Path(__file__).parents[1] / 'openapi.json'
-_SCHEMAS = document()['components']['schemas']
-# The envelope wrappers carry no example; Prism builds them from the examples of what they hold.
-_WRAPPERS = ('Data_', 'Paged_')
+_COMMITTED_OPENAPI_PATH = Path(__file__).parents[1] / 'openapi.json'
+_COMPONENT_SCHEMAS = build_openapi_document()['components']['schemas']
+# The names of the Data and Paged schemas, which wrap another model, start with these. They
+# carry no example: Prism, the mock API server the client is developed against, builds theirs
+# from the examples of the models they wrap.
+_WRAPPER_SCHEMA_PREFIXES = ('Data_', 'Paged_')
 
 
-def test_the_committed_document_matches_the_code():
-    assert json.loads(_DOCUMENT.read_text()) == document(), 'run `just openapi`'
+def test_the_committed_openapi_document_equals_the_one_built_from_the_code():
+    # The client generates its types and mock server from the committed file, so a change to
+    # a route that is not exported would leave the client working against an old API.
+    assert json.loads(_COMMITTED_OPENAPI_PATH.read_text()) == build_openapi_document(), (
+        'run `just openapi`'
+    )
 
 
 @pytest.mark.parametrize('enum', STATUS_ENUMS, ids=lambda enum: enum.__name__)
-def test_every_status_the_client_labels_is_in_the_document(enum):
-    assert _SCHEMAS[enum.__name__] == TypeAdapter(enum).json_schema()
+def test_each_status_enum_the_client_labels_is_in_the_document_with_all_its_values(enum):
+    assert _COMPONENT_SCHEMAS[enum.__name__] == TypeAdapter(enum).json_schema()
 
 
-def _models(schema: dict) -> set[str]:
-    """The models a response body holds: the schema it names, or what an envelope's properties name."""
+def _get_model_names_in_body(schema: dict) -> set[str]:
+    """Return the names of the models a response body holds: the schema it names, or for a Data or Paged body, the schemas its properties name."""
     ref = schema.get('$ref') or schema.get('items', {}).get('$ref')
     if ref is None:
         return set()
     name = ref.rsplit('/', 1)[1]
-    if not name.startswith(_WRAPPERS):
+    if not name.startswith(_WRAPPER_SCHEMA_PREFIXES):
         return {name}
-    return set().union(*(_models(prop) for prop in _SCHEMAS[name]['properties'].values()))
+    return set().union(
+        *(
+            _get_model_names_in_body(prop)
+            for prop in _COMPONENT_SCHEMAS[name]['properties'].values()
+        )
+    )
 
 
-def _success_models() -> set[str]:
+def _get_model_names_in_success_bodies() -> set[str]:
     found = set()
     for operations in app.openapi()['paths'].values():
         for operation in operations.values():
             for status, response in operation['responses'].items():
                 if status.startswith('2') and 'content' in response:
-                    found |= _models(response['content']['application/json']['schema'])
+                    found |= _get_model_names_in_body(
+                        response['content']['application/json']['schema']
+                    )
     return found
 
 
 def test_every_success_body_has_an_example():
-    assert {'CurrentUser', 'Page'} <= _success_models()
-    missing = sorted(name for name in _success_models() if 'examples' not in _SCHEMAS[name])
-    assert missing == []
+    model_names = _get_model_names_in_success_bodies()
+
+    # Two known models, one from a Data body and one from a Paged body, show the search finds both kinds.
+    assert {'CurrentUser', 'Page'} <= model_names
+    without_an_example = sorted(
+        name for name in model_names if 'examples' not in _COMPONENT_SCHEMAS[name]
+    )
+    assert without_an_example == []
 
 
-def test_an_example_missing_a_field_of_its_model_fails():
+def test_an_example_that_omits_a_required_field_of_its_model_raises_a_validation_error():
     class Renamed(BaseModel):
         model_config = ConfigDict(json_schema_extra=example(email='pat.morgan@example.com'))
 
@@ -62,23 +80,23 @@ def test_an_example_missing_a_field_of_its_model_fails():
         Renamed.model_json_schema()
 
 
-def _nullable(prop: dict) -> bool:
+def _is_nullable(prop: dict) -> bool:
     return any(option.get('type') == 'null' for option in prop.get('anyOf', []))
 
 
 def test_an_example_is_null_only_where_its_field_is_nullable():
     """A required field an example leaves out comes back as null, which suits only a nullable field."""
-    wrong = sorted(
+    null_in_a_field_that_is_not_nullable = sorted(
         f'{name}.{field}'
-        for name, schema in _SCHEMAS.items()
+        for name, schema in _COMPONENT_SCHEMAS.items()
         for example in schema.get('examples', [])
         for field, value in example.items()
-        if value is None and not _nullable(schema['properties'][field])
+        if value is None and not _is_nullable(schema['properties'][field])
     )
-    assert wrong == []
+    assert null_in_a_field_that_is_not_nullable == []
 
 
-def test_a_validation_error_is_documented_as_the_error_response():
+def test_every_route_documents_its_422_response_as_the_error_response():
     for operations in app.openapi()['paths'].values():
         for operation in operations.values():
             schema = operation['responses']['422']['content']['application/json']['schema']

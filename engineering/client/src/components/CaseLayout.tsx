@@ -13,11 +13,11 @@ export interface Crumb {
 }
 
 export interface CaseLayoutProps {
-  /** The pages above this one; the record's own name ends the trail. */
+  /** The pages that lead to this one. The record's own name is added as the last breadcrumb. */
   breadcrumbs: Crumb[];
   /** The record's name, as the page's `h1`. */
   title: string;
-  /** The line under the name, where the design has one, such as an application's "Received …". */
+  /** A line under the name, such as an application's "Received …". */
   subtitle?: ReactNode;
   /** A summary box or alert banner above the sections. */
   banner?: ReactNode;
@@ -25,7 +25,7 @@ export interface CaseLayoutProps {
   children: ReactNode;
 }
 
-/** One record, read top to bottom: an application under review, or a PA's record. */
+/** The page layout for one record, such as an application under review or a PA's record: breadcrumbs, the record's name, then its sections. */
 export default function CaseLayout({
   breadcrumbs,
   title,

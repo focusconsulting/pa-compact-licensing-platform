@@ -8,12 +8,14 @@ export interface SelectFieldProps {
   id?: string;
   label?: string;
   hint?: string;
+  /** Each option as `[value, label]`. */
   options?: string[][];
   inputRef?: React.RefObject<HTMLSelectElement | null>;
   onChange?: FormEventHandler;
   defaultValue?: string;
   placeholder?: string;
   required?: boolean;
+  /** Shows each option as "value - label". */
   showValuesInLabels?: boolean;
   /** What to fix, shown under the label; an empty string marks the field in error without a message. */
   error?: string;
@@ -36,11 +38,11 @@ export function SelectField({
   showValuesInLabels = false,
   error,
 }: SelectFieldProps) {
-  const valueFilter = (val: string) => (val === "" ? null : val);
+  const emptyToNull = (value: string) => (value === "" ? null : value);
   const register = useFormContext()?.register;
-  const selectReg =
+  const registration =
     !onChange && !inputRef && id && register
-      ? register(id, { required, setValueAs: valueFilter })
+      ? register(id, { required, setValueAs: emptyToNull })
       : null;
 
   const optionElements = options?.map(([key, value]) => (
@@ -79,16 +81,16 @@ export function SelectField({
         validationStatus={error !== undefined ? "error" : undefined}
         aria-describedby={describedBy || undefined}
         defaultValue={defaultValue ?? ""}
-        name={selectReg?.name ?? id ?? ""}
+        name={registration?.name ?? id ?? ""}
         required={required}
         inputRef={
-          (inputRef ?? selectReg?.ref) as
+          (inputRef ?? registration?.ref) as
             React.RefObject<HTMLSelectElement> | undefined
         }
-        onBlur={selectReg?.onBlur}
-        onChange={onChange ?? selectReg?.onChange}
+        onBlur={registration?.onBlur}
+        onChange={onChange ?? registration?.onChange}
       >
-        {/* TODO: This should be selected by default. Selecting this option shouldn't count as a value */}
+        {/* TODO: select the placeholder by default, and do not count it as an answer. */}
         <option hidden={required} disabled={required} key={null} value="">
           {placeholder}
         </option>

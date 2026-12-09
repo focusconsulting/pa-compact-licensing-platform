@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
 
 const signOut = vi.fn();
 
-const base: CurrentUser = {
+const KS_STATE_STAFF: CurrentUser = {
   user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
   email: "taylor@example.com",
   given_name: "Taylor",
@@ -32,9 +32,10 @@ const base: CurrentUser = {
   permissions: ["read_general", "write"],
 };
 
-function as(user: Partial<CurrentUser> | null) {
+/** Signs in as Kansas state staff changed by `user`, or signs out with `null`. */
+function setCurrentUser(user: Partial<CurrentUser> | null) {
   vi.mocked(useCurrentUser).mockReturnValue({
-    user: user && { ...base, ...user },
+    user: user && { ...KS_STATE_STAFF, ...user },
     error: null,
   });
 }
@@ -47,7 +48,7 @@ function renderShell() {
   );
 }
 
-const navLinks = () =>
+const primaryNavLinkTexts = () =>
   within(screen.getByRole("navigation", { name: "Primary navigation" }))
     .getAllByRole("link")
     .map((link) => link.textContent);
@@ -68,8 +69,8 @@ beforeEach(() => {
 });
 
 describe("AppShell", () => {
-  it("shows only the wordmark while signed out", () => {
-    as(null);
+  it("shows the site name linked to the home page, with no navigation or Sign out, while signed out", () => {
+    setCurrentUser(null);
 
     renderShell();
 
@@ -84,7 +85,7 @@ describe("AppShell", () => {
   });
 
   it("puts the page in main, after a skip link to it", () => {
-    as(null);
+    setCurrentUser(null);
 
     renderShell();
 
@@ -97,8 +98,8 @@ describe("AppShell", () => {
     ).toHaveTextContent("Page");
   });
 
-  it("gives a PA their nav and name", () => {
-    as({
+  it("shows a PA the Dashboard and Application links, and their name", () => {
+    setCurrentUser({
       role: "licensee",
       state_code: null,
       permissions: ["manage_own_record"],
@@ -106,16 +107,16 @@ describe("AppShell", () => {
 
     renderShell();
 
-    expect(navLinks()).toEqual(["Dashboard", "Application"]);
+    expect(primaryNavLinkTexts()).toEqual(["Dashboard", "Application"]);
     expect(screen.getByText("Taylor Sample")).toBeInTheDocument();
   });
 
-  it("gives state staff their nav, and their name with their state", () => {
-    as({});
+  it("shows state staff the state links, and their name with their state", () => {
+    setCurrentUser({});
 
     renderShell();
 
-    expect(navLinks()).toEqual([
+    expect(primaryNavLinkTexts()).toEqual([
       "Home",
       "Applications to review",
       "Upload license records",
@@ -125,8 +126,8 @@ describe("AppShell", () => {
     expect(screen.getByText("Taylor Sample, KS")).toBeInTheDocument();
   });
 
-  it("gives the Commission its nav", () => {
-    as({
+  it("shows Commission staff the Home, PA records, and Settings links", () => {
+    setCurrentUser({
       role: "compact_admin",
       state_code: null,
       permissions: ["read_general", "read_private", "compact_admin"],
@@ -134,13 +135,13 @@ describe("AppShell", () => {
 
     renderShell();
 
-    expect(navLinks()).toEqual(["Home", "PA records", "Settings"]);
+    expect(primaryNavLinkTexts()).toEqual(["Home", "PA records", "Settings"]);
     expect(screen.getByText("Taylor Sample")).toBeInTheDocument();
   });
 
-  it("marks the section the page is in as current", () => {
+  it("marks the Applications to review link as current on a page under /applications", () => {
     pathname = "/applications/42";
-    as({});
+    setCurrentUser({});
 
     renderShell();
 
@@ -152,8 +153,8 @@ describe("AppShell", () => {
     );
   });
 
-  it("signs out at the front door", async () => {
-    as({});
+  it("signs out without navigating when Sign out is clicked on the home page", async () => {
+    setCurrentUser({});
 
     renderShell();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
@@ -162,9 +163,10 @@ describe("AppShell", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("goes to the front door from another page, and signs out there", async () => {
+  // Signing out on a signed-in page would redirect to the sign-in page, so the user is taken home first.
+  it("navigates to the home page, then signs out there, when Sign out is clicked on another page", async () => {
     pathname = "/dashboard";
-    as({});
+    setCurrentUser({});
 
     const { rerender } = renderShell();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
@@ -182,8 +184,8 @@ describe("AppShell", () => {
     expect(signOut).toHaveBeenCalled();
   });
 
-  it("opens and closes the nav on mobile", async () => {
-    as({});
+  it("opens the navigation from the Menu button, and closes it from its close button", async () => {
+    setCurrentUser({});
 
     renderShell();
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
@@ -195,7 +197,7 @@ describe("AppShell", () => {
   });
 
   it("links the footer to the Commission's pages", () => {
-    as(null);
+    setCurrentUser(null);
 
     renderShell();
 
@@ -220,7 +222,7 @@ describe("AppShell", () => {
     ["signed out", null],
     ["signed in", {}],
   ])("has no axe violations %s", async (_, user) => {
-    as(user);
+    setCurrentUser(user);
 
     const { container } = renderShell();
 

@@ -15,12 +15,13 @@ export type StatusKind = keyof StatusByKind;
 /** A status tag's colour family; `engineering/docs/design/tokens.md` maps each to USWDS colour tokens. */
 export type StatusTone = "success" | "info" | "warning" | "error" | "neutral";
 
+/** The short status PAs and the public see on a privilege or license, drawn as a pill-shaped tag. */
 export type Pill = "active" | "inactive";
 
-/** Staff see a privilege's or license's computed status; PAs and the public see the pill. */
+/** Who a status is shown to. Staff see the status the API computes for a privilege or license; PAs and the public see only Active or Inactive. */
 export type StatusView = "staff" | "public";
 
-/** The tone of each status shown as its own tag. Typed per value, so `tsc` fails when the API adds one without a tone. */
+/** The tone of each status. Every status of every kind must have one, so the type check fails when the API adds a status and no tone is added here. */
 export const STATUS_TONES: {
   [K in StatusKind]: Record<StatusByKind[K], StatusTone>;
 } = {
@@ -58,10 +59,11 @@ export const STATUS_TONES: {
 };
 
 /**
- * The public card pill for each computed status. A privilege is active only when it is not expired,
- * not deactivated, and under no unlifted discipline; discipline shows as its own field.
+ * Whether PAs and the public see Active or Inactive for each status the API computes. A privilege
+ * is active only when it is not expired, not deactivated, and under no discipline that is still
+ * in force. Discipline is shown in its own field on the card.
  */
-export const PILL: {
+export const PUBLIC_PILL_BY_STATUS: {
   privilege: Record<StatusByKind["privilege"], Pill>;
   license: Record<StatusByKind["license"], Pill>;
 } = {

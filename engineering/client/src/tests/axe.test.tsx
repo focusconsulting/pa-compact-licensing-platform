@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { expectNoAxeViolations } from "./axe";
 
 describe("expectNoAxeViolations", () => {
-  it("reports a real violation, so a passing run means something", async () => {
+  it("fails on an input that has no label", async () => {
     const { container } = render(<input type="text" />);
     await expect(expectNoAxeViolations(container)).rejects.toThrow(/label/);
   });

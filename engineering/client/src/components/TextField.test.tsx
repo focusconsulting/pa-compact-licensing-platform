@@ -18,14 +18,15 @@ describe("TextField component", () => {
     expect(screen.getByRole("textbox", { name: /some-name/ })).toBeRequired();
   });
 
-  it("renders optional correctly", () => {
-    renderWithForm(<TextField id="optional" label="optional" optional />);
+  it('is not required, and is labelled "(optional)", when optional', () => {
+    renderWithForm(<TextField id="middle" label="Middle name" optional />);
     expect(
-      screen.getByRole("textbox", { name: /optional/ }),
+      screen.getByRole("textbox", { name: /Middle name/ }),
     ).not.toBeRequired();
+    expect(screen.getByText("(optional)")).toBeInTheDocument();
   });
 
-  it("leaves an optional field unmarked when its fieldset already says so", () => {
+  it('does not label an optional field "(optional)" when showOptional is false', () => {
     renderWithForm(
       <TextField id="last" label="Last name" optional showOptional={false} />,
     );
@@ -42,7 +43,7 @@ describe("TextField component", () => {
     expect(hint).toHaveClass("usa-hint");
   });
 
-  it("renders with controlled value prop", () => {
+  it("shows the value it is given", () => {
     renderWithForm(
       <TextField
         id="some-id"
@@ -56,7 +57,7 @@ describe("TextField component", () => {
     ).toHaveDisplayValue("hello");
   });
 
-  it("renders disabled state", () => {
+  it("is disabled when given the disabled flag", () => {
     renderWithForm(<TextField id="some-id" label="some-name" disabled />);
     expect(screen.getByRole("textbox", { name: /some-name/ })).toBeDisabled();
   });

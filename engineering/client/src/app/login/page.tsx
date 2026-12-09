@@ -15,15 +15,17 @@ import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "src/contexts/AuthContext";
 import { SignInResult, isSessionExpired, totpUri } from "src/lib/auth";
 
-// The local Cognito mock's shared password. A build for a deployed environment
-// leaves it empty, so that build contains neither the list of seeded users to sign in
-// as nor the module that draws it (ADR-0020).
+// The password every user in the local Cognito mock shares. A build for a deployed
+// environment leaves it unset, so that build contains neither the list of the mock's users
+// to sign in as nor the module that shows it (ADR-0020).
 const DEV_PASSWORD = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD;
 const DevSignIns = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD
   ? lazy(() => import("src/components/DevSignIns"))
   : null;
 
+/** What Cognito asks for before it completes a sign-in. */
 type Challenge = Exclude<SignInResult, { type: "success" }>;
+/** A challenge answered with a code from an authenticator app: enrolling the app, or a later sign-in. */
 type TotpChallenge = Extract<
   Challenge,
   { type: "totpSetupRequired" | "totpRequired" }
@@ -50,9 +52,10 @@ function StartOver({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * Sign-in page. Signs in with Cognito (SRP), then answers each challenge
- * Cognito sets: an admin-created user chooses a new password, a user without
- * an authenticator app enrols one, and every sign-in ends with a TOTP code.
+ * The sign-in page. It signs the user in with Cognito, then shows a form for
+ * each challenge Cognito sets: a user an admin created chooses a new password,
+ * a user with no authenticator app enrols one, and every sign-in ends with a
+ * six-digit code from that app.
  */
 export default function LoginPage() {
   const { signIn, completeNewPassword, verifyTotpSetup, answerTotp } =
@@ -68,7 +71,7 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
 
-  function proceed(result: SignInResult) {
+  function continueSignIn(result: SignInResult) {
     if (result.type === "success") {
       router.push("/dashboard");
     } else {
@@ -76,19 +79,24 @@ export default function LoginPage() {
     }
   }
 
-  async function submit(action: () => Promise<void>, fallbackError: string) {
+  // Runs a form's action with the submit button disabled, and shows the error if the action
+  // fails. `fallbackError` is shown when the failure carries no message.
+  async function runFormAction(
+    action: () => Promise<void>,
+    fallbackError: string,
+  ) {
     setError(null);
     setIsSubmitting(true);
     try {
       await action();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : fallbackError);
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : fallbackError);
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  // Back to the sign-in form, keeping the email.
+  // Goes back to the sign-in form, keeping the email address and showing `message` if given.
   function startOver(message: string | null) {
     setChallenge(null);
     setPassword("");
@@ -98,68 +106,72 @@ export default function LoginPage() {
     setError(message);
   }
 
-  // Each challenge lives in Cognito's sign-in session; once that lapses, no
+  // Cognito gives the user a few minutes to answer a sign-in's challenges. After that no
   // answer can succeed, so the user is sent back to sign in again.
   const answerChallenge = (
     action: () => Promise<void>,
     fallbackError: string,
   ) =>
-    submit(async () => {
+    runFormAction(async () => {
       try {
         await action();
-      } catch (err: unknown) {
-        if (!isSessionExpired(err)) throw err;
+      } catch (caught: unknown) {
+        if (!isSessionExpired(caught)) throw caught;
         startOver("Your sign-in timed out. Sign in again.");
       }
     }, fallbackError);
 
-  const signInWith = (as: string, withPassword: string) =>
-    submit(
-      async () => proceed(await signIn(as, withPassword)),
+  const signInWith = (emailAddress: string, passwordEntered: string) =>
+    runFormAction(
+      async () => continueSignIn(await signIn(emailAddress, passwordEntered)),
       "Sign in failed",
     );
 
-  const handleSignIn = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSignIn = (event: React.FormEvent) => {
+    event.preventDefault();
     return signInWith(email, password);
   };
 
-  // Fills the form as well as submitting, so a failure leaves what was tried.
-  const signInAs = (seeded: string) => {
-    setEmail(seeded);
+  // Signs in as one of the local Cognito mock's users. It fills in the form as well, so that a
+  // failed sign-in leaves what was tried on screen.
+  const signInAsMockUser = (mockUserEmail: string) => {
+    setEmail(mockUserEmail);
     setPassword(DEV_PASSWORD as string);
-    void signInWith(seeded, DEV_PASSWORD as string);
+    void signInWith(mockUserEmail, DEV_PASSWORD as string);
   };
 
   function handleNewPassword(
-    e: React.FormEvent,
-    pending: Extract<Challenge, { type: "newPasswordRequired" }>,
+    event: React.FormEvent,
+    newPasswordChallenge: Extract<Challenge, { type: "newPasswordRequired" }>,
   ) {
-    e.preventDefault();
+    event.preventDefault();
     if (newPassword !== confirmPassword) {
       setError("Passwords do not match");
       return undefined;
     }
     return answerChallenge(
       async () =>
-        proceed(
+        continueSignIn(
           await completeNewPassword(
-            pending.user,
+            newPasswordChallenge.user,
             newPassword,
-            pending.userAttributes,
+            newPasswordChallenge.userAttributes,
           ),
         ),
       "Password change failed",
     );
   }
 
-  function handleCode(e: React.FormEvent, pending: TotpChallenge) {
-    e.preventDefault();
+  function handleAuthenticatorCode(
+    event: React.FormEvent,
+    totpChallenge: TotpChallenge,
+  ) {
+    event.preventDefault();
     return answerChallenge(async () => {
-      if (pending.type === "totpSetupRequired") {
-        await verifyTotpSetup(pending.user, code);
+      if (totpChallenge.type === "totpSetupRequired") {
+        await verifyTotpSetup(totpChallenge.user, code);
       } else {
-        await answerTotp(pending.user, code);
+        await answerTotp(totpChallenge.user, code);
       }
       router.push("/dashboard");
     }, "Code not accepted");
@@ -176,14 +188,14 @@ export default function LoginPage() {
               </h1>
               <p>You must set a new password before continuing.</p>
               <ErrorAlert error={error} />
-              <Form onSubmit={(e) => handleNewPassword(e, challenge)}>
+              <Form onSubmit={(event) => handleNewPassword(event, challenge)}>
                 <Label htmlFor="new-password">New password</Label>
                 <TextInput
                   id="new-password"
                   name="new-password"
                   type="password"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(event) => setNewPassword(event.target.value)}
                   required
                 />
                 <Label htmlFor="confirm-password">Confirm new password</Label>
@@ -192,7 +204,7 @@ export default function LoginPage() {
                   name="confirm-password"
                   type="password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
                   required
                 />
                 <Button
@@ -212,18 +224,18 @@ export default function LoginPage() {
   }
 
   if (challenge) {
-    const setup = challenge.type === "totpSetupRequired";
+    const enrolling = challenge.type === "totpSetupRequired";
     return (
       <div className="usa-section">
         <div className="grid-container">
           <div className="grid-row">
             <div className="grid-col-12 tablet:grid-col-8 desktop:grid-col-6">
               <h1 className="margin-top-0 margin-bottom-2">
-                {setup
+                {enrolling
                   ? "Set up your authenticator app"
                   : "Enter your authentication code"}
               </h1>
-              {setup ? (
+              {enrolling ? (
                 <>
                   <p>
                     Scan this QR code with an authenticator app, such as Google
@@ -253,7 +265,9 @@ export default function LoginPage() {
                 <p>Enter the 6-digit code from your authenticator app.</p>
               )}
               <ErrorAlert error={error} />
-              <Form onSubmit={(e) => handleCode(e, challenge)}>
+              <Form
+                onSubmit={(event) => handleAuthenticatorCode(event, challenge)}
+              >
                 <Label htmlFor="totp-code">Authentication code</Label>
                 <TextInput
                   id="totp-code"
@@ -264,7 +278,7 @@ export default function LoginPage() {
                   pattern="[0-9]{6}"
                   maxLength={6}
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(event) => setCode(event.target.value)}
                   required
                 />
                 <Button
@@ -298,7 +312,7 @@ export default function LoginPage() {
                   name="email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(event) => setEmail(event.target.value)}
                   required
                 />
                 <Label htmlFor="password">Password</Label>
@@ -307,7 +321,7 @@ export default function LoginPage() {
                   name="password"
                   type="password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(event) => setPassword(event.target.value)}
                   required
                 />
                 <Button
@@ -321,7 +335,7 @@ export default function LoginPage() {
             </div>
             {DevSignIns && (
               <Suspense>
-                <DevSignIns onPick={signInAs} />
+                <DevSignIns onPick={signInAsMockUser} />
               </Suspense>
             )}
           </div>

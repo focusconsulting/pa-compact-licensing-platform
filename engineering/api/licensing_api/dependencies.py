@@ -7,20 +7,16 @@ from licensing_api.storage import Storage
 
 
 def get_db_engine(request: Request) -> AsyncEngine:
-    """
-    Dependency that provides the database engine from the app state.
-    """
+    """Return the database engine the app created at start-up. A FastAPI dependency."""
     return request.app.state.db_engine
 
 
 async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
-    """
-    Dependency that provides a database session from the app state.
-    """
+    """Open a database session for one request and close it when the request ends. A FastAPI dependency."""
     async with request.app.state.session_factory() as session:
         yield session
 
 
 def get_storage(request: Request) -> Storage:
-    """The documents bucket the app built at start-up."""
+    """Return the client for the documents bucket, which the app created at start-up. A FastAPI dependency."""
     return request.app.state.storage

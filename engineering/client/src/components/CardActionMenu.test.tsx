@@ -24,14 +24,14 @@ function renderMenu() {
 }
 
 describe("CardActionMenu", () => {
-  it("starts closed", () => {
+  it("is closed when first rendered", () => {
     const { toggle } = renderMenu();
 
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();
   });
 
-  it("opens to show its actions", async () => {
+  it("shows its actions when the toggle is clicked", async () => {
     const { toggle, container } = renderMenu();
 
     await userEvent.click(toggle);
@@ -43,7 +43,7 @@ describe("CardActionMenu", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("runs the action picked, then closes", async () => {
+  it("calls only the clicked action's handler, then closes", async () => {
     const { toggle, report, deactivate } = renderMenu();
 
     await userEvent.click(toggle);
@@ -56,7 +56,7 @@ describe("CardActionMenu", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("closes on Escape, and only Escape", async () => {
+  it("stays open on another key, and closes on Escape", async () => {
     const { toggle } = renderMenu();
 
     await userEvent.click(toggle);

@@ -13,16 +13,17 @@ import {
   VerificationError,
   fullName,
   loadHolder,
-  pageFrom,
-  searchFrom,
-  searchQuery,
+  pageNumberFromQueryParams,
+  searchFromQueryParams,
+  searchToQueryString,
   type Holder,
 } from "src/lib/verification";
 
+/** Why the PA is not shown: no such PA is listed, the rate limit was reached, or the load failed. */
 type Problem = "missing" | "limited" | "load";
 
-/** The statuses that mean no such PA is listed: unknown, or not an id at all. */
-const MISSING = new Set([404, 422]);
+/** The HTTP statuses that mean no such PA is listed: 404 when the id is unknown, and 422 when it is not a valid id. */
+const NOT_LISTED_STATUSES = new Set([404, 422]);
 
 /** One PA's public record: their name, state of qualifying license, and a card per privilege. */
 function Practitioner() {
@@ -37,28 +38,28 @@ function Practitioner() {
 
   useEffect(() => {
     if (!id) return undefined;
-    let current = true;
+    let isLatestRequest = true;
     loadHolder(id)
       .then((holder) => {
-        if (current) setLoaded({ id, holder });
+        if (isLatestRequest) setLoaded({ id, holder });
       })
-      .catch((e: unknown) => {
-        const status = e instanceof VerificationError ? e.status : 0;
+      .catch((error: unknown) => {
+        const status = error instanceof VerificationError ? error.status : 0;
         let problem: Problem = "load";
         if (status === 429) problem = "limited";
-        if (MISSING.has(status)) problem = "missing";
-        if (current) setLoaded({ id, problem });
+        if (NOT_LISTED_STATUSES.has(status)) problem = "missing";
+        if (isLatestRequest) setLoaded({ id, problem });
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
   }, [id]);
 
-  const search = searchFrom(params);
-  const back = search ? (
+  const search = searchFromQueryParams(params);
+  const backLink = search ? (
     <Link
       className="usa-link"
-      href={`/verify?${searchQuery(search, pageFrom(params))}`}
+      href={`/verify?${searchToQueryString(search, pageNumberFromQueryParams(params))}`}
     >
       {t("holder.backToResults")}
     </Link>
@@ -67,16 +68,17 @@ function Practitioner() {
       {t("holder.searchAgain")}
     </Link>
   );
-  const shown = loaded?.id === id ? loaded : null;
-  const problem = id ? shown?.problem : "missing";
-  const holder = shown?.holder;
+  // Show what was loaded only if it is for the id now in the page address.
+  const loadedForThisId = loaded?.id === id ? loaded : null;
+  const problem = id ? loadedForThisId?.problem : "missing";
+  const holder = loadedForThisId?.holder;
 
   return (
     <div className="usa-section">
       <div className="grid-container">
         <div className="grid-row">
           <div className="grid-col-12 desktop:grid-col-8">
-            <p className="margin-top-0">{back}</p>
+            <p className="margin-top-0">{backLink}</p>
             {problem === "limited" && (
               <AlertBanner type="warning" heading={t("errors.limitedHeading")}>
                 {t("errors.limited")}
@@ -121,9 +123,9 @@ function Practitioner() {
   );
 }
 
-/** A PA's page in public verification, reached from a search result. */
+/** One PA's page in the public lookup, reached from a search result. */
 export default function Page() {
-  // A static export needs <Suspense> around anything that reads the address's query string.
+  // The client is built as static pages, and Next.js then requires <Suspense> around a component that reads the query string.
   return (
     <Suspense>
       <Practitioner />

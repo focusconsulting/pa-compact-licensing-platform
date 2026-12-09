@@ -1,4 +1,4 @@
-"""The attestations catalogue, and the attestations a PA accepted on an application."""
+"""Attestations: the statements a PA must accept, and the record of which ones a PA accepted on an application."""
 
 from __future__ import annotations
 
@@ -63,8 +63,12 @@ class ParticipationApplicationAttestation(AuditColumns, table=True):
     accepted_at: datetime = Field(default_factory=utc_now, sa_type=TimestampTZ, primary_key=True)
 
 
-def current_attestations(applies_to: AttestationAppliesTo) -> SelectOfScalar[Attestation]:
-    """The highest unretired version of each code that applies to every state, in display order."""
+def select_current_attestations(applies_to: AttestationAppliesTo) -> SelectOfScalar[Attestation]:
+    """Build the query for the attestations a PA must currently accept for ``applies_to``, in the order to show them.
+
+    For each attestation code that applies in every state, the query returns the highest
+    version that has not been retired.
+    """
     latest = (
         select(Attestation.code, func.max(Attestation.version).label('version'))
         .where(
@@ -86,7 +90,7 @@ def current_attestations(applies_to: AttestationAppliesTo) -> SelectOfScalar[Att
     )
 
 
-async def accept_participation(
+async def accept_participation_attestation(
     session: AsyncSession,
     ctx: ChangeContext,
     application_id: int,
@@ -100,7 +104,9 @@ async def accept_participation(
     """
     if attestation.applies_to != AttestationAppliesTo.PARTICIPATION:
         raise ValueError(f'{attestation.code} is not a participation attestation')
-    if (attestation.code, attestation.version) in await _accepted(session, application_id, since):
+    if (attestation.code, attestation.version) in await _get_accepted_attestation_versions(
+        session, application_id, since
+    ):
         return
     statement = (
         insert(ParticipationApplicationAttestation)
@@ -116,23 +122,26 @@ async def accept_participation(
     await session.execute(statement)
 
 
-async def out_of_date_codes(
+async def get_out_of_date_attestation_codes(
     session: AsyncSession, application_id: int, since: datetime | None = None
 ) -> Sequence[str]:
-    """Current participation attestations the application has not accepted at their current version since ``since``.
+    """Return the codes of current participation attestations the PA still has to accept.
 
-    Submit and resubmit refuse while any are left: ``409 ATTESTATIONS_OUT_OF_DATE``.
+    One is outstanding when the application has no acceptance of its current version, or none
+    after ``since`` when given. Submit and resubmit refuse while any are left:
+    ``409 ATTESTATIONS_OUT_OF_DATE``.
     """
     current = (
-        await session.scalars(current_attestations(AttestationAppliesTo.PARTICIPATION))
+        await session.scalars(select_current_attestations(AttestationAppliesTo.PARTICIPATION))
     ).all()
-    accepted = await _accepted(session, application_id, since)
+    accepted = await _get_accepted_attestation_versions(session, application_id, since)
     return [a.code for a in current if (a.code, a.version) not in accepted]
 
 
-async def _accepted(
+async def _get_accepted_attestation_versions(
     session: AsyncSession, application_id: int, since: datetime | None
 ) -> set[tuple[str, int]]:
+    """Return the ``(code, version)`` of every attestation accepted on the application, or only those accepted after ``since`` when it is given."""
     statement = select(
         ParticipationApplicationAttestation.attestation_code,
         ParticipationApplicationAttestation.attestation_version,

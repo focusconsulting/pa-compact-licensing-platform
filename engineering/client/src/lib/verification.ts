@@ -1,22 +1,25 @@
 import type { components } from "src/api/schema";
 import { publicApi } from "src/lib/api";
 
+/** A PA who holds a privilege, as one row of the public lookup's results. */
 export type HolderSummary = components["schemas"]["PrivilegeHolderSummary"];
+/** A PA who holds a privilege, with each privilege, as the public lookup shows them. */
 export type Holder = components["schemas"]["PrivilegeHolder"];
+/** Which page of results a response is, and how many results there are in all. */
 export type ResultsPage = components["schemas"]["Page"];
 
-/** The two searches public verification takes, and no others. */
+/** The two searches the public lookup accepts: a first and last name together, or a privilege number. */
 export type Search =
   { first_name: string; last_name: string } | { privilege_number: string };
 
-/** A failed lookup, by HTTP status: 429 is the web firewall's rate limit, 404 a PA who isn't listed. */
+/** A failed public lookup. `status` is the HTTP status: 429 when the web firewall's rate limit was reached, and 404 when no such PA is listed. */
 export class VerificationError extends Error {
   constructor(readonly status: number) {
     super(String(status));
   }
 }
 
-/** One page of the PAs who hold a privilege and match the search in full. */
+/** Loads one page of the PAs who hold a privilege and match the whole search. */
 export async function searchHolders(search: Search, page: number) {
   const { data, response } = await publicApi.GET(
     "/api/public/privilege-holders",
@@ -26,42 +29,45 @@ export async function searchHolders(search: Search, page: number) {
   return data;
 }
 
-/** One PA's public record: their name, state of qualifying license, and privileges. */
-export async function loadHolder(id: string): Promise<Holder> {
+/** Loads one PA's public record: their name, state of qualifying license, and privileges. */
+export async function loadHolder(holderId: string): Promise<Holder> {
   const { data, response } = await publicApi.GET(
     "/api/public/privilege-holders/{holder_id}",
-    { params: { path: { holder_id: id } } },
+    { params: { path: { holder_id: holderId } } },
   );
   if (!data) throw new VerificationError(response.status);
   return data.data;
 }
 
-type Params = Pick<URLSearchParams, "get">;
+/** A page address's query string, read one parameter at a time. */
+type QueryParams = Pick<URLSearchParams, "get">;
 
-/** The search a page address carries, or none when it carries neither whole search. */
-export function searchFrom(params: Params): Search | null {
-  const number = params.get("privilege_number");
-  const first = params.get("first_name");
-  const last = params.get("last_name");
-  if (number) return { privilege_number: number };
-  if (first && last) return { first_name: first, last_name: last };
+/** Returns the search in a page address's query string, or null when the query string has neither a privilege number nor both names. */
+export function searchFromQueryParams(params: QueryParams): Search | null {
+  const privilegeNumber = params.get("privilege_number");
+  const firstName = params.get("first_name");
+  const lastName = params.get("last_name");
+  if (privilegeNumber) return { privilege_number: privilegeNumber };
+  if (firstName && lastName) {
+    return { first_name: firstName, last_name: lastName };
+  }
   return null;
 }
 
-/** The page of results an address asks for; anything that isn't a page number is the first. */
-export function pageFrom(params: Params): number {
+/** Returns the page of results a page address asks for. The first page is returned when `page` is missing or is not a positive whole number. */
+export function pageNumberFromQueryParams(params: QueryParams): number {
   const page = Number(params.get("page"));
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
-/** A search as a query string, so results and a PA's page can be linked to, reloaded, and gone back to. */
-export function searchQuery(search: Search, page = 1): string {
+/** Returns a search and its page of results as a query string. Keeping them in the page address lets results be linked to, reloaded, and returned to from a PA's page. */
+export function searchToQueryString(search: Search, page = 1): string {
   const query = new URLSearchParams(search);
   if (page > 1) query.set("page", String(page));
   return query.toString();
 }
 
-/** A PA's name as public verification shows it; the suffix tells apart two PAs who share one. */
+/** Returns a PA's first name, last name, and suffix as one string. The suffix tells apart two PAs who share a name. */
 export function fullName(
   holder: Pick<Holder, "first_name" | "last_name" | "name_suffix">,
 ): string {

@@ -14,24 +14,25 @@ import { useTranslation } from "react-i18next";
 import { TextField } from "src/components/TextField";
 import type { Search } from "src/lib/verification";
 
-interface Values {
+interface SearchFormValues {
   first_name: string;
   last_name: string;
   privilege_number: string;
 }
 
 export interface VerifySearchFormProps {
-  /** The search to show filled in, as on a page of its results. */
+  /** A search to fill the form in with, such as the one whose results are on the page. */
   search?: Search | null;
   onSearch: (search: Search) => void;
-  /** The visitor chose the other kind of search, so the last one's results no longer answer the form. */
+  /** Called when the visitor switches between searching by name and by number, so the page can hide the last search's results. */
   onSwitch?: () => void;
 }
 
 /**
- * Public verification's search: both names, or a privilege number. Drawn as
- * wireframe V1 in `engineering/docs/design/wireframe-kit.md`.
- * The browser stops an empty or malformed search; the API decides what matches.
+ * The public lookup's search form: a first and last name, or a privilege
+ * number. It follows wireframe V1 in `engineering/docs/design/wireframe-kit.md`.
+ * The browser refuses to submit an empty search or a number in the wrong
+ * format; the API decides what matches.
  */
 export default function VerifySearchForm({
   search = null,
@@ -42,17 +43,18 @@ export default function VerifySearchForm({
   const [byNumber, setByNumber] = useState(
     search !== null && "privilege_number" in search,
   );
-  const searchBy = (number: boolean) => {
-    setByNumber(number);
+  const chooseSearchKind = (searchByNumber: boolean) => {
+    setByNumber(searchByNumber);
     onSwitch?.();
   };
-  // The other search's fields leave the form with their inputs, so they are never required.
-  const form = useForm<Values>({
+  // `shouldUnregister` drops a field from the form when its input is removed, so the fields of
+  // the kind of search not chosen are neither required nor submitted.
+  const form = useForm<SearchFormValues>({
     shouldUnregister: true,
     defaultValues: { ...search },
   });
 
-  const submit = (values: Values) =>
+  const submit = (values: SearchFormValues) =>
     onSearch(
       byNumber
         ? { privilege_number: values.privilege_number.trim() }
@@ -79,14 +81,14 @@ export default function VerifySearchForm({
             name="search-by"
             label={t("form.byName")}
             checked={!byNumber}
-            onChange={() => searchBy(false)}
+            onChange={() => chooseSearchKind(false)}
           />
           <Radio
             id="search-by-number"
             name="search-by"
             label={t("form.byNumber")}
             checked={byNumber}
-            onChange={() => searchBy(true)}
+            onChange={() => chooseSearchKind(true)}
           />
         </Fieldset>
         {byNumber ? (

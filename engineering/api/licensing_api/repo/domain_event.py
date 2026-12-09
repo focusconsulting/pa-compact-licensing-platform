@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, SQLModel
 
-from licensing_api.repo.base import TimestampTZ, entity_ref, utc_now
+from licensing_api.repo.base import TimestampTZ, get_entity_ref, utc_now
 
 if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
@@ -49,18 +49,21 @@ class EventType(StrEnum):
     USER_MFA_RESET = 'user.mfa_reset'
 
 
-# IDs, codes, and dates only: an event is read by every handler and kept forever, so it never carries PII.
+# IDs, codes, and dates only. An event is read by every handler and kept forever, so it never
+# carries personal information.
 EventPayload = Mapping[str, int | str | UUID | date | None]
 
 
 class OutsideTransactionError(RuntimeError):
-    """``emit`` was called with no open transaction, so the event could be committed apart from its change."""
+    """Raised when ``emit_event`` is called with no open transaction, because the event could then be saved without the change it describes."""
 
 
 class DomainEvent(SQLModel, table=True):
-    """A state change, written in the same transaction as the change (a transactional outbox).
+    """A record that something changed, such as an application being submitted.
 
-    ``payload`` carries IDs, never PII. ``type`` is one of ``EventType``.
+    An event is written in the same transaction as the change it describes, so neither is
+    saved without the other. The Worker later runs each handler of the event's type.
+    ``payload`` carries IDs, never personal information. ``type`` is one of ``EventType``.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -80,18 +83,23 @@ class DomainEvent(SQLModel, table=True):
     actor_user_id: int | None = Field(default=None, foreign_key='users.id')
     request_id: str | None = None
     occurred_at: datetime = Field(default_factory=utc_now, sa_type=TimestampTZ)
-    # When the dispatcher created this event's delivery rows (ADR-0012).
+    # When the Worker created this event's delivery rows, one for each handler (ADR-0012).
     dispatched_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
 
 
 class DomainEventDelivery(SQLModel, table=True):
-    """One handler's progress on one event. Handlers are idempotent on ``(event_id, handler)``."""
+    """One handler's progress on one event: how many times it was tried, and whether it succeeded.
+
+    A handler can run more than once for the same event, so each handler is written to have
+    the same effect however many times it runs.
+    """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'domain_event_deliveries'  # type: ignore[assignment]
 
     event_id: UUID = Field(primary_key=True, foreign_key='domain_events.event_id')
-    # A registered name such as 'notifications.send_privilege_issued', never the import path, which changes on a rename.
+    # The handler's ``name``, such as 'notifications.send_privilege_issued'. It is not the
+    # function's import path, which would change if the function were renamed or moved.
     handler: str = Field(primary_key=True)
     attempts: int = 0
     last_error: str | None = None
@@ -102,23 +110,25 @@ class DomainEventDelivery(SQLModel, table=True):
     next_attempt_at: datetime = Field(default_factory=utc_now, sa_type=TimestampTZ)
 
 
-async def emit(
+async def emit_event(
     session: AsyncSession,
     ctx: ChangeContext,
     event_type: EventType,
     aggregate: SQLModel,
     payload: EventPayload | None = None,
 ) -> DomainEvent:
-    """Write an event in the caller's transaction, beside the change it describes.
+    """Write an event of ``event_type`` about the row ``aggregate``, in the caller's transaction.
 
-    The session is flushed first, so a new ``aggregate`` has its database key. The caller commits.
+    ``aggregate`` is the record that changed, and ``payload`` any extra IDs, codes, or dates
+    handlers need. The session is flushed first, so a new ``aggregate`` has its database
+    key. The caller commits. Raises ``OutsideTransactionError`` when no transaction is open.
     """
     if not session.in_transaction():
         raise OutsideTransactionError(
             f'{event_type} must be emitted inside the transaction that makes the change'
         )
     await session.flush()
-    ref = entity_ref(aggregate)
+    ref = get_entity_ref(aggregate)
     statement = (
         insert(DomainEvent)
         .values(
@@ -126,7 +136,7 @@ async def emit(
             aggregate_type=ref.type,
             aggregate_id=ref.id,
             aggregate_key=ref.key,
-            payload={key: _json_value(value) for key, value in (payload or {}).items()},
+            payload={key: _to_json_value(value) for key, value in (payload or {}).items()},
             actor_user_id=ctx.user_id,
             request_id=ctx.request_id,
         )
@@ -135,7 +145,7 @@ async def emit(
     return (await session.scalars(statement)).one()
 
 
-def _json_value(value: int | str | UUID | date | None) -> int | str | None:
+def _to_json_value(value: int | str | UUID | date | None) -> int | str | None:
     if isinstance(value, UUID):
         return str(value)
     if isinstance(value, date):
