@@ -5,7 +5,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getCurrentSession } from "src/lib/auth";
 import type { Dashboard } from "src/lib/application";
-import { APPLICATION_ID, STATES, failure, ok } from "src/tests/application";
+import {
+  APPLICATION_ID,
+  STATES,
+  errorResponse,
+  successResponse,
+} from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import PaDashboard from "./PaDashboard";
@@ -16,7 +21,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace }),
 }));
 
-type Summary = Dashboard["applications"][number];
+type ApplicationSummary = Dashboard["applications"][number];
 
 // The withdraw modal's focus trap counts an element as visible only if it has layout, which jsdom never gives.
 beforeAll(() => {
@@ -32,7 +37,10 @@ beforeEach(() => {
   } as CognitoUserSession);
 });
 
-function summary(overrides: Partial<Summary> = {}): Summary {
+/** An application Kansas is reviewing, as the dashboard lists it, with no history. */
+function makeApplicationSummary(
+  overrides: Partial<ApplicationSummary> = {},
+): ApplicationSummary {
   return {
     id: APPLICATION_ID,
     kind: "initial",
@@ -50,10 +58,11 @@ function summary(overrides: Partial<Summary> = {}): Summary {
   };
 }
 
-function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
+/** The dashboard of a PA whose one application is under review, so they cannot apply for privileges yet. */
+function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   return {
     qualifying_license: null,
-    applications: [summary()],
+    applications: [makeApplicationSummary()],
     privileges: [],
     primary_action: {
       kind: "apply_for_privileges",
@@ -64,7 +73,7 @@ function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   };
 }
 
-const ELIGIBLE = dashboard({
+const ELIGIBLE_PA_DASHBOARD = makeDashboard({
   qualifying_license: {
     state_code: "KS",
     license_number: "PA-000123",
@@ -73,7 +82,10 @@ const ELIGIBLE = dashboard({
     verified_at: "2026-10-20T15:00:00Z",
   },
   applications: [
-    summary({ status: "eligible", decided_at: "2026-10-20T15:00:00Z" }),
+    makeApplicationSummary({
+      status: "eligible",
+      decided_at: "2026-10-20T15:00:00Z",
+    }),
   ],
   primary_action: {
     kind: "apply_for_privileges",
@@ -82,22 +94,31 @@ const ELIGIBLE = dashboard({
   },
 });
 
-const WITHDRAW = `POST /api/me/applications/${APPLICATION_ID}/withdraw`;
+const WITHDRAW_ROUTE = `POST /api/me/applications/${APPLICATION_ID}/withdraw`;
 
-function answers(shown: Dashboard | Response | Response[], overrides = {}) {
+/** Answers the dashboard's requests. `dashboardOrResponses` is the dashboard to show, or the response or run of responses to give in its place. */
+function routeDashboardRequests(
+  dashboardOrResponses: Dashboard | Response | Response[],
+  overrides = {},
+) {
   const answer =
-    shown instanceof Response || Array.isArray(shown) ? shown : ok(shown);
+    dashboardOrResponses instanceof Response ||
+    Array.isArray(dashboardOrResponses)
+      ? dashboardOrResponses
+      : successResponse(dashboardOrResponses);
   return routeFetch({
     "GET /api/me/dashboard": answer,
-    "GET /api/public/states": ok(STATES),
-    [WITHDRAW]: ok(summary({ status: "withdrawn" })),
+    "GET /api/public/states": successResponse(STATES),
+    [WITHDRAW_ROUTE]: successResponse(
+      makeApplicationSummary({ status: "withdrawn" }),
+    ),
     ...overrides,
   });
 }
 
 describe("the PA dashboard", () => {
   it("shows an application under review, with the way to withdraw it", async () => {
-    answers(dashboard());
+    routeDashboardRequests(makeDashboard());
     const { container } = render(<PaDashboard />);
 
     expect(
@@ -119,13 +140,13 @@ describe("the PA dashboard", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("withdraws after the PA confirms, then says so", async () => {
-    const spy = answers([
-      ok(dashboard()),
-      ok(
-        dashboard({
+  it("withdraws once after the PA confirms, then shows that the application was withdrawn", async () => {
+    const fetchSpy = routeDashboardRequests([
+      successResponse(makeDashboard()),
+      successResponse(
+        makeDashboard({
           applications: [
-            summary({
+            makeApplicationSummary({
               status: "withdrawn",
               withdrawn_at: "2026-10-16T15:00:00Z",
             }),
@@ -157,14 +178,14 @@ describe("the PA dashboard", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Withdrawn on Oct 16, 2026/)).toBeInTheDocument();
-    const withdrawals = spy.mock.calls.filter(
-      ([r]) => (r as Request).method === "POST",
+    const withdrawRequests = fetchSpy.mock.calls.filter(
+      ([request]) => (request as Request).method === "POST",
     );
-    expect(withdrawals).toHaveLength(1);
+    expect(withdrawRequests).toHaveLength(1);
   });
 
   it("does not withdraw when the PA cancels", async () => {
-    const spy = answers(dashboard());
+    const fetchSpy = routeDashboardRequests(makeDashboard());
     render(<PaDashboard />);
     await userEvent.click(
       await screen.findByRole("button", { name: "Withdraw application" }),
@@ -172,13 +193,17 @@ describe("the PA dashboard", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(spy.mock.calls.some(([r]) => (r as Request).method === "POST")).toBe(
-      false,
-    );
+    expect(
+      fetchSpy.mock.calls.some(
+        ([request]) => (request as Request).method === "POST",
+      ),
+    ).toBe(false);
   });
 
-  it("says when the application could not be withdrawn", async () => {
-    answers(dashboard(), { [WITHDRAW]: failure("INVALID_TRANSITION") });
+  it("says the application could not be withdrawn when the API refuses", async () => {
+    routeDashboardRequests(makeDashboard(), {
+      [WITHDRAW_ROUTE]: errorResponse("INVALID_TRANSITION"),
+    });
     render(<PaDashboard />);
     await userEvent.click(
       await screen.findByRole("button", { name: "Withdraw application" }),
@@ -195,11 +220,11 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows a withdrawn application without the alert on a later visit", async () => {
-    answers(
-      dashboard({
+  it('shows an application that was already withdrawn without the "Application withdrawn" alert', async () => {
+    routeDashboardRequests(
+      makeDashboard({
         applications: [
-          summary({
+          makeApplicationSummary({
             status: "withdrawn",
             withdrawn_at: "2026-10-16T15:00:00Z",
           }),
@@ -217,10 +242,13 @@ describe("the PA dashboard", () => {
   });
 
   it("shows a decision of not eligible, with how to appeal", async () => {
-    answers(
-      dashboard({
+    routeDashboardRequests(
+      makeDashboard({
         applications: [
-          summary({ status: "denied", decided_at: "2026-10-20T15:00:00Z" }),
+          makeApplicationSummary({
+            status: "denied",
+            decided_at: "2026-10-20T15:00:00Z",
+          }),
         ],
       }),
     );
@@ -242,10 +270,10 @@ describe("the PA dashboard", () => {
   });
 
   it("shows when a state withdrew eligibility", async () => {
-    answers(
-      dashboard({
+    routeDashboardRequests(
+      makeDashboard({
         applications: [
-          summary({
+          makeApplicationSummary({
             status: "eligibility_withdrawn",
             decided_at: "2026-10-20T15:00:00Z",
           }),
@@ -262,8 +290,8 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows an eligible PA their license and the way to apply for privileges", async () => {
-    answers(ELIGIBLE);
+  it("shows an eligible PA their verified license, and that they have no privileges yet", async () => {
+    routeDashboardRequests(ELIGIBLE_PA_DASHBOARD);
     const { container } = render(<PaDashboard />);
 
     expect(
@@ -284,10 +312,10 @@ describe("the PA dashboard", () => {
   });
 
   it("keeps an eligible PA's history under their license and privileges", async () => {
-    answers({
-      ...ELIGIBLE,
+    routeDashboardRequests({
+      ...ELIGIBLE_PA_DASHBOARD,
       applications: [
-        summary({
+        makeApplicationSummary({
           status: "eligible",
           decided_at: "2026-10-20T15:00:00Z",
           timeline: [
@@ -321,9 +349,9 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("tells a barred PA they can't apply yet, rather than sending them to apply", async () => {
-    answers(
-      dashboard({
+  it("tells a PA who is barred from applying for two years that they can't apply yet, and does not redirect them", async () => {
+    routeDashboardRequests(
+      makeDashboard({
         applications: [],
         primary_action: {
           kind: "apply_for_participation",
@@ -342,8 +370,8 @@ describe("the PA dashboard", () => {
   });
 
   it("lists the PA's privileges", async () => {
-    answers({
-      ...ELIGIBLE,
+    routeDashboardRequests({
+      ...ELIGIBLE_PA_DASHBOARD,
       privileges: [
         {
           id: "9a4b2c1d-0e3f-4a5b-8c7d-6e5f4a3b2c1d",
@@ -369,12 +397,14 @@ describe("the PA dashboard", () => {
   it.each([
     [
       "an application",
-      dashboard({ applications: [summary({ sql_state_code: "ZZ" })] }),
+      makeDashboard({
+        applications: [makeApplicationSummary({ sql_state_code: "ZZ" })],
+      }),
     ],
     [
       "a privilege",
       {
-        ...ELIGIBLE,
+        ...ELIGIBLE_PA_DASHBOARD,
         privileges: [
           {
             id: "p",
@@ -391,8 +421,8 @@ describe("the PA dashboard", () => {
     ],
   ])(
     "says the dashboard cannot be loaded when %s names a state not listed",
-    async (_, shown) => {
-      answers(shown);
+    async (_, dashboardShown) => {
+      routeDashboardRequests(dashboardShown);
       render(<PaDashboard />);
 
       expect(
@@ -405,10 +435,10 @@ describe("the PA dashboard", () => {
 
   it.each([
     ["no application", []],
-    ["a draft", [summary({ status: "draft" })]],
+    ["a draft", [makeApplicationSummary({ status: "draft" })]],
   ])("sends a PA with %s to the application", async (_, applications) => {
-    answers(
-      dashboard({
+    routeDashboardRequests(
+      makeDashboard({
         applications,
         primary_action: {
           kind: "apply_for_participation",
@@ -426,10 +456,10 @@ describe("the PA dashboard", () => {
   });
 
   it("shows what the state asked for, by when, and the ways to answer it", async () => {
-    answers(
-      dashboard({
+    routeDashboardRequests(
+      makeDashboard({
         applications: [
-          summary({
+          makeApplicationSummary({
             status: "info_requested",
             resubmit_by: "2026-12-13",
             timeline: [
@@ -480,10 +510,10 @@ describe("the PA dashboard", () => {
   });
 
   it("lists every step of every application, newest first", async () => {
-    answers(
-      dashboard({
+    routeDashboardRequests(
+      makeDashboard({
         applications: [
-          summary({
+          makeApplicationSummary({
             id: "a2",
             timeline: [
               {
@@ -493,7 +523,7 @@ describe("the PA dashboard", () => {
               },
             ],
           }),
-          summary({
+          makeApplicationSummary({
             id: "a1",
             status: "withdrawn",
             withdrawn_at: "2026-10-16T15:00:00Z",
@@ -530,10 +560,10 @@ describe("the PA dashboard", () => {
   });
 
   it("says when the PA resubmitted", async () => {
-    answers(
-      dashboard({
+    routeDashboardRequests(
+      makeDashboard({
         applications: [
-          summary({
+          makeApplicationSummary({
             timeline: [
               {
                 kind: "applied",
@@ -565,8 +595,8 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("has no history before the state has an application", async () => {
-    answers(dashboard());
+  it("shows no History section for an application with an empty timeline", async () => {
+    routeDashboardRequests(makeDashboard());
     render(<PaDashboard />);
 
     expect(await screen.findByText("Under review")).toBeInTheDocument();
@@ -575,8 +605,8 @@ describe("the PA dashboard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says when the dashboard cannot be loaded", async () => {
-    answers(failure("NOT_FOUND", 404));
+  it("says the dashboard cannot be loaded when the API answers 404", async () => {
+    routeDashboardRequests(errorResponse("NOT_FOUND", 404));
     render(<PaDashboard />);
 
     expect(
@@ -586,18 +616,22 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
+  // Protects against updating a page that is no longer on screen.
   it.each([
-    ["loads", ok(dashboard())],
-    ["fails", failure("NOT_FOUND", 404)],
-  ])("ignores what %s after the PA has left", async (_, answer) => {
-    answers(answer);
-    const { unmount, container } = render(<PaDashboard />);
-    unmount();
+    ["loads", successResponse(makeDashboard())],
+    ["fails", errorResponse("NOT_FOUND", 404)],
+  ])(
+    "renders nothing when the dashboard %s after the component is unmounted",
+    async (_, answer) => {
+      routeDashboardRequests(answer);
+      const { unmount, container } = render(<PaDashboard />);
+      unmount();
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
-    expect(container).toBeEmptyDOMElement();
-  });
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
 });

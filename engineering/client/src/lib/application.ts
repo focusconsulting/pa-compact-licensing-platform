@@ -1,5 +1,5 @@
 import type { components } from "src/api/schema";
-import { ApiError, api, unwrap } from "src/lib/api";
+import { ApiError, api, responseDataOrThrow } from "src/lib/api";
 
 export type Application = components["schemas"]["ApplicationOut"];
 export type Attestation = components["schemas"]["AttestationOut"];
@@ -13,98 +13,129 @@ export type Dashboard = components["schemas"]["Dashboard"];
 export const ApplicationError = ApiError;
 
 /** The statuses in which the PA can still change their answers. */
-const EDITABLE = new Set<Application["status"]>(["draft", "info_requested"]);
+const EDITABLE_STATUSES = new Set<Application["status"]>([
+  "draft",
+  "info_requested",
+]);
 
-/** The application the wizard is working on, if there is one. */
-export function openApplication(applications: Application[]) {
-  return applications.find((a) => EDITABLE.has(a.status));
+/** The application the application form edits. */
+export function findEditableApplication(applications: Application[]) {
+  return applications.find((application) =>
+    EDITABLE_STATUSES.has(application.status),
+  );
 }
 
-/** The signed-in PA's applications, newest first. */
-export const loadApplications = () => unwrap(api.GET("/api/me/applications"));
+/** Loads the signed-in PA's applications, newest first. */
+export const loadApplications = () =>
+  responseDataOrThrow(api.GET("/api/me/applications"));
 
-/** The signed-in PA's profile. */
-export const loadProfile = () => unwrap(api.GET("/api/me/profile"));
+/** Loads the signed-in PA's profile. */
+export const loadProfile = () =>
+  responseDataOrThrow(api.GET("/api/me/profile"));
 
-/** Saves profile fields; omitted fields keep their value. */
-export const saveProfile = (body: ProfileUpdate) =>
-  unwrap(api.PATCH("/api/me/profile", { body }));
+/** Saves the profile fields given; a field left out keeps its value. */
+export const saveProfile = (profileUpdate: ProfileUpdate) =>
+  responseDataOrThrow(api.PATCH("/api/me/profile", { body: profileUpdate }));
 
-/** Every state, with whether it takes applications. */
-export const loadStates = () => unwrap(api.GET("/api/public/states"));
+/** Loads every state, each with whether it takes applications. */
+export const loadStates = () =>
+  responseDataOrThrow(api.GET("/api/public/states"));
 
-/** A state's name. Every state is listed, so a code with none is a bug, not a state to show by its code. */
-export function nameOfState(states: State[], code: string) {
-  const state = states.find((s) => s.code === code);
-  if (!state) throw new Error(`No state ${code}`);
+/**
+ * Returns the name of the state with this two-letter code. `states` lists every state, so a code
+ * that is not in it is a bug, and this throws instead of showing the code.
+ */
+export function nameOfState(states: State[], stateCode: string) {
+  const state = states.find((candidate) => candidate.code === stateCode);
+  if (!state) throw new Error(`No state ${stateCode}`);
   return state.name;
 }
 
-/** The current participation attestations, in the order to show them. */
+/** Loads the statements a PA must accept to apply (the API calls them participation attestations), in the order to show them. */
 export const loadAttestations = () =>
-  unwrap(
+  responseDataOrThrow(
     api.GET("/api/public/attestations", {
       params: { query: { applies_to: "participation" } },
     }),
   );
 
-/** Starts a draft in a live state. */
+/** Starts a draft application. `sqlStateCode` is the PA's state of qualifying license, which must be taking applications. */
 export const startApplication = (sqlStateCode: string) =>
-  unwrap(
+  responseDataOrThrow(
     api.POST("/api/me/applications", {
       body: { sql_state_code: sqlStateCode },
     }),
   );
 
-/** Saves a step's answers on a draft or an application waiting on information. */
-export const saveApplication = (id: string, body: ApplicationUpdate) =>
-  unwrap(
+/** Saves answers on a draft, or on an application the state asked for more information on. */
+export const saveApplication = (
+  applicationId: string,
+  applicationUpdate: ApplicationUpdate,
+) =>
+  responseDataOrThrow(
     api.PATCH("/api/me/applications/{application_id}", {
-      params: { path: { application_id: id } },
-      body,
+      params: { path: { application_id: applicationId } },
+      body: applicationUpdate,
     }),
   );
 
 /** Records that the PA accepted this version of an attestation. */
-export const acceptAttestation = (id: string, code: string, version: number) =>
-  unwrap(
+export const acceptAttestation = (
+  applicationId: string,
+  attestationCode: string,
+  attestationVersion: number,
+) =>
+  responseDataOrThrow(
     api.POST("/api/me/applications/{application_id}/attestations", {
-      params: { path: { application_id: id } },
-      body: { code, version },
+      params: { path: { application_id: applicationId } },
+      body: { code: attestationCode, version: attestationVersion },
     }),
   );
 
-/** Submits the application, or resubmits it, with the sworn statement. */
+/**
+ * Submits the application, or resubmits it. `swornName` is the name the PA typed under the sworn
+ * statement, and `documentIds` are the uploads a resubmission sends with it.
+ */
 export const submitApplication = (
-  id: string,
+  applicationId: string,
   swornName: string,
   documentIds: string[] = [],
 ) =>
-  unwrap(
+  responseDataOrThrow(
     api.POST("/api/me/applications/{application_id}/submit", {
-      params: { path: { application_id: id } },
+      params: { path: { application_id: applicationId } },
       body: { sworn: true, sworn_name: swornName, document_ids: documentIds },
     }),
   );
 
-/** The PA's uploads that no application holds yet: what a resubmission sends. */
-export const loadUnattached = () =>
-  unwrap(api.GET("/api/me/documents/unattached"));
+/** Loads the PA's uploaded documents that are not yet part of an application. A resubmission sends them. */
+export const loadUnattachedDocuments = () =>
+  responseDataOrThrow(api.GET("/api/me/documents/unattached"));
 
-/** Whether the application accepted this attestation at its current version. While the state waits on information, the API lists only what was accepted since it asked. */
-export function accepted(application: Application, attestation: Attestation) {
+/**
+ * Returns whether the PA accepted this attestation, at its current version, on this application.
+ * After the state asks for more information, the API lists only the attestations accepted since
+ * it asked, so the PA accepts each again before resubmitting.
+ */
+export function hasAcceptedAttestation(
+  application: Application,
+  attestation: Attestation,
+) {
   return application.attestations.some(
-    (a) => a.code === attestation.code && a.version === attestation.version,
+    (accepted) =>
+      accepted.code === attestation.code &&
+      accepted.version === attestation.version,
   );
 }
 
-/** The signed-in PA's license, applications, privileges, and next step. */
-export const loadDashboard = () => unwrap(api.GET("/api/me/dashboard"));
+/** Loads the signed-in PA's license, applications, privileges, and next step. */
+export const loadDashboard = () =>
+  responseDataOrThrow(api.GET("/api/me/dashboard"));
 
-/** Withdraws an application the state has received and not decided. */
-export const withdrawApplication = (id: string) =>
-  unwrap(
+/** Withdraws an application the state has received and not yet decided. */
+export const withdrawApplication = (applicationId: string) =>
+  responseDataOrThrow(
     api.POST("/api/me/applications/{application_id}/withdraw", {
-      params: { path: { application_id: id } },
+      params: { path: { application_id: applicationId } },
     }),
   );

@@ -31,7 +31,7 @@ EMAIL_LIST_PURPOSES = (
 
 
 class StateContact(AuditColumns, table=True):
-    """A mailbox a state wants one purpose's notifications sent to, or its administrator. Tier: internal.
+    """A mailbox a state wants one purpose's notifications sent to, or its administrator. Confidentiality tier: internal.
 
     A removed contact is retired, not deleted, because its history refers to it. A state has
     at most one current administrator, who has a name.
@@ -49,10 +49,13 @@ class StateContact(AuditColumns, table=True):
     retired_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
 
 
-async def contact_emails(
+async def get_contact_emails(
     session: AsyncSession, state_codes: list[str], purpose: ContactPurpose
 ) -> list[str]:
-    """The distinct current addresses for ``purpose`` across ``state_codes``, sorted. Empty when a state has none."""
+    """Return the current addresses the states in ``state_codes`` want ``purpose`` notifications sent to, each once, sorted.
+
+    A state that has named no address adds none to the list.
+    """
     statement = (
         select(col(StateContact.email))
         .where(

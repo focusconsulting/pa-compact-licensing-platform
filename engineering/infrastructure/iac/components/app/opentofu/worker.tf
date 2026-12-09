@@ -1,7 +1,7 @@
 # The Worker and the scheduled jobs. Both run the API's container image with a
 # different start command, so there is one image to build and deploy.
 # The Worker is a background process that runs all the time: it delivers events,
-# sends email, and records malware scans. Each scheduled job is a task that EventBridge Scheduler starts, and that
+# sends email, records malware scans, and creates staff sign-in accounts in Cognito. Each scheduled job is a task that EventBridge Scheduler starts, and that
 # stops when the job finishes (scheduler.tf).
 
 locals {
@@ -35,6 +35,8 @@ locals {
     { name = "SMTP_PASSWORD", valueFrom = "${aws_secretsmanager_secret.ses_smtp.arn}:password::" },
     { name = "FSMB_CLIENT_ID", valueFrom = "${aws_secretsmanager_secret.fsmb_credentials.arn}:client_id::" },
     { name = "FSMB_CLIENT_SECRET", valueFrom = "${aws_secretsmanager_secret.fsmb_credentials.arn}:client_secret::" },
+    { name = "COGNITO_USER_POOL_ID", valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:user_pool_id::" },
+    { name = "COGNITO_REGION", valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:region::" },
   ]
 }
 

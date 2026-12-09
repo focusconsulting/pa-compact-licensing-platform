@@ -1,4 +1,4 @@
-"""Sends queued ``notifications`` rows over SMTP: maildev locally, SES's SMTP interface in AWS (ADR-0014)."""
+"""Send the emails waiting in the ``notifications`` table over SMTP: to maildev locally, and through SES's SMTP interface in AWS (ADR-0014)."""
 
 from __future__ import annotations
 
@@ -16,8 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlmodel import col, select
 
 from licensing_api.config import Settings
-from licensing_api.context import system_context
-from licensing_api.notifications.render import RenderedEmail, render, template_environment
+from licensing_api.context import get_system_context
+from licensing_api.notifications.render import (
+    RenderedEmail,
+    create_template_environment,
+    render_email,
+)
 from licensing_api.repo.notification import Notification, NotificationStatus
 
 logger = logging.getLogger(__name__)
@@ -30,7 +34,7 @@ SMTP_TIMEOUT = timedelta(seconds=30)
 _MAX_ERROR_LENGTH = 2000
 
 
-async def send_pending(
+async def send_pending_notifications(
     session_factory: async_sessionmaker[AsyncSession], settings: Settings, *, batch_size: int = 100
 ) -> int:
     """Send up to ``batch_size`` due notifications, each in its own transaction. Returns the number sent.
@@ -40,22 +44,26 @@ async def send_pending(
     marked ``failed``. An email can be sent twice: if the commit after a successful send fails,
     the email goes again on the next attempt.
     """
-    environment = template_environment()
+    environment = create_template_environment()
     sent = 0
     for _ in range(batch_size):
-        outcome = await _send_one(session_factory, settings, environment)
+        outcome = await _send_next_due_notification(session_factory, settings, environment)
         if outcome is None:
             break
         sent += outcome
     return sent
 
 
-async def _send_one(
+async def _send_next_due_notification(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
     environment: Environment,
 ) -> bool | None:
-    """Send the next due notification: True when sent, False when it failed, None when none is due."""
+    """Send the next notification that is due, and record the result on its row.
+
+    Returns True when the email was sent, False when sending failed, and None when no
+    notification is due.
+    """
     async with session_factory() as session, session.begin():
         due = (
             select(Notification)
@@ -70,18 +78,22 @@ async def _send_one(
         notification = (await session.scalars(due)).one_or_none()
         if notification is None:
             return None
-        ctx = await system_context(session)
-        # The template and ID only: the address is PII.
+        ctx = await get_system_context(session)
+        # Logs name the template and the notification's ID only, because the address is
+        # personal information.
         log = {'notification_id': str(notification.public_id), 'template': notification.template}
         # Logs carry no exception text or traceback, because SMTP errors quote the address. The
         # notification's last_error column keeps the text.
         attempts = notification.attempts + 1
         started = time.monotonic()
         try:
-            email = render(environment, notification.template, notification.context, settings)
-            await asyncio.to_thread(deliver, settings, notification.recipient_email, email)
-        # Catches every exception, not only SMTP and template errors: one row that cannot be sent (an address
-        # EmailMessage rejects, say) must fail alone, not crash the Worker on every restart.
+            email = render_email(environment, notification.template, notification.context, settings)
+            await asyncio.to_thread(
+                send_email_over_smtp, settings, notification.recipient_email, email
+            )
+        # Catches every exception, not only SMTP and template errors. A notification that can
+        # never be sent, such as one whose address EmailMessage rejects, is then recorded as
+        # failed, and the Worker goes on to the next one instead of crashing each time it starts.
         except Exception as error:
             failure = {
                 'attempts': attempts,
@@ -89,21 +101,25 @@ async def _send_one(
                 'updated_by': ctx.user_id,
             }
             if attempts >= MAX_ATTEMPTS:
-                await _record(session, notification, **failure, status=NotificationStatus.FAILED)
+                await _update_notification(
+                    session, notification, **failure, status=NotificationStatus.FAILED
+                )
                 logger.error(
                     'Notification failed',
-                    extra={**log, **_error_log(error, attempts), 'outcome': 'failed'},
+                    extra={**log, **_error_log_fields(error, attempts), 'outcome': 'failed'},
                 )
             else:
                 delay = FIRST_RETRY_DELAY * 2 ** (attempts - 1)
-                await _record(session, notification, **failure, next_attempt_at=func.now() + delay)
+                await _update_notification(
+                    session, notification, **failure, next_attempt_at=func.now() + delay
+                )
                 logger.warning(
                     'Notification send failed; will retry',
-                    extra={**log, **_error_log(error, attempts), 'outcome': 'retrying'},
+                    extra={**log, **_error_log_fields(error, attempts), 'outcome': 'retrying'},
                 )
             return False
 
-        await _record(
+        await _update_notification(
             session,
             notification,
             attempts=attempts,
@@ -119,12 +135,16 @@ async def _send_one(
         return True
 
 
-def _error_log(error: Exception, attempts: int) -> dict[str, object]:
+def _error_log_fields(error: Exception, attempts: int) -> dict[str, object]:
+    """Return the log fields for a failed send: the attempt count and the error's type, never its text."""
     return {'attempts': attempts, 'error_type': type(error).__name__}
 
 
-def deliver(settings: Settings, recipient: str, email: RenderedEmail) -> None:
-    """Send one email, blocking; run in a thread so the Worker's event loop keeps running."""
+def send_email_over_smtp(settings: Settings, recipient: str, email: RenderedEmail) -> None:
+    """Send one email to ``recipient`` over SMTP.
+
+    This blocks until the SMTP server answers, so the Worker calls it in a thread.
+    """
     message = EmailMessage()
     message['Subject'] = email.subject
     message['From'] = settings.email_from_address
@@ -141,7 +161,9 @@ def deliver(settings: Settings, recipient: str, email: RenderedEmail) -> None:
         smtp.send_message(message)
 
 
-async def _record(session: AsyncSession, notification: Notification, **values: object) -> None:
+async def _update_notification(
+    session: AsyncSession, notification: Notification, **values: object
+) -> None:
     await session.execute(
         update(Notification).where(col(Notification.id) == notification.id).values(**values)
     )

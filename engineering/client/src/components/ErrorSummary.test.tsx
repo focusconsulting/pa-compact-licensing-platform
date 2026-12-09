@@ -5,15 +5,18 @@ import userEvent from "@testing-library/user-event";
 import { expectNoAxeViolations } from "src/tests/axe";
 import ErrorSummary from "./ErrorSummary";
 
-const ITEMS = [
+const ERRORS = [
   { id: "city", message: "Enter your city." },
   { id: "zip", message: "Enter your ZIP code." },
 ];
 
-function Form() {
+function FormWithErrorSummary() {
   return (
     <>
-      <ErrorSummary heading="Complete these items to continue:" items={ITEMS} />
+      <ErrorSummary
+        heading="Complete these items to continue:"
+        items={ERRORS}
+      />
       <input id="city" aria-label="City" />
       <input id="zip" aria-label="ZIP code" />
     </>
@@ -21,8 +24,8 @@ function Form() {
 }
 
 describe("ErrorSummary", () => {
-  it("lists what to fix under its heading, announced at once", async () => {
-    const { container } = render(<Form />);
+  it("lists each error as a link under its heading, in the alert role", async () => {
+    const { container } = render(<FormWithErrorSummary />);
 
     expect(screen.getByRole("alert")).toHaveClass("usa-alert--error");
     expect(
@@ -38,13 +41,13 @@ describe("ErrorSummary", () => {
   });
 
   it("takes focus when it appears", () => {
-    render(<Form />);
+    render(<FormWithErrorSummary />);
 
     expect(screen.getByRole("alert").parentElement).toHaveFocus();
   });
 
-  it("moves focus to the input an item names", async () => {
-    render(<Form />);
+  it("moves focus to an error's input when its link is clicked", async () => {
+    render(<FormWithErrorSummary />);
 
     await userEvent.click(
       screen.getByRole("link", { name: "Enter your ZIP code." }),

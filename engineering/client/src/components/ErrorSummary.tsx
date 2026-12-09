@@ -13,18 +13,19 @@ export interface ErrorSummaryProps {
 }
 
 /**
- * What to fix before a form can go on, each item linking to its input.
- * It takes focus when what it lists changes, so the PA starts from the list.
+ * A list of what to fix before a form can be submitted. Each item links to
+ * the input to fix. The list takes keyboard focus whenever its items change,
+ * so that a screen reader reads it first.
  */
 export default function ErrorSummary({ heading, items }: ErrorSummaryProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const listed = items.map((item) => item.id).join(" ");
+  const listedInputIds = items.map((item) => item.id).join(" ");
 
   useEffect(() => {
     ref.current?.focus();
-  }, [listed]);
+  }, [listedInputIds]);
 
-  const go = (event: MouseEvent, id: string) => {
+  const focusInput = (event: MouseEvent, id: string) => {
     event.preventDefault();
     document.getElementById(id)?.focus();
   };
@@ -39,7 +40,7 @@ export default function ErrorSummary({ heading, items }: ErrorSummaryProps) {
               <a
                 href={`#${item.id}`}
                 className="usa-link"
-                onClick={(event) => go(event, item.id)}
+                onClick={(event) => focusInput(event, item.id)}
               >
                 {item.message}
               </a>

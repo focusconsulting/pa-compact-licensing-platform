@@ -20,13 +20,17 @@ from licensing_api.repo.compact_settings import COMPACT_SETTINGS_ID, CompactSett
 _MONDAY, _THURSDAY, _SATURDAY, _SUNDAY = 0, 3, 5, 6
 
 
-async def compact_today(session: AsyncSession) -> date:
-    """Today in the reference time zone, from the same SQL function the status views use."""
+async def get_compact_today(session: AsyncSession) -> date:
+    """Return today's date in the reference time zone.
+
+    The date comes from the database's ``compact_today()`` function, which the status views
+    also use, so the API and the views always agree on what day it is.
+    """
     return (await session.scalars(select(func.compact_today()))).one()
 
 
-async def reference_time_zone(session: AsyncSession) -> ZoneInfo:
-    """The reference time zone from compact settings, in which every day is decided (ADR-0006)."""
+async def get_reference_time_zone(session: AsyncSession) -> ZoneInfo:
+    """Return the time zone stored in ``compact_settings``, which decides the calendar day every instant falls on (ADR-0006)."""
     statement = select(col(CompactSettings.time_zone)).where(
         col(CompactSettings.id) == COMPACT_SETTINGS_ID
     )
@@ -78,28 +82,28 @@ def federal_holidays(year: int) -> frozenset[date]:
     Monday after, so 1 January on a Saturday closes 31 December of the year before.
     """
     actual = _holidays_on_their_dates(year) | _holidays_on_their_dates(year + 1)
-    return frozenset(observed for observed in map(_observed, actual) if observed.year == year)
+    return frozenset(observed for observed in map(_observed_date, actual) if observed.year == year)
 
 
 def _holidays_on_their_dates(year: int) -> frozenset[date]:
     return frozenset(
         {
             date(year, 1, 1),  # New Year's Day
-            _nth_weekday(year, 1, _MONDAY, 3),  # Birthday of Martin Luther King, Jr.
-            _nth_weekday(year, 2, _MONDAY, 3),  # Washington's Birthday
-            _last_weekday(year, 5, _MONDAY),  # Memorial Day
+            _nth_weekday_of_month(year, 1, _MONDAY, 3),  # Birthday of Martin Luther King, Jr.
+            _nth_weekday_of_month(year, 2, _MONDAY, 3),  # Washington's Birthday
+            _last_weekday_of_month(year, 5, _MONDAY),  # Memorial Day
             date(year, 6, 19),  # Juneteenth National Independence Day
             date(year, 7, 4),  # Independence Day
-            _nth_weekday(year, 9, _MONDAY, 1),  # Labor Day
-            _nth_weekday(year, 10, _MONDAY, 2),  # Columbus Day
+            _nth_weekday_of_month(year, 9, _MONDAY, 1),  # Labor Day
+            _nth_weekday_of_month(year, 10, _MONDAY, 2),  # Columbus Day
             date(year, 11, 11),  # Veterans Day
-            _nth_weekday(year, 11, _THURSDAY, 4),  # Thanksgiving Day
+            _nth_weekday_of_month(year, 11, _THURSDAY, 4),  # Thanksgiving Day
             date(year, 12, 25),  # Christmas Day
         }
     )
 
 
-def _observed(holiday: date) -> date:
+def _observed_date(holiday: date) -> date:
     if holiday.weekday() == _SATURDAY:
         return holiday - timedelta(days=1)
     if holiday.weekday() == _SUNDAY:
@@ -107,12 +111,12 @@ def _observed(holiday: date) -> date:
     return holiday
 
 
-def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+def _nth_weekday_of_month(year: int, month: int, weekday: int, n: int) -> date:
     first = date(year, month, 1)
     return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
 
 
-def _last_weekday(year: int, month: int, weekday: int) -> date:
+def _last_weekday_of_month(year: int, month: int, weekday: int) -> date:
     next_month = date(year + month // 12, month % 12 + 1, 1)
     last = next_month - timedelta(days=1)
     return last - timedelta(days=(last.weekday() - weekday) % 7)

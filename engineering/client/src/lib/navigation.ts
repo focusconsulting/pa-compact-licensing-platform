@@ -2,10 +2,11 @@ import type { components } from "src/api/schema";
 
 export type Permission = components["schemas"]["Permission"];
 
+/** The three sets of pages: one for PAs, one for a state's staff, and one for the Commission's staff. */
 export type Portal = "pa" | "state" | "commission";
 
 export interface NavItem {
-  /** The label's key in the `shell` namespace's `nav`. */
+  /** The key of the link's label, under `nav` in `src/i18n/en/shell.json`. */
   key:
     | "dashboard"
     | "application"
@@ -17,12 +18,12 @@ export interface NavItem {
     | "settings"
     | "contacts";
   href: string;
-  /** Shown only when the user holds it in their own state. The route still checks. */
+  /** The permission a user needs to see the link. Hiding the link is a convenience; the API checks the permission on every call. */
   permission?: Permission;
 }
 
-/** Each portal's nav, in the order the Figma headers draw it. The Commission's isn't drawn yet. */
-export const NAV: Record<Portal, NavItem[]> = {
+/** In the order the header shows them. */
+export const NAV_ITEMS_BY_PORTAL: Record<Portal, NavItem[]> = {
   pa: [
     { key: "dashboard", href: "/dashboard" },
     { key: "application", href: "/application" },
@@ -43,7 +44,7 @@ export const NAV: Record<Portal, NavItem[]> = {
   ],
 };
 
-/** Which portal a user sees, from what they may do rather than their role (`roles-and-permissions.md`). */
+/** Returns the portal a user sees, or null when they have none. It is chosen by the user's permissions, not their role (`engineering/docs/roles-and-permissions.md`). */
 export function portalFor(permissions: Permission[]): Portal | null {
   if (permissions.includes("manage_own_record")) return "pa";
   if (permissions.includes("compact_admin")) return "commission";
@@ -51,11 +52,11 @@ export function portalFor(permissions: Permission[]): Portal | null {
   return null;
 }
 
-/** The nav items a user may see. */
-export function navFor(permissions: Permission[]): NavItem[] {
+/** Returns the navigation links a user with these permissions may see. */
+export function navItemsFor(permissions: Permission[]): NavItem[] {
   const portal = portalFor(permissions);
   if (!portal) return [];
-  return NAV[portal].filter(
+  return NAV_ITEMS_BY_PORTAL[portal].filter(
     (item) => !item.permission || permissions.includes(item.permission),
   );
 }

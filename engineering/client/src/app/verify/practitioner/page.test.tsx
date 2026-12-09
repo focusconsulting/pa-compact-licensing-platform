@@ -3,27 +3,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
-import { HOLDER_ID, holder } from "src/tests/verification";
+import { errorResponse, successResponse } from "src/tests/application";
+import { HOLDER_ID, makeHolder } from "src/tests/verification";
 import Page from "./page";
 
-let query = "";
+let queryString = "";
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(query),
+  useSearchParams: () => new URLSearchParams(queryString),
 }));
 
-const HOLDER = `GET /api/public/privilege-holders/${HOLDER_ID}`;
-const ok = (body: unknown) => Response.json({ data: body });
-const refuse = (status: number) =>
-  Response.json({ code: "ERROR", details: [] }, { status });
+const HOLDER_ROUTE = `GET /api/public/privilege-holders/${HOLDER_ID}`;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  query = `id=${HOLDER_ID}`;
+  queryString = `id=${HOLDER_ID}`;
 });
 
 describe("a PA's public page", () => {
   it("shows the name, the state of qualifying license, and each privilege", async () => {
-    routeFetch({ [HOLDER]: ok(holder({ name_suffix: "Jr." })) });
+    routeFetch({
+      [HOLDER_ROUTE]: successResponse(makeHolder({ name_suffix: "Jr." })),
+    });
     const { container } = render(<Page />);
 
     expect(
@@ -48,21 +48,35 @@ describe("a PA's public page", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("says only that a privilege expired, and of an inactive one only that it is inactive", async () => {
-    routeFetch({ [HOLDER]: ok(holder()) });
+  it("shows an expired privilege as Expired, with no date", async () => {
+    routeFetch({ [HOLDER_ROUTE]: successResponse(makeHolder()) });
     render(<Page />);
 
-    const cards = await screen.findAllByRole("listitem");
-    expect(within(cards[1]).getByText("Expired")).toBeInTheDocument();
-    expect(within(cards[2]).getByText("Inactive")).toBeInTheDocument();
+    const [, expiredMissouriCard] = await screen.findAllByRole("listitem");
     expect(
-      within(cards[2]).queryByText(/Deactivated|Expire/),
+      within(expiredMissouriCard).getByText("Expired"),
+    ).toBeInTheDocument();
+    expect(
+      within(expiredMissouriCard).queryByText(/Expired:/),
     ).not.toBeInTheDocument();
   });
 
-  it("leads back to the results it was opened from", async () => {
-    query = `id=${HOLDER_ID}&first_name=Jordan&last_name=Sample&page=2`;
-    routeFetch({ [HOLDER]: ok(holder()) });
+  it("shows an inactive privilege as Inactive, with no reason and no date", async () => {
+    routeFetch({ [HOLDER_ROUTE]: successResponse(makeHolder()) });
+    render(<Page />);
+
+    const [, , inactiveColoradoCard] = await screen.findAllByRole("listitem");
+    expect(
+      within(inactiveColoradoCard).getByText("Inactive"),
+    ).toBeInTheDocument();
+    expect(
+      within(inactiveColoradoCard).queryByText(/Deactivated|Expire/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links back to the results it was opened from, with the same search and page", async () => {
+    queryString = `id=${HOLDER_ID}&first_name=Jordan&last_name=Sample&page=2`;
+    routeFetch({ [HOLDER_ROUTE]: successResponse(makeHolder()) });
     render(<Page />);
 
     expect(
@@ -73,8 +87,8 @@ describe("a PA's public page", () => {
     );
   });
 
-  it("offers a new search when it was opened from a link", async () => {
-    routeFetch({ [HOLDER]: ok(holder()) });
+  it("links to a new search when the address has no search to go back to", async () => {
+    routeFetch({ [HOLDER_ROUTE]: successResponse(makeHolder()) });
     render(<Page />);
 
     expect(
@@ -83,10 +97,10 @@ describe("a PA's public page", () => {
   });
 
   it.each([
-    ["is not listed", 404],
-    ["has an address that is not a PA's", 422],
-  ])("says so when the PA %s", async (_, status) => {
-    routeFetch({ [HOLDER]: refuse(status) });
+    ["no PA has the id", "NOT_FOUND", 404],
+    ["the id is malformed", "VALIDATION_ERROR", 422],
+  ])("says the PA could not be found when %s", async (_, code, status) => {
+    routeFetch({ [HOLDER_ROUTE]: errorResponse(code, status) });
     const { container } = render(<Page />);
 
     expect(
@@ -98,8 +112,8 @@ describe("a PA's public page", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("says so, and asks nothing of the API, when the address names no PA", () => {
-    query = "";
+  it("says the PA could not be found, without calling the API, when the address has no id", () => {
+    queryString = "";
     const fetchSpy = routeFetch({});
     render(<Page />);
 
@@ -109,8 +123,8 @@ describe("a PA's public page", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("asks a visitor who is over the limit to wait", async () => {
-    routeFetch({ [HOLDER]: refuse(429) });
+  it("says there were too many searches when the API answers 429", async () => {
+    routeFetch({ [HOLDER_ROUTE]: errorResponse("RATE_LIMITED", 429) });
     render(<Page />);
 
     expect(
@@ -119,7 +133,7 @@ describe("a PA's public page", () => {
   });
 
   it.each([
-    ["the API fails", { [HOLDER]: refuse(500) }],
+    ["the API fails", { [HOLDER_ROUTE]: errorResponse("INTERNAL_ERROR", 500) }],
     ["the API cannot be reached", {}],
   ])("says the PA could not be looked up when %s", async (_, routes) => {
     routeFetch(routes);
@@ -130,11 +144,12 @@ describe("a PA's public page", () => {
     ).toBeInTheDocument();
   });
 
+  // Protects against updating a page that is no longer on screen.
   it.each([
-    ["answers", { [HOLDER]: ok(holder()) }],
+    ["answers", { [HOLDER_ROUTE]: successResponse(makeHolder()) }],
     ["fails", {}],
   ])(
-    "ignores a lookup that %s after the visitor has left",
+    "renders nothing when the lookup %s after the page is unmounted",
     async (_, routes) => {
       const fetchSpy = routeFetch(routes);
       const { unmount, container } = render(<Page />);

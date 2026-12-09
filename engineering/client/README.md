@@ -1,25 +1,33 @@
 # Client
 
+The web client: a Next.js app, built as static pages, that PAs, state and
+Commission staff, and the public use in a browser.
+
 ## Developer Setup
 
-Please make sure you have followed the [prerequisites](../../README.md#prerequisites)
-in the root README.
+Follow the [prerequisites](../../README.md#prerequisites) in the root README,
+then, from this directory:
 
-1. Copy the local settings: `cp .env.example .env`. These are public
-   `NEXT_PUBLIC_*` values only; never put secrets in them
-1. Run `pnpm install`
-1. Run `pnpm dev`
-1. Verify that <http://localhost:3000> loads
+```bash
+cp .env.example .env   # local settings; public NEXT_PUBLIC_* values only, never secrets
+pnpm install
+pnpm dev
+```
+
+The client is then at <http://localhost:3000>.
 
 ## Storybook
 
-Storybook can be started by running `pnpm storybook`. Every story is signed in
-(`.storybook/mocks/auth.ts`), and its API calls go to the Prism mock on
-<http://localhost:4010>: start it first with `just mock-api` from the
-repository root, or set `STORYBOOK_API_BASE_URL` to use another API.
-<!--
-Fri Apr 17 08:58:34 EDT 2026
--->
+Every story is shown as a signed-in user (`.storybook/mocks/auth.ts`), and its
+API calls go to a mock API on <http://localhost:4010>. Start the mock API
+first:
+
+```bash
+just mock-api    # from the repository root
+pnpm storybook   # from this directory
+```
+
+To use another API, set `STORYBOOK_API_BASE_URL` to its address.
 
 ## The API client
 
@@ -28,9 +36,13 @@ changing an API route, run `just generate` from the repository root and commit
 the result; CI fails while they differ
 ([ADR-0013](../adrs/0013-generated-api-client-and-mocks.md)).
 
-To run the client with no API, start the mock from the repository root with
-`just mock-api`, then `NEXT_PUBLIC_API_BASE_URL=http://localhost:4010 pnpm dev`.
-Prism answers each route with the examples in the document.
+To run the client without the API, use the mock API, which answers each route
+with the examples in `openapi.json`:
+
+```bash
+just mock-api                                             # from the repository root
+NEXT_PUBLIC_API_BASE_URL=http://localhost:4010 pnpm dev   # from this directory
+```
 
 ## Key dependencies
 

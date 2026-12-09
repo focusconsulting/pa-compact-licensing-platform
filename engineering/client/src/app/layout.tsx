@@ -1,9 +1,5 @@
 import "src/styles/styles.scss";
 
-/**
- * Root layout component, wraps all pages.
- * @see https://nextjs.org/docs/app/api-reference/file-conventions/layout
- */
 import { Metadata } from "next";
 import { AuthProvider } from "src/contexts/AuthContext";
 import I18nProvider from "src/components/I18nProvider";
@@ -22,7 +18,7 @@ interface LayoutProps {
   children: React.ReactNode;
 }
 
-/** Root layout for every page: sets the page title, provides i18n and the signed-in user, and wraps the page in the shell. */
+/** The layout around every page: it gives each page the translations and the signed-in user, and draws the header and footer around it. */
 export default function RootLayout({ children }: LayoutProps) {
   return (
     <html lang="en">

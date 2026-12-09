@@ -2,7 +2,9 @@
 
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from licensing_api.repo.document import Document, DocumentOwnerType
@@ -12,8 +14,15 @@ from licensing_api.repo.user import User
 from tests.factories import make_practitioner
 
 
-def _upload(client, session, practitioner: Practitioner, **overrides) -> str:
-    async def _make() -> str:
+def _insert_document_uploaded_by(
+    client: TestClient, session: AsyncSession, practitioner: Practitioner, **overrides: object
+) -> str:
+    """Insert the record of a PDF that ``practitioner`` uploaded, and return its public ID.
+
+    By default it is not attached: it belongs to no record yet, such as an application.
+    """
+
+    async def _insert() -> str:
         public_id = uuid4()
         session.add(
             Document(
@@ -32,20 +41,23 @@ def _upload(client, session, practitioner: Practitioner, **overrides) -> str:
         await session.flush()
         return str(public_id)
 
-    return client.portal.call(_make)
+    assert client.portal is not None
+    return client.portal.call(_insert)
 
 
-def test_anyone_reads_the_current_participation_attestations_in_order(client):
+def test_participation_attestations_are_listed_without_signing_in_in_the_order_to_show_them(client):
+    # No Authorization header: the endpoint is public.
     response = client.get('/api/public/attestations', params={'applies_to': 'participation'})
 
-    data = response.json()['data']
-    assert [a['code'] for a in data] == [
-        'service_of_process',
-        'no_pending_investigation',
-        'background_check',
-        'truthfulness',
+    attestations = response.json()['data']
+    assert response.status_code == 200
+    assert [(a['code'], a['version'], a['applies_to']) for a in attestations] == [
+        ('service_of_process', 1, 'participation'),
+        ('no_pending_investigation', 1, 'participation'),
+        ('background_check', 1, 'participation'),
+        ('truthfulness', 1, 'participation'),
     ]
-    assert data[1] == {
+    assert attestations[1] == {
         'code': 'no_pending_investigation',
         'version': 1,
         'applies_to': 'participation',
@@ -53,14 +65,22 @@ def test_anyone_reads_the_current_participation_attestations_in_order(client):
     }
 
 
-def test_attestations_are_listed_only_for_a_known_purpose(client):
+def test_listing_attestations_for_an_unknown_applies_to_value_returns_422(client):
     response = client.get('/api/public/attestations', params={'applies_to': 'renewal'})
 
-    assert response.status_code == 422
+    assert (response.status_code, response.json()) == (
+        422,
+        {
+            'code': 'VALIDATION_ERROR',
+            'details': ["query.applies_to: Input should be 'participation' or 'privilege'"],
+        },
+    )
 
 
-def test_anyone_reads_which_states_are_live(client, route_db_session):
-    async def _go_live():
+def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member(
+    client, route_db_session
+):
+    async def _make_kansas_a_live_member() -> None:
         await route_db_session.execute(
             update(State)
             .where(col(State.code) == 'KS')
@@ -72,11 +92,14 @@ def test_anyone_reads_which_states_are_live(client, route_db_session):
             )
         )
 
-    client.portal.call(_go_live)
+    client.portal.call(_make_kansas_a_live_member)
 
-    states = {s['code']: s for s in client.get('/api/public/states').json()['data']}
+    # No Authorization header: the endpoint is public.
+    response = client.get('/api/public/states')
 
-    assert states['KS'] == {
+    states_by_code = {state['code']: state for state in response.json()['data']}
+    assert response.status_code == 200
+    assert states_by_code['KS'] == {
         'code': 'KS',
         'name': 'Kansas',
         'is_member': True,
@@ -84,24 +107,27 @@ def test_anyone_reads_which_states_are_live(client, route_db_session):
         'accepts_sql_applications': True,
         'practice_requirements_url': 'https://ks.example/pa-practice',
     }
-    assert len(states) == 56
+    # The 50 states, the District of Columbia, and five territories.
+    assert len(states_by_code) == 56
 
 
 def test_a_pa_lists_only_their_own_unattached_uploads(client, auth_header, route_db_session):
     practitioner = client.portal.call(lambda: make_practitioner(route_db_session))
     email = client.portal.call(lambda: route_db_session.get(User, practitioner.user_id)).email
-    mine = _upload(client, route_db_session, practitioner)
-    _upload(
+    mine_and_unattached = _insert_document_uploaded_by(client, route_db_session, practitioner)
+    # Attached: it already belongs to a record, here the PA's practitioner record.
+    _insert_document_uploaded_by(
         client,
         route_db_session,
         practitioner,
         owner_type=DocumentOwnerType.PRACTITIONER,
         owner_id=practitioner.id,
     )
-    _upload(client, route_db_session, practitioner, uploaded_in_state='KS')
-    other = client.portal.call(lambda: make_practitioner(route_db_session))
-    _upload(client, route_db_session, other)
+    # Marked as an upload by Kansas staff, which only Kansas staff may see until it is attached.
+    _insert_document_uploaded_by(client, route_db_session, practitioner, uploaded_in_state='KS')
+    another_pa = client.portal.call(lambda: make_practitioner(route_db_session))
+    _insert_document_uploaded_by(client, route_db_session, another_pa)
 
     response = client.get('/api/me/documents/unattached', headers=auth_header(email))
 
-    assert [d['id'] for d in response.json()['data']] == [mine]
+    assert [document['id'] for document in response.json()['data']] == [mine_and_unattached]

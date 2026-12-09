@@ -15,15 +15,16 @@ MAX_PAGE_SIZE = 100
 
 
 def example(**fields: Any) -> Callable[[dict[str, Any], type[BaseModel]], None]:
-    """A ``json_schema_extra`` that adds an example to the schema: the model built from ``fields``.
+    """Build a value for a model's ``json_schema_extra`` that adds one example to the model's OpenAPI schema.
 
-    An example that no longer fits the model then raises an error when the schema is generated.
+    The example is the model built from ``fields``, so an example that no longer fits the model
+    raises an error when the schema is generated.
     """
 
-    def add(schema: dict[str, Any], model: type[BaseModel]) -> None:
+    def add_example_to_schema(schema: dict[str, Any], model: type[BaseModel]) -> None:
         schema['examples'] = [model(**fields).model_dump(mode='json')]
 
-    return add
+    return add_example_to_schema
 
 
 class Data[T](BaseModel):
@@ -70,21 +71,23 @@ class PageQuery:
         """The number of rows to skip to reach this page."""
         return (self.page - 1) * self.page_size
 
-    def page_of(self, total: int) -> Page:
-        """The ``Page`` metadata for this request, given the ``total`` count."""
+    def build_page(self, total: int) -> Page:
+        """Build the ``Page`` a response returns for this request, given the ``total`` number of rows across all pages."""
         return Page(number=self.page, size=self.page_size, total=total)
 
 
 def page_query(*sortable: str, default_sort: str) -> Any:
-    """``Depends`` reading ``?page=1&page_size=25&sort=field,-field``; ``-`` sorts descending.
+    """Build the FastAPI dependency that reads ``?page=1&page_size=25&sort=field,-field`` into a ``PageQuery``.
 
-    Only fields in ``sortable`` may be sorted on; anything else is a 422.
+    A ``-`` before a field sorts it descending. Only the fields named in ``sortable`` may be
+    sorted on; any other field is a 422. ``default_sort`` is the ``sort`` value used when the
+    request gives none.
     """
     defaults = _parse_sort(default_sort)
     if unknown := [key.field for key in defaults if key.field not in sortable]:
         raise ValueError(f'default_sort names fields that are not sortable: {unknown}')
 
-    async def read(
+    async def read_page_query(
         page: Annotated[int, Query(ge=1)] = 1,
         page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 25,
         sort: Annotated[str | None, Query()] = None,
@@ -98,7 +101,7 @@ def page_query(*sortable: str, default_sort: str) -> Any:
             )
         return PageQuery(page=page, page_size=page_size, sort=keys)
 
-    return Depends(read)
+    return Depends(read_page_query)
 
 
 def _parse_sort(value: str) -> tuple[SortKey, ...]:

@@ -132,11 +132,17 @@ READMEs and docs:
 
 Code, from CSG's guide:
 
-- Test names describe behaviour in words a non-developer can read, and
-  tests exercise both sides of every `and` and `or`.
+- Test names state the input and the result (`..._returns_409`,
+  `..._rejects_nondate_string`) in words a non-developer can read, name
+  nothing the test does not do, and cover one behaviour each. Tests compare
+  whole objects and exercise both sides of every `and` and `or`.
 - Expect a question about any function with cyclomatic complexity above
   10, nesting above 5, or more than 25 lines.
-- Names are long enough to need no comment, in signatures above all.
+- Names are long enough to need no comment, in signatures above all. This
+  holds for private helpers, constants, and test helpers: `_start_application`,
+  not `_start`.
+- A comment he makes on one line applies to every line like it, in every
+  area. `/csg-review` lists what he has raised.
 - No commented-out code, and every linter exception says why.
 
 Run `/csg-review` on a change before it is delivered.

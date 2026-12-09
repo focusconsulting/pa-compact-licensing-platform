@@ -28,7 +28,7 @@ Replace `db_url: str` in `Settings` with five typed fields (`db_host`, `db_port`
 **Pros:**
 
 - Each credential can be injected separately by a secrets manager
-- `db_password` key is caught by `_mask_sensitive` and never logged in plaintext
+- `db_password` key is caught by `_mask_sensitive_values` and never logged in plaintext
 - `db_port` is validated as `int` by Pydantic at startup
 - No change to call sites — `settings.db_url` continues to work
 
@@ -69,7 +69,7 @@ Keep `DB_URL` but parse it with `urllib.parse.urlparse` to extract components fo
 
 ### Positive
 
-- `db_password` is isolated as a named field, automatically masked by `_mask_sensitive` (see ADR-0001)
+- `db_password` is isolated as a named field, automatically masked by `_mask_sensitive_values` (see ADR-0001)
 - Compatible with per-field injection from AWS Secrets Manager, Vault, and Kubernetes secrets
 - Startup log safely emits the full settings object including `db_host`, `db_port`, `db_name`, `db_user` for observability, with only `db_password` masked
 
@@ -82,4 +82,4 @@ Keep `DB_URL` but parse it with `urllib.parse.urlparse` to extract components fo
 - GitHub Issue: N/A
 - Jira: N/A (predates the SCRUM project)
 - Implementation Plan: `thoughts/shared/plans/api/2026-04-03-structured-logging.md`
-- ADR-0001: Structured JSON Logging (the `_mask_sensitive` function referenced here is defined there)
+- ADR-0001: Structured JSON Logging (the `_mask_sensitive_values` function referenced here is defined there)

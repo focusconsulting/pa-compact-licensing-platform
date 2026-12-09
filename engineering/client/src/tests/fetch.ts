@@ -7,6 +7,20 @@ export function answerFetch(body: unknown, status = 200) {
     .mockImplementation(() => Promise.resolve(Response.json(body, { status })));
 }
 
+/** The JSON body of each request `fetchSpy` saw for `route`, such as `"POST /api/me/documents"`. */
+export async function requestBodiesSentTo(
+  fetchSpy: ReturnType<typeof routeFetch>,
+  route: string,
+) {
+  const requests = fetchSpy.mock.calls
+    .map(([input]) => input as Request)
+    .filter(
+      (request) =>
+        `${request.method} ${new URL(request.url).pathname}` === route,
+    );
+  return Promise.all(requests.map((request) => request.clone().json()));
+}
+
 type Answer = Response | (() => Response);
 
 /**

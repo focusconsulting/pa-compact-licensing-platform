@@ -8,11 +8,11 @@ export type DocumentDetails = components["schemas"]["DocumentOut"];
 export type UploadTarget =
   { kind: "me" } | { kind: "state"; stateCode: string };
 
-/** The API's limit; checked here only to tell the user sooner (constitution Principle II). */
+/** The largest file the API accepts. The client checks it only to tell the user sooner; the API enforces it (constitution Principle II). */
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 /** Each file extension the API accepts, and the content type it declares for it. */
-export const CONTENT_TYPES: Record<string, string> = {
+export const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = {
   ".pdf": "application/pdf",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -22,22 +22,25 @@ export const CONTENT_TYPES: Record<string, string> = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
-const SCAN_POLL_MS = 2000;
+const SCAN_POLL_INTERVAL_MS = 2000;
 
-/** Why an upload did not finish, for the field to tell the user. */
+/** An upload that did not finish. `reason` is `rejected` when the malware scan found something, and `failed` for anything else. */
 export class UploadError extends Error {
   constructor(readonly reason: "rejected" | "failed") {
     super(reason);
   }
 }
 
-/** The content type the API expects for a file name, or undefined when it accepts none. */
+/** Returns the content type the API expects for a file name, or undefined when the API does not accept files with its extension. */
 export function contentTypeFor(fileName: string): string | undefined {
   const dot = fileName.lastIndexOf(".");
-  return dot < 0 ? undefined : CONTENT_TYPES[fileName.slice(dot).toLowerCase()];
+  return dot < 0
+    ? undefined
+    : CONTENT_TYPE_BY_EXTENSION[fileName.slice(dot).toLowerCase()];
 }
 
-async function create(
+/** Asks the API to create a document, in the PA's own documents or a state's. The response includes the form to post the file to storage with. */
+async function createDocument(
   target: UploadTarget,
   body: components["schemas"]["DocumentUploadIn"],
 ) {
@@ -50,7 +53,8 @@ async function create(
   });
 }
 
-async function details(target: UploadTarget, documentId: string) {
+/** Asks the API for a document's details, which include its scan status. */
+async function fetchDocumentDetails(target: UploadTarget, documentId: string) {
   if (target.kind === "me") {
     return api.GET("/api/me/documents/{document_id}", {
       params: { path: { document_id: documentId } },
@@ -62,9 +66,11 @@ async function details(target: UploadTarget, documentId: string) {
 }
 
 /**
- * Creates the document, then posts the file straight to storage with the
- * returned form; the API never handles the bytes. Resolves to the `pending`
- * document. The form carries its own signature, so the post has no bearer token.
+ * Uploads a file. Creates the document through the API, then posts the file
+ * straight to storage with the form the API returned, so the API never handles
+ * the file's contents. `kind` says what the document is. Resolves to the
+ * document, whose scan is still `pending`. The form carries its own signature,
+ * so the post to storage sends no ID token.
  */
 export async function uploadDocument(
   target: UploadTarget,
@@ -75,7 +81,7 @@ export async function uploadDocument(
   if (!contentType) {
     throw new UploadError("failed");
   }
-  const { data } = await create(target, {
+  const { data } = await createDocument(target, {
     file_name: file.name,
     content_type: contentType as components["schemas"]["DocumentType"],
     size_bytes: file.size,
@@ -88,46 +94,47 @@ export async function uploadDocument(
   Object.entries(data.data.upload.fields).forEach(([name, value]) =>
     form.append(name, value),
   );
-  // Last: storage ignores fields after the file.
+  // The file goes last, because storage ignores any field after it.
   form.append("file", file);
-  const stored = await globalThis.fetch(data.data.upload.url, {
+  const storageResponse = await globalThis.fetch(data.data.upload.url, {
     method: "POST",
     body: form,
   });
-  if (!stored.ok) {
+  if (!storageResponse.ok) {
     throw new UploadError("failed");
   }
   return data.data.document;
 }
 
 /**
- * Polls the document until its malware scan finishes. Resolves to the clean
- * document; rejects with `rejected` when malware was found and `failed` when
- * the file could not be checked. Stops when `signal` aborts.
+ * Asks the API for the document every `pollIntervalMs` until its malware scan
+ * finishes. Resolves to the clean document. Rejects with an `UploadError`
+ * whose reason is `rejected` when malware was found and `failed` when the
+ * file could not be checked. Stops when `signal` aborts.
  */
 export async function waitForScan(
   target: UploadTarget,
   documentId: string,
   signal: AbortSignal,
-  pollMs = SCAN_POLL_MS,
+  pollIntervalMs = SCAN_POLL_INTERVAL_MS,
 ): Promise<DocumentDetails> {
-  const { data } = await details(target, documentId);
+  const { data } = await fetchDocumentDetails(target, documentId);
   if (!data) {
     throw new UploadError("failed");
   }
-  const status = data.data.scan_status;
-  if (status === "clean") {
+  const scanStatus = data.data.scan_status;
+  if (scanStatus === "clean") {
     return data.data;
   }
-  if (status === "infected") {
+  if (scanStatus === "infected") {
     throw new UploadError("rejected");
   }
-  if (status === "error") {
+  if (scanStatus === "error") {
     throw new UploadError("failed");
   }
   signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, pollMs);
+    const timer = setTimeout(resolve, pollIntervalMs);
     signal.addEventListener(
       "abort",
       () => {
@@ -137,5 +144,5 @@ export async function waitForScan(
       { once: true },
     );
   });
-  return waitForScan(target, documentId, signal, pollMs);
+  return waitForScan(target, documentId, signal, pollIntervalMs);
 }
