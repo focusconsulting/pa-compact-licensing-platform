@@ -32,7 +32,7 @@ export const EMAIL_LISTS = [
 
 /** The signed-in state administrator's own state's settings. */
 export const loadStateSettings = (code: string) =>
-  unwrap(
+  responseDataOrThrow(
     api.GET("/api/states/{state_code}/settings", {
       params: { path: { state_code: code } },
     }),
@@ -40,7 +40,7 @@ export const loadStateSettings = (code: string) =>
 
 /** Saves the signed-in state administrator's own state's settings. */
 export const saveStateSettings = (code: string, body: StateSettingsUpdate) =>
-  unwrap(
+  responseDataOrThrow(
     api.PUT("/api/states/{state_code}/settings", {
       params: { path: { state_code: code } },
       body,

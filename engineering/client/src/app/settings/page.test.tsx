@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "src/contexts/AuthContext";
 import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import { getCurrentSession } from "src/lib/auth";
-import { failure, ok } from "src/tests/application";
+import { errorResponse, successResponse } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import { stateSettings } from "src/tests/settings";
@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 function me(role: string, state: string | null, permissions: string[]) {
-  return ok({
+  return successResponse({
     user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
     email: "staff@example.org",
     given_name: "Avery",
@@ -62,8 +62,8 @@ describe("a state administrator's settings", () => {
   it("shows and saves the administrator's own state", async () => {
     const spy = routeFetch({
       "GET /api/me": KANSAS_ADMIN,
-      "GET /api/states/KS/settings": ok(stateSettings()),
-      "PUT /api/states/KS/settings": ok(stateSettings()),
+      "GET /api/states/KS/settings": successResponse(stateSettings()),
+      "PUT /api/states/KS/settings": successResponse(stateSettings()),
     });
     const { container } = renderPage();
 
@@ -94,7 +94,7 @@ describe("a state administrator's settings", () => {
   it("says when the state's settings couldn't be loaded", async () => {
     routeFetch({
       "GET /api/me": KANSAS_ADMIN,
-      "GET /api/states/KS/settings": failure("FORBIDDEN", 403),
+      "GET /api/states/KS/settings": errorResponse("FORBIDDEN", 403),
     });
     renderPage();
 
@@ -117,7 +117,7 @@ describe("a state administrator's settings", () => {
   });
 
   it("shows nothing when it can't tell who is signed in", async () => {
-    routeFetch({ "GET /api/me": failure("INTERNAL_ERROR", 500) });
+    routeFetch({ "GET /api/me": errorResponse("INTERNAL_ERROR", 500) });
     const { container } = renderPage();
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());

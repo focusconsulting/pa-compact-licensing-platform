@@ -36,7 +36,7 @@ describe("navItemsFor", () => {
   });
 
   it("gives a state's administrator its settings", () => {
-    expect(keys(["read_general", "admin"])).toEqual([
+    expect(navItemKeysFor(["read_general", "admin"])).toEqual([
       "home",
       "practitioners",
       "settings",
