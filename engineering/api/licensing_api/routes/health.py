@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/health', tags=['health'], dependencies=[public()])
 
 
-class LiveResp(BaseModel):
+class LivenessResponse(BaseModel):
     """The liveness response: ``status`` is always ``ok``."""
 
     model_config = ConfigDict(json_schema_extra=example(status='ok'))
@@ -23,7 +23,7 @@ class LiveResp(BaseModel):
     status: str
 
 
-class ReadyResp(BaseModel):
+class ReadinessResponse(BaseModel):
     """The readiness response: whether the database answered."""
 
     model_config = ConfigDict(json_schema_extra=example(db=True))
@@ -45,11 +45,11 @@ async def check_postgres(engine: AsyncEngine) -> bool:
 @router.get(
     path='/live',
     name='Liveness check',
-    description='Check whether the application is ready to receive requests',
+    description='Check that the API process is running. The readiness check says whether it can serve requests.',
 )
-async def live() -> LiveResp:
+async def live() -> LivenessResponse:
     """Return ``ok`` whenever the application is serving requests."""
-    return LiveResp(status='ok')
+    return LivenessResponse(status='ok')
 
 
 @router.get(
@@ -59,6 +59,6 @@ async def live() -> LiveResp:
 )
 async def ready(
     engine: Annotated[AsyncEngine, Depends(get_db_engine)],
-) -> ReadyResp:
+) -> ReadinessResponse:
     """Return whether the database answers a query."""
-    return ReadyResp(db=await check_postgres(engine))
+    return ReadinessResponse(db=await check_postgres(engine))

@@ -5,10 +5,11 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from licensing_api.config import settings
 from licensing_api.errors import (
@@ -125,7 +126,9 @@ app.add_middleware(UnhandledExceptionMiddleware)
 app.add_middleware(RequestIdMiddleware)
 
 app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
-app.add_exception_handler(HTTPException, http_exception_handler)  # type: ignore[arg-type]
+# Registered for Starlette's HTTPException, the parent of FastAPI's: the framework raises the
+# parent itself when no route matches a request, and a handler for FastAPI's class would miss it.
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
 
 app.include_router(api)

@@ -26,10 +26,11 @@ _ONE_MINUTE = timedelta(minutes=1)
 async def test_two_workers_handle_a_thousand_events_in_under_a_minute_each_event_once(
     committed_sessions, storage
 ):
-    """A speed check on two whole Workers running together: 1,000 waiting events handled within a minute is the rate the Worker was built to meet.
+    """A floor on the speed of two whole Workers running together, not a target: 1,000 waiting events is far more than the pilot needs.
 
-    It is a test so that a change that slows the Worker badly fails before it is deployed. An
-    alarm would report the same slowdown only once events were already late.
+    The test fails when a change makes the Worker much slower, such as handling one event on
+    each poll, which no behaviour test would catch. An alarm would report the same slowdown
+    only once events were already late.
     """
     async with committed_sessions() as session, session.begin():
         ctx = await get_system_context(session)

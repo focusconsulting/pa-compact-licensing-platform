@@ -14,7 +14,7 @@ A relationship, once formed, lasts: a denial, a withdrawal, or an expiry does no
 
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, exists, or_, select
+from sqlalchemy import ColumnElement, SQLColumnExpression, exists, or_, select
 from sqlalchemy.orm import aliased
 from sqlmodel import col
 
@@ -27,7 +27,7 @@ from licensing_api.repo.qualifying_license import QualifyingLicense
 
 
 def has_applied_through(
-    state_code: str, practitioner_id: ColumnElement[int]
+    state_code: str, practitioner_id: SQLColumnExpression[int | None]
 ) -> ColumnElement[bool]:
     """The PA has applied with ``state_code`` as their state of qualifying license, past a draft.
 
@@ -44,7 +44,7 @@ def has_applied_through(
 
 
 def has_submitted_privilege_request_to(
-    state_code: str, practitioner_id: ColumnElement[int]
+    state_code: str, practitioner_id: SQLColumnExpression[int | None]
 ) -> ColumnElement[bool]:
     """The PA has submitted a privilege request to ``state_code``; every privilege comes from one.
 
@@ -61,7 +61,9 @@ def has_submitted_privilege_request_to(
     )
 
 
-def holds_license_in(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
+def holds_license_in(
+    state_code: str, practitioner_id: SQLColumnExpression[int | None]
+) -> ColumnElement[bool]:
     """A qualifying license in ``state_code`` is linked to the PA, whatever its status."""
     license = aliased(QualifyingLicense)
     return exists(
@@ -72,7 +74,9 @@ def holds_license_in(state_code: str, practitioner_id: ColumnElement[int]) -> Co
     )
 
 
-def related_to(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
+def related_to(
+    state_code: str, practitioner_id: SQLColumnExpression[int | None]
+) -> ColumnElement[bool]:
     """The PA has any of the relationships above with ``state_code``, so the state may see the PA's record."""
     return or_(
         has_applied_through(state_code, practitioner_id),
