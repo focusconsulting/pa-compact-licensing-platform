@@ -9,12 +9,14 @@ from sqlmodel import col, select
 from licensing_api.config import settings
 from licensing_api.context import system_context
 from licensing_api.events import HandlerRegistry
-from licensing_api.handlers import HANDLERS
+from licensing_api.handlers import worker_handlers
+from licensing_api.identity import create_identity_provider
 from licensing_api.notifications import applications
 from licensing_api.repo.domain_event import DomainEvent, EventType, emit
 from licensing_api.repo.notification import Notification
 from licensing_api.repo.participation_application import ApplicationStatus, ParticipationApplication
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
+from tests.conftest import TEST_SETTINGS
 from tests.factories import (
     make_application,
     make_eligible_application,
@@ -48,7 +50,7 @@ async def _application(session: AsyncSession, **overrides: object) -> Participat
 
 
 def test_every_handler_is_registered_once():
-    registry = HandlerRegistry(HANDLERS)
+    registry = HandlerRegistry(worker_handlers(create_identity_provider(TEST_SETTINGS)))
 
     assert all(registry.named(h.name) is h for h in applications.APPLICATION_HANDLERS)
 

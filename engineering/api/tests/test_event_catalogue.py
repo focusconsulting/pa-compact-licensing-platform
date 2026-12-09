@@ -2,8 +2,10 @@
 
 from pathlib import Path
 
-from licensing_api.handlers import HANDLERS
+from licensing_api.handlers import worker_handlers
+from licensing_api.identity import create_identity_provider
 from licensing_api.repo.domain_event import EventType
+from tests.conftest import TEST_SETTINGS
 
 # Event types that send no email, with what acts on each instead.
 _CONSUMED_ELSEWHERE = {
@@ -15,7 +17,8 @@ _CONSUMED_ELSEWHERE = {
 
 
 def test_every_event_type_has_a_handler_or_a_named_owner():
-    handled = {event_type for declared in HANDLERS for event_type in declared.event_types}
+    handlers = worker_handlers(create_identity_provider(TEST_SETTINGS))
+    handled = {event_type for declared in handlers for event_type in declared.event_types}
 
     assert set(EventType) - handled == set(_CONSUMED_ELSEWHERE)
 

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -138,6 +138,9 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+cognito-idp = [
+    { name = "mypy-boto3-cognito-idp" },
+]
 s3 = [
     { name = "mypy-boto3-s3" },
 ]
@@ -786,6 +789,15 @@ wheels = [
 ]
 
 [[package]]
+name = "mypy-boto3-cognito-idp"
+version = "1.44.7"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/92/aa/36f0af7b4e1932afefa6d990a549c7066bf95784a88a7f58af93b9c27d42/mypy_boto3_cognito_idp-1.44.7.tar.gz", hash = "sha256:a83cea3414bac9a47b8680d4e8d0add78099dbf9e959ef938290a900db810847", size = 62541, upload-time = "2026-11-19T23:47:13.023Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/be/76/b05323479355bdbbdbf442e181b234c74d72d016042f1349ac3b9e29faca/mypy_boto3_cognito_idp-1.44.7-py3-none-any.whl", hash = "sha256:0448b93e24c3b7de485e2b5ceeb5f4cd6322facd3e6e06fb8a5c05449ca41433", size = 69451, upload-time = "2026-11-19T23:47:11.156Z" },
+]
+
+[[package]]
 name = "mypy-boto3-s3"
 version = "1.44.14"
 source = { registry = "https://pypi.org/simple" }
@@ -996,7 +1008,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "asgi-lifespan" },
-    { name = "boto3-stubs", extra = ["s3"] },
+    { name = "boto3-stubs", extra = ["cognito-idp", "s3"] },
     { name = "coverage" },
     { name = "pyright" },
     { name = "pytest" },
@@ -1030,7 +1042,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "asgi-lifespan", specifier = ">=2.1.0" },
-    { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.44.9" },
+    { name = "boto3-stubs", extras = ["cognito-idp", "s3"], specifier = ">=1.44.9" },
     { name = "coverage", specifier = ">=7.17.4" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2.0" },

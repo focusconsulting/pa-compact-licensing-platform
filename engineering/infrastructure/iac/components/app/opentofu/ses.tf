@@ -28,6 +28,27 @@ resource "aws_route53_record" "ses_dkim" {
   records = ["${aws_sesv2_email_identity.domain.dkim_signing_attributes[0].tokens[count.index]}.dkim.amazonses.com"]
 }
 
+# Lets Cognito send the user pool's invitations from the domain (cognito.tf), and no other pool.
+resource "aws_sesv2_email_identity_policy" "cognito" {
+  email_identity = aws_sesv2_email_identity.domain.email_identity
+  policy_name    = "cognito-user-pool"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "cognito-idp.amazonaws.com" }
+      Action    = ["ses:SendEmail", "ses:SendRawEmail"]
+      Resource  = aws_sesv2_email_identity.domain.arn
+      Condition = {
+        StringEquals = {
+          "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          "aws:SourceArn"     = aws_cognito_user_pool.main.arn
+        }
+      }
+    }]
+  })
+}
+
 # Bounces go to mail.<domain>, so SPF aligns with the From domain for DMARC.
 resource "aws_sesv2_email_identity_mail_from_attributes" "domain" {
   email_identity         = aws_sesv2_email_identity.domain.email_identity

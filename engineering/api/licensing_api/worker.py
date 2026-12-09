@@ -20,7 +20,8 @@ from sqlmodel import col, select
 from licensing_api.config import Settings, settings
 from licensing_api.context import system_context
 from licensing_api.events import HandlerRegistry
-from licensing_api.handlers import HANDLERS
+from licensing_api.handlers import worker_handlers
+from licensing_api.identity import create_identity_provider
 from licensing_api.logging_config import configure_logging
 from licensing_api.notifications.sender import send_pending
 from licensing_api.repo.domain_event import DomainEvent, DomainEventDelivery, EventType
@@ -45,7 +46,7 @@ _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 
 
 async def main() -> None:
-    """Run the Worker with the registered ``HANDLERS`` until SIGTERM (an ECS stop) or SIGINT."""
+    """Run the Worker with every handler until SIGTERM (an ECS stop) or SIGINT."""
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for stop_signal in _STOP_SIGNALS:
@@ -56,7 +57,7 @@ async def main() -> None:
     try:
         await run_worker(
             async_sessionmaker(engine, expire_on_commit=False),
-            HandlerRegistry(HANDLERS),
+            HandlerRegistry(worker_handlers(create_identity_provider(settings))),
             settings,
             create_storage(settings),
             stop,
