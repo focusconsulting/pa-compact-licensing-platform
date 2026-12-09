@@ -1,23 +1,27 @@
 import { describe, expect, it } from "vitest";
 
 import { answerFetch } from "src/tests/fetch";
-import { HOLDER_ID, holder, summary } from "src/tests/verification";
+import {
+  HOLDER_ID,
+  makeHolder,
+  makeHolderSummary,
+} from "src/tests/verification";
 import {
   VerificationError,
   fullName,
   loadHolder,
-  pageFrom,
-  searchFrom,
+  pageNumberFromQueryParams,
+  searchFromQueryParams,
   searchHolders,
-  searchQuery,
+  searchToQueryString,
 } from "./verification";
 
-const params = (query: string) => new URLSearchParams(query);
+const queryParams = (query: string) => new URLSearchParams(query);
 
 describe("searchHolders", () => {
-  it("asks for one page of a search, with no token", async () => {
+  it("requests one page of a search, with no Authorization header", async () => {
     const fetchSpy = answerFetch({
-      data: [summary()],
+      data: [makeHolderSummary()],
       page: { number: 2, size: 25, total: 26 },
     });
 
@@ -31,11 +35,13 @@ describe("searchHolders", () => {
       "http://api.test/api/public/privilege-holders?first_name=Jordan&last_name=Sample&page=2",
     );
     expect(request.headers.has("Authorization")).toBe(false);
-    expect(result.data[0].last_name).toBe("Sample");
-    expect(result.page.total).toBe(26);
+    expect(result).toEqual({
+      data: [makeHolderSummary()],
+      page: { number: 2, size: 25, total: 26 },
+    });
   });
 
-  it("fails with the response's status", async () => {
+  it("throws a VerificationError with the response's status", async () => {
     answerFetch({ code: "RATE_LIMITED", details: [] }, 429);
 
     await expect(
@@ -46,7 +52,7 @@ describe("searchHolders", () => {
 
 describe("loadHolder", () => {
   it("returns the PA's public record", async () => {
-    const fetchSpy = answerFetch({ data: holder() });
+    const fetchSpy = answerFetch({ data: makeHolder() });
 
     const loaded = await loadHolder(HOLDER_ID);
 
@@ -54,17 +60,19 @@ describe("loadHolder", () => {
     expect(request.url).toBe(
       `http://api.test/api/public/privilege-holders/${HOLDER_ID}`,
     );
-    expect(loaded.privileges).toHaveLength(3);
+    expect(loaded).toEqual(makeHolder());
   });
 
-  it("fails with the response's status", async () => {
+  it("throws a VerificationError with the response's status", async () => {
     answerFetch({ code: "NOT_FOUND", details: [] }, 404);
 
-    await expect(loadHolder(HOLDER_ID)).rejects.toMatchObject({ status: 404 });
+    await expect(loadHolder(HOLDER_ID)).rejects.toEqual(
+      new VerificationError(404),
+    );
   });
 });
 
-describe("searchFrom", () => {
+describe("searchFromQueryParams", () => {
   it.each([
     [
       "first_name=Jordan&last_name=Sample",
@@ -75,11 +83,11 @@ describe("searchFrom", () => {
     ["last_name=Sample", null],
     ["", null],
   ])("reads %j as %j", (query, search) => {
-    expect(searchFrom(params(query))).toEqual(search);
+    expect(searchFromQueryParams(queryParams(query))).toEqual(search);
   });
 });
 
-describe("pageFrom", () => {
+describe("pageNumberFromQueryParams", () => {
   it.each([
     ["page=3", 3],
     ["", 1],
@@ -87,19 +95,19 @@ describe("pageFrom", () => {
     ["page=1.5", 1],
     ["page=two", 1],
   ])("reads %j as page %i", (query, page) => {
-    expect(pageFrom(params(query))).toBe(page);
+    expect(pageNumberFromQueryParams(queryParams(query))).toBe(page);
   });
 });
 
-describe("searchQuery", () => {
-  it("leaves the first page out of the address", () => {
-    expect(searchQuery({ first_name: "Jordan", last_name: "Sample" })).toBe(
-      "first_name=Jordan&last_name=Sample",
-    );
+describe("searchToQueryString", () => {
+  it("leaves the page out of the query string for the first page", () => {
+    expect(
+      searchToQueryString({ first_name: "Jordan", last_name: "Sample" }),
+    ).toBe("first_name=Jordan&last_name=Sample");
   });
 
-  it("carries a later page", () => {
-    expect(searchQuery({ privilege_number: "PA-OK-000001" }, 2)).toBe(
+  it("adds the page to the query string for a later page", () => {
+    expect(searchToQueryString({ privilege_number: "PA-OK-000001" }, 2)).toBe(
       "privilege_number=PA-OK-000001&page=2",
     );
   });
@@ -107,7 +115,14 @@ describe("searchQuery", () => {
 
 describe("fullName", () => {
   it("ends with the suffix when the PA has one", () => {
-    expect(fullName(summary({ name_suffix: "Jr." }))).toBe("Jordan Sample Jr.");
-    expect(fullName(summary())).toBe("Jordan Sample");
+    expect(fullName(makeHolderSummary({ name_suffix: "Jr." }))).toBe(
+      "Jordan Sample Jr.",
+    );
+  });
+
+  it("is the first and last name when the PA has no suffix", () => {
+    expect(fullName(makeHolderSummary({ name_suffix: null }))).toBe(
+      "Jordan Sample",
+    );
   });
 });

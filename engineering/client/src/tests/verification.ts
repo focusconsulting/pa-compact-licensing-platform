@@ -7,7 +7,9 @@ const OKLAHOMA = { code: "OK", name: "Oklahoma" };
 const MISSOURI = { code: "MO", name: "Missouri" };
 
 /** A search result: Jordan Sample, licensed in Kansas, with privileges in two states. */
-export function summary(overrides: Partial<HolderSummary> = {}): HolderSummary {
+export function makeHolderSummary(
+  overrides: Partial<HolderSummary> = {},
+): HolderSummary {
   return {
     id: HOLDER_ID,
     first_name: "Jordan",
@@ -20,7 +22,7 @@ export function summary(overrides: Partial<HolderSummary> = {}): HolderSummary {
 }
 
 /** Jordan Sample's public record, with one privilege in each public status. */
-export function holder(overrides: Partial<Holder> = {}): Holder {
+export function makeHolder(overrides: Partial<Holder> = {}): Holder {
   return {
     id: HOLDER_ID,
     first_name: "Jordan",
@@ -54,10 +56,14 @@ export function holder(overrides: Partial<Holder> = {}): Holder {
   };
 }
 
-/** A page of results as the API returns it. */
-export function found(holders: HolderSummary[], total = holders.length) {
+/** One page of search results as the API returns it, 25 to a page. */
+export function searchResultsResponse(
+  holders: HolderSummary[],
+  total = holders.length,
+  pageNumber = 1,
+) {
   return Response.json({
     data: holders,
-    page: { number: 1, size: 25, total },
+    page: { number: pageNumber, size: 25, total },
   });
 }

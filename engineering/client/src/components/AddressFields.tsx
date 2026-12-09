@@ -14,8 +14,7 @@ export interface AddressFieldsProps {
   className?: string;
 }
 
-// TODO: Controller might simplify the line1/line2 logic (see: https://github.com/orgs/react-hook-form/discussions/2363)
-// TODO: add formgroup to all components
+// TODO: react-hook-form's `Controller` might simplify how the two address lines are joined (https://github.com/orgs/react-hook-form/discussions/2363).
 /**
  * Address lines 1 and 2, city, state, ZIP, and country in one fieldset. The
  * two address lines are stored in the form as one value joined by a newline.
@@ -24,9 +23,10 @@ function AddressFields({ id, label, hint, className }: AddressFieldsProps) {
   const { t } = useTranslation(["common", "address"]);
   const form = useFormContext();
 
-  const [line1Val = "", line2Val = ""] = form.getValues(id)?.split("\n") || [];
-  const [line1State, setLine1State] = useState(line1Val);
-  const [line2State, setLine2State] = useState(line2Val);
+  const [initialLine1 = "", initialLine2 = ""] =
+    form.getValues(id)?.split("\n") || [];
+  const [line1State, setLine1State] = useState(initialLine1);
+  const [line2State, setLine2State] = useState(initialLine2);
 
   function updateValue({
     line1 = null,
@@ -37,13 +37,13 @@ function AddressFields({ id, label, hint, className }: AddressFieldsProps) {
   }): void {
     if (line1 != null) setLine1State(line1);
     if (line2 != null) setLine2State(line2);
-    const val = [line1 ?? line1State, line2 ?? line2State].join("\n");
-    if (val !== "\n") form?.setValue(id, val);
+    const joinedLines = [line1 ?? line1State, line2 ?? line2State].join("\n");
+    if (joinedLines !== "\n") form?.setValue(id, joinedLines);
   }
 
   useEffect(() => {
-    const val = [line1State, line2State].join("\n");
-    if (val !== "\n") form?.setValue(id, val);
+    const joinedLines = [line1State, line2State].join("\n");
+    if (joinedLines !== "\n") form?.setValue(id, joinedLines);
     return () => {
       form?.setValue(id, null);
     };
@@ -63,8 +63,8 @@ function AddressFields({ id, label, hint, className }: AddressFieldsProps) {
         value={line1State}
         id={`${id}Line1`}
         label={t("address:fields.address.address1Title")}
-        onChange={(e: ChangeEvent<HTMLInputElement>) =>
-          updateValue({ line1: e.target.value })
+        onChange={(event: ChangeEvent<HTMLInputElement>) =>
+          updateValue({ line1: event.target.value })
         }
       />
       <TextField
@@ -72,8 +72,8 @@ function AddressFields({ id, label, hint, className }: AddressFieldsProps) {
         id={`${id}Line2`}
         label={t("address:fields.address.address2Title")}
         hint={t("address:fields.address.address2Subtitle")}
-        onChange={(e: ChangeEvent<HTMLInputElement>) =>
-          updateValue({ line2: e.target.value })
+        onChange={(event: ChangeEvent<HTMLInputElement>) =>
+          updateValue({ line2: event.target.value })
         }
         optional
       />

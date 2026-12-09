@@ -9,9 +9,9 @@ import {
 export interface AlertBannerProps {
   type: "success" | "info" | "warning" | "error" | "emergency";
   heading?: ReactNode;
-  /** Defaults to `h2`; pick the level that fits where the banner sits. */
+  /** Defaults to `h2`. Choose the level that fits the headings around the banner. */
   headingLevel?: HeadingLevel;
-  /** One line, no heading, smaller padding. */
+  /** A smaller banner, for one line of text with no heading. */
   slim?: boolean;
   children?: ReactNode;
 }

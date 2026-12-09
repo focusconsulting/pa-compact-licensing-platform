@@ -34,8 +34,9 @@ class ScanStatus(StrEnum):
 class Document(AuditColumns, table=True):
     """A file in object storage, owned by one record. ``created_by`` is the uploader.
 
-    The owner is polymorphic (``owner_type`` with ``owner_id``, or ``owner_key``
-    for a state), so there is no foreign key; the owner's permissions decide who
+    The owner can be a row of several tables: ``owner_type`` names the kind of record, and
+    ``owner_id`` (or ``owner_key`` for a state) is its key. So there is no foreign key to
+    the owner. The owner's permissions decide who
     may download it. A document may be uploaded before its owner exists, with all
     three owner fields empty until it is attached. The rules require keeping every
     document a state submits (Rule 4 §4.3(e)(4)).
@@ -70,6 +71,6 @@ class Document(AuditColumns, table=True):
         return self.owner_type is not None
 
 
-def storage_key_for(public_id: UUID) -> str:
-    """The object key: the document's public ID, never anything the uploader typed."""
+def build_storage_key(public_id: UUID) -> str:
+    """Return the path the document's file is stored at in the bucket. It is built from the document's public ID, never from anything the uploader typed."""
     return f'documents/{public_id}'

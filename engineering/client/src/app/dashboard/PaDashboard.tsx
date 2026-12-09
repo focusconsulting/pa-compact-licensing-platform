@@ -26,11 +26,12 @@ import {
 } from "src/lib/application";
 import { formatDate } from "src/lib/dates";
 
-type Summary = Dashboard["applications"][number];
-type Step = Summary["timeline"][number];
-type License = NonNullable<Dashboard["qualifying_license"]>;
+type ApplicationSummary = Dashboard["applications"][number];
+/** One thing that happened to an application, such as being submitted, and when. */
+type TimelineStep = ApplicationSummary["timeline"][number];
+type QualifyingLicense = NonNullable<Dashboard["qualifying_license"]>;
 
-/** Withdraw, after the PA confirms in a modal. */
+/** A button that withdraws the application once the PA confirms in a dialog. `state` is the name of the state the application went to. */
 function WithdrawButton({
   state,
   onWithdraw,
@@ -61,13 +62,16 @@ function WithdrawButton({
   );
 }
 
-interface HistoryProps {
-  applications: Summary[];
+interface ApplicationHistoryProps {
+  applications: ApplicationSummary[];
   stateName: (code: string) => string;
 }
 
-/** Every step of every application the PA has sent, newest first. */
-function History({ applications, stateName }: HistoryProps) {
+/** A table of everything that has happened to each of the PA's applications, newest first. */
+function ApplicationHistory({
+  applications,
+  stateName,
+}: ApplicationHistoryProps) {
   const { t } = useTranslation("application");
   const rows = applications
     .flatMap((application) =>
@@ -77,7 +81,7 @@ function History({ applications, stateName }: HistoryProps) {
         key: `${application.id}-${index}`,
       })),
     )
-    .sort((a, b) => b.step.at.localeCompare(a.step.at));
+    .sort((earlier, later) => later.step.at.localeCompare(earlier.step.at));
   if (rows.length === 0) return null;
   return (
     <>
@@ -105,24 +109,25 @@ function History({ applications, stateName }: HistoryProps) {
 }
 
 interface ApplicationProps {
-  application: Summary;
+  application: ApplicationSummary;
+  /** The name of the state the application went to. */
   state: string;
   onWithdraw: () => Promise<void>;
 }
 
-/** What the state asked for, and by when to resubmit. */
+/** Shown when the state has asked for more information: what it asked for, the date to resubmit by, and links to answer or withdraw. */
 function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
   const { t } = useTranslation("application");
-  const asked = application.timeline.findLast(
+  const informationRequest = application.timeline.findLast(
     (step) => step.kind === "info_requested",
-  ) as Step;
+  ) as TimelineStep;
   return (
     <>
       <p>
         <StatusTag kind="application" status="info_requested" />{" "}
         {t("dashboard.askedOn", {
           state,
-          date: formatDate(asked.at),
+          date: formatDate(informationRequest.at),
         })}
       </p>
       <p>
@@ -135,7 +140,7 @@ function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
         <h3 className="margin-top-0">
           {t("dashboard.noteHeading", { state })}
         </h3>
-        <p className="margin-bottom-0">{asked.note}</p>
+        <p className="margin-bottom-0">{informationRequest.note}</p>
       </div>
       <Link href="/application" className="usa-button">
         {t("dashboard.update")}
@@ -147,14 +152,15 @@ function InfoRequested({ application, state, onWithdraw }: ApplicationProps) {
   );
 }
 
-/** The PA's application to join: under review, withdrawn, not eligible, or information requested. */
+/** Where the PA's application stands: under review, withdrawn, not eligible, or waiting on information the state asked for. */
 function ApplicationSection({
   application,
   state,
   onWithdraw,
 }: ApplicationProps) {
   const { t } = useTranslation("application");
-  const date = (value?: string | null) => formatDate(String(value));
+  const formatNullableDate = (value?: string | null) =>
+    formatDate(String(value));
   const heading = (
     <>
       <h2>{t("dashboard.applicationHeading")}</h2>
@@ -178,18 +184,25 @@ function ApplicationSection({
       </>
     );
   }
-  const last = application.timeline.at(-1);
-  let when: string;
-  if (last?.kind === "resubmitted") {
-    when = t("dashboard.resubmittedOn", { date: date(last.at) });
+  const latestStep = application.timeline.at(-1);
+  let statusDate: string;
+  if (latestStep?.kind === "resubmitted") {
+    statusDate = t("dashboard.resubmittedOn", {
+      date: formatNullableDate(latestStep.at),
+    });
   } else if (application.status === "submitted") {
-    when = t("dashboard.sent", { state, date: date(application.opened_at) });
-  } else if (application.status === "withdrawn") {
-    when = t("dashboard.withdrawnOn", { date: date(application.withdrawn_at) });
-  } else {
-    when = t("dashboard.decidedOn", {
+    statusDate = t("dashboard.sent", {
       state,
-      date: date(application.decided_at),
+      date: formatNullableDate(application.opened_at),
+    });
+  } else if (application.status === "withdrawn") {
+    statusDate = t("dashboard.withdrawnOn", {
+      date: formatNullableDate(application.withdrawn_at),
+    });
+  } else {
+    statusDate = t("dashboard.decidedOn", {
+      state,
+      date: formatNullableDate(application.decided_at),
     });
   }
 
@@ -197,7 +210,8 @@ function ApplicationSection({
     <>
       {heading}
       <p>
-        <StatusTag kind="application" status={application.status} /> {when}
+        <StatusTag kind="application" status={application.status} />{" "}
+        {statusDate}
       </p>
       {application.status === "submitted" && (
         <>
@@ -224,10 +238,10 @@ interface EligibleProps {
   stateName: (code: string) => string;
 }
 
-/** An eligible PA: their qualifying license and their privileges. */
+/** Shown to a PA a state has found eligible: their qualifying license and a card for each privilege. */
 function EligibleSection({ dashboard, stateName }: EligibleProps) {
   const { t } = useTranslation(["application", "status"]);
-  const license = dashboard.qualifying_license as License;
+  const license = dashboard.qualifying_license as QualifyingLicense;
   const state = stateName(license.state_code);
 
   return (
@@ -272,7 +286,7 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
   );
 }
 
-/** The signed-in PA's dashboard, read from the API on each visit. */
+/** The signed-in PA's dashboard: where their application stands, or their license and privileges. It is loaded from the API on each visit. */
 export default function PaDashboard() {
   const { t } = useTranslation("application");
   const router = useRouter();
@@ -280,53 +294,63 @@ export default function PaDashboard() {
     dashboard: Dashboard;
     states: State[];
   } | null>(null);
-  const [version, setVersion] = useState(0);
+  // Raised to load the dashboard again after the PA withdraws.
+  const [reloadCount, setReloadCount] = useState(0);
   const [failed, setFailed] = useState(false);
   const [withdrew, setWithdrew] = useState(false);
   const [withdrawFailed, setWithdrawFailed] = useState(false);
 
   useEffect(() => {
-    let current = true;
+    let isLatestRequest = true;
     Promise.all([loadDashboard(), loadStates()])
       .then(([dashboard, states]) => {
+        // `nameOfState` throws for a state code that is not listed. Calling it here fails the
+        // load, so that showing the dashboard later cannot throw.
         [
-          ...dashboard.applications.map((a) => a.sql_state_code),
-          ...dashboard.privileges.map((p) => p.remote_state_code),
+          ...dashboard.applications.map(
+            (application) => application.sql_state_code,
+          ),
+          ...dashboard.privileges.map(
+            (privilege) => privilege.remote_state_code,
+          ),
           dashboard.qualifying_license?.state_code,
-        ].forEach((code) => code && nameOfState(states, code));
-        if (current) setLoaded({ dashboard, states });
+        ].forEach((stateCode) => stateCode && nameOfState(states, stateCode));
+        if (isLatestRequest) setLoaded({ dashboard, states });
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (isLatestRequest) setFailed(true);
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
-  }, [version]);
+  }, [reloadCount]);
 
   const applications = loaded?.dashboard.applications ?? [];
-  const eligible = applications.find((a) => a.status === "eligible");
-  const shown = eligible ?? applications[0];
-  const toWizard =
+  const eligibleApplication = applications.find(
+    (application) => application.status === "eligible",
+  );
+  const shownApplication = eligibleApplication ?? applications[0];
+  // A PA with a draft, or with no application who may start one, belongs on the application form.
+  const redirectToApplicationForm =
     loaded !== null &&
-    (shown
-      ? shown.status === "draft"
+    (shownApplication
+      ? shownApplication.status === "draft"
       : loaded.dashboard.primary_action.available);
 
   useEffect(() => {
-    if (toWizard) router.replace("/application");
-  }, [toWizard, router]);
+    if (redirectToApplicationForm) router.replace("/application");
+  }, [redirectToApplicationForm, router]);
 
-  // Called only after loading, which already found a name for every state the dashboard shows.
+  // Called only after loading, which already checked that every state the dashboard shows is listed.
   const stateName = (code: string) =>
     nameOfState((loaded as { states: State[] }).states, code);
 
-  async function withdraw(id: string) {
+  async function withdraw(applicationId: string) {
     setWithdrawFailed(false);
     try {
-      await withdrawApplication(id);
+      await withdrawApplication(applicationId);
       setWithdrew(true);
-      setVersion((v) => v + 1);
+      setReloadCount((count) => count + 1);
     } catch {
       setWithdrawFailed(true);
     }
@@ -347,39 +371,42 @@ export default function PaDashboard() {
                 {t("errors.withdraw")}
               </AlertBanner>
             )}
-            {withdrew && shown?.status === "withdrawn" && (
+            {withdrew && shownApplication?.status === "withdrawn" && (
               <AlertBanner
                 type="success"
                 heading={t("dashboard.withdrawnHeading")}
               >
                 {t("dashboard.withdrawnAlert", {
-                  date: formatDate(String(shown.withdrawn_at)),
-                  state: stateName(shown.sql_state_code),
+                  date: formatDate(String(shownApplication.withdrawn_at)),
+                  state: stateName(shownApplication.sql_state_code),
                 })}
               </AlertBanner>
             )}
-            {loaded && !shown && !toWizard && (
+            {loaded && !shownApplication && !redirectToApplicationForm && (
               <>
                 <PageHeading title={t("dashboard.title")} />
                 <p>{t("dashboard.barred")}</p>
               </>
             )}
-            {loaded && shown && !toWizard && (
+            {loaded && shownApplication && !redirectToApplicationForm && (
               <>
                 <PageHeading title={t("dashboard.title")} />
-                {eligible ? (
+                {eligibleApplication ? (
                   <EligibleSection
                     dashboard={loaded.dashboard}
                     stateName={stateName}
                   />
                 ) : (
                   <ApplicationSection
-                    application={shown}
-                    state={stateName(shown.sql_state_code)}
-                    onWithdraw={() => withdraw(shown.id)}
+                    application={shownApplication}
+                    state={stateName(shownApplication.sql_state_code)}
+                    onWithdraw={() => withdraw(shownApplication.id)}
                   />
                 )}
-                <History applications={applications} stateName={stateName} />
+                <ApplicationHistory
+                  applications={applications}
+                  stateName={stateName}
+                />
               </>
             )}
           </div>

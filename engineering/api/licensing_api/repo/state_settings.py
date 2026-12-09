@@ -16,7 +16,7 @@ from sqlmodel import and_, col, select
 
 from licensing_api.repo import history
 from licensing_api.repo.base import AuditColumns, utc_now
-from licensing_api.repo.domain_event import EventType, emit
+from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.fee import Fee, FeeType, fee_row_in_force
 from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
@@ -108,7 +108,7 @@ async def save_state_settings(
         changed = await _replace_email_list(session, ctx, state.code, purpose, emails) or changed
     changed = await _save_administrator(session, ctx, state.code, settings.administrator) or changed
     if changed:
-        await emit(session, ctx, EventType.STATE_CONFIGURED, state)
+        await emit_event(session, ctx, EventType.STATE_CONFIGURED, state)
     return changed
 
 
@@ -205,7 +205,7 @@ async def _update(
     differing = {name: value for name, value in values.items() if getattr(entity, name) != value}
     if not differing:
         return False
-    before = history.snapshot(entity)
+    before = history.snapshot_entity(entity)
     for name, value in differing.items():
         setattr(entity, name, value)
     entity.updated_by = ctx.user_id

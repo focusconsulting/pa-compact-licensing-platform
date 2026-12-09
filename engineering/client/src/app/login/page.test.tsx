@@ -41,7 +41,7 @@ describe("LoginPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("redirects to home after successful sign-in", async () => {
+  it("goes to the dashboard after a successful sign-in", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({ type: "success", session: {} });
 
@@ -56,7 +56,7 @@ describe("LoginPage", () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 
-  it("shows set-password form when newPasswordRequired", async () => {
+  it("shows the set-password form when sign-in answers newPasswordRequired", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -79,7 +79,7 @@ describe("LoginPage", () => {
     );
   });
 
-  it("shows error when sign-in fails", async () => {
+  it("shows the error's message when sign-in fails", async () => {
     const user = userEvent.setup();
     mockSignIn.mockRejectedValue(new Error("Incorrect username or password"));
 
@@ -98,7 +98,7 @@ describe("LoginPage", () => {
     );
   });
 
-  it("shows error when new passwords do not match", async () => {
+  it("says the passwords do not match when the two new passwords differ", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -125,7 +125,7 @@ describe("LoginPage", () => {
     expect(screen.getByText(/Passwords do not match/i)).toBeInTheDocument();
   });
 
-  it("redirects to home after successful password change", async () => {
+  it("goes to the dashboard after a successful password change", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -153,7 +153,7 @@ describe("LoginPage", () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 
-  it("shows error when password change fails", async () => {
+  it("shows the error's message when the password change fails", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({
       type: "newPasswordRequired",
@@ -255,12 +255,14 @@ describe("LoginPage", () => {
 
     await expectNoAxeViolations(container);
   });
-  describe("TOTP", () => {
-    const SECRET = "JBSWY3DPEHPK3PXP";
 
-    async function signInTo(result: object) {
+  describe("codes from an authenticator app", () => {
+    const TOTP_SECRET = "JBSWY3DPEHPK3PXP";
+
+    /** `signInResult` is what the mocked sign-in call returns. */
+    async function renderAndSignIn(signInResult: object) {
       const user = userEvent.setup();
-      mockSignIn.mockResolvedValue(result);
+      mockSignIn.mockResolvedValue(signInResult);
       const view = render(<LoginPage />);
       await user.type(
         screen.getByRole("textbox", { name: /Email address/i }),
@@ -271,7 +273,9 @@ describe("LoginPage", () => {
       return { user, ...view };
     }
 
-    async function enterCode(user: ReturnType<typeof userEvent.setup>) {
+    async function enterAuthenticationCode(
+      user: ReturnType<typeof userEvent.setup>,
+    ) {
       await user.type(
         await screen.findByRole("textbox", { name: /Authentication code/i }),
         "123456",
@@ -279,9 +283,9 @@ describe("LoginPage", () => {
       await user.click(screen.getByRole("button", { name: /Continue/i }));
     }
 
-    it("answers a TOTP challenge and goes to the dashboard", async () => {
+    it("sends the code entered and goes to the dashboard when sign-in asks for a code", async () => {
       const cognitoUser = {};
-      const { user } = await signInTo({
+      const { user } = await renderAndSignIn({
         type: "totpRequired",
         user: cognitoUser,
       });
@@ -290,18 +294,18 @@ describe("LoginPage", () => {
       await screen.findByRole("heading", {
         name: /Enter your authentication code/i,
       });
-      await enterCode(user);
+      await enterAuthenticationCode(user);
 
       await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
       expect(mockAnswerTotp).toHaveBeenCalledWith(cognitoUser, "123456");
     });
 
-    it("shows the setup key and enrols with the first code", async () => {
+    it("shows the QR code and setup key, then verifies the code entered, when sign-in asks the user to set up an app", async () => {
       const cognitoUser = {};
-      const { user } = await signInTo({
+      const { user } = await renderAndSignIn({
         type: "totpSetupRequired",
         user: cognitoUser,
-        secret: SECRET,
+        secret: TOTP_SECRET,
       });
       mockVerifyTotpSetup.mockResolvedValue(undefined);
 
@@ -324,14 +328,14 @@ describe("LoginPage", () => {
           /^otpauth:\/\/totp\/.*kim%40example\.com\?secret=JBSWY3DPEHPK3PXP/,
         ),
       );
-      await enterCode(user);
+      await enterAuthenticationCode(user);
 
       await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
       expect(mockVerifyTotpSetup).toHaveBeenCalledWith(cognitoUser, "123456");
     });
 
-    it("asks a new user to enrol after setting a password", async () => {
-      const { user } = await signInTo({
+    it("shows the authenticator app setup, without going to the dashboard, after a new user sets a password", async () => {
+      const { user } = await renderAndSignIn({
         type: "newPasswordRequired",
         user: {},
         userAttributes: {},
@@ -339,7 +343,7 @@ describe("LoginPage", () => {
       mockCompleteNewPassword.mockResolvedValue({
         type: "totpSetupRequired",
         user: {},
-        secret: SECRET,
+        secret: TOTP_SECRET,
       });
 
       await user.type(
@@ -360,11 +364,14 @@ describe("LoginPage", () => {
       expect(mockPush).not.toHaveBeenCalled();
     });
 
-    it("shows the error when a code is rejected", async () => {
-      const { user } = await signInTo({ type: "totpRequired", user: {} });
+    it("shows the error's message, without going to the dashboard, when a code is rejected", async () => {
+      const { user } = await renderAndSignIn({
+        type: "totpRequired",
+        user: {},
+      });
       mockAnswerTotp.mockRejectedValue(new Error("Invalid code received"));
 
-      await enterCode(user);
+      await enterAuthenticationCode(user);
 
       expect(
         await screen.findByText(/Invalid code received/i),
@@ -373,27 +380,33 @@ describe("LoginPage", () => {
     });
 
     it("shows a generic error when a code fails with a non-Error value", async () => {
-      const { user } = await signInTo({ type: "totpRequired", user: {} });
+      const { user } = await renderAndSignIn({
+        type: "totpRequired",
+        user: {},
+      });
       mockAnswerTotp.mockRejectedValue("network down");
 
-      await enterCode(user);
+      await enterAuthenticationCode(user);
 
       expect(await screen.findByText("Code not accepted")).toBeInTheDocument();
     });
 
-    const expired = Object.assign(new Error("Invalid session for the user."), {
-      code: "NotAuthorizedException",
-    });
+    const sessionExpiredError = Object.assign(
+      new Error("Invalid session for the user."),
+      {
+        code: "NotAuthorizedException",
+      },
+    );
 
-    it("sends the user back to sign in when the session has expired", async () => {
-      const { user } = await signInTo({
+    it("returns to the sign-in form, with the email kept and the password cleared, when the session expires at the code step", async () => {
+      const { user } = await renderAndSignIn({
         type: "totpSetupRequired",
         user: {},
-        secret: SECRET,
+        secret: TOTP_SECRET,
       });
-      mockVerifyTotpSetup.mockRejectedValue(expired);
+      mockVerifyTotpSetup.mockRejectedValue(sessionExpiredError);
 
-      await enterCode(user);
+      await enterAuthenticationCode(user);
 
       expect(
         await screen.findByText("Your sign-in timed out. Sign in again."),
@@ -407,13 +420,13 @@ describe("LoginPage", () => {
       expect(document.getElementById("password")).toHaveValue("");
     });
 
-    it("sends the user back to sign in when the session expires while setting a password", async () => {
-      const { user } = await signInTo({
+    it("says the sign-in timed out when the session expires while setting a password", async () => {
+      const { user } = await renderAndSignIn({
         type: "newPasswordRequired",
         user: {},
         userAttributes: {},
       });
-      mockCompleteNewPassword.mockRejectedValue(expired);
+      mockCompleteNewPassword.mockRejectedValue(sessionExpiredError);
 
       await user.type(
         await screen.findByLabelText(/New password/),
@@ -430,10 +443,13 @@ describe("LoginPage", () => {
       ).toBeInTheDocument();
     });
 
-    it("starts over from the code step", async () => {
-      const { user } = await signInTo({ type: "totpRequired", user: {} });
+    it("returns to the sign-in form, with no error, when Start over is clicked at the code step", async () => {
+      const { user } = await renderAndSignIn({
+        type: "totpRequired",
+        user: {},
+      });
       mockAnswerTotp.mockRejectedValue(new Error("Invalid code received"));
-      await enterCode(user);
+      await enterAuthenticationCode(user);
       await screen.findByText(/Invalid code received/i);
 
       await user.click(screen.getByRole("button", { name: /Start over/i }));
@@ -446,8 +462,8 @@ describe("LoginPage", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("starts over from the set-password step", async () => {
-      const { user } = await signInTo({
+    it("returns to the sign-in form when Start over is clicked at the set-password step", async () => {
+      const { user } = await renderAndSignIn({
         type: "newPasswordRequired",
         user: {},
         userAttributes: {},
@@ -463,10 +479,10 @@ describe("LoginPage", () => {
     });
 
     it("has no axe violations on the setup step", async () => {
-      const { container } = await signInTo({
+      const { container } = await renderAndSignIn({
         type: "totpSetupRequired",
         user: {},
-        secret: SECRET,
+        secret: TOTP_SECRET,
       });
       await screen.findByRole("heading", {
         name: /Set up your authenticator app/i,
@@ -482,7 +498,7 @@ describe("LoginPage, in a build that sets the local password", () => {
    * Imports the page afresh with the password set, because the page decides whether to
    * list the seeded users when its module loads.
    */
-  async function renderDevPage() {
+  async function renderPageWithLocalPassword() {
     vi.stubEnv("NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD", "Local-Passw0rd!");
     vi.resetModules();
     vi.doMock("src/lib/devSignIns", () => ({
@@ -499,15 +515,15 @@ describe("LoginPage, in a build that sets the local password", () => {
       idToken: null,
       email: null,
     } as ReturnType<typeof useAuth>);
-    const { default: DevLoginPage } = await import("./page");
-    const view = render(<DevLoginPage />);
+    const { default: LoginPageWithLocalPassword } = await import("./page");
+    const view = render(<LoginPageWithLocalPassword />);
     vi.unstubAllEnvs();
     return view;
   }
 
-  it("signs in as a seeded user in one click, showing what it tried", async () => {
+  it("signs in with the local password when a seeded user is clicked, and fills the form with what it sent", async () => {
     mockSignIn.mockResolvedValue({ type: "success", session: {} });
-    await renderDevPage();
+    await renderPageWithLocalPassword();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "avery.active@demo.example" }),
@@ -525,7 +541,7 @@ describe("LoginPage, in a build that sets the local password", () => {
   });
 });
 
-describe("LoginPage, in a build for a deployed environment", () => {
+describe("LoginPage, in a build that does not set the local password", () => {
   it("has no list of seeded users", () => {
     render(<LoginPage />);
 

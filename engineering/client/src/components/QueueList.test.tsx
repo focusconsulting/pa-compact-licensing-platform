@@ -6,31 +6,42 @@ import { expectNoAxeViolations } from "src/tests/axe";
 import type { Column } from "./DataTable";
 import QueueList, { daysSince } from "./QueueList";
 
-interface Row {
+interface ApplicationRow {
   id: string;
   name: string;
   received: string;
 }
 
-const COLUMNS: Column<Row>[] = [
+const COLUMNS: Column<ApplicationRow>[] = [
   { key: "name", header: "Name", cell: (row) => row.name },
   { key: "received", header: "Received", cell: (row) => row.received },
 ];
 
-const RILEY: Row = { id: "1", name: "Riley Sample", received: "2026-10-15" };
-const JORDAN: Row = { id: "2", name: "Jordan Sample", received: "2026-10-29" };
+const RILEY_RECEIVED_OCT_15: ApplicationRow = {
+  id: "1",
+  name: "Riley Sample",
+  received: "2026-10-15",
+};
+const JORDAN_RECEIVED_OCT_29: ApplicationRow = {
+  id: "2",
+  name: "Jordan Sample",
+  received: "2026-10-29",
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
+  // Today is Oct 30, 2026, which the ages below are counted from.
   vi.setSystemTime(new Date(2026, 9, 30, 9, 0));
 });
 afterEach(() => vi.useRealTimers());
 
 describe("daysSince", () => {
-  it("counts whole calendar days to today", () => {
-    expect(daysSince("2026-10-30")).toBe(0);
-    expect(daysSince("2026-10-29")).toBe(1);
-    expect(daysSince("2026-10-15")).toBe(15);
+  it.each([
+    ["2026-10-30", 0],
+    ["2026-10-29", 1],
+    ["2026-10-15", 15],
+  ])("counts %s as %i whole days before Oct 30, 2026", (date, days) => {
+    expect(daysSince(date)).toBe(days);
   });
 });
 
@@ -41,7 +52,7 @@ describe("QueueList", () => {
         heading="Needs work"
         intro="Check each one."
         columns={COLUMNS}
-        rows={[RILEY, JORDAN]}
+        rows={[RILEY_RECEIVED_OCT_15, JORDAN_RECEIVED_OCT_29]}
         rowKey={(row) => row.id}
         empty="Nothing needs work."
       />,
@@ -59,12 +70,12 @@ describe("QueueList", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("adds each record's age", () => {
+  it("adds an Age column, in days since each record was received, when given receivedOn", () => {
     render(
       <QueueList
         heading="Needs work"
         columns={COLUMNS}
-        rows={[RILEY, JORDAN]}
+        rows={[RILEY_RECEIVED_OCT_15, JORDAN_RECEIVED_OCT_29]}
         rowKey={(row) => row.id}
         receivedOn={(row) => row.received}
         empty="Nothing needs work."
@@ -78,7 +89,7 @@ describe("QueueList", () => {
     expect(screen.getByRole("cell", { name: "1 day" })).toBeInTheDocument();
   });
 
-  it("says so when the group is empty", () => {
+  it("shows the empty message and no table when there are no rows", () => {
     render(
       <QueueList
         heading="Ready to approve"
@@ -98,14 +109,14 @@ describe("QueueList", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows what it's filtered by, and clears it", async () => {
+  it("shows the filters it is given, and calls onClearFilters when Clear filters is clicked", async () => {
     vi.useRealTimers();
     const onClearFilters = vi.fn();
     const { container } = render(
       <QueueList
         heading="Applications to review"
         columns={COLUMNS}
-        rows={[RILEY]}
+        rows={[RILEY_RECEIVED_OCT_15]}
         rowKey={(row) => row.id}
         empty="None."
         filters={["Needs work", "Oct 2026"]}
@@ -113,8 +124,10 @@ describe("QueueList", () => {
       />,
     );
 
-    const chip = screen.getByText("Viewing:");
-    expect(within(chip).getByText("Needs work, Oct 2026")).toBeInTheDocument();
+    const filtersLine = screen.getByText("Viewing:");
+    expect(
+      within(filtersLine).getByText("Needs work, Oct 2026"),
+    ).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Clear filters" }),
     );
@@ -122,12 +135,12 @@ describe("QueueList", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("shows no chip without filters", () => {
+  it("shows no filters line when the list of filters is empty", () => {
     render(
       <QueueList
         heading="Needs work"
         columns={COLUMNS}
-        rows={[RILEY]}
+        rows={[RILEY_RECEIVED_OCT_15]}
         rowKey={(row) => row.id}
         empty="None."
         filters={[]}

@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from licensing_api.repo.fee import Fee, FeeNotSetError, FeeType, fee_in_force
-from tests.factories import system_user_id
+from tests.factories import get_system_user_id
 
 
 async def _fee(session, state_code, amount_cents, effective_from):
@@ -15,7 +15,7 @@ async def _fee(session, state_code, amount_cents, effective_from):
             fee_type=FeeType.PRIVILEGE,
             amount_cents=amount_cents,
             effective_from=effective_from,
-            created_by=await system_user_id(session),
+            created_by=await get_system_user_id(session),
         )
     )
     await session.flush()

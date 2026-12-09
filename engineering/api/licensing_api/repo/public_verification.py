@@ -23,15 +23,19 @@ from licensing_api.repo.state import State
 from licensing_api.repo.status import PrivilegeComputedStatus, PrivilegeStatus
 
 # The fields a list of holders may be sorted by. Sorting ignores case, as the name search does.
-HOLDER_SORT: Mapping[str, ColumnElement[Any]] = {
+HOLDER_SORT_COLUMNS: Mapping[str, ColumnElement[Any]] = {
     'last_name': func.lower(col(Practitioner.legal_last_name)),
     'first_name': func.lower(col(Practitioner.legal_first_name)),
 }
-HOLDER_TIEBREAKER: Mapped[UUID] = col(Practitioner.public_id)
+HOLDER_TIEBREAKER_COLUMN: Mapped[UUID] = col(Practitioner.public_id)
 
 
-def holders() -> SelectOfScalar[Practitioner]:
-    """Every PA the public may find: one who holds a privilege, active or not, with a name and a state of qualifying license on record."""
+def select_privilege_holders() -> SelectOfScalar[Practitioner]:
+    """Build the query for every PA the public may find.
+
+    These are the PAs who hold a privilege, active or not, and have a name and a state of
+    qualifying license on record.
+    """
     return select(Practitioner).where(
         exists().where(col(Privilege.practitioner_id) == col(Practitioner.id)),
         col(Practitioner.legal_first_name).is_not(None),
@@ -40,17 +44,22 @@ def holders() -> SelectOfScalar[Practitioner]:
     )
 
 
-def holders_by_name(first_name: str, last_name: str) -> SelectOfScalar[Practitioner]:
-    """Holders whose first and last names both equal the ones given, ignoring case. A prefix does not match."""
-    return holders().where(
+def select_privilege_holders_by_name(
+    first_name: str, last_name: str
+) -> SelectOfScalar[Practitioner]:
+    """Build the query for privilege holders whose first and last names both equal the ones given, ignoring case.
+
+    Only a whole name matches: ``Sam`` does not find ``Samantha``.
+    """
+    return select_privilege_holders().where(
         func.lower(col(Practitioner.legal_last_name)) == last_name.lower(),
         func.lower(col(Practitioner.legal_first_name)) == first_name.lower(),
     )
 
 
-def holders_by_privilege_number(number: str) -> SelectOfScalar[Practitioner]:
-    """The holder of the privilege with exactly this number."""
-    return holders().where(
+def select_privilege_holders_by_privilege_number(number: str) -> SelectOfScalar[Practitioner]:
+    """Build the query for the holder of the privilege with exactly this number."""
+    return select_privilege_holders().where(
         exists().where(
             col(Privilege.practitioner_id) == col(Practitioner.id),
             col(Privilege.privilege_number) == number,
@@ -58,15 +67,19 @@ def holders_by_privilege_number(number: str) -> SelectOfScalar[Practitioner]:
     )
 
 
-async def get_holder(session: AsyncSession, public_id: UUID) -> Practitioner | None:
-    """The holder with this ``public_id``; None for a practitioner who holds no privilege."""
-    return await session.scalar(holders().where(col(Practitioner.public_id) == public_id))
+async def get_privilege_holder_by_public_id(
+    session: AsyncSession, public_id: UUID
+) -> Practitioner | None:
+    """Return the privilege holder with this ``public_id``, or None when there is no such practitioner or they hold no privilege."""
+    return await session.scalar(
+        select_privilege_holders().where(col(Practitioner.public_id) == public_id)
+    )
 
 
-async def privilege_states(
+async def get_privilege_states_by_practitioner(
     session: AsyncSession, practitioners: Sequence[Practitioner]
 ) -> dict[int, set[str]]:
-    """The states each of these PAs holds a privilege in, by practitioner id."""
+    """Return, for each of these PAs, the codes of the states they hold a privilege in, keyed by practitioner ID."""
     statement = select_columns(
         col(Privilege.practitioner_id), col(Privilege.remote_state_code)
     ).where(col(Privilege.practitioner_id).in_([p.id for p in practitioners]))
@@ -76,10 +89,10 @@ async def privilege_states(
     return held
 
 
-async def privileges_of(
+async def get_privileges_with_status(
     session: AsyncSession, practitioner: Practitioner
 ) -> list[tuple[Privilege, PrivilegeComputedStatus]]:
-    """Every privilege this PA holds, each with its status today."""
+    """Return every privilege this PA holds, each paired with its status today."""
     statement = (
         select_columns(Privilege, col(PrivilegeStatus.status))
         .join(PrivilegeStatus, col(PrivilegeStatus.privilege_id) == col(Privilege.id))
@@ -91,7 +104,7 @@ async def privileges_of(
     ]
 
 
-async def state_names(session: AsyncSession) -> dict[str, str]:
-    """Each state's name by its code."""
+async def get_state_names_by_code(session: AsyncSession) -> dict[str, str]:
+    """Return every state's name, keyed by its two-letter code."""
     rows = await session.execute(select_columns(col(State.code), col(State.name)))
     return dict(rows.tuples().all())

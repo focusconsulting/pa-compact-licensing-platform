@@ -1,3 +1,4 @@
+// Every translation file, so that TypeScript can check the keys passed to i18next (see `i18next.d.ts`).
 import common from "../i18n/en/common.json";
 import basic from "../i18n/en/basic.json";
 import address from "../i18n/en/address.json";
