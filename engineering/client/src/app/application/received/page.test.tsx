@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuth } from "src/contexts/AuthContext";
 import { getCurrentSession } from "src/lib/auth";
-import { STATES, application, failure, ok } from "src/tests/application";
+import {
+  STATES,
+  errorResponse,
+  makeApplication,
+  successResponse,
+} from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import Page from "./page";
@@ -16,7 +21,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace }),
 }));
 
-const SUBMITTED = application({
+const SUBMITTED_APPLICATION = makeApplication({
   status: "submitted",
   opened_at: "2026-10-14T15:00:00Z",
 });
@@ -38,17 +43,18 @@ beforeEach(() => {
   } as CognitoUserSession);
 });
 
-function answers(overrides: Record<string, Response> = {}) {
+/** Answers the page's requests with a submitted application, unless `overrides` says otherwise. */
+function routeReceivedPageRequests(overrides: Record<string, Response> = {}) {
   return routeFetch({
-    "GET /api/me/applications": ok([SUBMITTED]),
-    "GET /api/public/states": ok(STATES),
+    "GET /api/me/applications": successResponse([SUBMITTED_APPLICATION]),
+    "GET /api/public/states": successResponse(STATES),
     ...overrides,
   });
 }
 
 describe("the application received page", () => {
   it("says when the PA applied and what the state does next", async () => {
-    answers();
+    routeReceivedPageRequests();
     const { container } = render(<Page />);
 
     expect(
@@ -73,9 +79,11 @@ describe("the application received page", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("gives a state whose name doesn't end in s the full possessive", async () => {
-    answers({
-      "GET /api/me/applications": ok([{ ...SUBMITTED, sql_state_code: "OK" }]),
+  it('writes "Oklahoma\'s" for a state whose name does not end in s', async () => {
+    routeReceivedPageRequests({
+      "GET /api/me/applications": successResponse([
+        { ...SUBMITTED_APPLICATION, sql_state_code: "OK" },
+      ]),
     });
     render(<Page />);
 
@@ -85,10 +93,10 @@ describe("the application received page", () => {
   });
 
   it("says when the PA resubmitted, and that the state reviews it again", async () => {
-    answers({
-      "GET /api/me/applications": ok([
+    routeReceivedPageRequests({
+      "GET /api/me/applications": successResponse([
         {
-          ...SUBMITTED,
+          ...SUBMITTED_APPLICATION,
           request_note: "Upload your NCCPA certificate.",
           sworn_at: "2026-10-21T15:00:00Z",
         },
@@ -118,7 +126,9 @@ describe("the application received page", () => {
   });
 
   it("says the application cannot be loaded when its state is not listed", async () => {
-    answers({ "GET /api/public/states": ok([]) });
+    routeReceivedPageRequests({
+      "GET /api/public/states": successResponse([]),
+    });
     render(<Page />);
 
     expect(
@@ -128,15 +138,19 @@ describe("the application received page", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends a PA with nothing submitted to the first step", async () => {
-    answers({ "GET /api/me/applications": ok([application()]) });
+  it("redirects a PA whose application is still a draft to the first step", async () => {
+    routeReceivedPageRequests({
+      "GET /api/me/applications": successResponse([makeApplication()]),
+    });
     render(<Page />);
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/application"));
   });
 
-  it("says when the application cannot be loaded", async () => {
-    answers({ "GET /api/me/applications": failure("NOT_FOUND", 404) });
+  it("says the application cannot be loaded when the API answers 404", async () => {
+    routeReceivedPageRequests({
+      "GET /api/me/applications": errorResponse("NOT_FOUND", 404),
+    });
     render(<Page />);
 
     expect(
@@ -146,18 +160,22 @@ describe("the application received page", () => {
     ).toBeInTheDocument();
   });
 
+  // Protects against updating a page that is no longer on screen.
   it.each([
     ["loads", {}],
-    ["fails", { "GET /api/me/applications": failure("NOT_FOUND", 404) }],
-  ])("ignores what %s after the PA has left", async (_, overrides) => {
-    answers(overrides);
-    const { unmount, container } = render(<Page />);
-    unmount();
+    ["fails", { "GET /api/me/applications": errorResponse("NOT_FOUND", 404) }],
+  ])(
+    "renders nothing when the application %s after the page is unmounted",
+    async (_, overrides) => {
+      routeReceivedPageRequests(overrides);
+      const { unmount, container } = render(<Page />);
+      unmount();
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
-    expect(container).toBeEmptyDOMElement();
-  });
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
 });

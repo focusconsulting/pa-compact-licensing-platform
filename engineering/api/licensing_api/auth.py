@@ -16,7 +16,7 @@ from licensing_api.errors import AppError, ErrorCode
 
 logger = logging.getLogger(__name__)
 
-_bearer = HTTPBearer()
+_bearer_scheme = HTTPBearer()
 
 
 class AuthClaims(BaseModel):
@@ -30,15 +30,18 @@ class AuthClaims(BaseModel):
 
 @lru_cache
 def _get_jwks(jwks_url: str) -> dict:
-    """Fetch and cache Cognito JWKS. Cached per worker process."""
+    """Fetch the public keys Cognito signs tokens with (its JWKS document), once for each process."""
     with httpx.Client(timeout=10) as client:
         response = client.get(jwks_url)
         response.raise_for_status()
     return response.json()
 
 
-def _signing_key(token: str, settings: Settings) -> dict:
-    """The key in the user pool's JWKS that the token's header names, before its signature is checked."""
+def _find_signing_key(token: str, settings: Settings) -> dict:
+    """Return the user pool's public key that the token's header names, for checking the token's signature.
+
+    Raises a 401 ``AppError`` when the token cannot be read or names a key the pool does not have.
+    """
     try:
         unverified_header = jwt.get_unverified_header(token)
     except jwt.PyJWTError as e:
@@ -53,11 +56,14 @@ def _signing_key(token: str, settings: Settings) -> dict:
 
 
 def _verify_token(token: str, settings: Settings) -> dict:
-    """Validate a Cognito ID token and return its claims."""
+    """Check a Cognito ID token's signature, audience, issuer, and sign-in, and return its claims.
+
+    Raises a 401 ``AppError`` when any check fails.
+    """
     try:
         claims = jwt.decode(
             token,
-            jwt.PyJWK(_signing_key(token, settings), algorithm='RS256'),
+            jwt.PyJWK(_find_signing_key(token, settings), algorithm='RS256'),
             algorithms=['RS256'],
             audience=settings.cognito_client_id,
             issuer=settings.cognito_issuer,
@@ -84,9 +90,12 @@ def _check_sign_in(claims: dict, settings: Settings) -> None:
 
 
 async def get_auth_claims(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)],
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer_scheme)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthClaims:
-    """Unpacks relevant data from auth claims"""
+    """Validate the request's bearer token and return the user's ``sub`` and email from it.
+
+    A FastAPI dependency. Raises a 401 ``AppError`` for a missing or invalid token.
+    """
     claims = _verify_token(credentials.credentials, settings)
     return AuthClaims.model_validate(claims)

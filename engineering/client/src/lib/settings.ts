@@ -1,6 +1,6 @@
 import type { components } from "src/api/schema";
 import type { CurrentUser } from "src/contexts/CurrentUserContext";
-import { ApiError, api, unwrap } from "src/lib/api";
+import { ApiError, api, responseDataOrThrow } from "src/lib/api";
 import { portalFor } from "src/lib/navigation";
 
 export type StateSettings = components["schemas"]["StateSettingsOut"];
@@ -68,7 +68,7 @@ export async function loadMemberContacts(
     return { kind: "notStaff" };
   }
   try {
-    const members = await unwrap(
+    const members = await responseDataOrThrow(
       portal === "commission"
         ? api.GET("/api/commission/member-contacts")
         : api.GET("/api/states/{state_code}/member-contacts", {

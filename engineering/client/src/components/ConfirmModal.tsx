@@ -11,21 +11,20 @@ import {
 
 export interface ConfirmModalProps {
   id: string;
-  /** Shared with the page's `ModalToggleButton opener`, which opens it. */
+  /** The same ref the page gives the `ModalToggleButton opener` that opens this dialog. */
   modalRef: RefObject<ModalRef | null>;
   heading: ReactNode;
   /** What confirming will do. */
   children: ReactNode;
   confirmLabel: string;
-  /** Defaults to "Go back", as the wireframe draws it. */
   cancelLabel?: string;
   onConfirm: () => void;
   isInitiallyOpen?: boolean;
 }
 
 /**
- * Asks before an action that can't be undone. As the wireframe draws it, it has no
- * close button: the user confirms or goes back.
+ * A dialog that asks the user to confirm an action that cannot be undone. It has no close
+ * button, so the user must either confirm or go back.
  */
 export default function ConfirmModal({
   id,

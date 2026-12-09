@@ -1,27 +1,27 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test as base } from "@playwright/test";
+import { expect, type Page, test as playwrightTest } from "@playwright/test";
 
 /**
  * `test` with `expectAccessible(page)`: an axe scan for WCAG 2.1 A and AA,
  * colour contrast included, that fails the test on any violation. Every page a
  * test visits is scanned (constitution Principle V).
  */
-export const test = base.extend<{ expectAccessible: (page: Page) => Promise<void> }>({
+export const test = playwrightTest.extend<{ expectAccessible: (page: Page) => Promise<void> }>({
   // Fails any test that loads a page without a Content-Security-Policy, or whose pages
   // break it. The first check keeps the second from passing against a server that sends
   // no policy, such as `next dev`.
   page: async ({ page }, use) => {
-    const unprotected: string[] = [];
-    const violations: string[] = [];
+    const pagesWithoutPolicy: string[] = [];
+    const policyViolations: string[] = [];
     page.on("response", (response) => {
       const request = response.request();
       const isPage = request.isNavigationRequest() && request.frame() === page.mainFrame();
       if (isPage && response.status() < 300 && !response.headers()["content-security-policy"]) {
-        unprotected.push(response.url());
+        pagesWithoutPolicy.push(response.url());
       }
     });
     await page.exposeFunction("reportPolicyViolation", (violation: string) => {
-      violations.push(violation);
+      policyViolations.push(violation);
     });
     await page.addInitScript(() => {
       document.addEventListener("securitypolicyviolation", (event) => {
@@ -33,8 +33,8 @@ export const test = base.extend<{ expectAccessible: (page: Page) => Promise<void
 
     await use(page);
 
-    expect(unprotected, "pages served without a Content-Security-Policy").toEqual([]);
-    expect(violations, "Content-Security-Policy violations").toEqual([]);
+    expect(pagesWithoutPolicy, "pages served without a Content-Security-Policy").toEqual([]);
+    expect(policyViolations, "Content-Security-Policy violations").toEqual([]);
   },
 
   expectAccessible: async ({}, use) => {
@@ -52,14 +52,14 @@ export const test = base.extend<{ expectAccessible: (page: Page) => Promise<void
 
 export { expect };
 
-/** A user from engineering/mocks/cognito/db/local_licensing.json and engineering/api/seed/users.sql. */
-export const ADMIN = {
-  email: "alex.admin@example.org",
-  password: "Local-Passw0rd!",
-};
-
 /** The password every login in the local Cognito mock uses (engineering/docs/demo.md). */
 const LOCAL_PASSWORD = "Local-Passw0rd!";
+
+/** A user with the admin role, from engineering/mocks/cognito/db/local_licensing.json and engineering/api/seed/users.sql. */
+export const ADMIN_USER = {
+  email: "alex.admin@example.org",
+  password: LOCAL_PASSWORD,
+};
 
 /** A practitioner from `just seed demo`, signed in as `<first name>.<surname>@demo.example`. */
 export function demoPa(name: string) {

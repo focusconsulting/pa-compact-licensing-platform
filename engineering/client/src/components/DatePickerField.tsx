@@ -20,16 +20,19 @@ function DatePickerField({
   optional = false,
 }: DatePickerFieldProps) {
   const { t } = useTranslation("common");
-  // Must be rendered inside a react-hook-form FormProvider.
+  // This field must be inside a react-hook-form `FormProvider`.
   const form = useFormContext();
-  const reg = form.register(id, { required: false, shouldUnregister: true });
+  const registration = form.register(id, {
+    required: false,
+    shouldUnregister: true,
+  });
 
   // The picker sends MM/DD/YYYY, or an empty string when the field is cleared.
-  const updateValue = (val = "") => {
-    const [month, day, year] = val.split("/");
-    const newVal = month && day && year ? `${year}-${month}-${day}` : null;
-    form.setValue(id, newVal);
-    void reg.onChange({ target: { id, value: newVal } });
+  const updateValue = (pickedDate = "") => {
+    const [month, day, year] = pickedDate.split("/");
+    const isoDate = month && day && year ? `${year}-${month}-${day}` : null;
+    form.setValue(id, isoDate);
+    void registration.onChange({ target: { id, value: isoDate } });
   };
 
   useEffect(

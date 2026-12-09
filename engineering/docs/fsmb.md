@@ -59,7 +59,7 @@ Authorization: Bearer {access_token}
 ### Finding a PA's FID
 
 A PA doesn't know their FID, and nothing in the uniform data set holds it.
-`search` finds it with FSMB's
+`search_physicians` finds it with FSMB's
 [Physician Search v2](https://github.com/fsmb/pdc-api/blob/main/docs/search-v2/search.md);
 v1 is deprecated.
 
@@ -80,12 +80,12 @@ Authorization: Bearer {access_token}
   fields, never their values.
 - FSMB answers `200` with the first page of physicians who may match. An
   empty page is no match. It doesn't say how it orders them, so
-  `single_match` takes an FID only when exactly one physician matched: taking
+  `get_fid_of_single_match` takes an FID only when exactly one physician matched: taking
   the wrong one would attach another person's record. Several, or none, is
   `None`, and the caller has to find the PA another way.
 - Search never adds anyone to the roster.
 
-Nothing calls `search` yet. The caller stores the FID it finds on the
+Nothing calls `search_physicians` yet. The caller stores the FID it finds on the
 practitioner (`practitioners.fsmb_fid`, not built yet). Reading the report
 still needs the PA on the Commission's roster with a report generated; the
 system does neither, so until both have happened the report call answers
@@ -258,7 +258,7 @@ curl -s -X POST localhost:8083/v2/rosters/me/search \
 from datetime import date
 
 from licensing_api.config import settings
-from licensing_api.fsmb import REPORT_NOT_READY, BoardActionStatus, create_fsmb_client, single_match
+from licensing_api.fsmb import REPORT_NOT_READY, BoardActionStatus, create_fsmb_client, get_fid_of_single_match
 
 fsmb = create_fsmb_client(settings)  # one per process: it caches the bearer
 report = await fsmb.get_current_report('999999915')
@@ -269,8 +269,8 @@ elif report is None:
 elif report.board_action_status is BoardActionStatus.ALERTED:
     ...  # report.board_orders says what the boards did
 
-results = await fsmb.search(name='Alexa Wood Checkey', birth_date=date(1988, 9, 2))
-fid = single_match(results)  # None unless exactly one physician matched
+results = await fsmb.search_physicians(name='Alexa Wood Checkey', birth_date=date(1988, 9, 2))
+fid = get_fid_of_single_match(results)  # None unless exactly one physician matched
 await fsmb.aclose()
 ```
 
@@ -284,7 +284,7 @@ await fsmb.aclose()
 | A body with a missing, malformed, or unknown field | Raises `FsmbError` naming the fields, never their values |
 | An FID that is not nine digits | Raises `ValueError` with no call |
 
-`search` returns `FsmbPhysicianSearchResults` on `200`, retries a `401` once
+`search_physicians` returns `FsmbPhysicianSearchResults` on `200`, retries a `401` once
 with a new bearer like a report, and raises `FsmbError` on any other status or
 a body that doesn't fit. A search it refuses raises `ValueError` with no call.
 
@@ -318,6 +318,6 @@ a body that doesn't fit. A search it refuses raises `ValueError` with no call.
   rejecting unknown fields (Principle VII). `FSMB body rejected` says which
   fields, so the fix is quick (above). The worst failure is a wrong FID,
   which would attach another physician's identity and board orders to the PA:
-  `single_match` takes one only when FSMB found exactly one physician, and
+  `get_fid_of_single_match` takes one only when FSMB found exactly one physician, and
   once found, the FID addresses the member directly. Searches that find
   several or none leave the PA without an FID rather than guessing.

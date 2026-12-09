@@ -23,7 +23,7 @@ export interface UploadedDocument {
 export interface FilePickerFieldProps {
   id: string;
   label: string;
-  /** What the document is, such as `nccpa_certificate`; free text until the Commission decides which documents it requires. */
+  /** What the document is, such as `nccpa_certificate`. It is free text, because the Commission has not listed the documents it requires. */
   kind: string;
   /** Where the upload goes: the signed-in PA's own documents by default, or a state's. */
   target?: UploadTarget;
@@ -33,7 +33,8 @@ export interface FilePickerFieldProps {
   disabled?: boolean;
 }
 
-type Status =
+/** Where the chosen file is on its way to being stored and scanned, or why it was not accepted. `name` is the file's name. */
+type UploadStatus =
   | { state: "idle" }
   | { state: "uploading" | "scanning" | "uploaded"; name: string }
   | {
@@ -41,19 +42,19 @@ type Status =
       name: string;
     };
 
-const ME: UploadTarget = { kind: "me" };
+const OWN_DOCUMENTS: UploadTarget = { kind: "me" };
 
 /**
  * A USWDS file input that uploads the chosen file, waits for its malware scan,
- * and stores `{ id, fileName }` in the form once it is clean. A failed or
- * rejected file leaves the field empty. A value in the form's defaults shows as
- * the chosen file.
+ * and stores `{ id, fileName }` in the form once the scan finds it clean. A
+ * file that fails to upload or fails the scan leaves the field empty. When the
+ * form starts with a value for the field, that document shows as the chosen file.
  */
 export function FilePickerField({
   id,
   label,
   kind,
-  target = ME,
+  target = OWN_DOCUMENTS,
   accept,
   hint,
   optional = false,
@@ -61,26 +62,28 @@ export function FilePickerField({
 }: FilePickerFieldProps) {
   const { t } = useTranslation("common");
   const form = useFormContext();
-  const ref = useRef<FileInputRef | null>(null);
-  const pending = useRef<AbortController | null>(null);
-  const [status, setStatus] = useState<Status>({ state: "idle" });
+  const fileInputRef = useRef<FileInputRef | null>(null);
+  const scanInProgress = useRef<AbortController | null>(null);
+  const [status, setStatus] = useState<UploadStatus>({ state: "idle" });
 
   useEffect(() => {
-    const restored = form?.getValues(id) as UploadedDocument | undefined;
-    if (restored?.fileName && ref.current) {
-      ref.current.files[0] = new File([], restored.fileName);
-      ref.current.input!.required = false;
-      setStatus({ state: "uploaded", name: restored.fileName });
+    // Show the document the form already holds as the chosen file. The input cannot be given
+    // the real file, so an empty file with the same name stands in for it.
+    const alreadyUploaded = form?.getValues(id) as UploadedDocument | undefined;
+    if (alreadyUploaded?.fileName && fileInputRef.current) {
+      fileInputRef.current.files[0] = new File([], alreadyUploaded.fileName);
+      fileInputRef.current.input!.required = false;
+      setStatus({ state: "uploaded", name: alreadyUploaded.fileName });
     }
   }, [id, form]);
 
-  // Stop polling when the field goes away.
-  useEffect(() => () => pending.current?.abort(), []);
+  // Stop waiting for the scan when the field is removed from the page.
+  useEffect(() => () => scanInProgress.current?.abort(), []);
 
-  const upload = async (e: ChangeEvent<HTMLInputElement>) => {
-    pending.current?.abort();
+  const uploadChosenFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    scanInProgress.current?.abort();
     form?.setValue(id, undefined);
-    const file = e.target.files?.[0];
+    const file = event.target.files?.[0];
     if (!file) {
       setStatus({ state: "idle" });
       return;
@@ -95,7 +98,7 @@ export function FilePickerField({
       return;
     }
     const controller = new AbortController();
-    pending.current = controller;
+    scanInProgress.current = controller;
     try {
       setStatus({ state: "uploading", name });
       const document = await uploadDocument(target, file, kind);
@@ -155,9 +158,9 @@ export function FilePickerField({
         accept={accept}
         required={!optional}
         disabled={disabled}
-        onChange={upload}
+        onChange={uploadChosenFile}
         aria-describedby={describedBy || undefined}
-        ref={ref}
+        ref={fileInputRef}
       />
     </>
   );

@@ -7,7 +7,7 @@ test.describe("Looking up a PA's Compact Privileges, with no account", () => {
     page,
     expectAccessible,
   }) => {
-    await test.step("Open the lookup from the front door", async () => {
+    await test.step("Open the lookup from the home page", async () => {
       await page.goto("/");
       await page.getByRole("link", { name: "Look up a PA" }).click();
       await expect(
@@ -48,7 +48,7 @@ test.describe("Looking up a PA's Compact Privileges, with no account", () => {
     page,
     expectAccessible,
   }) => {
-    const number = await test.step("Read the number from the PA's page", async () => {
+    const privilegeNumber = await test.step("Read the number from the PA's page", async () => {
       await page.goto("/verify?first_name=Avery&last_name=Active");
       await page.getByRole("link", { name: "Avery Active" }).click();
       return page.getByText(/^PA-OK-\d{6}$/).innerText();
@@ -58,7 +58,7 @@ test.describe("Looking up a PA's Compact Privileges, with no account", () => {
       await page.goto("/verify");
       // USWDS draws each radio on its label, so click the label as a person would.
       await page.locator('label[for="search-by-number"]').click();
-      await page.getByRole("textbox", { name: "Compact Privilege number" }).fill(number);
+      await page.getByRole("textbox", { name: "Compact Privilege number" }).fill(privilegeNumber);
       await page.getByRole("button", { name: "Search" }).click();
       await expect(page.getByRole("link", { name: "Avery Active" })).toBeVisible();
       await expectAccessible(page);
@@ -75,13 +75,13 @@ test.describe("Looking up a PA's Compact Privileges, with no account", () => {
     await expectAccessible(page);
   });
 
-  for (const [who, first, last] of [
+  for (const [who, firstName, lastName] of [
     ["a PA whose state license was suspended", "Lex", "License-Action"],
     ["a PA whose privilege was suspended", "Enzo", "Encumbered"],
   ]) {
     test(`An inactive privilege gives no reason: ${who}`, async ({ page, expectAccessible }) => {
-      await page.goto(`/verify?first_name=${first}&last_name=${last}`);
-      await page.getByRole("link", { name: `${first} ${last}` }).click();
+      await page.goto(`/verify?first_name=${firstName}&last_name=${lastName}`);
+      await page.getByRole("link", { name: `${firstName} ${lastName}` }).click();
 
       // Checks the privilege's card, not the whole page: the page also shows the PA's name,
       // and one demo PA's surname (Encumbered) is itself one of the words looked for.
@@ -92,7 +92,7 @@ test.describe("Looking up a PA's Compact Privileges, with no account", () => {
     });
   }
 
-  test("A search that matches no one says so, and what the search needs", async ({
+  test("A name search that matches no one says that no PA has that name", async ({
     page,
     expectAccessible,
   }) => {
@@ -108,7 +108,7 @@ test.describe("Looking up a PA's Compact Privileges, with no account", () => {
     await expectAccessible(page);
   });
 
-  test("A PA with no privilege is not listed", async ({ page }) => {
+  test("A PA who has applied but holds no privilege is not listed", async ({ page }) => {
     await page.goto("/verify?first_name=Sam&last_name=Submitted");
 
     await expect(page.getByRole("heading", { name: "Results (0)" })).toBeVisible();

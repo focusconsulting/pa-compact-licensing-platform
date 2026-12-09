@@ -1,7 +1,8 @@
-"""When a state of qualifying license asked a PA for more, and the last day it must have the answer.
+"""A state's request for more information on an application: when it asked, and the last day it must have the answer.
 
-The request is read from history, never stored: the application's history row that moved it to
-``info_requested``. The deadline counts from the application, not the request (Rule 3 §3.7(a)(1)).
+A request has no table of its own. It is read from the application's history: the history row
+that changed the application's status to ``info_requested``. The deadline is counted from the
+day the state received the application, not from the request (Rule 3 §3.7(a)(1)).
 """
 
 from __future__ import annotations
@@ -19,18 +20,22 @@ from licensing_api.repo.participation_application import ApplicationStatus
 RESUBMIT_WITHIN_DAYS = 60
 
 
-def resubmit_by(opened_at: datetime, time_zone: ZoneInfo) -> date:
-    """The last day the state must have the PA's answer: 60 days after the day it received the application."""
+def get_resubmit_by_date(opened_at: datetime, time_zone: ZoneInfo) -> date:
+    """Return the last day the state must have the PA's answer: 60 days after the day it received the application.
+
+    ``opened_at`` is when the state received the application. The day is decided in ``time_zone``.
+    """
     return add_days(compact_date_at(opened_at, time_zone), RESUBMIT_WITHIN_DAYS)
 
 
-async def latest_request(
+async def get_latest_information_request(
     session: AsyncSession, application_id: int
 ) -> ParticipationApplicationHistory | None:
-    """The state's latest request for information on this application, or None if it never asked.
+    """Return the history row for the state's latest request for information on this application, or None if it never asked.
 
-    ``took_effect_at`` is when the state asked, as the dashboard dates it. ``changed_at`` is when
-    the request was recorded, on the same clock as the PA's acceptances.
+    On the returned row, ``took_effect_at`` is when the state asked, which is the date the
+    dashboard shows. ``changed_at`` is when the request was saved, which is compared with the
+    times the PA accepted attestations.
     """
     statement = (
         select(ParticipationApplicationHistory)

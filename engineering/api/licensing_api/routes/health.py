@@ -32,7 +32,7 @@ class ReadyResp(BaseModel):
 
 
 async def check_postgres(engine: AsyncEngine) -> bool:
-    """Whether the database answers ``SELECT 1``; logs the error and returns False if it does not."""
+    """Return whether the database answers a ``SELECT 1`` query. When it does not, log the error and return False."""
     try:
         async with engine.connect() as conn:
             await conn.execute(text('SELECT 1'))
