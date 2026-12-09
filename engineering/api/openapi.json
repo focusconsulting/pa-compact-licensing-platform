@@ -3546,7 +3546,7 @@
     },
     "/api/health/ready": {
       "get": {
-        "description": "Check the database and other services are ready to accept requests",
+        "description": "Check the database is ready to accept requests. Answers 503 when it is not.",
         "operationId": "Ready_check_api_health_ready_get",
         "responses": {
           "200": {
@@ -3568,6 +3568,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "The database did not answer."
           }
         },
         "summary": "Ready Check",
