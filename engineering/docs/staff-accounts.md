@@ -50,6 +50,16 @@ just staff create sam.lee@ks.example.gov --state KS --role state_staff \
 
 `--role` is `state_staff` or `state_admin`. Each `--grant` is a permission in the state: `read_private`, `read_ssn`, `write`, or `admin` ([what each allows](roles-and-permissions.md#permissions)).
 
+## Send an invitation again
+
+The temporary password in an invitation expires. If the person never signed in, send them a new invitation:
+
+```bash
+just staff resend-invite sam.lee@ks.example.gov --state KS
+```
+
+Once the person has signed in, nothing is sent. A deactivated account is refused.
+
 ## Change grants
 
 `permit` replaces all of the person's grants in the state with the ones you list. List none to remove them all.
@@ -92,6 +102,7 @@ The system operator (`admin`) manages Commission accounts. Leave out `--state` a
 
 ```bash
 just staff create pat.morgan@example.org --given-name Pat --family-name Morgan
+just staff resend-invite pat.morgan@example.org
 just staff permit pat.morgan@example.org --grant read_ssn
 just staff deactivate pat.morgan@example.org
 ```
@@ -100,7 +111,7 @@ The only grant for a Commission account is `read_ssn`, which lets them see full 
 
 ## Seeing what changed
 
-Each change is in the audit log as `user.created`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. A Commission administrator can list them:
+Each change is in the audit log as `user.created`, `user.invite_resent`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. A Commission administrator can list them:
 
 ```text
 GET /api/commission/audit?action=user.created

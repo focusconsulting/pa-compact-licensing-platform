@@ -1,5 +1,5 @@
-"""``python -m staff_cli``: create staff accounts, change their grants, deactivate them, and reset
-their authenticator app, signed in as the person running it.
+"""``python -m staff_cli``: create staff accounts, change their grants, deactivate them, send their
+invitation again, and reset their authenticator app, signed in as the person running it.
 
 ``just staff ...`` and ``just user ...`` run it; ``engineering/docs/staff-accounts.md`` has examples.
 """
@@ -42,6 +42,10 @@ def _deactivate(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
     return api.send('POST', f'{api.staff_path(args.state)}/deactivate', {'email': args.email})
 
 
+def _resend_invite(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    return api.send('POST', f'{api.staff_path(args.state)}/resend-invite', {'email': args.email})
+
+
 def _reset_mfa(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
     return api.send('POST', api.reset_path(args.state), {'email': args.email})
 
@@ -59,6 +63,12 @@ def _parser() -> argparse.ArgumentParser:
     _grants(create)
     _grants(_command(actions, 'permit', _permit, "Replace the account's grants"))
     _command(actions, 'deactivate', _deactivate, "Refuse the account's requests from now on")
+    _command(
+        actions,
+        'resend-invite',
+        _resend_invite,
+        'Email a new invitation to someone who has not signed in yet',
+    )
 
     user = groups.add_parser('user', help="Act on any staff member's sign-in")
     _command(

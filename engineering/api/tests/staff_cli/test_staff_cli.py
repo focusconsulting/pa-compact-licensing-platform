@@ -70,7 +70,7 @@ def run(client, route_db_session, api_calls, auth_header, monkeypatch) -> Callab
     return _run
 
 
-def test_a_state_administrator_creates_changes_and_deactivates_staff_in_their_state(
+def test_a_state_administrator_creates_reinvites_changes_and_deactivates_staff_in_their_state(
     add_user, stored, api_calls, run, capsys
 ):
     operator = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
@@ -83,11 +83,12 @@ def test_a_state_administrator_creates_changes_and_deactivates_staff_in_their_st
         *('--grant', 'read_private'),
     )
     created_output = capsys.readouterr().out
+    reinvited = run(operator, 'staff', 'resend-invite', email, '--state', 'KS')
     permitted = run(operator, 'staff', 'permit', email, '--state', 'KS', '--grant', 'read_private')
     reset = run(operator, 'user', 'reset-mfa', email, '--state', 'KS')
     deactivated = run(operator, 'staff', 'deactivate', email, '--state', 'KS')
 
-    assert (created, permitted, reset, deactivated) == (0, 0, 0, 0)
+    assert (created, reinvited, permitted, reset, deactivated) == (0, 0, 0, 0, 0)
     assert created_output == (
         f'{email} (Jo Smith): state_staff in KS, active\nGrants: read_private, write\n'
     )
@@ -98,6 +99,7 @@ def test_a_state_administrator_creates_changes_and_deactivates_staff_in_their_st
     assert (user.permissions, user.is_active) == ({'KS': ['read_private']}, False)
     assert [call for call in api_calls if call != 'GET /api/me'] == [
         'POST /api/states/KS/staff',
+        'POST /api/states/KS/staff/resend-invite',
         'PUT /api/states/KS/staff/permissions',
         'POST /api/states/KS/staff/reset-mfa',
         'POST /api/states/KS/staff/deactivate',
@@ -141,6 +143,16 @@ def test_without_a_state_the_commission_resets_any_staff_members_authenticator(
     assert run(operator, 'user', 'reset-mfa', email) == 0
 
     assert api_calls == ['POST /api/commission/users/reset-mfa']
+
+
+def test_a_deactivated_account_is_not_sent_a_new_invitation(add_user, run, capsys):
+    operator = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
+    email = add_user('state_staff', 'KS', is_active=False)
+
+    exit_code = run(operator, 'staff', 'resend-invite', email, '--state', 'KS')
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == ('Refused (409 USER_INACTIVE: The account is deactivated)\n')
 
 
 def test_a_state_administrator_is_refused_in_another_state(add_user, stored, run, capsys):
