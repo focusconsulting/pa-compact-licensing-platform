@@ -29,7 +29,7 @@ class Handler:
 
 
 def handler(name: str, *event_types: EventType) -> Callable[[HandlerFn], Handler]:
-    """Declare a handler, registering nothing: the Worker runs only those listed in ``HANDLERS``."""
+    """Declare a handler, registering nothing: the Worker runs only those ``worker_handlers`` returns."""
     if not DOTTED_NAME.fullmatch(name):
         raise ValueError(
             f'Handler name {name!r} must be "<owning module>.<what it does>" in lower snake case'

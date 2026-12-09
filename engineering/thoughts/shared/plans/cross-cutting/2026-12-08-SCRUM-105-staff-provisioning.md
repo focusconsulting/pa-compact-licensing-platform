@@ -111,10 +111,10 @@ Branch `feature/SCRUM-105-staff-provisioning`.
 ### Success criteria
 
 #### Automated verification
-- [ ] `cd engineering/api && just lint && just test-coverage` at 100%
-- [ ] `test_event_catalogue.py` passes with both new event types
-- [ ] `cd engineering/infrastructure && just check`
-- [ ] `pre-commit run --files product/context/flows/07-domain-event-catalogue.md engineering/docs/architecture.md`
+- [x] `cd engineering/api && just lint && just test-coverage` at 100%
+- [x] `test_event_catalogue.py` passes with both new event types
+- [x] `cd engineering/infrastructure && just check`
+- [x] `pre-commit run --files product/context/flows/07-domain-event-catalogue.md engineering/docs/architecture.md`
 
 #### Manual verification
 - [ ] `just plan app staging` changes the pool in place (no replacement) and adds the policy

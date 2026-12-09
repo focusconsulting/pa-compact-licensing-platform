@@ -46,6 +46,8 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'sii.closed',
         'document.uploaded',
         'document.scanned',
+        'user.invited',
+        'user.mfa_reset',
     }
 )
 # Types removed from EventType through the two-release process in the platform contract.
