@@ -1,7 +1,8 @@
-"""What the API task is running, for the system admin: its version, uptime, and database.
+"""The route that tells the system admin what the API is running: its version, how long it has been up, and the state of its database.
 
-This sits behind ``system_admin`` rather than on the public health checks, which answer anyone
-through CloudFront: a version there tells an attacker what is running (OWASP ASVS V14.3).
+The route needs the ``system_admin`` permission. The version is not on the health checks
+because those answer anyone on the internet, and a version there would tell an attacker what
+is running (OWASP ASVS V14.3).
 """
 
 import logging
@@ -58,7 +59,8 @@ class StatusOut(BaseModel):
     database: DatabaseStatus
 
 
-async def _database(engine: AsyncEngine) -> DatabaseStatus:
+async def _check_database(engine: AsyncEngine) -> DatabaseStatus:
+    """Query the database once and return whether it answered, how long it took, and the newest migration applied to it."""
     try:
         async with engine.connect() as conn:
             began = time.perf_counter()
@@ -86,7 +88,7 @@ async def get_status(
     settings: Annotated[Settings, Depends(get_settings)],
     engine: Annotated[AsyncEngine, Depends(get_db_engine)],
 ) -> Data[StatusOut]:
-    """Read from app state set at startup, and one round trip to the database."""
+    """Return the API's version, environment, start time, and uptime, which were recorded when it started, and the result of one query to the database."""
     state = request.app.state
     return Data(
         data=StatusOut(
@@ -94,6 +96,6 @@ async def get_status(
             environment=settings.environment,
             started_at=state.started_at,
             uptime_seconds=int(time.monotonic() - state.started_monotonic),
-            database=await _database(engine),
+            database=await _check_database(engine),
         )
     )

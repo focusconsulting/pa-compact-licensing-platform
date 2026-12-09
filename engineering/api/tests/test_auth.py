@@ -18,16 +18,17 @@ _TEST_KID = 'test-key-1'
 _TEST_ISSUER = 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_testpool'
 
 
-def _settings(*, require_mfa: bool = True):
-    s = MagicMock()
-    s.cognito_client_id = _TEST_CLIENT_ID
-    s.cognito_issuer = _TEST_ISSUER
-    s.cognito_require_mfa = require_mfa
-    return s
+def _cognito_settings(*, require_mfa: bool = True) -> MagicMock:
+    """Stand in for ``Settings`` with the Cognito values ``_verify_token`` reads."""
+    settings = MagicMock()
+    settings.cognito_client_id = _TEST_CLIENT_ID
+    settings.cognito_issuer = _TEST_ISSUER
+    settings.cognito_require_mfa = require_mfa
+    return settings
 
 
-def _claims(**changes: object) -> dict:
-    """The claims of an ID token from a TOTP sign-in, with ``changes`` applied; a ``None`` value drops the claim."""
+def _id_token_claims(**changes: object) -> dict[str, object]:
+    """Return the claims of an ID token from a password and TOTP sign-in, with ``changes`` applied; a ``None`` value drops the claim."""
     claims = {
         'sub': str(uuid.uuid4()),
         'email': 'x@x.com',
@@ -40,11 +41,18 @@ def _claims(**changes: object) -> dict:
     return {name: value for name, value in claims.items() if value is not None}
 
 
-def _sign(claims: dict, key, kid: str = _TEST_KID) -> str:
+def _sign_token(claims: dict[str, object], key: rsa.RSAPrivateKey, kid: str = _TEST_KID) -> str:
     return jwt.encode(claims, key, algorithm='RS256', headers={'kid': kid})
 
 
-# ── _get_jwks ────────────────────────────────────────────────────────────────
+def _verify_token_error(
+    token: str, jwks: dict, settings: MagicMock
+) -> tuple[int, ErrorCode, list[str]]:
+    """Verify ``token`` against the test signing keys and return the status, code, and details of the ``AppError`` it raises."""
+    with patch('licensing_api.auth._get_jwks', return_value=jwks):
+        with pytest.raises(AppError) as raised:
+            _verify_token(token, settings)
+    return raised.value.status_code, raised.value.code, raised.value.details
 
 
 def test_get_jwks_fetches_url_and_returns_json():
@@ -59,39 +67,28 @@ def test_get_jwks_fetches_url_and_returns_json():
     assert result == {'keys': [{'kid': 'abc'}]}
 
 
-# ── _verify_token ────────────────────────────────────────────────────────────
+def test_verify_token_invalid_format_raises_401(jwks):
+    error = _verify_token_error('not.a.valid.jwt', jwks, _cognito_settings())
 
-
-def test_verify_token_invalid_format_raises_401():
-    """Malformed JWT string → PyJWTError at header parse → AppError 401 InvalidToken."""
-    with pytest.raises(AppError) as exc:
-        _verify_token('not.a.valid.jwt', _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Invalid token format' in exc.value.details
+    assert error == (401, ErrorCode.InvalidToken, ['Invalid token format'])
 
 
 def test_verify_token_unknown_signing_key_raises_401(jwks, _private_key):
-    """Token kid not in JWKS → AppError 401 InvalidToken."""
-    token = _sign(_claims(), _private_key, kid='unknown-kid')
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Unknown signing key' in exc.value.details
+    token = _sign_token(_id_token_claims(), _private_key, kid='unknown-kid')
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Unknown signing key'])
 
 
 def test_verify_token_wrong_signature_raises_401(jwks):
-    """Correct kid, signed by a different key → jwt.decode raises PyJWTError."""
+    """The token names the pool's key but was signed with a different one."""
     wrong_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    token = _sign(_claims(), wrong_key)
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Token validation failed' in exc.value.details
+    token = _sign_token(_id_token_claims(), wrong_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Token validation failed'])
 
 
 @pytest.mark.parametrize(
@@ -99,79 +96,86 @@ def test_verify_token_wrong_signature_raises_401(jwks):
     ['https://cognito-idp.us-east-1.amazonaws.com/us-east-1_otherpool', None],
     ids=['another pool', 'no issuer'],
 )
-def test_a_token_from_another_pool_is_refused(jwks, _private_key, issuer):
-    """A token that does not name this pool as its issuer is refused, even when its signature checks out."""
-    token = _sign(_claims(iss=issuer), _private_key)
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Token validation failed' in exc.value.details
+def test_verify_token_not_issued_by_this_pool_raises_401(jwks, _private_key, issuer):
+    """The signature is valid, so only the issuer claim separates this token from one the pool issued."""
+    token = _sign_token(_id_token_claims(iss=issuer), _private_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Token validation failed'])
 
 
-def test_verify_token_wrong_token_use_raises_401(jwks, _private_key):
-    """A token whose ``token_use`` claim is ``access``, not ``id``, is refused with 401 InvalidToken."""
-    token = _sign(_claims(token_use='access'), _private_key)
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Expected Cognito ID token' in exc.value.details
+def test_verify_token_access_token_raises_401(jwks, _private_key):
+    token = _sign_token(_id_token_claims(token_use='access'), _private_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Expected Cognito ID token'])
 
 
 def test_verify_token_unverified_email_raises_401(jwks, _private_key):
-    """An ID token for an email address Cognito has not verified is refused with 401 InvalidToken."""
-    token = _sign(_claims(email_verified=False), _private_key)
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.InvalidToken
-    assert 'Email is not verified' in exc.value.details
+    token = _sign_token(_id_token_claims(email_verified=False), _private_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Email is not verified'])
 
 
-def test_a_password_and_totp_sign_in_is_accepted(jwks, _private_key):
-    """An ID token from a password and TOTP sign-in, for this pool and app, is accepted."""
-    claims = _claims()
+def test_verify_token_returns_the_claims_when_email_verified_is_the_string_true(jwks, _private_key):
+    """Cognito sends ``email_verified`` as a boolean; the local Cognito mock sends the string."""
+    claims = _id_token_claims(email_verified='true')
+
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        assert _verify_token(_sign(claims, _private_key), _settings()) == claims
+        assert _verify_token(_sign_token(claims, _private_key), _cognito_settings()) == claims
+
+
+def test_verify_token_returns_the_claims_of_a_password_and_totp_sign_in(jwks, _private_key):
+    claims = _id_token_claims(amr=['pwd', 'otp', 'mfa'])
+
+    with patch('licensing_api.auth._get_jwks', return_value=jwks):
+        assert _verify_token(_sign_token(claims, _private_key), _cognito_settings()) == claims
 
 
 @pytest.mark.parametrize('amr', [['pwd'], None], ids=['password only', 'no sign-in methods'])
-def test_a_sign_in_without_a_second_factor_is_refused(jwks, _private_key, amr):
-    """When TOTP is required, a token that does not show a second factor is refused with 401 MfaRequired."""
-    token = _sign(_claims(amr=amr), _private_key)
+def test_verify_token_without_a_second_factor_raises_401_when_totp_is_required(
+    jwks, _private_key, amr
+):
+    """``amr`` is the claim in which Cognito lists how the user signed in."""
+    token = _sign_token(_id_token_claims(amr=amr), _private_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings(require_mfa=True))
+
+    assert error == (401, ErrorCode.MfaRequired, ['Sign-in did not use a second factor'])
+
+
+def test_verify_token_returns_the_claims_of_a_password_only_sign_in_when_totp_is_not_required(
+    jwks, _private_key
+):
+    """The local Cognito mock runs with TOTP not required."""
+    claims = _id_token_claims(amr=None)
+
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert exc.value.code == ErrorCode.MfaRequired
+        verified = _verify_token(
+            _sign_token(claims, _private_key), _cognito_settings(require_mfa=False)
+        )
+
+    assert verified == claims
 
 
-def test_a_password_only_sign_in_is_accepted_when_totp_is_not_required(jwks, _private_key):
-    """With TOTP not required, as for the local Cognito mock, a password-only token is accepted."""
-    token = _sign(_claims(amr=None), _private_key)
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        assert _verify_token(token, _settings(require_mfa=False))['email'] == 'x@x.com'
-
-
-def test_verify_token_rejects_hmac_signed_with_the_public_key(jwks, _private_key):
-    """Algorithm confusion: an HS256 token keyed with the RSA public key must not verify."""
+def test_verify_token_signed_with_hmac_using_the_public_key_raises_401(jwks, _private_key):
+    """Anyone can read the pool's public key. A token signed with it as a shared secret (HS256) must not pass as one signed with the private key (RS256)."""
     public_pem = _private_key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     )
     signing_input = b'.'.join(
         base64.urlsafe_b64encode(json.dumps(part).encode()).rstrip(b'=')
-        for part in ({'alg': 'HS256', 'typ': 'JWT', 'kid': _TEST_KID}, _claims())
+        for part in ({'alg': 'HS256', 'typ': 'JWT', 'kid': _TEST_KID}, _id_token_claims())
     )
     signature = base64.urlsafe_b64encode(
         hmac.new(public_pem, signing_input, hashlib.sha256).digest()
     ).rstrip(b'=')
     token = (signing_input + b'.' + signature).decode()
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        with pytest.raises(AppError) as exc:
-            _verify_token(token, _settings())
-    assert exc.value.status_code == 401
-    assert 'Token validation failed' in exc.value.details
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Token validation failed'])

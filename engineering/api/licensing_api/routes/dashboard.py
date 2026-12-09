@@ -1,7 +1,7 @@
-"""The PA's dashboard: their license, applications, privileges, and what they can do next.
+"""The route for the PA's dashboard: their license, applications, privileges, and what they can do next.
 
-Every timeline is read from history rows, never from events, and every status is the one the
-database stores or computes on read.
+Every timeline is read from the history tables, never from events. Every status is either
+the one stored on the record or the one the database's status views work out.
 """
 
 from __future__ import annotations
@@ -20,14 +20,14 @@ from sqlmodel import col, select
 from licensing_api.days import (
     add_days,
     compact_date_at,
-    compact_today,
     days_between,
-    reference_time_zone,
+    get_compact_today,
+    get_reference_time_zone,
 )
 from licensing_api.dependencies import get_db_session
-from licensing_api.information_request import resubmit_by
+from licensing_api.information_request import get_resubmit_by_date
 from licensing_api.permissions import Permission, require
-from licensing_api.practitioners import own_practitioner_id
+from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
 from licensing_api.repo.history import ParticipationApplicationHistory, PrivilegeHistory
 from licensing_api.repo.participation_application import (
@@ -153,20 +153,24 @@ class PrivilegeSummary(BaseModel):
     history: list[PrivilegeEvent]
 
 
-_AT = datetime.fromisoformat('2026-10-14T15:00:00Z')
+_EXAMPLE_OPENED_AT = datetime.fromisoformat('2026-10-14T15:00:00Z')
 _EXAMPLE_APPLICATION = ApplicationSummary(
     id=UUID('3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36'),
     kind=ApplicationKind.INITIAL,
     status=ApplicationStatus.SUBMITTED,
     sql_state_code='KS',
     claimed_license_number='PA-000123',
-    opened_at=_AT,
+    opened_at=_EXAMPLE_OPENED_AT,
     decided_at=None,
     withdrawn_at=None,
     denial_reason=None,
     denial_reason_detail=None,
     resubmit_by=None,
-    timeline=[ApplicationEvent(kind=EventKind.APPLIED, status=ApplicationStatus.SUBMITTED, at=_AT)],
+    timeline=[
+        ApplicationEvent(
+            kind=EventKind.APPLIED, status=ApplicationStatus.SUBMITTED, at=_EXAMPLE_OPENED_AT
+        )
+    ],
 )
 _EXAMPLE_ACTION = Action(
     kind=ActionKind.APPLY_FOR_PRIVILEGES,
@@ -202,8 +206,8 @@ async def get_my_dashboard(
     caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[Dashboard]:
-    """One read of the PA's records; nothing is cached."""
-    practitioner_id = await own_practitioner_id(session, caller)
+    """Return everything the caller's dashboard shows. Each request reads the PA's records again; nothing is cached."""
+    practitioner_id = await get_own_practitioner_id(session, caller)
     applications = list(
         (
             await session.scalars(
@@ -220,33 +224,41 @@ async def get_my_dashboard(
     system_user = (
         await session.scalars(select(col(User.id)).where(col(User.email) == SYSTEM_USER_EMAIL))
     ).one()
-    time_zone = await reference_time_zone(session)
+    time_zone = await get_reference_time_zone(session)
     return Data(
         data=Dashboard(
-            qualifying_license=await _license(session, applications),
+            qualifying_license=await _get_qualifying_license_summary(session, applications),
             applications=[
-                await _application(
+                await _build_application_summary(
                     session,
                     a,
-                    applied_before=_applied_before(applications, i),
+                    applied_before=_has_applied_before(applications, i),
                     system_user=system_user,
                     time_zone=time_zone,
                 )
                 for i, a in enumerate(applications)
             ],
-            privileges=await _privileges(session, practitioner_id),
-            primary_action=_primary_action(applications, barred is not None and barred.is_barred),
+            privileges=await _get_privilege_summaries(session, practitioner_id),
+            primary_action=_decide_primary_action(
+                applications, barred is not None and barred.is_barred
+            ),
         )
     )
 
 
-def _applied_before(applications: list[ParticipationApplication], index: int) -> bool:
-    """Whether the PA sent any application older than ``applications[index]``; an unsent draft has no ``opened_at``."""
+def _has_applied_before(applications: list[ParticipationApplication], index: int) -> bool:
+    """Return whether the PA submitted any application before ``applications[index]``.
+
+    ``applications`` is newest first. An application that was never submitted has no ``opened_at``.
+    """
     return any(older.opened_at for older in applications[index + 1 :])
 
 
-def _primary_action(applications: list[ParticipationApplication], barred: bool) -> Action:
-    """Apply for privileges once eligible, or once an application could make the PA eligible; else apply to participate.
+def _decide_primary_action(applications: list[ParticipationApplication], barred: bool) -> Action:
+    """Decide the one action the dashboard offers next, and whether the PA may take it yet.
+
+    The action is to apply for privileges once the PA is eligible, or has an application that
+    could make them eligible. Otherwise it is to apply to participate.
 
     A pending change of state of qualifying license does not block privileges: the PA stays
     eligible through their current state until the new one decides (Rule 3 §3.6). A barred PA
@@ -272,10 +284,14 @@ def _primary_action(applications: list[ParticipationApplication], barred: bool) 
     return Action(kind=ActionKind.APPLY_FOR_PRIVILEGES, available=not reasons, reasons=reasons)
 
 
-async def _license(
+async def _get_qualifying_license_summary(
     session: AsyncSession, applications: list[ParticipationApplication]
 ) -> QualifyingLicenseSummary | None:
-    """The license linked to the current eligible application, or else to the newest one that has one."""
+    """Return a summary of the PA's qualifying license, or None when no application is linked to one.
+
+    The license is the one linked to the eligible application, or else to the newest
+    application that has one.
+    """
     linked = sorted(
         (a for a in applications if a.qualifying_license_id is not None),
         key=lambda a: a.status != ApplicationStatus.ELIGIBLE,
@@ -304,7 +320,7 @@ async def _license(
     )
 
 
-async def _application(
+async def _build_application_summary(
     session: AsyncSession,
     application: ParticipationApplication,
     *,
@@ -312,6 +328,11 @@ async def _application(
     system_user: int,
     time_zone: ZoneInfo,
 ) -> ApplicationSummary:
+    """Build the dashboard's summary of one application, with its timeline read from the application's history.
+
+    ``applied_before`` is whether the PA submitted an earlier application, and ``system_user``
+    the ID of the system user, whose changes are the ones a deadline made.
+    """
     rows = (
         await session.scalars(
             select(ParticipationApplicationHistory)
@@ -332,10 +353,14 @@ async def _application(
         status = ApplicationStatus(updated['status'])
         timeline.append(
             ApplicationEvent(
-                kind=_kind(status, timeline, applied_before, row.changed_by == system_user),
+                kind=_classify_timeline_event(
+                    status, timeline, applied_before, row.changed_by == system_user
+                ),
                 status=status,
                 at=row.took_effect_at,
-                note=_request_note(row) if status == ApplicationStatus.INFO_REQUESTED else None,
+                note=_get_request_note_after_step(row)
+                if status == ApplicationStatus.INFO_REQUESTED
+                else None,
             )
         )
     denial = (
@@ -354,29 +379,37 @@ async def _application(
         withdrawn_at=application.withdrawn_at,
         denial_reason=denial.label if denial else None,
         denial_reason_detail=application.denial_reason_detail,
-        resubmit_by=resubmit_by(application.opened_at, time_zone)
+        resubmit_by=get_resubmit_by_date(application.opened_at, time_zone)
         if application.status == ApplicationStatus.INFO_REQUESTED and application.opened_at
         else None,
         timeline=timeline,
     )
 
 
-def _request_note(row: ParticipationApplicationHistory) -> str | None:
-    """The note as this step left it, so each request keeps its own note.
+def _get_request_note_after_step(row: ParticipationApplicationHistory) -> str | None:
+    """Return the state's request note as it was after this history row's change, so each request in the timeline shows its own note.
 
-    ``updated`` holds only what changed: a request that repeats the last note's words has the note in ``previous``.
+    A history row's ``updated`` holds only the fields that changed. A request that repeats
+    the words of the last note therefore has the note in ``previous``, not in ``updated``.
     """
     after = {**(row.previous or {}), **(row.updated or {})}
     return None if 'request_note' in (row.removed or {}) else after.get('request_note')
 
 
-def _kind(
+def _classify_timeline_event(
     status: ApplicationStatus,
     earlier: list[ApplicationEvent],
     applied_before: bool,
     by_system: bool,
 ) -> EventKind:
-    """A submit is the first, a repeat, or a resubmit; a withdrawal is the PA's or the deadline's."""
+    """Decide what kind of step a change of status was, for the timeline to show.
+
+    A change to ``submitted`` is the PA's first application, a later application, or a
+    resubmission after a request for information. A withdrawal is either the PA's own or the
+    system's, made when the deadline passed. ``earlier`` holds the steps already in this
+    application's timeline, ``applied_before`` whether the PA submitted an earlier
+    application, and ``by_system`` whether the system user made the change.
+    """
     if status == ApplicationStatus.SUBMITTED:
         if earlier:
             return EventKind.RESUBMITTED
@@ -386,9 +419,12 @@ def _kind(
     return EventKind(status.value)
 
 
-async def _privileges(session: AsyncSession, practitioner_id: int) -> list[PrivilegeSummary]:
-    today = await compact_today(session)
-    time_zone = await reference_time_zone(session)
+async def _get_privilege_summaries(
+    session: AsyncSession, practitioner_id: int
+) -> list[PrivilegeSummary]:
+    """Return the dashboard's summary of each of the practitioner's privileges, newest first."""
+    today = await get_compact_today(session)
+    time_zone = await get_reference_time_zone(session)
     rows = (
         await session.execute(
             select(Privilege, PrivilegeStatus.status)
@@ -410,19 +446,24 @@ async def _privileges(session: AsyncSession, practitioner_id: int) -> list[Privi
                 issued_at=privilege.issued_at,
                 expires_on=privilege.expires_on,
                 expires_in_days=days_between(today, privilege.expires_on) if running else None,
-                history=await _privilege_history(session, privilege, today, time_zone),
+                history=await _build_privilege_history(session, privilege, today, time_zone),
             )
         )
     return summaries
 
 
-async def _privilege_history(
+async def _build_privilege_history(
     session: AsyncSession, privilege: Privilege, today: date, time_zone: ZoneInfo
 ) -> list[PrivilegeEvent]:
-    """Each day the privilege's status changed, by the precedence ``v_privilege_status`` uses.
+    """Return each day the privilege's status changed, and what it changed to, from the day it was issued until today.
 
-    The status comes from more than its history rows: an adverse action against the privilege
-    encumbers it while in force, and expiry is a date passing, which writes no row.
+    When more than one status could apply on a day, the one shown is chosen in the same order
+    as ``v_privilege_status``, the database view that works out a privilege's status today:
+    inactive, then expired, then encumbered, then active.
+
+    The status comes from more than the privilege's history rows: an adverse action against
+    the privilege encumbers it while the action is in force, and a privilege expires when a
+    date passes, which writes no row.
     """
     deactivations: list[tuple[date, str, str | None]] = [
         (

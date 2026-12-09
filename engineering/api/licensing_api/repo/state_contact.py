@@ -20,7 +20,7 @@ class ContactPurpose(StrEnum):
 
 
 class StateContact(AuditColumns, table=True):
-    """A mailbox a state wants one purpose's notifications sent to. Tier: internal."""
+    """A mailbox a state wants one purpose's notifications sent to. Confidentiality tier: internal."""
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
     __tablename__ = 'state_contacts'  # type: ignore[assignment]
@@ -31,10 +31,13 @@ class StateContact(AuditColumns, table=True):
     email: str
 
 
-async def contact_emails(
+async def get_contact_emails(
     session: AsyncSession, state_codes: list[str], purpose: ContactPurpose
 ) -> list[str]:
-    """The distinct addresses for ``purpose`` across ``state_codes``, sorted. Empty when a state has none."""
+    """Return the addresses the states in ``state_codes`` want ``purpose`` notifications sent to, each once, sorted.
+
+    A state that has named no address adds none to the list.
+    """
     statement = (
         select(col(StateContact.email))
         .where(col(StateContact.state_code).in_(state_codes), col(StateContact.purpose) == purpose)

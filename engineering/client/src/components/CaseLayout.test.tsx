@@ -5,16 +5,16 @@ import { expectNoAxeViolations } from "src/tests/axe";
 import AlertBanner from "./AlertBanner";
 import CaseLayout, { CaseSection } from "./CaseLayout";
 
-const CRUMBS = [
+const BREADCRUMBS = [
   { label: "Home", href: "/" },
   { label: "Applications to review", href: "/applications" },
 ];
 
 describe("CaseLayout", () => {
-  it("leads from the trail to the record's name, then its sections", async () => {
+  it("renders the breadcrumbs ending in the title, the title as a level 1 heading, the subtitle, and each section's heading", async () => {
     const { container } = render(
       <CaseLayout
-        breadcrumbs={CRUMBS}
+        breadcrumbs={BREADCRUMBS}
         title="Jordan Sample"
         subtitle="Received Oct 14, 2026"
       >
@@ -27,9 +27,9 @@ describe("CaseLayout", () => {
       </CaseLayout>,
     );
 
-    const trail = screen.getByRole("navigation", { name: "Breadcrumbs" });
+    const breadcrumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
     expect(
-      within(trail)
+      within(breadcrumbs)
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
@@ -37,7 +37,7 @@ describe("CaseLayout", () => {
       ["Applications to review", "/applications"],
     ]);
     expect(
-      within(trail).getByText("Jordan Sample").closest("li"),
+      within(breadcrumbs).getByText("Jordan Sample").closest("li"),
     ).toHaveAttribute("aria-current", "page");
     expect(
       screen.getByRole("heading", { level: 1, name: "Jordan Sample" }),
@@ -49,10 +49,10 @@ describe("CaseLayout", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("puts a banner above the sections, and no line under the name unless given", () => {
+  it("puts the banner directly under the title when there is no subtitle", () => {
     render(
       <CaseLayout
-        breadcrumbs={CRUMBS}
+        breadcrumbs={BREADCRUMBS}
         title="Jordan Sample"
         banner={
           <AlertBanner type="info" slim>
@@ -66,7 +66,7 @@ describe("CaseLayout", () => {
       </CaseLayout>,
     );
 
-    const name = screen.getByRole("heading", { level: 1 });
-    expect(name.nextElementSibling).toHaveClass("usa-alert");
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.nextElementSibling).toHaveClass("usa-alert");
   });
 });

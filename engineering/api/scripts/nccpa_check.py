@@ -1,7 +1,8 @@
 """Look up one PA's NCCPA certification and say whether it fits the model, without showing it.
 
 Run with ``just nccpa-check <pa-id>`` against the NCCPA that ``NCCPA_API_URL`` names. A response
-that doesn't fit prints each field and why, as the Worker logs it; docs/nccpa.md says what next.
+that doesn't fit prints each field and why, as the Worker logs it; engineering/docs/nccpa.md says
+what to do next.
 """
 
 import asyncio
@@ -11,8 +12,8 @@ from licensing_api.config import Settings
 from licensing_api.nccpa import NccpaError, create_nccpa_client
 
 
-async def check(pa_id: int) -> int:
-    """Print the outcome for one PA ID; 1 when NCCPA failed or the response doesn't fit."""
+async def check_nccpa_certification(pa_id: int) -> int:
+    """Return the exit code: 1 when NCCPA failed or the response doesn't fit, otherwise 0."""
     settings = Settings()
     nccpa = create_nccpa_client(settings)
     try:
@@ -30,4 +31,4 @@ async def check(pa_id: int) -> int:
 
 
 if __name__ == '__main__':
-    sys.exit(asyncio.run(check(int(sys.argv[1]))))
+    sys.exit(asyncio.run(check_nccpa_certification(int(sys.argv[1]))))

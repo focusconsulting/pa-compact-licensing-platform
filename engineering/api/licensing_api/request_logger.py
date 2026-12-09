@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 REQUEST_ID_HEADER = 'X-Request-ID'
 # Limits an inbound ID to a short token, so a caller cannot write arbitrary text into the logs.
-_VALID_REQUEST_ID = re.compile(r'[A-Za-z0-9._-]{1,128}')
+_VALID_REQUEST_ID_PATTERN = re.compile(r'[A-Za-z0-9._-]{1,128}')
 
 
 class RequestIdMiddleware:
@@ -33,7 +33,7 @@ class RequestIdMiddleware:
         inbound = (
             dict(scope['headers']).get(REQUEST_ID_HEADER.lower().encode(), b'').decode('latin-1')
         )
-        request_id = inbound if _VALID_REQUEST_ID.fullmatch(inbound) else uuid4().hex
+        request_id = inbound if _VALID_REQUEST_ID_PATTERN.fullmatch(inbound) else uuid4().hex
         scope.setdefault('state', {})['request_id'] = request_id
 
         async def send_with_id(message: Message) -> None:
@@ -45,10 +45,10 @@ class RequestIdMiddleware:
 
 
 class UnhandledExceptionMiddleware:
-    """Catch any exception that escapes the inner app, log it, and return a 500.
+    """Catch any exception the routes and other middleware did not handle, log it, and return a 500.
 
-    Sits inside ServerErrorMiddleware so the exception never propagates to uvicorn,
-    which would log an unstructured 'Exception in ASGI application' trace.
+    Without this, the exception would reach uvicorn, which logs a plain-text traceback instead
+    of a JSON log line.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -82,14 +82,14 @@ class RequestLoggingMiddleware:
         start = time.perf_counter()
         status_code = 500
 
-        async def send_wrapper(message: Message) -> None:
+        async def send_and_record_status(message: Message) -> None:
             nonlocal status_code
             if message['type'] == 'http.response.start':
                 status_code = message['status']
             await send(message)
 
         try:
-            await self.app(scope, receive, send_wrapper)
+            await self.app(scope, receive, send_and_record_status)
         finally:
             logger.info(
                 '',

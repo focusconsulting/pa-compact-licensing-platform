@@ -6,7 +6,7 @@ import { expectNoAxeViolations } from "src/tests/axe";
 import CardActionMenu from "./CardActionMenu";
 import LicenseCard, { type LicenseCardProps } from "./LicenseCard";
 
-const BASE: LicenseCardProps = {
+const ACTIVE_LICENSE: LicenseCardProps = {
   state: "Sample State",
   number: "PA-000123",
   status: "active",
@@ -17,10 +17,10 @@ function renderCard(props: Partial<LicenseCardProps> = {}) {
   return render(
     <CardGroup>
       <LicenseCard
-        state={props.state ?? BASE.state}
-        number={props.number ?? BASE.number}
-        status={props.status ?? BASE.status}
-        expires={props.expires ?? BASE.expires}
+        state={props.state ?? ACTIVE_LICENSE.state}
+        number={props.number ?? ACTIVE_LICENSE.number}
+        status={props.status ?? ACTIVE_LICENSE.status}
+        expires={props.expires ?? ACTIVE_LICENSE.expires}
         view={props.view}
         discipline={props.discipline}
         note={props.note}
@@ -43,7 +43,7 @@ describe("LicenseCard", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("shows the public the pill and staff the computed status", () => {
+  it("shows an encumbered license as Inactive to the public and as Encumbered to staff", () => {
     renderCard({ status: "encumbered" });
     expect(screen.getByText("Inactive")).toBeInTheDocument();
 
@@ -51,7 +51,7 @@ describe("LicenseCard", () => {
     expect(screen.getByText("Encumbered")).toBeInTheDocument();
   });
 
-  it("shows the discipline status, the state's note, and staff actions", () => {
+  it("shows the discipline status, the note, and the actions menu when given them", () => {
     renderCard({
       discipline: "Probation",
       note: "Under review by the board.",
@@ -59,7 +59,7 @@ describe("LicenseCard", () => {
         <CardActionMenu
           record="Sample State license"
           actions={[
-            { key: "x", label: "Report discipline", onSelect: vi.fn() },
+            { key: "report", label: "Report discipline", onSelect: vi.fn() },
           ]}
         />
       ),

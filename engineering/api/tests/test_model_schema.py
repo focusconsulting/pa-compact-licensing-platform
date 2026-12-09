@@ -5,6 +5,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import Column, text
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import AutoString, SQLModel
 
 import licensing_api.repo  # noqa: F401 -- registers every table model on SQLModel.metadata
@@ -30,15 +31,20 @@ _POSTGRES_TYPES_BY_PYTHON_TYPE = {
 _TABLES_WITHOUT_MODELS = {'_yoyo_log', '_yoyo_migration', '_yoyo_version', 'yoyo_lock', 'test'}
 
 
-def _python_type(column: Column) -> type:
+def _python_type_of(column: Column) -> type:
     # SQLModel's AutoString does not implement python_type.
     if isinstance(column.type, AutoString):
         return str
     return column.type.python_type
 
 
-async def _database_columns(db_session) -> dict[str, dict[str, tuple[str, bool | None]]]:
-    """Columns of every table and view. A view's nullability is None: Postgres reports every view column as nullable."""
+async def _fetch_database_columns(
+    db_session: AsyncSession,
+) -> dict[str, dict[str, tuple[str, bool | None]]]:
+    """Return, for every table and view, each column's Postgres type and whether it is nullable.
+
+    A view's nullability is None, because Postgres reports every view column as nullable.
+    """
     result = await db_session.execute(
         text(
             "SELECT c.table_name, c.column_name, c.data_type, c.is_nullable = 'YES', "
@@ -54,8 +60,8 @@ async def _database_columns(db_session) -> dict[str, dict[str, tuple[str, bool |
     return tables
 
 
-async def test_every_model_matches_its_table(db_session):
-    database = await _database_columns(db_session)
+async def test_every_model_has_the_columns_types_and_nullability_of_its_table(db_session):
+    database = await _fetch_database_columns(db_session)
     mismatches = []
     for table in SQLModel.metadata.sorted_tables:
         db_columns = database.get(table.name)
@@ -76,24 +82,24 @@ async def test_every_model_matches_its_table(db_session):
                     f'{table.name}.{column.name}: model nullable={column.nullable}, table nullable={db_nullable}'
                 )
             # The ORM must also send instants as timestamptz, or asyncpg rejects aware datetimes.
-            if _python_type(column) is datetime and not getattr(column.type, 'timezone', False):
+            if _python_type_of(column) is datetime and not getattr(column.type, 'timezone', False):
                 mismatches.append(
                     f'{table.name}.{column.name}: model datetime is not timezone-aware'
                 )
-            if data_type not in _POSTGRES_TYPES_BY_PYTHON_TYPE[_python_type(column)]:
+            if data_type not in _POSTGRES_TYPES_BY_PYTHON_TYPE[_python_type_of(column)]:
                 mismatches.append(
-                    f'{table.name}.{column.name}: model {_python_type(column).__name__}, table {data_type}'
+                    f'{table.name}.{column.name}: model {_python_type_of(column).__name__}, table {data_type}'
                 )
     assert mismatches == []
 
 
 async def test_every_table_has_a_model(db_session):
-    database = await _database_columns(db_session)
+    database = await _fetch_database_columns(db_session)
     modelled = {table.name for table in SQLModel.metadata.sorted_tables}
     assert set(database) - modelled - _TABLES_WITHOUT_MODELS == set()
 
 
-_STATUS_CHECKS = {
+_STATUS_ENUM_BY_CHECK_CONSTRAINT = {
     'chk_participation_applications_status': ApplicationStatus,
     'chk_privilege_requests_status': PrivilegeRequestStatus,
     'chk_privileges_administrator_status': AdministratorStatus,
@@ -102,12 +108,12 @@ _STATUS_CHECKS = {
 }
 
 
-async def test_every_status_enum_matches_its_check(db_session):
+async def test_every_status_enum_lists_the_values_its_check_constraint_allows(db_session):
     result = await db_session.execute(
         text(
             'SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = ANY(:names)'
         ),
-        {'names': list(_STATUS_CHECKS)},
+        {'names': list(_STATUS_ENUM_BY_CHECK_CONSTRAINT)},
     )
     # Postgres renders IN (...) as = ANY (ARRAY['draft'::text, ...]).
     allowed = {
@@ -115,7 +121,8 @@ async def test_every_status_enum_matches_its_check(db_session):
     }
 
     assert allowed == {
-        name: {member.value for member in enum} for name, enum in _STATUS_CHECKS.items()
+        name: {member.value for member in enum}
+        for name, enum in _STATUS_ENUM_BY_CHECK_CONSTRAINT.items()
     }
 
 

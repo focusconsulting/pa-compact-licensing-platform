@@ -5,7 +5,7 @@ import { expectNoAxeViolations } from "src/tests/axe";
 import AlertBanner from "./AlertBanner";
 
 describe("AlertBanner", () => {
-  it("shows a heading and text, announced politely", async () => {
+  it("renders a success alert with its heading and text, in the status role", async () => {
     const { container } = render(
       <AlertBanner type="success" heading="Decision recorded">
         PA Compact emailed Jordan Sample.
@@ -23,8 +23,9 @@ describe("AlertBanner", () => {
     await expectNoAxeViolations(container);
   });
 
+  // A screen reader announces the alert role at once, and the status role when it is next idle.
   it.each(["error", "emergency"] as const)(
-    "announces an %s at once",
+    "gives an %s alert the alert role",
     (type) => {
       render(<AlertBanner type={type} heading="Something went wrong" />);
 
@@ -32,13 +33,13 @@ describe("AlertBanner", () => {
     },
   );
 
-  it("takes the heading level that fits the page", () => {
+  it("uses a level 3 heading when headingLevel is h3", () => {
     render(<AlertBanner type="info" heading="Note" headingLevel="h3" />);
 
     expect(screen.getByRole("heading", { level: 3 })).toBeInTheDocument();
   });
 
-  it("can be one slim line with no heading", () => {
+  it("renders a slim alert with no heading when given none", () => {
     render(
       <AlertBanner type="info" slim>
         No license record on file.

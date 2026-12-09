@@ -1,9 +1,9 @@
-"""Public verification: anyone may confirm that a PA holds a compact privilege (SOW §2.1).
+"""Routes for public verification: anyone may confirm that a PA holds a compact privilege (SOW §2.1).
 
-The response models are the allow-list (Rule 4 §4.5(b)-(d)): they forbid extra
-fields and are built field by field, so nothing else on a practitioner or a
-privilege can reach a response. ``tests/test_public_verification.py`` fails when
-a model's fields change, so that making another field public is a deliberate choice.
+The response models list every field the public may see (Rule 4 §4.5(b)-(d)). They forbid
+extra fields and are built field by field, so nothing else on a practitioner or a privilege
+can reach a response. ``tests/test_public_verification.py`` fails when a model's fields
+change, so that making another field public is a deliberate choice.
 """
 
 import logging
@@ -16,23 +16,23 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
-from licensing_api.days import compact_date_at, reference_time_zone
+from licensing_api.days import compact_date_at, get_reference_time_zone
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.permissions import public
 from licensing_api.repo.pagination import paginate
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.public_verification import (
-    HOLDER_SORT,
-    HOLDER_TIEBREAKER,
-    get_holder,
-    holders_by_name,
-    holders_by_privilege_number,
-    privilege_states,
-    privileges_of,
-    state_names,
+    HOLDER_SORT_COLUMNS,
+    HOLDER_TIEBREAKER_COLUMN,
+    get_privilege_holder_by_public_id,
+    get_privilege_states_by_practitioner,
+    get_privileges_with_status,
+    get_state_names_by_code,
+    select_privilege_holders_by_name,
+    select_privilege_holders_by_privilege_number,
 )
-from licensing_api.repo.status import PUBLIC_STATUS, PublicPrivilegeStatus
+from licensing_api.repo.status import PUBLIC_STATUS_BY_COMPUTED_STATUS, PublicPrivilegeStatus
 from licensing_api.responses import Data, Paged, PageQuery, example, page_query
 
 logger = logging.getLogger(__name__)
@@ -51,9 +51,10 @@ router = APIRouter(
 _SEARCH_PARAMETERS = frozenset(
     {'first_name', 'last_name', 'privilege_number', 'page', 'page_size', 'sort'}
 )
-_NAME_LENGTH = 100
-# next_privilege_number's format: PA, the state, and at least six digits.
-_PRIVILEGE_NUMBER = r'^[Pp][Aa]-[A-Za-z]{2}-\d{6,}$'
+_MAX_NAME_LENGTH = 100
+# The form of a privilege number, as the database's next_privilege_number function issues
+# them: PA, the state's code, and at least six digits, such as PA-OK-000123.
+_PRIVILEGE_NUMBER_PATTERN = r'^[Pp][Aa]-[A-Za-z]{2}-\d{6,}$'
 
 
 class StateRef(BaseModel):
@@ -65,10 +66,10 @@ class StateRef(BaseModel):
     name: str
 
 
-_KANSAS = StateRef(code='KS', name='Kansas')
-_OKLAHOMA = StateRef(code='OK', name='Oklahoma')
+_EXAMPLE_KANSAS = StateRef(code='KS', name='Kansas')
+_EXAMPLE_OKLAHOMA = StateRef(code='OK', name='Oklahoma')
 _PRIVILEGE_EXAMPLE: dict[str, Any] = {
-    'state': _OKLAHOMA,
+    'state': _EXAMPLE_OKLAHOMA,
     'number': 'PA-OK-000123',
     'status': PublicPrivilegeStatus.ACTIVE,
     'issued_on': date(2026, 11, 2),
@@ -92,13 +93,13 @@ class PublicPrivilege(BaseModel):
     expires_on: date | None
 
 
-_PRIVILEGE = PublicPrivilege(**_PRIVILEGE_EXAMPLE)
+_EXAMPLE_PRIVILEGE = PublicPrivilege(**_PRIVILEGE_EXAMPLE)
 _HOLDER_EXAMPLE: dict[str, Any] = {
     'id': UUID('5f0c2d6e-8a41-4b7c-9d13-6e2f4a8b1c90'),
     'first_name': 'Pat',
     'last_name': 'Morgan',
     'name_suffix': None,
-    'state_of_qualifying_license': _KANSAS,
+    'state_of_qualifying_license': _EXAMPLE_KANSAS,
 }
 
 
@@ -107,7 +108,7 @@ class PrivilegeHolderSummary(BaseModel):
 
     model_config = ConfigDict(
         extra='forbid',
-        json_schema_extra=example(**_HOLDER_EXAMPLE, privilege_states=[_OKLAHOMA]),
+        json_schema_extra=example(**_HOLDER_EXAMPLE, privilege_states=[_EXAMPLE_OKLAHOMA]),
     )
 
     id: UUID
@@ -123,7 +124,7 @@ class PrivilegeHolder(BaseModel):
 
     model_config = ConfigDict(
         extra='forbid',
-        json_schema_extra=example(**_HOLDER_EXAMPLE, privileges=[_PRIVILEGE]),
+        json_schema_extra=example(**_HOLDER_EXAMPLE, privileges=[_EXAMPLE_PRIVILEGE]),
     )
 
     id: UUID
@@ -134,8 +135,8 @@ class PrivilegeHolder(BaseModel):
     privileges: list[PublicPrivilege]
 
 
-async def _known_parameters(request: Request) -> None:
-    """Refuses a query parameter the search does not take, so a typo is not a silently ignored filter."""
+async def _reject_unknown_parameters(request: Request) -> None:
+    """Raise a 422 for any query parameter the search does not take, so that a misspelled filter is refused rather than ignored."""
     if unknown := sorted(set(request.query_params) - _SEARCH_PARAMETERS):
         raise AppError(
             422,
@@ -144,19 +145,21 @@ async def _known_parameters(request: Request) -> None:
         )
 
 
-def _search(
+def _build_holder_search(
     first_name: str | None, last_name: str | None, privilege_number: str | None
 ) -> tuple[str, SelectOfScalar[Practitioner]]:
-    """The search's mode and statement.
+    """Return which kind of search the parameters ask for, ``name`` or ``privilege_number``, and the query that runs it.
 
-    The search takes both names together or a number alone: a looser search would let a caller
-    list every holder.
+    The search takes both names together or a number alone, and anything else is a 422: a
+    looser search would let a caller list every holder.
     """
     first, last = (first_name or '').strip(), (last_name or '').strip()
     if privilege_number and first_name is None and last_name is None:
-        return 'privilege_number', holders_by_privilege_number(privilege_number.upper())
+        return 'privilege_number', select_privilege_holders_by_privilege_number(
+            privilege_number.upper()
+        )
     if first and last and privilege_number is None:
-        return 'name', holders_by_name(first, last)
+        return 'name', select_privilege_holders_by_name(first, last)
     raise AppError(
         422,
         ErrorCode.ValidationError,
@@ -164,19 +167,23 @@ def _search(
     )
 
 
-def _state(names: dict[str, str], code: str | None) -> dict[str, Any]:
-    """A state as a ``StateRef``'s fields."""
+def _state_ref_fields(names: dict[str, str], code: str | None) -> dict[str, Any]:
+    """Return a state's code and name as the fields of a ``StateRef``. ``names`` maps each state's code to its name."""
     return {'code': code, 'name': names.get(code) if code else None}
 
 
 def _holder_fields(holder: Practitioner, names: dict[str, str]) -> dict[str, Any]:
-    """The fields both holder models share. The models validate them: a holder always has each (``repo.holders``)."""
+    """Return the fields that ``PrivilegeHolderSummary`` and ``PrivilegeHolder`` share, from a practitioner.
+
+    The models check that none is missing. None should be: ``select_privilege_holders`` returns
+    only practitioners that have them all.
+    """
     return {
         'id': holder.public_id,
         'first_name': holder.legal_first_name,
         'last_name': holder.legal_last_name,
         'name_suffix': holder.name_suffix,
-        'state_of_qualifying_license': _state(names, holder.current_sql_state_code),
+        'state_of_qualifying_license': _state_ref_fields(names, holder.current_sql_state_code),
     }
 
 
@@ -188,19 +195,19 @@ def _holder_fields(holder: Practitioner, names: dict[str, str]) -> dict[str, Any
         'together, or by `privilege_number` alone. Names must match in full, ignoring case. '
         'No match is an empty list.'
     ),
-    dependencies=[Depends(_known_parameters)],
+    dependencies=[Depends(_reject_unknown_parameters)],
 )
 async def search_privilege_holders(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     query: Annotated[
         PageQuery, page_query('last_name', 'first_name', default_sort='last_name,first_name')
     ],
-    # Each is optional only because the other search exists; _search requires one whole search.
+    # Each is optional only because the other search exists; _build_holder_search requires one whole search.
     first_name: Annotated[
         str | None,
         Query(
             min_length=1,
-            max_length=_NAME_LENGTH,
+            max_length=_MAX_NAME_LENGTH,
             description='Required with `last_name`, unless searching by `privilege_number`',
         ),
     ] = None,
@@ -208,40 +215,40 @@ async def search_privilege_holders(
         str | None,
         Query(
             min_length=1,
-            max_length=_NAME_LENGTH,
+            max_length=_MAX_NAME_LENGTH,
             description='Required with `first_name`, unless searching by `privilege_number`',
         ),
     ] = None,
     privilege_number: Annotated[
         str | None,
         Query(
-            pattern=_PRIVILEGE_NUMBER,
+            pattern=_PRIVILEGE_NUMBER_PATTERN,
             description='For example `PA-OK-000123`. Not with a name',
         ),
     ] = None,
 ) -> Paged[PrivilegeHolderSummary]:
-    """Page through the holders a search matches; the log line never carries the search terms."""
-    mode, statement = _search(first_name, last_name, privilege_number)
+    """Return one page of the privilege holders a search matches. The log line records the kind of search and the number of results, never the names or number searched for."""
+    mode, statement = _build_holder_search(first_name, last_name, privilege_number)
     found, total = await paginate(
-        session, statement, query, HOLDER_SORT, tiebreaker=HOLDER_TIEBREAKER
+        session, statement, query, HOLDER_SORT_COLUMNS, tiebreaker=HOLDER_TIEBREAKER_COLUMN
     )
     logger.info('public verification search', extra={'mode': mode, 'results': total})
-    names = await state_names(session)
-    held = await privilege_states(session, found)
+    names = await get_state_names_by_code(session)
+    held = await get_privilege_states_by_practitioner(session, found)
     return Paged(
         data=[
             PrivilegeHolderSummary.model_validate(
                 {
                     **_holder_fields(holder, names),
                     'privilege_states': sorted(
-                        (_state(names, code) for code in held[holder.id or 0]),
+                        (_state_ref_fields(names, code) for code in held[holder.id or 0]),
                         key=lambda state: state['name'],
                     ),
                 }
             )
             for holder in found
         ],
-        page=query.page_of(total),
+        page=query.build_page(total),
     )
 
 
@@ -257,25 +264,25 @@ async def get_privilege_holder(
     holder_id: Annotated[UUID, Path(description='The `id` from a search result')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[PrivilegeHolder]:
-    """One holder; a PA with no privilege gets the same 404 as an unknown id."""
-    holder = await get_holder(session, holder_id)
+    """Return one privilege holder and their privileges. A PA with no privilege gets the same 404 as an unknown ID."""
+    holder = await get_privilege_holder_by_public_id(session, holder_id)
     if holder is None:
         raise AppError(404, ErrorCode.NotFound, ['No such privilege holder'])
-    names = await state_names(session)
-    time_zone = await reference_time_zone(session)
+    names = await get_state_names_by_code(session)
+    time_zone = await get_reference_time_zone(session)
     privileges = [
         {
-            'state': _state(names, privilege.remote_state_code),
+            'state': _state_ref_fields(names, privilege.remote_state_code),
             'number': privilege.privilege_number,
-            'status': PUBLIC_STATUS[status],
+            'status': PUBLIC_STATUS_BY_COMPUTED_STATUS[status],
             'issued_on': compact_date_at(privilege.issued_at, time_zone),
             'expires_on': (
                 privilege.expires_on
-                if PUBLIC_STATUS[status] is PublicPrivilegeStatus.ACTIVE
+                if PUBLIC_STATUS_BY_COMPUTED_STATUS[status] is PublicPrivilegeStatus.ACTIVE
                 else None
             ),
         }
-        for privilege, status in await privileges_of(session, holder)
+        for privilege, status in await get_privileges_with_status(session, holder)
     ]
     return Data(
         data=PrivilegeHolder.model_validate(

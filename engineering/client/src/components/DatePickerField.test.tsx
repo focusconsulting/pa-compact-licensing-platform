@@ -6,6 +6,11 @@ import DatePickerField from "./DatePickerField";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
+/** The text input a person types the date in, which carries the field's `id`. */
+function dateTextInput(id: string) {
+  return document.getElementById(id) as HTMLInputElement;
+}
+
 describe("DatePickerField component", () => {
   it("renders the label", () => {
     renderWithForm(<DatePickerField id="dob" label="Date of birth" />);
@@ -29,19 +34,19 @@ describe("DatePickerField component", () => {
     expect(screen.getByText(/Optional/i)).toBeInTheDocument();
   });
 
-  it("renders without throwing when given a default value", () => {
-    expect(() =>
-      renderWithForm(<DatePickerField id="dob" label="Date of birth" />, {
-        defaultValues: { dob: "2000-01-15" },
-      }),
-    ).not.toThrow();
+  it("shows a date already in the form as MM/DD/YYYY", () => {
+    renderWithForm(<DatePickerField id="dob" label="Date of birth" />, {
+      defaultValues: { dob: "2000-01-15" },
+    });
+
+    expect(dateTextInput("dob")).toHaveValue("01/15/2000");
   });
 
-  it("calls form setValue when the date picker onChange fires", () => {
+  // The field sets its value to null when it is removed from a form.
+  it("unmounts without throwing", () => {
     const { unmount } = renderWithForm(
       <DatePickerField id="dob" label="Date of birth" />,
     );
-    // Unmounting should clear the value without throwing (cleanup coverage)
     expect(() => unmount()).not.toThrow();
   });
 
@@ -52,29 +57,20 @@ describe("DatePickerField component", () => {
       onSubmit,
     });
 
-    await user.type(
-      document
-        .getElementById("dob")!
-        .parentElement!.querySelector("input:not([type=hidden])")!,
-      "01/15/2000",
-    );
+    await user.type(dateTextInput("dob"), "01/15/2000");
     await user.click(screen.getByRole("button", { name: "Submit" }));
 
     expect(onSubmit.mock.calls[0][0].dob).toBe("2000-01-15");
   });
 
-  it("clears the value when the date is cleared", async () => {
+  it("stores null when a typed date is cleared", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     renderWithForm(
       <DatePickerField id="dob" label="Date of birth" optional />,
       { onSubmit },
     );
-    const input = document
-      .getElementById("dob")!
-      .parentElement!.querySelector<HTMLInputElement>(
-        "input:not([type=hidden])",
-      )!;
+    const input = dateTextInput("dob");
 
     await user.type(input, "01/15/2000");
     await user.clear(input);

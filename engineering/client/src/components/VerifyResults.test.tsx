@@ -3,20 +3,24 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
-import { HOLDER_ID, summary } from "src/tests/verification";
+import { HOLDER_ID, makeHolderSummary } from "src/tests/verification";
 import VerifyResults from "./VerifyResults";
 
-const BY_NAME = { first_name: "Jordan", last_name: "Sample" };
-const JUNIOR_ID = "0d1f5c2a-7b3e-4a6d-8c9f-1e2a3b4c5d6e";
+const NAME_SEARCH = { first_name: "Jordan", last_name: "Sample" };
+const JORDAN_SAMPLE_JR_ID = "0d1f5c2a-7b3e-4a6d-8c9f-1e2a3b4c5d6e";
 
 describe("VerifyResults", () => {
   it("lists each PA with their states, linked to their page", async () => {
     const { container } = render(
       <VerifyResults
-        search={BY_NAME}
+        search={NAME_SEARCH}
         holders={[
-          summary(),
-          summary({ id: JUNIOR_ID, name_suffix: "Jr.", privilege_states: [] }),
+          makeHolderSummary(),
+          makeHolderSummary({
+            id: JORDAN_SAMPLE_JR_ID,
+            name_suffix: "Jr.",
+            privilege_states: [],
+          }),
         ]}
         page={{ number: 1, size: 25, total: 2 }}
         onPage={vi.fn()}
@@ -42,7 +46,7 @@ describe("VerifyResults", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("says what a name search needs when no one matches", async () => {
+  it("says no PA has the name searched for when a name search finds no one", async () => {
     const { container } = render(
       <VerifyResults
         search={{ first_name: "Jordan", last_name: "Sampel" }}
@@ -62,7 +66,7 @@ describe("VerifyResults", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("names the number when no privilege has it", () => {
+  it("says no privilege has the number searched for when a number search finds none", () => {
     render(
       <VerifyResults
         search={{ privilege_number: "PA-OK-999999" }}
@@ -77,14 +81,13 @@ describe("VerifyResults", () => {
     ).toBeInTheDocument();
   });
 
-  it("pages through more results than fit, keeping the page in each PA's link", async () => {
-    const onPage = vi.fn();
-    const { container } = render(
+  it("adds the page number to each PA's link on a page after the first", () => {
+    render(
       <VerifyResults
-        search={BY_NAME}
-        holders={[summary()]}
+        search={NAME_SEARCH}
+        holders={[makeHolderSummary()]}
         page={{ number: 2, size: 25, total: 60 }}
-        onPage={onPage}
+        onPage={vi.fn()}
       />,
     );
 
@@ -92,6 +95,19 @@ describe("VerifyResults", () => {
       "href",
       `/verify/practitioner?id=${HOLDER_ID}&first_name=Jordan&last_name=Sample&page=2`,
     );
+  });
+
+  it("calls onPage with the next, previous, and first page when their buttons are clicked on page 2", async () => {
+    const onPage = vi.fn();
+    const { container } = render(
+      <VerifyResults
+        search={NAME_SEARCH}
+        holders={[makeHolderSummary()]}
+        page={{ number: 2, size: 25, total: 60 }}
+        onPage={onPage}
+      />,
+    );
+
     const pages = screen.getByRole("navigation", { name: "Pages of results" });
     await userEvent.click(within(pages).getByRole("button", { name: /Next/ }));
     await userEvent.click(
