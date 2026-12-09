@@ -4,7 +4,7 @@ import { answerFetch } from "src/tests/fetch";
 import { listMockUsers } from "./devSignIns";
 
 describe("listMockUsers", () => {
-  it("asks the Cognito mock for the pool's users, and returns their emails in order", async () => {
+  it("lists the user pool's emails from the Cognito mock in alphabetical order", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "http://cognito.test");
     vi.stubEnv("NEXT_PUBLIC_COGNITO_USER_POOL_ID", "local_licensing");
     const fetchSpy = answerFetch({
@@ -29,7 +29,8 @@ describe("listMockUsers", () => {
     vi.unstubAllEnvs();
   });
 
-  it("fails when the endpoint refuses, as deployed Cognito would", async () => {
+  // Deployed Cognito refuses this unsigned request, so the list is only ever shown locally.
+  it("throws when the endpoint answers 400", async () => {
     answerFetch({ __type: "NotAuthorizedException" }, 400);
 
     await expect(listMockUsers()).rejects.toThrow("400");

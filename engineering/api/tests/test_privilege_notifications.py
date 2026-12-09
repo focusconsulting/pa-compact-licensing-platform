@@ -1,15 +1,17 @@
 """Privilege, payment, and qualifying license events email the PA, the states, and the Commission."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.config import settings
-from licensing_api.context import system_context
+from licensing_api.context import get_system_context
 from licensing_api.notifications import privileges
 from licensing_api.repo.domain_event import EventType
+from licensing_api.repo.participation_application import ParticipationApplication
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
-from licensing_api.repo.privilege_request import PrivilegeRequestStatus
+from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from tests.factories import (
     make_eligible_application,
@@ -18,33 +20,50 @@ from tests.factories import (
     make_qualifying_license,
     make_submitted_request,
 )
-from tests.notification_helpers import OPS, add_contacts, run_handler
+from tests.notification_helpers import OPS_TEST_EMAIL, generate_test_contacts, run_handler
 
-_AT = datetime(2026, 7, 1, tzinfo=timezone.utc)
-_PA = {'first_name': 'Pat', 'remote_state_name': 'Oklahoma'}
+_DECIDED_AT = datetime(2026, 7, 1, tzinfo=timezone.utc)
+_DEACTIVATED_AT = datetime(2026, 7, 1, tzinfo=timezone.utc)
 
 
 @pytest.fixture(autouse=True)
-async def _setup(db_session, monkeypatch):
-    monkeypatch.setattr(settings, 'commission_ops_email', OPS)
-    await add_contacts(db_session, 'KS', 'OK', 'MO', 'CO')
+async def _set_commission_ops_email_and_state_contacts(db_session, monkeypatch):
+    """Set the Commission's address, and insert contacts for KS, OK, MO, and CO. An email to a state a test does not expect fails that test."""
+    monkeypatch.setattr(settings, 'commission_ops_email', OPS_TEST_EMAIL)
+    await generate_test_contacts(db_session, 'KS', 'OK', 'MO', 'CO')
 
 
-async def _request(db_session, **overrides):
+async def _make_eligible_kansas_application_for_pat(
+    db_session: AsyncSession,
+) -> ParticipationApplication:
+    """Insert a PA named Pat, whose correspondence email is pat@demo.example, and their eligible application with a Kansas qualifying license."""
     pa = await make_practitioner(db_session, correspondence_email='pat@demo.example')
-    application = await make_eligible_application(db_session, pa)
-    return await make_submitted_request(db_session, application, **overrides)
+    return await make_eligible_application(db_session, pa, sql_state_code='KS')
+
+
+async def _make_privilege_request_from_pat_in_kansas(
+    db_session: AsyncSession, *, remote_state_code: str, **overrides: object
+) -> PrivilegeRequest:
+    """Insert Pat, licensed in Kansas, and their paid request for a privilege in ``remote_state_code``."""
+    application = await _make_eligible_kansas_application_for_pat(db_session)
+    return await make_submitted_request(
+        db_session, application, remote_state_code=remote_state_code, **overrides
+    )
 
 
 async def test_a_paid_request_sends_the_pa_a_receipt_and_tells_the_remote_state(db_session):
-    request = await _request(db_session)
+    request = await _make_privilege_request_from_pat_in_kansas(db_session, remote_state_code='OK')
 
     queued = await run_handler(
         db_session, privileges.send_privilege_requested, EventType.PRIVILEGE_REQUESTED, request
     )
 
     assert queued == [
-        ('privilege_requested', 'pat@demo.example', _PA),
+        (
+            'privilege_requested',
+            'pat@demo.example',
+            {'first_name': 'Pat', 'remote_state_name': 'Oklahoma'},
+        ),
         (
             'privilege_requested_state',
             'ok-privileges@demo.example',
@@ -53,47 +72,68 @@ async def test_a_paid_request_sends_the_pa_a_receipt_and_tells_the_remote_state(
     ]
 
 
-async def test_a_declined_payment_tells_only_the_pa(db_session):
-    request = await _request(
-        db_session, status=PrivilegeRequestStatus.PENDING_PAYMENT, submitted_at=None
+async def test_a_declined_payment_emails_only_the_pa(db_session):
+    request = await _make_privilege_request_from_pat_in_kansas(
+        db_session,
+        remote_state_code='OK',
+        status=PrivilegeRequestStatus.PENDING_PAYMENT,
+        submitted_at=None,
     )
 
     queued = await run_handler(
         db_session, privileges.send_payment_declined, EventType.PAYMENT_DECLINED, request
     )
 
-    assert queued == [('payment_declined', 'pat@demo.example', _PA)]
+    assert queued == [
+        (
+            'payment_declined',
+            'pat@demo.example',
+            {'first_name': 'Pat', 'remote_state_name': 'Oklahoma'},
+        )
+    ]
 
 
-async def test_an_issued_privilege_gives_the_pa_its_number_and_tells_the_sql_and_commission(
+async def test_an_issued_privilege_emails_the_pa_the_state_of_qualifying_license_and_the_commission(
     db_session,
 ):
-    privilege = await make_privilege(
-        db_session, await _request(db_session), privilege_number='PA-OK-000042'
+    request = await _make_privilege_request_from_pat_in_kansas(
+        db_session, remote_state_code='OK', ql_expires_on_snapshot=date(2027, 12, 31)
     )
+    privilege = await make_privilege(db_session, request, privilege_number='PA-OK-000042')
 
     queued = await run_handler(
         db_session, privileges.send_privilege_issued, EventType.PRIVILEGE_ISSUED, privilege
     )
 
-    staff = {'remote_state_name': 'Oklahoma'}
     assert queued == [
         (
             'privilege_issued',
             'pat@demo.example',
-            _PA | {'privilege_number': 'PA-OK-000042', 'expires_on': '2027-12-31'},
+            {
+                'first_name': 'Pat',
+                'remote_state_name': 'Oklahoma',
+                'privilege_number': 'PA-OK-000042',
+                'expires_on': '2027-12-31',
+            },
         ),
-        ('privilege_issued_staff', 'ks-applications@demo.example', staff),
-        ('privilege_issued_staff', OPS, staff),
+        (
+            'privilege_issued_staff',
+            'ks-applications@demo.example',
+            {'remote_state_name': 'Oklahoma'},
+        ),
+        ('privilege_issued_staff', OPS_TEST_EMAIL, {'remote_state_name': 'Oklahoma'}),
     ]
 
 
-async def test_a_denied_request_gives_the_pa_the_reason(db_session):
-    request = await _request(
+async def test_a_denied_request_emails_the_pa_the_state_of_qualifying_license_and_the_commission(
+    db_session,
+):
+    request = await _make_privilege_request_from_pat_in_kansas(
         db_session,
+        remote_state_code='OK',
         status=PrivilegeRequestStatus.DENIED,
-        decided_at=_AT,
-        decided_by=(await system_context(db_session)).user_id,
+        decided_at=_DECIDED_AT,
+        decided_by=(await get_system_context(db_session)).user_id,
         denial_reason_code='nccpa_not_current',
     )
 
@@ -101,26 +141,33 @@ async def test_a_denied_request_gives_the_pa_the_reason(db_session):
         db_session, privileges.send_privilege_denied, EventType.PRIVILEGE_DENIED, request
     )
 
-    staff = {'remote_state_name': 'Oklahoma'}
     assert queued == [
         (
             'privilege_denied',
             'pat@demo.example',
-            _PA | {'denial_reason': 'Does not hold current NCCPA certification'},
+            {
+                'first_name': 'Pat',
+                'remote_state_name': 'Oklahoma',
+                'denial_reason': 'Does not hold current NCCPA certification',
+            },
         ),
-        ('privilege_denied_staff', 'ks-applications@demo.example', staff),
-        ('privilege_denied_staff', OPS, staff),
+        (
+            'privilege_denied_staff',
+            'ks-applications@demo.example',
+            {'remote_state_name': 'Oklahoma'},
+        ),
+        ('privilege_denied_staff', OPS_TEST_EMAIL, {'remote_state_name': 'Oklahoma'}),
     ]
 
 
-async def test_a_deactivation_gives_the_pa_the_states_note_and_tells_the_remote_state(db_session):
+async def test_a_deactivation_emails_the_pa_the_states_note_and_tells_the_remote_state(db_session):
     privilege = await make_privilege(
         db_session,
-        await _request(db_session),
+        await _make_privilege_request_from_pat_in_kansas(db_session, remote_state_code='OK'),
         privilege_number='PA-OK-000042',
         administrator_status=AdministratorStatus.INACTIVE,
         deactivation_reason=DeactivationReason.STATE_DEACTIVATED,
-        deactivated_at=_AT,
+        deactivated_at=_DEACTIVATED_AT,
         deactivation_note='Supervision agreement lapsed.',
     )
 
@@ -131,14 +178,22 @@ async def test_a_deactivation_gives_the_pa_the_states_note_and_tells_the_remote_
         privilege,
     )
 
-    staff = {'remote_state_name': 'Oklahoma', 'privilege_number': 'PA-OK-000042'}
     assert queued == [
         (
             'privilege_deactivated',
             'pat@demo.example',
-            staff | {'first_name': 'Pat', 'note': 'Supervision agreement lapsed.'},
+            {
+                'first_name': 'Pat',
+                'remote_state_name': 'Oklahoma',
+                'privilege_number': 'PA-OK-000042',
+                'note': 'Supervision agreement lapsed.',
+            },
         ),
-        ('privilege_deactivated_state', 'ok-privileges@demo.example', staff),
+        (
+            'privilege_deactivated_state',
+            'ok-privileges@demo.example',
+            {'remote_state_name': 'Oklahoma', 'privilege_number': 'PA-OK-000042'},
+        ),
     ]
 
 
@@ -148,11 +203,15 @@ async def test_a_deactivation_gives_the_pa_the_states_note_and_tells_the_remote_
         (EventType.PRIVILEGE_EXPIRING, 'privilege_expiring'),
         (EventType.PRIVILEGE_EXPIRED, 'privilege_expired'),
     ],
+    ids=['expiring_soon', 'expired'],
 )
-async def test_expiry_tells_only_the_pa(db_session, event_type, template):
-    privilege = await make_privilege(
-        db_session, await _request(db_session), privilege_number='PA-OK-000042'
+async def test_a_privilege_that_is_expiring_or_has_expired_emails_only_the_pa(
+    db_session, event_type, template
+):
+    request = await _make_privilege_request_from_pat_in_kansas(
+        db_session, remote_state_code='OK', ql_expires_on_snapshot=date(2027, 12, 31)
     )
+    privilege = await make_privilege(db_session, request, privilege_number='PA-OK-000042')
 
     queued = await run_handler(db_session, privileges.send_privilege_expiry, event_type, privilege)
 
@@ -160,41 +219,32 @@ async def test_expiry_tells_only_the_pa(db_session, event_type, template):
         (
             template,
             'pat@demo.example',
-            _PA | {'privilege_number': 'PA-OK-000042', 'expires_on': '2027-12-31'},
+            {
+                'first_name': 'Pat',
+                'remote_state_name': 'Oklahoma',
+                'privilege_number': 'PA-OK-000042',
+                'expires_on': '2027-12-31',
+            },
         )
     ]
 
 
-async def test_a_license_change_tells_the_pa_and_each_remote_state_whose_privilege_rests_on_it(
-    db_session,
-):
-    pa = await make_practitioner(db_session, correspondence_email='pat@demo.example')
-    application = await make_eligible_application(db_session, pa)
-    # OK's privilege is active; MO's was just deactivated because of this license; CO's ended
-    # for another reason.
-    for state, overrides in (
-        ('OK', {}),
-        (
-            'MO',
-            {
-                'administrator_status': AdministratorStatus.INACTIVE,
-                'deactivation_reason': DeactivationReason.QUALIFYING_LICENSE_INACTIVE,
-                'deactivated_at': _AT,
-            },
-        ),
-        (
-            'CO',
-            {
-                'administrator_status': AdministratorStatus.INACTIVE,
-                'deactivation_reason': DeactivationReason.STATE_DEACTIVATED,
-                'deactivated_at': _AT,
-            },
-        ),
-    ):
-        request = await make_submitted_request(db_session, application, remote_state_code=state)
-        await make_privilege(db_session, request, **overrides)
+async def _mark_kansas_license_inactive(
+    db_session: AsyncSession, application: ParticipationApplication
+) -> QualifyingLicense:
     license = await db_session.get_one(QualifyingLicense, application.qualifying_license_id)
     license.state_reported_status = LicenseStatus.INACTIVE
+    return license
+
+
+async def test_a_license_status_change_emails_the_pa_and_a_remote_state_whose_privilege_is_active(
+    db_session,
+):
+    application = await _make_eligible_kansas_application_for_pat(db_session)
+    await make_privilege(
+        db_session, await make_submitted_request(db_session, application, remote_state_code='OK')
+    )
+    license = await _mark_kansas_license_inactive(db_session, application)
 
     queued = await run_handler(
         db_session,
@@ -203,23 +253,75 @@ async def test_a_license_change_tells_the_pa_and_each_remote_state_whose_privile
         license,
     )
 
-    context = {'state_name': 'Kansas', 'status': 'inactive'}
     assert queued == [
-        ('license_status_changed', 'pat@demo.example', context | {'first_name': 'Pat'}),
-        ('license_status_changed_state', 'mo-privileges@demo.example', context),
-        ('license_status_changed_state', 'ok-privileges@demo.example', context),
+        (
+            'license_status_changed',
+            'pat@demo.example',
+            {'first_name': 'Pat', 'state_name': 'Kansas', 'status': 'inactive'},
+        ),
+        (
+            'license_status_changed_state',
+            'ok-privileges@demo.example',
+            {'state_name': 'Kansas', 'status': 'inactive'},
+        ),
     ]
 
 
-async def test_a_change_to_a_license_no_pa_has_claimed_emails_no_one(db_session):
-    pa = await make_practitioner(db_session)
-    license = await make_qualifying_license(db_session, pa, practitioner_id=None)
+async def test_a_license_status_change_emails_only_the_remote_states_whose_privilege_it_deactivated(
+    db_session,
+):
+    """A remote state whose privilege was already deactivated because of the license is still told why.
+
+    CO is not told: it had deactivated its privilege itself, for a reason of its own, so the
+    license's new status changes nothing there.
+    """
+    application = await _make_eligible_kansas_application_for_pat(db_session)
+    for remote_state_code, deactivation_reason in (
+        ('MO', DeactivationReason.QUALIFYING_LICENSE_INACTIVE),
+        ('CO', DeactivationReason.STATE_DEACTIVATED),
+    ):
+        await make_privilege(
+            db_session,
+            await make_submitted_request(
+                db_session, application, remote_state_code=remote_state_code
+            ),
+            administrator_status=AdministratorStatus.INACTIVE,
+            deactivation_reason=deactivation_reason,
+            deactivated_at=_DEACTIVATED_AT,
+        )
+    license = await _mark_kansas_license_inactive(db_session, application)
 
     queued = await run_handler(
         db_session,
         privileges.send_license_status_changed,
         EventType.QUALIFYING_LICENSE_STATUS_CHANGED,
         license,
+    )
+
+    assert queued == [
+        (
+            'license_status_changed',
+            'pat@demo.example',
+            {'first_name': 'Pat', 'state_name': 'Kansas', 'status': 'inactive'},
+        ),
+        (
+            'license_status_changed_state',
+            'mo-privileges@demo.example',
+            {'state_name': 'Kansas', 'status': 'inactive'},
+        ),
+    ]
+
+
+async def test_a_status_change_to_a_license_no_pa_has_claimed_emails_no_one(db_session):
+    """A state can report a license before any PA has registered and claimed it, so the license has no practitioner yet."""
+    pa = await make_practitioner(db_session)
+    unclaimed_license = await make_qualifying_license(db_session, pa, practitioner_id=None)
+
+    queued = await run_handler(
+        db_session,
+        privileges.send_license_status_changed,
+        EventType.QUALIFYING_LICENSE_STATUS_CHANGED,
+        unclaimed_license,
     )
 
     assert queued == []

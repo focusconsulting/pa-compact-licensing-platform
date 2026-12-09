@@ -20,25 +20,32 @@ from licensing_api.repo.status import (
 )
 from licensing_api.repo.user import User
 from licensing_api.routes.dashboard import get_my_dashboard
-from seed.demo import ELIGIBILITY, STAFF, AlreadySeeded, Expected, seed
+from seed.demo import (
+    ELIGIBILITY_OUTCOMES,
+    STAFF_USERS,
+    AlreadySeeded,
+    ExpectedStatus,
+    seed_demo_data,
+)
 
-_EVERY_STATUS = {
+_EVERY_STATUS_BY_KIND = {
     'application': set(ApplicationStatus),
     'privilege_request': set(PrivilegeRequestStatus),
     'privilege': set(PrivilegeComputedStatus),
     'license': set(LicenseComputedStatus),
-    'eligibility': set(ELIGIBILITY),
+    'eligibility': set(ELIGIBILITY_OUTCOMES),
 }
 
 
-def _eligibility(is_barred: bool, eligible_again_on: date | None) -> str:
+def _eligibility_outcome(is_barred: bool, eligible_again_on: date | None) -> str:
+    """Return the name the seed gives to this combination of the two compact eligibility columns."""
     if is_barred:
         return 'barred' if eligible_again_on is None else 'barred_until'
     return 'not_barred' if eligible_again_on is None else 'bar_ended'
 
 
-async def _actual(session: AsyncSession, item: Expected) -> str:
-    """The status the database shows for ``item``: stored for applications and requests, computed otherwise."""
+async def _fetch_actual_status(session: AsyncSession, item: ExpectedStatus) -> str:
+    """Return the status the database shows for ``item``: stored for applications and requests, computed otherwise."""
     if item.kind == 'application':
         return (await session.get_one(ParticipationApplication, item.id)).status
     if item.kind == 'privilege_request':
@@ -48,48 +55,74 @@ async def _actual(session: AsyncSession, item: Expected) -> str:
     if item.kind == 'license':
         return (await session.get_one(QualifyingLicenseStatus, item.id)).status
     row = await session.get_one(CompactEligibility, item.id)
-    return _eligibility(row.is_barred, row.eligible_again_on)
+    return _eligibility_outcome(row.is_barred, row.eligible_again_on)
 
 
 @pytest.fixture
-async def seeded(db_session):
-    already = await db_session.scalar(select(User.id).where(col(User.email) == STAFF[0][0]))
+async def seeded_statuses(db_session) -> list[ExpectedStatus]:
+    """Run the demo seed and return the status it says each seeded record has.
+
+    The seed refuses to run twice, so these tests are skipped on a database that already holds it.
+    """
+    already = await db_session.scalar(select(User.id).where(col(User.email) == STAFF_USERS[0][0]))
     if already is not None:
         pytest.skip('this database already holds the demo seed; `just infra` resets it')
-    return await seed(db_session)
+    return await seed_demo_data(db_session)
 
 
-async def test_every_status_is_seeded(seeded):
+async def test_the_seed_covers_every_status_of_every_kind_of_record(seeded_statuses):
     covered = {
-        kind: {item.status for item in seeded if item.kind == kind} for kind in _EVERY_STATUS
+        kind: {item.status for item in seeded_statuses if item.kind == kind}
+        for kind in _EVERY_STATUS_BY_KIND
     }
 
-    assert covered == _EVERY_STATUS
+    assert covered == _EVERY_STATUS_BY_KIND
 
 
-async def test_the_database_shows_each_seeded_status(db_session, seeded):
+async def test_the_database_shows_each_seeded_status(db_session, seeded_statuses):
     wrong = [
         (item, actual)
-        for item in seeded
-        if (actual := await _actual(db_session, item)) != item.status
+        for item in seeded_statuses
+        if (actual := await _fetch_actual_status(db_session, item)) != item.status
     ]
 
     assert wrong == []
 
 
-async def test_a_second_run_is_refused(db_session, seeded):
+async def test_seeding_a_second_time_raises_already_seeded(db_session, seeded_statuses):
     with pytest.raises(AlreadySeeded):
-        await seed(db_session)
+        await seed_demo_data(db_session)
 
 
-async def test_the_pa_asked_twice_sees_the_second_request_and_every_step(db_session, seeded):
-    user = (
-        await db_session.scalars(
-            select(User).where(col(User.email) == 'ari.asked-again@demo.example')
-        )
-    ).one()
+# The seeded PA whose application the state has sent back for more information twice.
+_PA_ASKED_TWICE_EMAIL = 'ari.asked-again@demo.example'
+
+
+async def _fetch_user_by_email(db_session: AsyncSession, email: str) -> User:
+    return (await db_session.scalars(select(User).where(col(User.email) == email))).one()
+
+
+async def test_the_dashboard_of_the_pa_asked_twice_lists_every_step_with_both_requests(
+    db_session, seeded_statuses
+):
+    user = await _fetch_user_by_email(db_session, _PA_ASKED_TWICE_EMAIL)
 
     [summary] = (await get_my_dashboard(user, db_session)).data.applications
+
+    assert [(e.kind, e.note) for e in summary.timeline] == [
+        ('applied', None),
+        ('info_requested', 'Upload your NCCPA certificate.'),
+        ('resubmitted', None),
+        ('info_requested', 'The certificate is cut off. Upload both pages.'),
+    ]
+
+
+async def test_the_application_of_the_pa_asked_twice_holds_the_second_request_and_no_reply(
+    db_session, seeded_statuses
+):
+    user = await _fetch_user_by_email(db_session, _PA_ASKED_TWICE_EMAIL)
+    [summary] = (await get_my_dashboard(user, db_session)).data.applications
+
     application = (
         await db_session.scalars(
             select(ParticipationApplication).where(
@@ -98,12 +131,6 @@ async def test_the_pa_asked_twice_sees_the_second_request_and_every_step(db_sess
         )
     ).one()
 
-    assert [(e.kind, e.note) for e in summary.timeline] == [
-        ('applied', None),
-        ('info_requested', 'Upload your NCCPA certificate.'),
-        ('resubmitted', None),
-        ('info_requested', 'The certificate is cut off. Upload both pages.'),
-    ]
     assert (application.request_note, application.response_note) == (
         'The certificate is cut off. Upload both pages.',
         None,

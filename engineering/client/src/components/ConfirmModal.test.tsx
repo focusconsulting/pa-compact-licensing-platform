@@ -14,7 +14,7 @@ beforeAll(() => {
   ] as unknown as DOMRectList);
 });
 
-function Page({
+function PageWithConfirmModal({
   onConfirm,
   cancelLabel,
 }: {
@@ -41,20 +41,22 @@ function Page({
   );
 }
 
-const isOpen = () =>
+const isModalOpen = () =>
   document.getElementById("record-decision")?.classList.contains("is-visible");
 
-async function open(onConfirm = vi.fn(), cancelLabel?: string) {
-  render(<Page onConfirm={onConfirm} cancelLabel={cancelLabel} />);
+async function renderAndOpenModal(onConfirm = vi.fn(), cancelLabel?: string) {
+  render(
+    <PageWithConfirmModal onConfirm={onConfirm} cancelLabel={cancelLabel} />,
+  );
   await userEvent.click(screen.getByRole("button", { name: "Open" }));
   return onConfirm;
 }
 
 describe("ConfirmModal", () => {
-  it("asks before the action, named by its heading and description", async () => {
-    await open();
+  it("opens as a dialog named by its heading and described by its text", async () => {
+    await renderAndOpenModal();
 
-    expect(isOpen()).toBe(true);
+    expect(isModalOpen()).toBe(true);
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAccessibleName("Record Sample State's decision");
     expect(dialog).toHaveAccessibleDescription(
@@ -62,34 +64,34 @@ describe("ConfirmModal", () => {
     );
   });
 
-  it("confirms, then closes", async () => {
-    const onConfirm = await open();
+  it("calls onConfirm once and closes when the confirm button is clicked", async () => {
+    const onConfirm = await renderAndOpenModal();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Record decision" }),
     );
 
     expect(onConfirm).toHaveBeenCalledOnce();
-    expect(isOpen()).toBe(false);
+    expect(isModalOpen()).toBe(false);
   });
 
-  it("goes back without confirming", async () => {
-    const onConfirm = await open();
+  it("closes without calling onConfirm when Go back is clicked", async () => {
+    const onConfirm = await renderAndOpenModal();
 
     await userEvent.click(screen.getByRole("button", { name: "Go back" }));
 
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(isOpen()).toBe(false);
+    expect(isModalOpen()).toBe(false);
   });
 
-  it("takes another label for going back", async () => {
-    await open(vi.fn(), "Cancel");
+  it("labels the go-back button with cancelLabel when given one", async () => {
+    await renderAndOpenModal(vi.fn(), "Cancel");
 
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
   it("has no axe violations while open", async () => {
-    await open();
+    await renderAndOpenModal();
 
     await expectNoAxeViolations(document.body);
   });

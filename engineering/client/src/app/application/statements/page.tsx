@@ -3,7 +3,7 @@
 import { Button, Checkbox, Fieldset, Form } from "@trussworks/react-uswds";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { FormProvider, UseFormReturn, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
@@ -18,40 +18,47 @@ import {
   ApplicationError,
   Attestation,
   acceptAttestation,
-  accepted,
+  hasAcceptedAttestation,
   loadApplications,
   loadAttestations,
   loadStates,
-  loadUnattached,
-  openApplication,
+  loadUnattachedDocuments,
+  findEditableApplication,
   nameOfState,
   submitApplication,
 } from "src/lib/application";
 
-const BACKGROUND_CHECK = "background_check";
-const SWORN = "truthfulness";
+// The codes of the two attestations the page shows apart from the others, each under its own heading.
+const BACKGROUND_CHECK_CODE = "background_check";
+const SWORN_STATEMENT_CODE = "truthfulness";
 
-type Values = Record<string, boolean | string>;
+/** Whether each attestation's checkbox is ticked, by attestation code, and the name typed in `swornName`. */
+type StatementsFormValues = Record<string, boolean | string>;
 type ErrorKey =
   "save" | "stateNotLive" | "statementsChanged" | "documentNotClean";
-type Missing = "statements" | "backgroundCheck" | "sworn" | "swornName";
+/** An answer the PA must give before submitting. `statements` stands for every checkbox in the first group. */
+type MissingAnswer = "statements" | "backgroundCheck" | "sworn" | "swornName";
 
-/** What to fix for each missing answer. */
-const MESSAGES = {
+/** For each missing answer, the key in `src/i18n/en/application.json` of the message that says what to fix. */
+const FIX_MESSAGE_KEYS = {
   statements: "fix.statements",
   backgroundCheck: "fix.understand",
   sworn: "fix.statement",
   swornName: "fix.swornName",
 } as const;
 
-interface StatementProps {
+interface AttestationCheckboxProps {
   attestation: Attestation;
-  form: UseFormReturn<Values>;
+  form: UseFormReturn<StatementsFormValues>;
+  /** Shown in place of the attestation's own text. */
   label?: string;
 }
 
-/** One required checkbox, accepting an attestation. */
-function Statement({ attestation, form, label }: StatementProps) {
+function AttestationCheckbox({
+  attestation,
+  form,
+  label,
+}: AttestationCheckboxProps) {
   const { ref, name, onChange, onBlur } = form.register(attestation.code);
   return (
     <Checkbox
@@ -65,8 +72,11 @@ function Statement({ attestation, form, label }: StatementProps) {
   );
 }
 
-/** Checkboxes with what to fix above them; the statements also get their group's label. */
-function Boxes({
+/**
+ * Wraps one or more checkboxes. When `error` says what to fix, the checkboxes are drawn as a group
+ * in error, with the message above them and `legend` as the group's label.
+ */
+function CheckboxGroup({
   id,
   error,
   legend,
@@ -98,41 +108,53 @@ interface StatementsFormProps {
   application: Application;
   attestations: Attestation[];
   stateName: string;
-  onChanged: () => void;
+  /** Called when the API reports that the attestations changed after the page loaded them. */
+  onAttestationsChanged: () => void;
 }
 
-/** Step 2 of the application, or of resubmitting it: each statement, the background check, and the sworn statement. */
+/** The form for step 2 of the application, or of resubmitting it: a checkbox for each attestation, then the background check, the sworn statement, and the PA's name. */
 function StatementsForm({
   application,
   attestations,
   stateName,
-  onChanged,
+  onAttestationsChanged,
 }: StatementsFormProps) {
   const { t } = useTranslation("application");
   const router = useRouter();
-  const form = useForm<Values>({
+  const form = useForm<StatementsFormValues>({
     defaultValues: {
       ...Object.fromEntries(
-        attestations.map((a) => [a.code, accepted(application, a)]),
+        attestations.map((attestation) => [
+          attestation.code,
+          hasAcceptedAttestation(application, attestation),
+        ]),
       ),
       swornName: "",
     },
   });
-  const [error, setError] = useState<ErrorKey | null>(null);
+  const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
   const statements = attestations.filter(
-    (a) => a.code !== BACKGROUND_CHECK && a.code !== SWORN,
+    (attestation) =>
+      attestation.code !== BACKGROUND_CHECK_CODE &&
+      attestation.code !== SWORN_STATEMENT_CODE,
   );
-  const backgroundCheck = attestations.find((a) => a.code === BACKGROUND_CHECK);
-  const sworn = attestations.find((a) => a.code === SWORN);
+  const backgroundCheck = attestations.find(
+    (attestation) => attestation.code === BACKGROUND_CHECK_CODE,
+  );
+  const swornStatement = attestations.find(
+    (attestation) => attestation.code === SWORN_STATEMENT_CODE,
+  );
   const resubmitting = application.status === "info_requested";
-  const [missing, setMissing] = useState<Missing[]>([]);
+  const [missingAnswers, setMissingAnswers] = useState<MissingAnswer[]>([]);
 
-  async function submit(values: Values) {
-    setError(null);
+  async function acceptAndSubmit(values: StatementsFormValues) {
+    setErrorKey(null);
     try {
       await Promise.all(
         attestations
-          .filter((attestation) => !accepted(application, attestation))
+          .filter(
+            (attestation) => !hasAcceptedAttestation(application, attestation),
+          )
           .map((attestation) =>
             acceptAttestation(
               application.id,
@@ -141,110 +163,116 @@ function StatementsForm({
             ),
           ),
       );
-      const uploads = resubmitting ? await loadUnattached() : [];
+      const uploads = resubmitting ? await loadUnattachedDocuments() : [];
       await submitApplication(
         application.id,
         String(values.swornName),
-        uploads.map((d) => d.id),
+        uploads.map((document) => document.id),
       );
       router.push("/application/received");
-    } catch (e) {
-      const code = e instanceof ApplicationError ? e.code : null;
+    } catch (error) {
+      const code = error instanceof ApplicationError ? error.code : null;
       if (code === "ATTESTATIONS_OUT_OF_DATE") {
-        setError("statementsChanged");
-        onChanged();
+        setErrorKey("statementsChanged");
+        onAttestationsChanged();
       } else {
-        const keys: Record<string, ErrorKey> = {
+        const errorKeyByCode: Record<string, ErrorKey> = {
           STATE_NOT_LIVE: "stateNotLive",
           DOCUMENT_NOT_CLEAN: "documentNotClean",
         };
-        setError(keys[String(code)] ?? "save");
+        setErrorKey(errorKeyByCode[String(code)] ?? "save");
       }
     }
   }
 
-  const fix = (key: Missing) =>
-    missing.includes(key) ? t(MESSAGES[key]) : undefined;
-  /** The input each summary link goes to: the first box of a group. */
-  const inputs: Record<Missing, string> = {
+  const fixMessage = (answer: MissingAnswer) =>
+    missingAnswers.includes(answer) ? t(FIX_MESSAGE_KEYS[answer]) : undefined;
+  // The input the error summary's link moves to for each missing answer. For a group of
+  // checkboxes it is the first one.
+  const inputIdByMissingAnswer: Record<MissingAnswer, string> = {
     statements: `statement-${statements[0].code}`,
-    backgroundCheck: `statement-${BACKGROUND_CHECK}`,
-    sworn: `statement-${SWORN}`,
+    backgroundCheck: `statement-${BACKGROUND_CHECK_CODE}`,
+    sworn: `statement-${SWORN_STATEMENT_CODE}`,
     swornName: "swornName",
   };
 
-  const check = (event: FormEvent) => {
+  const validateThenSubmit = (event: FormEvent) => {
     event.preventDefault();
     const values = form.getValues();
-    const ticked = (a?: Attestation) => !a || values[a.code] === true;
-    const found: Missing[] = [];
-    if (!statements.every(ticked)) found.push("statements");
-    if (!ticked(backgroundCheck)) found.push("backgroundCheck");
-    if (!ticked(sworn)) found.push("sworn");
-    if (!String(values.swornName).trim()) found.push("swornName");
-    setMissing(found);
-    if (found.length === 0) void submit(values);
+    // An attestation the API did not list has no checkbox, so it counts as ticked.
+    const isTicked = (attestation?: Attestation) =>
+      !attestation || values[attestation.code] === true;
+    const stillMissing: MissingAnswer[] = [];
+    if (!statements.every(isTicked)) stillMissing.push("statements");
+    if (!isTicked(backgroundCheck)) stillMissing.push("backgroundCheck");
+    if (!isTicked(swornStatement)) stillMissing.push("sworn");
+    if (!String(values.swornName).trim()) stillMissing.push("swornName");
+    setMissingAnswers(stillMissing);
+    if (stillMissing.length === 0) void acceptAndSubmit(values);
   };
 
   return (
     <FormProvider {...form}>
-      <Form onSubmit={check} large noValidate>
+      <Form onSubmit={validateThenSubmit} large noValidate>
         <PageHeading title={t("statements.title")} />
-        {missing.length > 0 && (
+        {missingAnswers.length > 0 && (
           <ErrorSummary
             heading={t("fix.submit")}
-            items={missing.map((key) => ({
-              id: inputs[key],
-              message: t(MESSAGES[key]),
+            items={missingAnswers.map((answer) => ({
+              id: inputIdByMissingAnswer[answer],
+              message: t(FIX_MESSAGE_KEYS[answer]),
             }))}
           />
         )}
         {resubmitting && <p>{t("statements.resubmitIntro")}</p>}
-        {error && (
+        {errorKey && (
           <AlertBanner type="error" heading={t("errors.heading")}>
-            {t(`errors.${error}`)}
+            {t(`errors.${errorKey}`)}
           </AlertBanner>
         )}
         <p className="text-base">{t("required")}</p>
         <h2>{t("statements.heading")}</h2>
-        <Boxes
+        <CheckboxGroup
           id="statements"
           legend={`${t("fix.statementsGroup")} *`}
-          error={fix("statements")}
+          error={fixMessage("statements")}
         >
           {statements.map((attestation) => (
-            <Statement
+            <AttestationCheckbox
               key={attestation.code}
               attestation={attestation}
               form={form}
             />
           ))}
-        </Boxes>
+        </CheckboxGroup>
         {backgroundCheck && (
           <>
             <h2>{t("statements.backgroundHeading")}</h2>
             <p>{t("statements.backgroundCheck", { state: stateName })}</p>
-            <Boxes id="backgroundCheck" error={fix("backgroundCheck")}>
-              <Statement
+            <CheckboxGroup
+              id="backgroundCheck"
+              error={fixMessage("backgroundCheck")}
+            >
+              <AttestationCheckbox
                 attestation={backgroundCheck}
                 form={form}
                 label={t("statements.understand")}
               />
-            </Boxes>
+            </CheckboxGroup>
           </>
         )}
-        {sworn && (
+        {swornStatement && (
           <>
             <h2>{t("statements.swornHeading")}</h2>
-            <Boxes id="sworn" error={fix("sworn")}>
-              <Statement attestation={sworn} form={form} />
-            </Boxes>
+            <CheckboxGroup id="sworn" error={fixMessage("sworn")}>
+              <AttestationCheckbox attestation={swornStatement} form={form} />
+            </CheckboxGroup>
           </>
         )}
         <TextField
           id="swornName"
           label={t("statements.swornName")}
-          error={fix("swornName")}
+          error={fixMessage("swornName")}
         />
         <div className="margin-top-4 display-flex flex-align-center">
           <Button type="submit" className="margin-top-0">
@@ -259,43 +287,41 @@ function StatementsForm({
   );
 }
 
-interface Loaded {
+interface StatementsPageData {
   application: Application;
   attestations: Attestation[];
   stateName: string;
 }
 
+/** Loads the PA's application and the attestations, then shows the form. A PA with no application to work on is sent back to step 1. */
 function StatementsPage() {
   const { t } = useTranslation("application");
   const router = useRouter();
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [version, setVersion] = useState(0);
+  const [loaded, setLoaded] = useState<StatementsPageData | null>(null);
+  // Raised to load the page again, with a fresh form, after the attestations changed.
+  const [reloadCount, setReloadCount] = useState(0);
   const [failed, setFailed] = useState(false);
 
-  const load = useCallback(
-    () => Promise.all([loadApplications(), loadAttestations(), loadStates()]),
-    [],
-  );
-
   useEffect(() => {
-    let current = true;
-    load()
+    let isLatestRequest = true;
+    Promise.all([loadApplications(), loadAttestations(), loadStates()])
       .then(([applications, attestations, states]) => {
-        const application = openApplication(applications);
+        const application = findEditableApplication(applications);
         if (!application) {
           router.replace("/application");
           return;
         }
-        const name = nameOfState(states, application.sql_state_code);
-        if (current) setLoaded({ application, attestations, stateName: name });
+        const stateName = nameOfState(states, application.sql_state_code);
+        if (isLatestRequest)
+          setLoaded({ application, attestations, stateName });
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (isLatestRequest) setFailed(true);
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
-  }, [load, router, version]);
+  }, [router, reloadCount]);
 
   return (
     <div className="usa-section">
@@ -313,11 +339,13 @@ function StatementsPage() {
             )}
             {loaded && (
               <StatementsForm
-                key={version}
+                key={reloadCount}
                 application={loaded.application}
                 attestations={loaded.attestations}
                 stateName={loaded.stateName}
-                onChanged={() => setVersion((v) => v + 1)}
+                onAttestationsChanged={() =>
+                  setReloadCount((count) => count + 1)
+                }
               />
             )}
           </div>

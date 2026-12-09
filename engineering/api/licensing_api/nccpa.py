@@ -1,9 +1,10 @@
 """NCCPA's Board Certification Status API: a PA's current certification, by NCCPA PA ID.
 
-NCCPA authenticates with OAuth2 client credentials (docs/nccpa.md). The bearer is cached per
-client in memory only, fetched again a minute before NCCPA says it expires, and fetched again once
-when NCCPA answers 401 to it. The response model follows NCCPA's OpenAPI document, which
-tests/nccpa_openapi.json vendors and tests/test_nccpa_openapi.py holds it to.
+NCCPA authenticates with OAuth2 client credentials (engineering/docs/nccpa.md). The client keeps
+the access token NCCPA issues (the bearer token) in memory only, fetches a new one a minute
+before NCCPA says it expires, and fetches a new one once when NCCPA answers 401 to it. The
+response model follows NCCPA's OpenAPI document. A copy of that document is in
+tests/nccpa_openapi.json, and tests/test_nccpa_openapi.py fails when the model differs from it.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from licensing_api.config import Settings
 logger = logging.getLogger(__name__)
 
 TOKEN_PATH = '/oauth/token'
-STATUS_PATH = '/CertificationStatus'
+CERTIFICATION_STATUS_PATH = '/CertificationStatus'
 _INT32_MAX = 2**31 - 1
 _INT32_MIN = -(2**31)
 _EXPIRY_MARGIN_SECONDS = 60
@@ -46,7 +47,7 @@ Int32 = Annotated[int, Field(ge=_INT32_MIN, le=_INT32_MAX)]
 
 
 class CertificationStatus(StrEnum):
-    """The values the document's 200 description lists; its schema says only ``string``."""
+    """A PA's certification status. NCCPA's OpenAPI document lists these values in the description of its 200 response; its schema says only ``string``."""
 
     CERTIFIED = 'Certified'
     NOT_CERTIFIED = 'Not Certified'
@@ -79,7 +80,7 @@ class _Grant(BaseModel):
 
 
 class NccpaClient:
-    """The connection pool and cached bearer for one process; share one instance."""
+    """Calls NCCPA's API. It holds the HTTP connection pool and the current bearer token, so a process shares one instance."""
 
     def __init__(self, http: httpx.AsyncClient, *, client_id: str, client_secret: str) -> None:
         self._http = http
@@ -93,33 +94,42 @@ class NccpaClient:
         self._bearer_lock = asyncio.Lock()
 
     async def get_certification_status(self, pa_id: int) -> NccpaCertificationStatusResponse | None:
-        """The PA's current certification, or ``None`` when NCCPA has no such PA (404)."""
-        # The document's `id` also takes an SSN; the client sends only the PA ID, never an SSN.
+        """Fetch the current certification of the PA with this NCCPA PA ID.
+
+        Returns ``None`` when NCCPA has no such PA (404). Raises ``ValueError`` for an ID that is
+        not a positive 32-bit integer and ``NccpaError`` for any other answer.
+        """
+        # NCCPA's `id` field also accepts an SSN. This method takes only a PA ID, so the client
+        # never sends an SSN.
         if not 0 < pa_id <= _INT32_MAX:
             raise ValueError('An NCCPA PA ID is a positive 32-bit integer.')
         body = {'id': str(pa_id)}
-        bearer = await self._current_bearer()
-        response = await self._send(
-            'get_certification_status', STATUS_PATH, bearer=bearer, json=body
+        bearer = await self._get_bearer_token()
+        response = await self._send_request(
+            'get_certification_status', CERTIFICATION_STATUS_PATH, bearer=bearer, json=body
         )
         if response.status_code == 401:
-            bearer = await self._current_bearer(rejected=bearer)
-            response = await self._send(
-                'get_certification_status', STATUS_PATH, bearer=bearer, json=body
+            bearer = await self._get_bearer_token(rejected=bearer)
+            response = await self._send_request(
+                'get_certification_status', CERTIFICATION_STATUS_PATH, bearer=bearer, json=body
             )
         if response.status_code == 404:
             return None
         if response.status_code != 200:
             raise NccpaError(f'NCCPA answered {response.status_code} to a certification request.')
-        return _parse(NccpaCertificationStatusResponse, response)
+        return _parse_response_body(NccpaCertificationStatusResponse, response)
 
     async def aclose(self) -> None:
         """Close the connection pool."""
         await self._http.aclose()
 
-    async def _current_bearer(self, *, rejected: str | None = None) -> str:
-        # The lock makes concurrent callers share one grant request; a caller whose bearer was
-        # rejected gets the one another caller has already fetched in its place.
+    async def _get_bearer_token(self, *, rejected: str | None = None) -> str:
+        """Return a bearer token NCCPA should accept, fetching a new one when the cached one has
+        expired or is the ``rejected`` one NCCPA just answered 401 to.
+
+        The lock makes concurrent callers share one token request. A caller whose token was
+        rejected gets the one another caller has already fetched in its place.
+        """
         async with self._bearer_lock:
             if (
                 self._bearer is not None
@@ -127,15 +137,15 @@ class NccpaClient:
                 and time.monotonic() < self._bearer_expires_at
             ):
                 return self._bearer
-            response = await self._send('grant', TOKEN_PATH, data=self._credentials)
+            response = await self._send_request('grant', TOKEN_PATH, data=self._credentials)
             if response.status_code != 200:
                 raise NccpaError(f'NCCPA refused the client credentials ({response.status_code}).')
-            grant = _parse(_Grant, response)
+            grant = _parse_response_body(_Grant, response)
             self._bearer_expires_at = time.monotonic() + grant.expires_in - _EXPIRY_MARGIN_SECONDS
             self._bearer = grant.bearer
             return self._bearer
 
-    async def _send(
+    async def _send_request(
         self,
         operation: str,
         path: str,
@@ -144,6 +154,10 @@ class NccpaClient:
         data: dict[str, str] | None = None,
         json: dict[str, str] | None = None,
     ) -> httpx.Response:
+        """POST one request to NCCPA and log its outcome and duration under the name ``operation``.
+
+        Raises ``NccpaError`` when the request fails before NCCPA answers.
+        """
         headers = {'Authorization': f'Bearer {bearer}'} if bearer else None
         log: dict[str, object] = {'operation': operation}
         started = time.monotonic()
@@ -167,7 +181,8 @@ class NccpaClient:
         return response
 
 
-def _parse[M: BaseModel](model: type[M], response: httpx.Response) -> M:
+def _parse_response_body[M: BaseModel](model: type[M], response: httpx.Response) -> M:
+    """Read the response's JSON body as ``model``. Raises ``NccpaError``, naming the fields that do not fit, when it is not one."""
     try:
         return model.model_validate_json(response.content)
     except ValidationError as error:
@@ -185,7 +200,10 @@ def _parse[M: BaseModel](model: type[M], response: httpx.Response) -> M:
 
 
 def create_nccpa_client(settings: Settings) -> NccpaClient:
-    """The NCCPA client for these settings; a failed connection is retried twice, an answer never."""
+    """Build the NCCPA client for these settings.
+
+    A connection that fails is retried twice. A request NCCPA has answered is never retried.
+    """
     http = httpx.AsyncClient(
         base_url=settings.nccpa_api_url,
         headers={'Accept': 'application/json'},
