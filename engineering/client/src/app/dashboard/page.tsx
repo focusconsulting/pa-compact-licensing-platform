@@ -18,7 +18,11 @@ function Dashboard() {
     <div className="usa-section">
       <div className="grid-container">
         <h1>{t("heading")}</h1>
-        {error && <p className="text-red">{error}</p>}
+        {error && (
+          <p className="text-red">
+            {"key" in error ? t(`errors.${error.key}`) : error.detail}
+          </p>
+        )}
         {user && (
           <table className="usa-table usa-table--borderless">
             <tbody>

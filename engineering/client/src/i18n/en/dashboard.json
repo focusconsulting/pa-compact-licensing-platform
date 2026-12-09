@@ -1,5 +1,10 @@
 {
+  "pageTitle": "Dashboard",
   "heading": "Dashboard",
+  "errors": {
+    "notAuthenticated": "Not authenticated",
+    "load": "Failed to load user"
+  },
   "name": "Name",
   "noName": "—",
   "email": "Email",
