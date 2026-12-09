@@ -1,7 +1,8 @@
 /**
- * The users in the local Cognito mock, for the sign-in page's development-only
- * list (ADR-0020). Deployed Cognito refuses this call without AWS credentials,
- * and a build for a deployed environment does not include this module.
+ * Returns the username (an email address) of every user in the local Cognito
+ * mock, sorted, for the sign-in page's development-only list (ADR-0020).
+ * Cognito in AWS refuses this call without AWS credentials, and a build for a
+ * deployed environment does not include this module.
  */
 export async function listMockUsers(): Promise<string[]> {
   const response = await fetch(

@@ -13,27 +13,40 @@ beforeEach(() => {
 });
 
 describe("DevSignIns", () => {
-  it("lists the mock's users, and hands over the one chosen", async () => {
+  it("lists the Cognito mock's users under a heading", async () => {
+    vi.mocked(listMockUsers).mockResolvedValue([
+      "avery.active@demo.example",
+      "kansas.staff@demo.example",
+    ]);
+    const { container } = render(<DevSignIns onPick={vi.fn()} />);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Seeded users" }),
+    ).toBeInTheDocument();
+    const users = await screen.findAllByRole("listitem");
+    expect(users.map((user) => user.textContent)).toEqual([
+      "avery.active@demo.example",
+      "kansas.staff@demo.example",
+    ]);
+    await expectNoAxeViolations(container);
+  });
+
+  it("calls onPick with the email of the user clicked", async () => {
     vi.mocked(listMockUsers).mockResolvedValue([
       "avery.active@demo.example",
       "kansas.staff@demo.example",
     ]);
     const onPick = vi.fn();
-    const { container } = render(<DevSignIns onPick={onPick} />);
+    render(<DevSignIns onPick={onPick} />);
 
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Seeded users" }),
-    ).toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole("button", { name: "kansas.staff@demo.example" }),
     );
 
-    expect(onPick).toHaveBeenCalledWith("kansas.staff@demo.example");
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    await expectNoAxeViolations(container);
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("kansas.staff@demo.example");
   });
 
-  it("says so when the mock does not answer", async () => {
+  it("shows an error message and no list when the Cognito mock cannot be reached", async () => {
     vi.mocked(listMockUsers).mockRejectedValue(new Error("offline"));
     render(<DevSignIns onPick={vi.fn()} />);
 
@@ -43,18 +56,22 @@ describe("DevSignIns", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
+  // Protects against updating a component that is no longer on the page.
   it.each([
     ["answers", () => Promise.resolve(["avery.active@demo.example"])],
     ["fails", () => Promise.reject(new Error("offline"))],
-  ])("ignores a mock that %s after the page has gone", async (_, answer) => {
-    vi.mocked(listMockUsers).mockImplementation(answer);
-    const { unmount, container } = render(<DevSignIns onPick={vi.fn()} />);
-    unmount();
+  ])(
+    "renders nothing when the mock %s after the component is unmounted",
+    async (_, listUsers) => {
+      vi.mocked(listMockUsers).mockImplementation(listUsers);
+      const { unmount, container } = render(<DevSignIns onPick={vi.fn()} />);
+      unmount();
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
-    expect(container).toBeEmptyDOMElement();
-  });
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
 });

@@ -16,8 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from licensing_api.context import ChangeContext, change_context
-from licensing_api.days import compact_today
+from licensing_api.context import ChangeContext, get_change_context
+from licensing_api.days import get_compact_today
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.permissions import Permission, require
@@ -249,13 +249,13 @@ async def save_my_state_settings(
     state_code: StateCode,
     body: StateSettingsIn,
     _caller: Annotated[User, require(Permission.ADMIN, state_param='state_code')],
-    ctx: Annotated[ChangeContext, Depends(change_context)],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
     """A state's administrator saves their own state's settings."""
     state = await _state(session, state_code, member=True, for_update=True)
     await save_state_settings(
-        session, ctx, state, _settings(body), today=await compact_today(session)
+        session, ctx, state, _settings(body), today=await get_compact_today(session)
     )
     await session.commit()
     return Data(data=await _settings_out(session, state))
@@ -295,12 +295,12 @@ async def get_compact_settings(
 async def save_compact_fee(
     body: CompactFeeIn,
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
-    ctx: Annotated[ChangeContext, Depends(change_context)],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[CompactSettingsOut]:
     """The Commission saves its fee."""
     await set_compact_fee(
-        session, ctx, amount_cents=body.amount_cents, today=await compact_today(session)
+        session, ctx, amount_cents=body.amount_cents, today=await get_compact_today(session)
     )
     await session.commit()
     return Data(data=await _compact_settings(session))
@@ -336,7 +336,7 @@ async def save_any_state_settings(
     state_code: StateCode,
     body: CommissionStateSettingsIn,
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
-    ctx: Annotated[ChangeContext, Depends(change_context)],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
     """The Commission saves any state's settings and membership."""
@@ -352,7 +352,7 @@ async def save_any_state_settings(
             ctx,
             state,
             _settings(body),
-            today=await compact_today(session),
+            today=await get_compact_today(session),
             membership=membership,
         )
     except SettingsError as error:
@@ -375,13 +375,13 @@ async def save_any_state_settings(
 async def make_state_live(
     state_code: StateCode,
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
-    ctx: Annotated[ChangeContext, Depends(change_context)],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
     """The Commission makes a member state live."""
     state = await _state(session, state_code, for_update=True)
     try:
-        await make_live(session, ctx, state, today=await compact_today(session))
+        await make_live(session, ctx, state, today=await get_compact_today(session))
     except SettingsError as error:
         await session.rollback()
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
@@ -438,7 +438,7 @@ def _settings(body: StateSettingsIn) -> StateSettings:
 
 
 async def _settings_out(session: AsyncSession, state: State) -> StateSettingsOut:
-    settings = await read_state_settings(session, state, today=await compact_today(session))
+    settings = await read_state_settings(session, state, today=await get_compact_today(session))
     requirements = settings.requirements
     administrator = settings.administrator
     return StateSettingsOut(
@@ -457,7 +457,7 @@ async def _settings_out(session: AsyncSession, state: State) -> StateSettingsOut
 
 
 async def _compact_settings(session: AsyncSession) -> CompactSettingsOut:
-    today = await compact_today(session)
+    today = await get_compact_today(session)
     fee = await fee_in_force(session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today)
     all_states = (await session.scalars(select(State).order_by(col(State.name)))).all()
     return CompactSettingsOut(

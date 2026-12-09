@@ -1,4 +1,4 @@
-import { ADMIN, demoPa, expect, signIn, test } from "./fixtures";
+import { ADMIN_USER, demoPa, expect, signIn, test } from "./fixtures";
 
 // Making a state live can't be undone, so this uses Vermont, which no other spec or the demo
 // seed touches. Run it again locally only after a fresh seed (README).
@@ -7,7 +7,7 @@ test.describe("Setting up the compact and a state", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, ADMIN);
+    await signIn(page, ADMIN_USER);
 
     await test.step("Open the PA Compact settings", async () => {
       await page.getByRole("link", { name: "Settings" }).click();

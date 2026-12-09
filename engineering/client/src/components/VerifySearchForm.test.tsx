@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { expectNoAxeViolations } from "src/tests/axe";
 import VerifySearchForm from "./VerifySearchForm";
 
-const search = () => screen.getByRole("button", { name: "Search" });
+const searchButton = () => screen.getByRole("button", { name: "Search" });
 
 describe("VerifySearchForm", () => {
   it("searches by both names, without the spaces around them", async () => {
@@ -21,7 +21,7 @@ describe("VerifySearchForm", () => {
       screen.getByRole("textbox", { name: /Last name/ }),
       "Sample",
     );
-    await userEvent.click(search());
+    await userEvent.click(searchButton());
 
     expect(onSearch).toHaveBeenCalledWith({
       first_name: "Jordan",
@@ -30,7 +30,7 @@ describe("VerifySearchForm", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("does not search with a name missing", async () => {
+  it("does not search when the last name is missing", async () => {
     const onSearch = vi.fn();
     render(<VerifySearchForm onSearch={onSearch} />);
 
@@ -38,7 +38,7 @@ describe("VerifySearchForm", () => {
       screen.getByRole("textbox", { name: /First name/ }),
       "Jordan",
     );
-    await userEvent.click(search());
+    await userEvent.click(searchButton());
 
     expect(onSearch).not.toHaveBeenCalled();
   });
@@ -55,13 +55,13 @@ describe("VerifySearchForm", () => {
       screen.getByRole("textbox", { name: /Compact Privilege number/ }),
       "pa-ok-000001 ",
     );
-    await userEvent.click(search());
+    await userEvent.click(searchButton());
 
     expect(onSearch).toHaveBeenCalledWith({ privilege_number: "pa-ok-000001" });
     await expectNoAxeViolations(container);
   });
 
-  it("goes back to searching by name, and says the search switched", async () => {
+  it("shows the name inputs and calls onSwitch when the search is switched back to Name", async () => {
     const onSwitch = vi.fn();
     render(
       <VerifySearchForm
@@ -79,7 +79,7 @@ describe("VerifySearchForm", () => {
     expect(onSwitch).toHaveBeenCalledOnce();
   });
 
-  it("shows the search it was given", () => {
+  it("fills the form with the search it is given, by name or by number", () => {
     const { unmount } = render(
       <VerifySearchForm
         search={{ first_name: "Jordan", last_name: "Sample" }}

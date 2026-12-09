@@ -30,9 +30,10 @@ class User(SQLModel, table=True):
     given_name: str | None
     family_name: str | None
     role: str
-    # The state a staff member works for; None for a PA and for Commission users.
-    # users and states reference each other (states.created_by); use_alter breaks the cycle
-    # so SQLAlchemy can still order inserts.
+    # The state a state staff member or state admin works for. None for a PA and for
+    # Commission users, who belong to no one state.
+    # The users and states tables each have a foreign key to the other (states.created_by).
+    # use_alter leaves this key out of that cycle, so SQLAlchemy can still order inserts.
     state_code: str | None = Field(
         default=None,
         sa_column=Column(
@@ -51,20 +52,20 @@ class User(SQLModel, table=True):
 
 
 async def get_user_by_public_id(session: AsyncSession, public_id: UUID) -> User | None:
-    """The user whose ``public_id`` (their Cognito ``sub``) is ``public_id``, or None."""
+    """Return the user whose ``public_id`` (the ID Cognito gave their account) is ``public_id``, or None."""
     statement = select(User).filter_by(public_id=public_id)
     result = await session.execute(statement)
     return result.scalar_one_or_none()
 
 
 async def get_user_by_email(session: AsyncSession, email: str) -> User | None:
-    """The user with exactly this ``email``, or None."""
+    """Return the user with exactly this ``email``, or None."""
     statement = select(User).filter_by(email=email)
     result = await session.execute(statement)
     return result.scalar_one_or_none()
 
 
-async def emails_by_id(session: AsyncSession, user_ids: Iterable[int]) -> dict[int, str]:
-    """Each listed user's email by ID; IDs with no user are left out."""
+async def get_user_emails_by_id(session: AsyncSession, user_ids: Iterable[int]) -> dict[int, str]:
+    """Return the email of each listed user, keyed by user ID. An ID with no user is left out."""
     statement = select(col(User.id), col(User.email)).where(col(User.id).in_(set(user_ids)))
     return dict((await session.execute(statement)).tuples().all())

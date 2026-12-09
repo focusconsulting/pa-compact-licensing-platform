@@ -20,8 +20,7 @@ function renderHome(permissions?: Permission[]) {
   );
 }
 
-/** Each card's heading and where its button leads, in order. */
-const doors = () =>
+const cardHeadingsAndLinks = () =>
   screen.getAllByRole("listitem").map((card) => {
     const link = within(card).getByRole("link");
     return [
@@ -31,14 +30,14 @@ const doors = () =>
     ];
   });
 
-describe("the front door", () => {
+describe("the home page", () => {
   it("offers a signed-out visitor both sign-ins and the lookup", async () => {
     const { container } = renderHome();
 
     expect(
       screen.getByRole("heading", { level: 1, name: "PA Compact" }),
     ).toBeInTheDocument();
-    expect(doors()).toEqual([
+    expect(cardHeadingsAndLinks()).toEqual([
       ["PAs", "Sign in as a PA", "/login"],
       ["State and Commission staff", "Sign in as staff", "/login"],
       ["Look up a Compact Privilege", "Look up a PA", "/verify"],
@@ -46,10 +45,10 @@ describe("the front door", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("leads a signed-in PA to their dashboard from their own card", async () => {
+  it("links the PAs card to the dashboard for a signed-in PA", async () => {
     const { container } = renderHome(["manage_own_record"]);
 
-    expect(doors()).toEqual([
+    expect(cardHeadingsAndLinks()).toEqual([
       ["PAs", "Go to your dashboard", "/dashboard"],
       ["State and Commission staff", "Sign in as staff", "/login"],
       ["Look up a Compact Privilege", "Look up a PA", "/verify"],
@@ -60,20 +59,23 @@ describe("the front door", () => {
   it.each<[string, Permission[]]>([
     ["state staff", ["read_general", "write"]],
     ["Commission staff", ["read_general", "compact_admin"]],
-  ])("leads signed-in %s to theirs from the staff card", (_, permissions) => {
-    renderHome(permissions);
+  ])(
+    "links the staff card to the dashboard for signed-in %s",
+    (_, permissions) => {
+      renderHome(permissions);
 
-    expect(doors().map(([, , href]) => href)).toEqual([
-      "/login",
-      "/dashboard",
-      "/verify",
-    ]);
-  });
+      expect(cardHeadingsAndLinks().map(([, , href]) => href)).toEqual([
+        "/login",
+        "/dashboard",
+        "/verify",
+      ]);
+    },
+  );
 
-  it("offers a signed-in user with no portal the same as a visitor", () => {
+  it("offers a signed-in user with no permissions the same links as a signed-out visitor", () => {
     renderHome([]);
 
-    expect(doors().map(([, action]) => action)).toEqual([
+    expect(cardHeadingsAndLinks().map(([, action]) => action)).toEqual([
       "Sign in as a PA",
       "Sign in as staff",
       "Look up a PA",

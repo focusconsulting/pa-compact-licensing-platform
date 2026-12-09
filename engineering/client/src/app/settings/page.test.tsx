@@ -6,7 +6,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "src/contexts/AuthContext";
 import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import { getCurrentSession } from "src/lib/auth";
-import { failure, ok, summaryLinks } from "src/tests/application";
+import {
+  errorResponse,
+  errorSummaryLinks,
+  successResponse,
+} from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import { compactSettings, standing, stateSettings } from "src/tests/settings";
@@ -44,7 +48,7 @@ beforeEach(() => {
 });
 
 function me(role: string, state: string | null, permissions: string[]) {
-  return ok({
+  return successResponse({
     user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
     email: "staff@example.org",
     given_name: "Avery",
@@ -71,7 +75,7 @@ describe("the Commission's settings", () => {
   it("shows the Commission's fee and every member state", async () => {
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": ok(compactSettings()),
+      "GET /api/commission/settings": successResponse(compactSettings()),
     });
     const { container } = renderPage();
 
@@ -98,8 +102,10 @@ describe("the Commission's settings", () => {
   it("saves the Commission's fee", async () => {
     const spy = routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": ok(compactSettings()),
-      "PUT /api/commission/fee": ok(compactSettings({ compact_fee_cents: 0 })),
+      "GET /api/commission/settings": successResponse(compactSettings()),
+      "PUT /api/commission/fee": successResponse(
+        compactSettings({ compact_fee_cents: 0 }),
+      ),
     });
     renderPage();
     const fee = await screen.findByRole("textbox", {
@@ -123,7 +129,7 @@ describe("the Commission's settings", () => {
   it("asks for a fee in dollars", async () => {
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": ok(compactSettings()),
+      "GET /api/commission/settings": successResponse(compactSettings()),
     });
     renderPage();
     const fee = await screen.findByRole("textbox", {
@@ -134,7 +140,7 @@ describe("the Commission's settings", () => {
     await userEvent.type(fee, "ten");
     await userEvent.click(screen.getByRole("button", { name: "Save fee" }));
 
-    expect(await summaryLinks("Fix these to save:")).toEqual([
+    expect(await errorSummaryLinks("Fix these to save:")).toEqual([
       "Enter the fee in dollars, up to 100000.00, such as 100.00.",
     ]);
   });
@@ -142,8 +148,8 @@ describe("the Commission's settings", () => {
   it("says when the fee couldn't be saved", async () => {
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": ok(compactSettings()),
-      "PUT /api/commission/fee": failure("VALIDATION_ERROR", 422),
+      "GET /api/commission/settings": successResponse(compactSettings()),
+      "PUT /api/commission/fee": errorResponse("VALIDATION_ERROR", 422),
     });
     renderPage();
 
@@ -163,8 +169,12 @@ describe("the Commission's settings", () => {
     live.states[1] = standing({ code: "NE", name: "Nebraska" });
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": [ok(compactSettings()), ok(live)],
-      "POST /api/commission/states/NE/go-live": ok(stateSettings()),
+      "GET /api/commission/settings": [
+        successResponse(compactSettings()),
+        successResponse(live),
+      ],
+      "POST /api/commission/states/NE/go-live":
+        successResponse(stateSettings()),
     });
     renderPage();
 
@@ -187,10 +197,11 @@ describe("the Commission's settings", () => {
     routeFetch({
       "GET /api/me": COMMISSION,
       "GET /api/commission/settings": [
-        ok(compactSettings()),
-        failure("INTERNAL_ERROR", 500),
+        successResponse(compactSettings()),
+        errorResponse("INTERNAL_ERROR", 500),
       ],
-      "POST /api/commission/states/NE/go-live": ok(stateSettings()),
+      "POST /api/commission/states/NE/go-live":
+        successResponse(stateSettings()),
     });
     renderPage();
 
@@ -219,8 +230,8 @@ describe("the Commission's settings", () => {
     let finishSave: (response: Response) => void = () => {};
     const spy = routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": ok(compactSettings()),
-      "PUT /api/commission/fee": () => ok(compactSettings()),
+      "GET /api/commission/settings": successResponse(compactSettings()),
+      "PUT /api/commission/fee": () => successResponse(compactSettings()),
     });
     const answer = spy.getMockImplementation();
     spy.mockImplementation(async (input, init) => {
@@ -242,7 +253,7 @@ describe("the Commission's settings", () => {
     );
     expect(puts).toHaveLength(1);
     expect(saveFee).toBeDisabled();
-    finishSave(ok(compactSettings()));
+    finishSave(successResponse(compactSettings()));
     expect(
       await screen.findByText("The PA Compact fee is saved."),
     ).toBeVisible();
@@ -252,8 +263,9 @@ describe("the Commission's settings", () => {
   it("says when a state couldn't be made live", async () => {
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": ok(compactSettings()),
-      "POST /api/commission/states/NE/go-live": failure("INVALID_TRANSITION"),
+      "GET /api/commission/settings": successResponse(compactSettings()),
+      "POST /api/commission/states/NE/go-live":
+        errorResponse("INVALID_TRANSITION"),
     });
     renderPage();
 
@@ -276,7 +288,7 @@ describe("the Commission's settings", () => {
   it("opens a state that isn't a member yet to add it", async () => {
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": ok(compactSettings()),
+      "GET /api/commission/settings": successResponse(compactSettings()),
     });
     renderPage();
     const add = await screen.findByRole("button", { name: "Add" });
@@ -296,7 +308,7 @@ describe("the Commission's settings", () => {
   it("says when the settings couldn't be loaded", async () => {
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": failure("INTERNAL_ERROR", 500),
+      "GET /api/commission/settings": errorResponse("INTERNAL_ERROR", 500),
     });
     renderPage();
 
@@ -312,8 +324,8 @@ describe("a state administrator's settings", () => {
   it("shows and saves the administrator's own state", async () => {
     const spy = routeFetch({
       "GET /api/me": KANSAS_ADMIN,
-      "GET /api/states/KS/settings": ok(stateSettings()),
-      "PUT /api/states/KS/settings": ok(stateSettings()),
+      "GET /api/states/KS/settings": successResponse(stateSettings()),
+      "PUT /api/states/KS/settings": successResponse(stateSettings()),
     });
     const { container } = renderPage();
 
@@ -344,7 +356,7 @@ describe("a state administrator's settings", () => {
   it("says when the state's settings couldn't be loaded", async () => {
     routeFetch({
       "GET /api/me": KANSAS_ADMIN,
-      "GET /api/states/KS/settings": failure("FORBIDDEN", 403),
+      "GET /api/states/KS/settings": errorResponse("FORBIDDEN", 403),
     });
     renderPage();
 
@@ -367,7 +379,7 @@ describe("a state administrator's settings", () => {
   });
 
   it("shows nothing when it can't tell who is signed in", async () => {
-    routeFetch({ "GET /api/me": failure("INTERNAL_ERROR", 500) });
+    routeFetch({ "GET /api/me": errorResponse("INTERNAL_ERROR", 500) });
     const { container } = renderPage();
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());

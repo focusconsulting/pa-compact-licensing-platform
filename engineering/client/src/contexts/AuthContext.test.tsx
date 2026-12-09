@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 describe("AuthProvider", () => {
-  it("starts in loading state", () => {
+  it("is loading until the stored session has been read", () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
 
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
@@ -29,7 +29,7 @@ describe("AuthProvider", () => {
     expect(result.current.isLoading).toBe(true);
   });
 
-  it("restores session from tokens on mount", async () => {
+  it("holds the stored session's token and email once it has been read", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(
       makeSession("restored-token", "user@example.com"),
     );
@@ -41,7 +41,7 @@ describe("AuthProvider", () => {
     expect(result.current.email).toBe("user@example.com");
   });
 
-  it("sets null state when no session exists on mount", async () => {
+  it("holds no token or email when there is no stored session", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
 
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
@@ -51,7 +51,7 @@ describe("AuthProvider", () => {
     expect(result.current.email).toBeNull();
   });
 
-  it("sets null state when getCurrentSession throws", async () => {
+  it("holds no token when reading the stored session throws", async () => {
     vi.mocked(authLib.getCurrentSession).mockRejectedValue(
       new Error("Network error"),
     );
@@ -62,7 +62,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBeNull();
   });
 
-  it("updates state after successful signIn", async () => {
+  it("holds the new session's token and email after signIn succeeds", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.signIn).mockResolvedValue({
       type: "success",
@@ -80,7 +80,7 @@ describe("AuthProvider", () => {
     expect(result.current.email).toBe("user@example.com");
   });
 
-  it("does not update state when signIn returns newPasswordRequired", async () => {
+  it("holds no token when signIn answers newPasswordRequired", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.signIn).mockResolvedValue({
       type: "newPasswordRequired",
@@ -98,7 +98,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBeNull();
   });
 
-  it("updates state after completeNewPassword", async () => {
+  it("holds the new session's token after completeNewPassword succeeds", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.completeNewPassword).mockResolvedValue({
       type: "success",
@@ -115,7 +115,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBe("final-token");
   });
 
-  it("does not update state when a TOTP challenge follows the new password", async () => {
+  it("holds no token when completeNewPassword answers totpSetupRequired", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.completeNewPassword).mockResolvedValue({
       type: "totpSetupRequired",
@@ -133,7 +133,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBeNull();
   });
 
-  it("updates state after verifyTotpSetup", async () => {
+  it("holds the new session's token after verifyTotpSetup succeeds", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.verifyTotpSetup).mockResolvedValue(
       makeSession("enrolled-token", "user@example.com"),
@@ -149,7 +149,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBe("enrolled-token");
   });
 
-  it("updates state after answerTotp", async () => {
+  it("holds the new session's token after answerTotp succeeds", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.answerTotp).mockResolvedValue(
       makeSession("mfa-token", "user@example.com"),
@@ -165,7 +165,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBe("mfa-token");
   });
 
-  it("clears state on signOut", async () => {
+  it("holds no token or email after signOut", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(
       makeSession("active-token", "user@example.com"),
     );

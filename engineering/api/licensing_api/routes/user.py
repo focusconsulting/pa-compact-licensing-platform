@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
-from licensing_api.permissions import Permission, held_permissions, require
+from licensing_api.permissions import Permission, get_held_permissions, require
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 
@@ -29,7 +29,7 @@ class CurrentUser(BaseModel):
         ),
     )
 
-    user_id: UUID = Field(validation_alias='public_id')  # only ID we should expose externally
+    user_id: UUID = Field(validation_alias='public_id')  # the only user ID the API returns
     email: str
     given_name: str | None
     family_name: str | None
@@ -47,8 +47,8 @@ class CurrentUser(BaseModel):
     description='Returns information about the current user',
 )
 async def get_me(caller: Annotated[User, require()]) -> Data[CurrentUser]:
-    """Return the signed-in caller's profile."""
-    held = held_permissions(caller, caller.state_code)
+    """Return the signed-in caller's own user record and the permissions they hold in their own state."""
+    held = get_held_permissions(caller, caller.state_code)
     # ``User.permissions`` maps each state to the permissions held there, not the list this
     # response returns, so the response is built from a dict with ``permissions`` replaced.
     profile = caller.model_dump() | {'permissions': [p for p in Permission if p in held]}

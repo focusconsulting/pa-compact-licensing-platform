@@ -9,7 +9,7 @@ import {
   CurrentUserProvider,
 } from "src/contexts/CurrentUserContext";
 import { getCurrentSession } from "src/lib/auth";
-import { failure, ok } from "src/tests/application";
+import { errorResponse, successResponse } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import { MEMBERS } from "src/tests/settings";
@@ -52,7 +52,7 @@ function staff(state: string | null): CurrentUser {
 }
 
 function me(state: string | null) {
-  return ok(staff(state));
+  return successResponse(staff(state));
 }
 
 function renderPage() {
@@ -67,7 +67,7 @@ describe("the state contacts page", () => {
   it("shows a state's staff every member state's contact", async () => {
     routeFetch({
       "GET /api/me": me("OK"),
-      "GET /api/states/OK/member-contacts": ok(MEMBERS),
+      "GET /api/states/OK/member-contacts": successResponse(MEMBERS),
     });
     const { container } = renderPage();
 
@@ -81,7 +81,7 @@ describe("the state contacts page", () => {
   it("shows the Commission every member state's contact", async () => {
     routeFetch({
       "GET /api/me": me(null),
-      "GET /api/commission/member-contacts": ok(MEMBERS),
+      "GET /api/commission/member-contacts": successResponse(MEMBERS),
     });
     renderPage();
 
@@ -92,7 +92,7 @@ describe("the state contacts page", () => {
   it("tells staff in a state that is not a member that the page opens once it joins", async () => {
     routeFetch({
       "GET /api/me": me("NE"),
-      "GET /api/states/NE/member-contacts": failure("NOT_FOUND", 404),
+      "GET /api/states/NE/member-contacts": errorResponse("NOT_FOUND", 404),
     });
     renderPage();
 
@@ -104,7 +104,7 @@ describe("the state contacts page", () => {
 
   it("tells a PA the page is only for staff, without asking the API", async () => {
     routeFetch({
-      "GET /api/me": ok({
+      "GET /api/me": successResponse({
         user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
         email: "pa@example.org",
         given_name: "Pat",
@@ -127,7 +127,10 @@ describe("the state contacts page", () => {
   it("says when the contacts couldn't be loaded", async () => {
     routeFetch({
       "GET /api/me": me("OK"),
-      "GET /api/states/OK/member-contacts": failure("INTERNAL_ERROR", 500),
+      "GET /api/states/OK/member-contacts": errorResponse(
+        "INTERNAL_ERROR",
+        500,
+      ),
     });
     renderPage();
 

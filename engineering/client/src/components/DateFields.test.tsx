@@ -30,7 +30,7 @@ describe("DateFields component", () => {
     expect(screen.getByRole("textbox", { name: /Year/ })).toBeRequired();
   });
 
-  it("renders optional correctly", () => {
+  it("is not required when month, day, and year are optional", () => {
     renderWithForm(
       <DateFields id="some-id" optionalYear optionalMonth optionalDay />,
     );
@@ -39,7 +39,7 @@ describe("DateFields component", () => {
     expect(screen.getByRole("textbox", { name: /Year/ })).not.toBeRequired();
   });
 
-  it("renders with default value from form", () => {
+  it("fills month, day, and year from the date already in the form", () => {
     renderWithForm(<DateFields id="some-id" />, {
       defaultValues: { "some-id": "2025-01-10" },
     });
@@ -48,12 +48,12 @@ describe("DateFields component", () => {
     expect(screen.getByRole("textbox", { name: /Year/ })).toHaveValue("2025");
   });
 
-  it("submits user input", async () => {
+  it("submits the month, day, and year entered as one YYYY-MM-DD date", async () => {
     const user = userEvent.setup();
-    const handler = vi.fn();
+    const onSubmit = vi.fn();
     renderWithForm(<DateFields id="some-id" />, {
       defaultValues: { "some-id": "2025-01-10" },
-      onSubmit: handler,
+      onSubmit,
     });
 
     await user.clear(screen.getByRole("textbox", { name: /Day/ }));
@@ -66,7 +66,7 @@ describe("DateFields component", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Submit" }));
-    expect(handler).toHaveBeenCalledWith(
+    expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ "some-id": "2026-02-20" }),
     );
   });

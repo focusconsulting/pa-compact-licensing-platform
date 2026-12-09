@@ -12,7 +12,7 @@ import {
 
 vi.mock("src/lib/auth");
 
-const DOCUMENT = {
+const PENDING_DOCUMENT = {
   id: "0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e70",
   file_name: "proof.pdf",
   content_type: "application/pdf",
@@ -22,15 +22,16 @@ const DOCUMENT = {
   created_at: "2026-11-05T15:04:05Z",
 };
 
-function created() {
+/** The API's answer to creating a document: the document, and the form to post the file to storage with. */
+function documentCreatedResponse() {
   return Response.json(
     {
       data: {
-        document: DOCUMENT,
+        document: PENDING_DOCUMENT,
         upload: {
           url: "http://storage.test/documents",
           fields: {
-            key: `documents/${DOCUMENT.id}`,
+            key: `documents/${PENDING_DOCUMENT.id}`,
             "Content-Type": "application/pdf",
           },
           expires_at: "2026-11-05T15:09:05Z",
@@ -41,8 +42,9 @@ function created() {
   );
 }
 
-function scanned(scan_status: string) {
-  return Response.json({ data: { ...DOCUMENT, scan_status } });
+/** The API's answer to reading the document, with its virus scan at `scan_status`. */
+function documentResponseWithScanStatus(scan_status: string) {
+  return Response.json({ data: { ...PENDING_DOCUMENT, scan_status } });
 }
 
 beforeEach(() => {
@@ -52,25 +54,32 @@ beforeEach(() => {
 });
 
 describe("contentTypeFor", () => {
-  it("maps each accepted extension, whatever its case, and nothing else", () => {
-    expect(contentTypeFor("Scan.JPEG")).toBe("image/jpeg");
-    expect(contentTypeFor("roster.csv")).toBe("text/csv");
-    expect(contentTypeFor("tool.exe")).toBeUndefined();
-    expect(contentTypeFor("README")).toBeUndefined();
+  it.each([
+    ["Scan.JPEG", "image/jpeg"],
+    ["roster.csv", "text/csv"],
+  ])("gives %s the content type %s", (fileName, contentType) => {
+    expect(contentTypeFor(fileName)).toBe(contentType);
   });
+
+  it.each(["tool.exe", "README"])(
+    "gives %s no content type, because its extension is not accepted",
+    (fileName) => {
+      expect(contentTypeFor(fileName)).toBeUndefined();
+    },
+  );
 });
 
 describe("uploadDocument", () => {
   it("creates the document, then posts the form's fields and the file to storage", async () => {
     const fetchSpy = routeFetch({
-      "POST /api/me/documents": created(),
+      "POST /api/me/documents": documentCreatedResponse(),
       "POST /documents": new Response(null, { status: 204 }),
     });
     const file = new File(["%PD"], "proof.pdf");
 
     const document = await uploadDocument({ kind: "me" }, file, "proof");
 
-    expect(document.id).toBe(DOCUMENT.id);
+    expect(document.id).toBe(PENDING_DOCUMENT.id);
     const [create] = fetchSpy.mock.calls[0] as [Request];
     expect(await create.json()).toEqual({
       file_name: "proof.pdf",
@@ -85,9 +94,10 @@ describe("uploadDocument", () => {
     expect(new Headers(init.headers).has("Authorization")).toBe(false);
   });
 
-  it("uploads to a state's documents", async () => {
+  // `routeFetch` rejects any other path, so the upload resolving shows the state's endpoint was called.
+  it("creates a state's document through that state's endpoint", async () => {
     routeFetch({
-      "POST /api/states/KS/documents": created(),
+      "POST /api/states/KS/documents": documentCreatedResponse(),
       "POST /documents": new Response(null, { status: 204 }),
     });
 
@@ -116,11 +126,11 @@ describe("uploadDocument", () => {
       "storage refuses it",
       "proof.pdf",
       {
-        "POST /api/me/documents": created(),
+        "POST /api/me/documents": documentCreatedResponse(),
         "POST /documents": new Response("EntityTooLarge", { status: 400 }),
       },
     ],
-  ])("fails when %s", async (_, name, routes) => {
+  ])('throws UploadError("failed") when %s', async (_, name, routes) => {
     routeFetch(routes);
 
     await expect(
@@ -130,74 +140,90 @@ describe("uploadDocument", () => {
 });
 
 describe("waitForScan", () => {
-  it("polls until the scan finds the file clean", async () => {
+  it("reads the document again until its scan is clean, then returns it", async () => {
     const fetchSpy = routeFetch({
-      [`GET /api/me/documents/${DOCUMENT.id}`]: [
-        scanned("pending"),
-        scanned("clean"),
+      [`GET /api/me/documents/${PENDING_DOCUMENT.id}`]: [
+        documentResponseWithScanStatus("pending"),
+        documentResponseWithScanStatus("clean"),
       ],
     });
+    const pollIntervalMs = 1;
 
     const document = await waitForScan(
       { kind: "me" },
-      DOCUMENT.id,
+      PENDING_DOCUMENT.id,
       new AbortController().signal,
-      1,
+      pollIntervalMs,
     );
 
     expect(document.scan_status).toBe("clean");
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("reads a state's document", async () => {
+  // `routeFetch` rejects any other path, so resolving shows the state's endpoint was called.
+  it("reads a state's document from that state's endpoint", async () => {
     routeFetch({
-      [`GET /api/states/KS/documents/${DOCUMENT.id}`]: scanned("clean"),
+      [`GET /api/states/KS/documents/${PENDING_DOCUMENT.id}`]:
+        documentResponseWithScanStatus("clean"),
     });
 
     const document = await waitForScan(
       { kind: "state", stateCode: "KS" },
-      DOCUMENT.id,
+      PENDING_DOCUMENT.id,
       new AbortController().signal,
     );
 
-    expect(document.id).toBe(DOCUMENT.id);
+    expect(document.id).toBe(PENDING_DOCUMENT.id);
   });
 
   it.each([
     ["infected", "rejected"],
     ["error", "failed"],
   ])("rejects a document whose scan is %s as %s", async (status, reason) => {
-    routeFetch({ [`GET /api/me/documents/${DOCUMENT.id}`]: scanned(status) });
+    routeFetch({
+      [`GET /api/me/documents/${PENDING_DOCUMENT.id}`]:
+        documentResponseWithScanStatus(status),
+    });
 
     await expect(
-      waitForScan({ kind: "me" }, DOCUMENT.id, new AbortController().signal),
+      waitForScan(
+        { kind: "me" },
+        PENDING_DOCUMENT.id,
+        new AbortController().signal,
+      ),
     ).rejects.toEqual(new UploadError(reason as "rejected" | "failed"));
   });
 
-  it("fails when the API cannot find the document", async () => {
+  it('throws UploadError("failed") when the API answers 404', async () => {
     routeFetch({
-      [`GET /api/me/documents/${DOCUMENT.id}`]: Response.json(
+      [`GET /api/me/documents/${PENDING_DOCUMENT.id}`]: Response.json(
         { code: "NOT_FOUND", details: [] },
         { status: 404 },
       ),
     });
 
     await expect(
-      waitForScan({ kind: "me" }, DOCUMENT.id, new AbortController().signal),
+      waitForScan(
+        { kind: "me" },
+        PENDING_DOCUMENT.id,
+        new AbortController().signal,
+      ),
     ).rejects.toEqual(new UploadError("failed"));
   });
 
-  it("stops polling when aborted", async () => {
+  it("rejects with the abort reason when aborted between two reads", async () => {
     routeFetch({
-      [`GET /api/me/documents/${DOCUMENT.id}`]: scanned("pending"),
+      [`GET /api/me/documents/${PENDING_DOCUMENT.id}`]:
+        documentResponseWithScanStatus("pending"),
     });
     const controller = new AbortController();
+    const pollIntervalLongerThanTheTestMs = 60_000;
 
     const waiting = waitForScan(
       { kind: "me" },
-      DOCUMENT.id,
+      PENDING_DOCUMENT.id,
       controller.signal,
-      60_000,
+      pollIntervalLongerThanTheTestMs,
     );
     await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
     controller.abort(new Error("gone"));

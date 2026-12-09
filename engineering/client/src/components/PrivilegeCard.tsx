@@ -11,16 +11,16 @@ export interface PrivilegeCardProps {
   state: string;
   number: string;
   status: StatusByKind["privilege"];
-  /** ISO dates. */
+  /** The ISO date the privilege was issued. */
   activeFrom: string;
   /**
-   * The expiry date. Absent on public verification unless the privilege is active; an expired
-   * one then says only "Expired".
+   * The ISO date the privilege expires. The public lookup gives it only for an active privilege,
+   * so an expired privilege there says only "Expired".
    */
   expires?: string | null;
-  /** Staff see the computed status; defaults to the public pill. */
+  /** Who the card is shown to: `"staff"` to show the status the API computes. The default shows only Active or Inactive. */
   view?: StatusView;
-  /** Off on public verification, which says no more than "Inactive" about an inactive privilege. */
+  /** Whether an inactive privilege gets a line of detail after its status. The public lookup turns it off, because it says no more than "Inactive". */
   inactiveQualifier?: boolean;
   discipline?: string;
   detailsHref?: string;
@@ -29,8 +29,10 @@ export interface PrivilegeCardProps {
 }
 
 /**
- * A compact privilege, after CompactConnect's PrivilegeCard. A line of detail
- * follows the status tag; a past expiry is red. */
+ * A card for one compact privilege, modelled on CompactConnect's PrivilegeCard.
+ * A line of detail follows the status tag, and is red when the privilege has
+ * expired.
+ */
 export default function PrivilegeCard({
   state,
   number,
@@ -45,6 +47,8 @@ export default function PrivilegeCard({
   headingLevel = "h3",
 }: PrivilegeCardProps) {
   const { t } = useTranslation(["common", "status"]);
+  // The line of detail after the status tag: when the privilege expires or expired, or that it
+  // is inactive. A privilege under discipline has none, because the discipline field says why.
   function privilegeQualifier(): string | null {
     if (status === "encumbered") return null;
     if (status === "inactive")

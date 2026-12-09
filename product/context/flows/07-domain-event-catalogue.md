@@ -4,12 +4,12 @@ flow-id: FLOW-07
 title: Domain event catalogue (F-05 contract)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-07
+last-revised: 2026-12-08
 sources:
   - product/context/research-corpus/sources/pa-draft-rules-2_3_5.md
   - product/context/research-corpus/sources/minutes-august-25-2025-rules-committee-amended-approved.md
 rules-cited: [R5 §5.3(e), R5 §5.6(b), ML §8.C]
-tickets: [F-05, F-11, F-13, U-03, L-03, L-05, L-06, P-02, P-03, A-01, A-02, A-04]
+tickets: [F-04, F-05, F-11, F-13, U-03, L-03, L-05, L-06, P-02, P-03, A-01, A-02, A-04]
 decisions: [D2, D7, D8, D15]
 see-also: [FLOW-01, FLOW-02, FLOW-03, FLOW-04, FLOW-05, compactconnect-crosswalk §3.7]
 atoms: [ATOM-GOV-ML-16, ATOM-GOV-R5-04, ATOM-GOV-R5-09, ATOM-GOV-R23-10, ATOM-GOV-M0209-03, ATOM-GOV-M0825-02]
@@ -51,8 +51,10 @@ The producer writes the event in the same transaction as the change (transaction
 | `state.configured` | S-01 (a state's settings, contacts, fee, or membership changed) | history only |
 | `state.went_live` | S-01 (the Commission made a state live) | history only |
 | `compact.fee_set` | S-01 (the Commission's fee per privilege changed) | history only |
+| `user.invited` | F-04 (staff created) | Cognito creates the sign-in account and emails the temporary password; repeated, it re-sends the invitation until the user first signs in |
+| `user.mfa_reset` | F-04 (authenticator reset) | Cognito removes the user's authenticator app, so the next sign-in asks for a new one |
 
-Every producer above also writes a history row; history is the consumer that makes the record "include all changes" (R5 §5.3(e)) and feeds the dashboard timelines (L-04, D-01), which are rendered from history rows, not from stored events.
+Every producer above also writes a history row, except the `user.*` events, whose change is a security event recorded in `audit_log` with before and after; history is the consumer that makes the record "include all changes" (R5 §5.3(e)) and feeds the dashboard timelines (L-04, D-01), which are rendered from history rows, not from stored events.
 
 The PA-facing emails this table produces are, in order of the PA's journey: welcome, application received, information requested (link only), eligible or denied (with appeal text), payment receipt, privilege issued or denied per state, deactivated, adverse action reported or lifted, expiring at 60 / 30 / 7 days, expired, email-change code (crosswalk §3.7). SII is never mentioned to the PA.
 
@@ -65,7 +67,7 @@ Listed so the names are reserved and the producers know where they plug in. Two 
 | `case_message.posted` | case message thread (D15 fallback after usability round 2) | notify the other party (link only) |
 | `renewal.requested` / `.eligible` / `.denied` | renewal flow (FLOW-04) | notify SQL ops / PA |
 | `payment.settled` / `.returned` | ACH / settlement job (FLOW-03) | reports; gate issuance / deactivate |
-| `user.invited` / `.deactivated` | staff user-management UI (U-02) | notify user |
+| `user.deactivated` | staff user-management UI (U-02); deactivation at pilot is recorded in `audit_log` and emits no event | notify user |
 
 ## Runtime
 

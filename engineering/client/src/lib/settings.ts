@@ -1,6 +1,6 @@
 import type { components } from "src/api/schema";
 import type { CurrentUser } from "src/contexts/CurrentUserContext";
-import { ApiError, api, unwrap } from "src/lib/api";
+import { ApiError, api, responseDataOrThrow } from "src/lib/api";
 import { portalFor } from "src/lib/navigation";
 
 export type StateSettings = components["schemas"]["StateSettingsOut"];
@@ -36,7 +36,7 @@ export const EMAIL_LISTS = [
 
 /** The signed-in state administrator's own state's settings. */
 export const loadStateSettings = (code: string) =>
-  unwrap(
+  responseDataOrThrow(
     api.GET("/api/states/{state_code}/settings", {
       params: { path: { state_code: code } },
     }),
@@ -44,7 +44,7 @@ export const loadStateSettings = (code: string) =>
 
 /** Saves the signed-in state administrator's own state's settings. */
 export const saveStateSettings = (code: string, body: StateSettingsUpdate) =>
-  unwrap(
+  responseDataOrThrow(
     api.PUT("/api/states/{state_code}/settings", {
       params: { path: { state_code: code } },
       body,
@@ -53,17 +53,17 @@ export const saveStateSettings = (code: string, body: StateSettingsUpdate) =>
 
 /** The Commission's fee and every state's standing. */
 export const loadCompactSettings = () =>
-  unwrap(api.GET("/api/commission/settings"));
+  responseDataOrThrow(api.GET("/api/commission/settings"));
 
 /** Saves the Commission's fee per Compact Privilege, from today. */
 export const saveCompactFee = (amountCents: number) =>
-  unwrap(
+  responseDataOrThrow(
     api.PUT("/api/commission/fee", { body: { amount_cents: amountCents } }),
   );
 
 /** Any state's settings, for the Commission. */
 export const loadAnyStateSettings = (code: string) =>
-  unwrap(
+  responseDataOrThrow(
     api.GET("/api/commission/states/{state_code}", {
       params: { path: { state_code: code } },
     }),
@@ -74,7 +74,7 @@ export const saveAnyStateSettings = (
   code: string,
   body: CommissionStateSettingsUpdate,
 ) =>
-  unwrap(
+  responseDataOrThrow(
     api.PUT("/api/commission/states/{state_code}", {
       params: { path: { state_code: code } },
       body,
@@ -83,7 +83,7 @@ export const saveAnyStateSettings = (
 
 /** Makes a member state live. It can't be undone. */
 export const makeStateLive = (code: string) =>
-  unwrap(
+  responseDataOrThrow(
     api.POST("/api/commission/states/{state_code}/go-live", {
       params: { path: { state_code: code } },
     }),
@@ -110,7 +110,7 @@ export async function loadMemberContacts(
     return { kind: "notStaff" };
   }
   try {
-    const members = await unwrap(
+    const members = await responseDataOrThrow(
       portal === "commission"
         ? api.GET("/api/commission/member-contacts")
         : api.GET("/api/states/{state_code}/member-contacts", {

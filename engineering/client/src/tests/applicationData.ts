@@ -9,7 +9,9 @@ import type {
 export const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
 
 /** A draft in Kansas with nothing entered past the state. */
-export function application(overrides: Partial<Application> = {}): Application {
+export function makeApplication(
+  overrides: Partial<Application> = {},
+): Application {
   return {
     id: APPLICATION_ID,
     kind: "initial",
@@ -41,7 +43,7 @@ export function verifiedByKansas(...fields: string[]): Profile["verified"] {
 }
 
 /** A PA who has registered and entered nothing else. */
-export function profile(overrides: Partial<Profile> = {}): Profile {
+export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
     legal_first_name: "Jordan",
     legal_last_name: "Sample",

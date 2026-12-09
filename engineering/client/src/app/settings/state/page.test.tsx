@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "src/contexts/AuthContext";
 import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import { getCurrentSession } from "src/lib/auth";
-import { failure, ok } from "src/tests/application";
+import { errorResponse, successResponse } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import { standing, stateSettings } from "src/tests/settings";
@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 function me(state: string | null, permissions: string[]) {
-  return ok({
+  return successResponse({
     user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
     email: "commission@example.org",
     given_name: "Avery",
@@ -79,8 +79,8 @@ describe("a state's settings, for the Commission", () => {
   it("makes a state a member from the date given", async () => {
     const spy = routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/states/TX": ok(TEXAS),
-      "PUT /api/commission/states/TX": ok(TEXAS),
+      "GET /api/commission/states/TX": successResponse(TEXAS),
+      "PUT /api/commission/states/TX": successResponse(TEXAS),
     });
     const { container } = renderPage();
 
@@ -142,7 +142,7 @@ describe("a state's settings, for the Commission", () => {
     query = "code=ZZ";
     routeFetch({
       "GET /api/me": COMMISSION,
-      "GET /api/commission/states/ZZ": failure("NOT_FOUND", 404),
+      "GET /api/commission/states/ZZ": errorResponse("NOT_FOUND", 404),
     });
     renderPage();
 

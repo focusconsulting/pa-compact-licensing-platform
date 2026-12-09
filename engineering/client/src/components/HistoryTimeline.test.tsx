@@ -42,7 +42,7 @@ describe("HistoryTimeline", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("takes another name", () => {
+  it("names the table with the caption it is given", () => {
     render(<HistoryTimeline events={EVENTS} caption="Privilege history" />);
 
     expect(

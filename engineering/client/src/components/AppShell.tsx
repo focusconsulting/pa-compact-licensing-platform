@@ -24,16 +24,17 @@ import {
   useCurrentUser,
   type CurrentUser,
 } from "src/contexts/CurrentUserContext";
-import { navFor, portalFor } from "src/lib/navigation";
+import { navItemsFor, portalFor } from "src/lib/navigation";
 
-/** Placeholders until the Commission gives the pages' addresses. */
+/** The footer's links. Each opens the Commission's home page, because the Commission has not said which of its pages each should open. */
 export const FOOTER_LINKS = {
   about: "https://www.pacompact.org/",
   accessibility: "https://www.pacompact.org/",
   privacy: "https://www.pacompact.org/",
 } as const;
 
-function isCurrent(href: string, pathname: string): boolean {
+/** Returns whether the page being shown is the one a navigation link leads to, or a page under it. */
+function isCurrentPage(href: string, pathname: string): boolean {
   return pathname.startsWith(href);
 }
 
@@ -42,8 +43,9 @@ function displayName(user: CurrentUser): string {
 }
 
 /**
- * The frame around every page: skip link, header with the user's nav, the page,
- * and the footer. Signed out, the header shows only the wordmark.
+ * The frame around every page: a link that skips to the page's content, the
+ * header with the signed-in user's navigation links, the page, and the
+ * footer. For a signed-out visitor the header shows only the logo.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation("shell");
@@ -51,41 +53,42 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user } = useCurrentUser();
   const pathname = usePathname();
   const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
-  const toggle = () => setExpanded((open) => !open);
-  const leaving = useRef(false);
+  const [mobileNavExpanded, setMobileNavExpanded] = useState(false);
+  const toggleMobileNav = () => setMobileNavExpanded((open) => !open);
+  const signOutOnHomePage = useRef(false);
 
-  // Signing out on a protected page would send the visitor to sign in, so the
-  // session ends only once they are on the home page (`/`).
-  const leave = () => {
+  // A page for signed-in users sends a signed-out visitor to the sign-in page. Signing out
+  // should end on the home page (`/`) instead, so the user is taken there first and signed
+  // out once they arrive.
+  const goHomeAndSignOut = () => {
     if (pathname === "/") {
       signOut();
     } else {
-      leaving.current = true;
+      signOutOnHomePage.current = true;
       router.push("/");
     }
   };
   useEffect(() => {
-    if (leaving.current && pathname === "/") {
-      leaving.current = false;
+    if (signOutOnHomePage.current && pathname === "/") {
+      signOutOnHomePage.current = false;
       signOut();
     }
   }, [pathname, signOut]);
 
   const portal = user && portalFor(user.permissions);
-  const name =
+  const userLabel =
     user && portal === "state"
       ? t("staffName", { name: displayName(user), state: user.state_code })
       : user && displayName(user);
 
   return (
-    // A column as tall as the window, with the page filling the spare height, keeps
-    // the footer at the bottom when the page is short.
+    // The frame is a column at least as tall as the window, and the page takes the spare
+    // height, so the footer stays at the bottom when the page is short.
     <div className="display-flex flex-column minh-viewport">
       <a className="usa-skipnav" href="#main-content">
         {t("skipLink")}
       </a>
-      <Header extended showMobileOverlay={expanded}>
+      <Header extended showMobileOverlay={mobileNavExpanded}>
         <div className="usa-navbar">
           <Title>
             <Link href="/" className="display-inline-flex flex-align-center">
@@ -96,28 +99,35 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               />
             </Link>
           </Title>
-          {user && <NavMenuButton onClick={toggle} label={t("menu")} />}
+          {user && (
+            <NavMenuButton onClick={toggleMobileNav} label={t("menu")} />
+          )}
         </div>
         {user && (
           <ExtendedNav
             aria-label={t("primaryNav")}
-            mobileExpanded={expanded}
-            onToggleMobileNav={toggle}
-            primaryItems={navFor(user.permissions).map((item) => (
+            mobileExpanded={mobileNavExpanded}
+            onToggleMobileNav={toggleMobileNav}
+            primaryItems={navItemsFor(user.permissions).map((item) => (
               <Link
                 key={item.key}
                 href={item.href}
-                className={`usa-nav__link${isCurrent(item.href, pathname) ? " usa-current" : ""}`}
+                className={`usa-nav__link${isCurrentPage(item.href, pathname) ? " usa-current" : ""}`}
                 aria-current={
-                  isCurrent(item.href, pathname) ? "page" : undefined
+                  isCurrentPage(item.href, pathname) ? "page" : undefined
                 }
               >
                 <span>{t(`nav.${item.key}`)}</span>
               </Link>
             ))}
             secondaryItems={[
-              <span key="name">{name}</span>,
-              <Button key="signOut" type="button" unstyled onClick={leave}>
+              <span key="name">{userLabel}</span>,
+              <Button
+                key="signOut"
+                type="button"
+                unstyled
+                onClick={goHomeAndSignOut}
+              >
                 {t("signOut")}
               </Button>,
             ]}

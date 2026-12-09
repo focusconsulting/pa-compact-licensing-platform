@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
-import { summaryLinks } from "src/tests/application";
+import { errorSummaryLinks } from "src/tests/application";
 import { standing, stateSettings } from "src/tests/settings";
 import StateSettingsForm from "./StateSettingsForm";
 
@@ -157,7 +157,7 @@ describe("a state's settings, as its administrator sees them", () => {
     await replace("Name", "");
     await save();
 
-    expect(await summaryLinks("Fix these to save:")).toEqual([
+    expect(await errorSummaryLinks("Fix these to save:")).toEqual([
       "Enter the fee in dollars, up to 100000.00, such as 100.00.",
       "Enter a link that starts with https://.",
       "Check the email addresses for applications to join.",
@@ -180,7 +180,7 @@ describe("a state's settings, as its administrator sees them", () => {
     await replace("Email address", email);
     await save();
 
-    expect(await summaryLinks("Fix these to save:")).toEqual([fix]);
+    expect(await errorSummaryLinks("Fix these to save:")).toEqual([fix]);
   });
 
   it("asks for the contact's name rather than drop a phone number given without one", async () => {
@@ -191,7 +191,7 @@ describe("a state's settings, as its administrator sees them", () => {
     await replace("Email address", "");
     await save();
 
-    expect(await summaryLinks("Fix these to save:")).toEqual([
+    expect(await errorSummaryLinks("Fix these to save:")).toEqual([
       "Enter the contact's name, or clear the contact's email address and phone.",
     ]);
     expect(onSave).not.toHaveBeenCalled();
@@ -325,7 +325,7 @@ describe("a state's settings, as the Commission sees them", () => {
       await userEvent.type(yearField, year);
       await save();
 
-      expect(await summaryLinks("Fix these to save:")).toEqual([
+      expect(await errorSummaryLinks("Fix these to save:")).toEqual([
         "Enter the whole date the state became a member, or leave all of it empty.",
       ]);
       expect(onSave).not.toHaveBeenCalled();

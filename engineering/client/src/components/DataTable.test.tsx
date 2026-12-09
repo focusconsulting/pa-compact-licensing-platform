@@ -4,24 +4,24 @@ import { render, screen, within } from "@testing-library/react";
 import { expectNoAxeViolations } from "src/tests/axe";
 import DataTable, { type Column } from "./DataTable";
 
-interface Row {
+interface ApplicationRow {
   id: string;
   name: string;
   received: string;
 }
 
-const COLUMNS: Column<Row>[] = [
+const COLUMNS: Column<ApplicationRow>[] = [
   { key: "name", header: "Name", cell: (row) => row.name },
   { key: "received", header: "Received", cell: (row) => row.received },
 ];
 
-const ROWS: Row[] = [
+const ROWS: ApplicationRow[] = [
   { id: "1", name: "Riley Sample", received: "Oct 15, 2026" },
   { id: "2", name: "Jordan Sample", received: "Oct 14, 2026" },
 ];
 
 describe("DataTable", () => {
-  it("heads each row with its first column", async () => {
+  it("renders a captioned table whose first column heads each row", async () => {
     const { container } = render(
       <DataTable
         columns={COLUMNS}

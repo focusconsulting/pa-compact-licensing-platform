@@ -1,11 +1,15 @@
-"""Which PAs a state is related to, and so may see (Rule 4 §4.6(a), ADR-0021).
+"""Which PAs a state may see: those it has a relationship with (Rule 4 §4.6(a), ADR-0021).
 
-Each predicate is an ``EXISTS`` correlated on ``practitioner_id``, a column of the route's
-query naming the PA, so a record outside the caller's state is never loaded and answers ``404``
-(constitution Principle II). The column must belong to a table in that query's ``FROM``:
-otherwise SQLAlchemy adds the table to the subquery instead, and every row matches. Each
-subquery reads an alias, so it still correlates when that query reads the same table. A
-relationship, once formed, persists: denial, withdrawal, and expiry keep it.
+Each function returns a SQL condition that a route adds to its query, so a record outside the
+caller's state is never loaded and the route answers ``404`` (constitution Principle II).
+
+``practitioner_id`` is not one ID. It is the column of the route's query that holds the PA's
+ID, and the condition is checked for each row of that query. The column must belong to a
+table the route's query selects from: otherwise SQLAlchemy adds the table to the condition's
+own subquery, and every row matches. Each subquery reads its table under an alias, so the
+condition still works when the route's query reads the same table.
+
+A relationship, once formed, lasts: a denial, a withdrawal, or an expiry does not end it.
 """
 
 from __future__ import annotations
@@ -45,7 +49,7 @@ def has_submitted_privilege_request_to(
     """The PA has submitted a privilege request to ``state_code``; every privilege comes from one.
 
     Payment approval submits it. ``submitted_at``, not status: an unpaid request can be
-    withdrawn without the state ever receiving it (FLOW-06).
+    withdrawn without the state ever receiving it.
     """
     request = aliased(PrivilegeRequest)
     return exists(
@@ -69,7 +73,7 @@ def holds_license_in(state_code: str, practitioner_id: ColumnElement[int]) -> Co
 
 
 def related_to(state_code: str, practitioner_id: ColumnElement[int]) -> ColumnElement[bool]:
-    """Any relationship: the PAs whose uniform data set ``state_code`` may see."""
+    """The PA has any of the relationships above with ``state_code``, so the state may see the PA's record."""
     return or_(
         has_applied_through(state_code, practitioner_id),
         has_submitted_privilege_request_to(state_code, practitioner_id),
