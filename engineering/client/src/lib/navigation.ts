@@ -34,6 +34,7 @@ export const NAV_ITEMS_BY_PORTAL: Record<Portal, NavItem[]> = {
     { key: "upload", href: "/uploads/new", permission: "write" },
     { key: "uploads", href: "/uploads", permission: "write" },
     { key: "practitioners", href: "/practitioners" },
+    { key: "settings", href: "/settings", permission: "admin" },
     { key: "contacts", href: "/contacts" },
   ],
   commission: [
