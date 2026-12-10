@@ -49,6 +49,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'sii.closed',
         'document.uploaded',
         'document.scanned',
+        'state.configured',
         'user.invited',
         'user.mfa_reset',
     }

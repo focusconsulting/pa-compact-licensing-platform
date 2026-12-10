@@ -315,7 +315,7 @@ The versioned fee schedule. Tier: public.
 | `amount_cents` | INTEGER | Zero or more |
 | `effective_from` | DATE | A new amount is a new row; the amount in force on a day is the latest on or before it. One row per state (or the Commission), type, and date |
 
-`fee_in_force` (`repo/fee.py`) reads the amount in force on a day. With no row the Commission's fee is $0, since Rule 6 has set none; a state has no default, and its missing fee is an error. Changes are kept in `fees_history`.
+`fee_in_force` (`repo/fee.py`) reads the amount in force on a day. With no row the Commission's fee is $0, since Rule 6 has set none; a state has no default, and its missing fee is an error. Saving a fee adds a row effective today, or updates today's row if it was already changed today. Changes are kept in `fees_history`.
 
 ### `privilege_requests`
 

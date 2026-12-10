@@ -20,6 +20,7 @@ from licensing_api.routes import (
     health,
     profile,
     public_verification,
+    state_settings,
     status,
     user,
 )
@@ -30,9 +31,9 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     # Anyone, signed in or not: verification and published configuration.
     '/public': [catalogue.router, public_verification.router],
     # One state's staff, acting in the state named by the path.
-    '/states/{state_code}': [document.states],
+    '/states/{state_code}': [document.states, state_settings.states],
     # Commission staff, across every state.
-    '/commission': [audit.router, document.commission],
+    '/commission': [audit.router, document.commission, state_settings.commission],
     # The system operator.
     '/admin': [status.router],
 }
