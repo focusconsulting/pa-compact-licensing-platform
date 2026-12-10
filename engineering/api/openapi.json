@@ -824,6 +824,191 @@
         "title": "AuditEntryOut",
         "type": "object"
       },
+      "CommissionStateSettingsIn": {
+        "additionalProperties": false,
+        "description": "A state's settings form as the Commission sees it, with what only the Commission sets.",
+        "properties": {
+          "accepts_sql_applications": {
+            "title": "Accepts Sql Applications",
+            "type": "boolean"
+          },
+          "administrator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdministratorIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applications_emails": {
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Applications Emails",
+            "type": "array"
+          },
+          "discipline_emails": {
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Discipline Emails",
+            "type": "array"
+          },
+          "jurisprudence_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "member_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Effective On"
+          },
+          "other_compliance_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "practice_requirements_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "pattern": "^https://\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Requirements Url"
+          },
+          "prescriptive_authority_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          },
+          "privilege_fee_cents": {
+            "anyOf": [
+              {
+                "description": "US cents",
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privilege Fee Cents"
+          },
+          "privileges_emails": {
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Privileges Emails",
+            "type": "array"
+          },
+          "sql_applications_note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql Applications Note"
+          },
+          "supervision_agreement_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement"
+          }
+        },
+        "required": [
+          "privilege_fee_cents",
+          "jurisprudence_requirement",
+          "supervision_agreement_requirement",
+          "prescriptive_authority_requirement",
+          "other_compliance_requirement",
+          "practice_requirements_url",
+          "applications_emails",
+          "privileges_emails",
+          "discipline_emails",
+          "administrator",
+          "member_effective_on",
+          "accepts_sql_applications",
+          "sql_applications_note"
+        ],
+        "title": "CommissionStateSettingsIn",
+        "type": "object"
+      },
+      "CompactFeeIn": {
+        "additionalProperties": false,
+        "description": "The Commission's fee per privilege, from today.",
+        "properties": {
+          "amount_cents": {
+            "description": "US cents",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Amount Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount_cents"
+        ],
+        "title": "CompactFeeIn",
+        "type": "object"
+      },
+      "CompactSettingsOut": {
+        "description": "The Commission's fee per privilege in force today, and every state's standing, by name.",
+        "examples": [
+          {
+            "compact_fee_cents": 1000,
+            "states": [
+              {
+                "accepts_sql_applications": true,
+                "code": "KS",
+                "is_live": true,
+                "is_member": true,
+                "member_effective_on": "2026-01-01",
+                "name": "Kansas"
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "compact_fee_cents": {
+            "title": "Compact Fee Cents",
+            "type": "integer"
+          },
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/StateStatusOut"
+            },
+            "title": "States",
+            "type": "array"
+          }
+        },
+        "required": [
+          "compact_fee_cents",
+          "states"
+        ],
+        "title": "CompactSettingsOut",
+        "type": "object"
+      },
       "CurrentUser": {
         "description": "The signed-in user's profile. ``user_id`` is their public ID, never the internal ``users.id``.",
         "examples": [
@@ -994,6 +1179,18 @@
           "data"
         ],
         "title": "Data[ApplicationOut]",
+        "type": "object"
+      },
+      "Data_CompactSettingsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CompactSettingsOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[CompactSettingsOut]",
         "type": "object"
       },
       "Data_CurrentUser_": {
@@ -2420,7 +2617,7 @@
       },
       "StateSettingsIn": {
         "additionalProperties": false,
-        "description": "Everything on a state's settings form. Every field is required, so a form sent with a field\nmissing is rejected rather than taken to clear it. Saving replaces each email list with the one\ngiven, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves\nthe fee as it is.",
+        "description": "Everything on a state's settings form. Every field is required, so a form sent with a field\nmissing is rejected rather than taken to clear it. Saving replaces each email list with the one\ngiven, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves\nthe fee as it is, as when the Commission adds a member before the state has set one.",
         "properties": {
           "administrator": {
             "anyOf": [
@@ -3178,6 +3375,53 @@
         ]
       }
     },
+    "/api/commission/fee": {
+      "put": {
+        "description": "The Commission fee a PA pays per privilege, with the state fee. It takes effect today; earlier fees are kept.",
+        "operationId": "Save_the_compact_fee_api_commission_fee_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompactFeeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_CompactSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save The Compact Fee",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
     "/api/commission/member-contacts": {
       "get": {
         "description": "Every member state's contact for other states, by state name. Staff in member states and the Commission see it; PAs and the public cannot.",
@@ -3210,6 +3454,254 @@
           }
         ],
         "summary": "List Member State Contacts For The Commission",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/settings": {
+      "get": {
+        "description": "The Commission's fee per privilege in force today, and every state's standing in the compact, by name.",
+        "operationId": "Get_the_compact_settings_api_commission_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_CompactSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get The Compact Settings",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/states/{state_code}": {
+      "get": {
+        "description": "Any state's settings and its standing in the compact.",
+        "operationId": "Get_any_state_settings_api_commission_states__state_code__get",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StateSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Any State Settings",
+        "tags": [
+          "commission"
+        ]
+      },
+      "put": {
+        "description": "Replaces a state's settings, and its membership and whether it accepts applications to join, which only the Commission sets. A live state stays a member, and only a live state accepts applications to join.",
+        "operationId": "Save_any_state_settings_api_commission_states__state_code__put",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommissionStateSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StateSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A change the state's standing does not allow"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Any State Settings",
+        "tags": [
+          "commission"
+        ]
+      }
+    },
+    "/api/commission/states/{state_code}/go-live": {
+      "post": {
+        "description": "Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started and it has a privilege fee in force.",
+        "operationId": "Make_a_state_live_api_commission_states__state_code__go_live_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StateSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A change the state's standing does not allow"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Make A State Live",
         "tags": [
           "commission"
         ]

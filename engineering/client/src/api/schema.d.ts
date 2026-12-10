@@ -84,6 +84,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/commission/fee": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Save The Compact Fee
+     * @description The Commission fee a PA pays per privilege, with the state fee. It takes effect today; earlier fees are kept.
+     */
+    put: operations["Save_the_compact_fee_api_commission_fee_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/commission/member-contacts": {
     parameters: {
       query?: never;
@@ -98,6 +118,70 @@ export interface paths {
     get: operations["List_member_state_contacts_for_the_Commission_api_commission_member_contacts_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get The Compact Settings
+     * @description The Commission's fee per privilege in force today, and every state's standing in the compact, by name.
+     */
+    get: operations["Get_the_compact_settings_api_commission_settings_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/states/{state_code}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Any State Settings
+     * @description Any state's settings and its standing in the compact.
+     */
+    get: operations["Get_any_state_settings_api_commission_states__state_code__get"];
+    /**
+     * Save Any State Settings
+     * @description Replaces a state's settings, and its membership and whether it accepts applications to join, which only the Commission sets. A live state stays a member, and only a live state accepts applications to join.
+     */
+    put: operations["Save_any_state_settings_api_commission_states__state_code__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/commission/states/{state_code}/go-live": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make A State Live
+     * @description Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started and it has a privilege fee in force.
+     */
+    post: operations["Make_a_state_live_api_commission_states__state_code__go_live_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -917,6 +1001,67 @@ export interface components {
       request_id: string | null;
     };
     /**
+     * CommissionStateSettingsIn
+     * @description A state's settings form as the Commission sees it, with what only the Commission sets.
+     */
+    CommissionStateSettingsIn: {
+      /** Accepts Sql Applications */
+      accepts_sql_applications: boolean;
+      administrator: components["schemas"]["AdministratorIn"] | null;
+      /** Applications Emails */
+      applications_emails: string[];
+      /** Discipline Emails */
+      discipline_emails: string[];
+      jurisprudence_requirement: components["schemas"]["ProofRequirement"];
+      /** Member Effective On */
+      member_effective_on: string | null;
+      other_compliance_requirement: components["schemas"]["ProofRequirement"];
+      /** Practice Requirements Url */
+      practice_requirements_url: string | null;
+      prescriptive_authority_requirement: components["schemas"]["ProofRequirement"];
+      /** Privilege Fee Cents */
+      privilege_fee_cents: number | null;
+      /** Privileges Emails */
+      privileges_emails: string[];
+      /** Sql Applications Note */
+      sql_applications_note: string | null;
+      supervision_agreement_requirement: components["schemas"]["ProofRequirement"];
+    };
+    /**
+     * CompactFeeIn
+     * @description The Commission's fee per privilege, from today.
+     */
+    CompactFeeIn: {
+      /**
+       * Amount Cents
+       * @description US cents
+       */
+      amount_cents: number;
+    };
+    /**
+     * CompactSettingsOut
+     * @description The Commission's fee per privilege in force today, and every state's standing, by name.
+     * @example {
+     *       "compact_fee_cents": 1000,
+     *       "states": [
+     *         {
+     *           "accepts_sql_applications": true,
+     *           "code": "KS",
+     *           "is_live": true,
+     *           "is_member": true,
+     *           "member_effective_on": "2026-01-01",
+     *           "name": "Kansas"
+     *         }
+     *       ]
+     *     }
+     */
+    CompactSettingsOut: {
+      /** Compact Fee Cents */
+      compact_fee_cents: number;
+      /** States */
+      states: components["schemas"]["StateStatusOut"][];
+    };
+    /**
      * CurrentUser
      * @description The signed-in user's profile. ``user_id`` is their public ID, never the internal ``users.id``.
      * @example {
@@ -1001,6 +1146,10 @@ export interface components {
     /** Data[ApplicationOut] */
     Data_ApplicationOut_: {
       data: components["schemas"]["ApplicationOut"];
+    };
+    /** Data[CompactSettingsOut] */
+    Data_CompactSettingsOut_: {
+      data: components["schemas"]["CompactSettingsOut"];
     };
     /** Data[CurrentUser] */
     Data_CurrentUser_: {
@@ -1686,7 +1835,7 @@ export interface components {
      * @description Everything on a state's settings form. Every field is required, so a form sent with a field
      *     missing is rejected rather than taken to clear it. Saving replaces each email list with the one
      *     given, and a null ``administrator`` removes the contact; a null ``privilege_fee_cents`` leaves
-     *     the fee as it is.
+     *     the fee as it is, as when the Commission adds a member before the state has set one.
      */
     StateSettingsIn: {
       administrator: components["schemas"]["AdministratorIn"] | null;
@@ -2010,6 +2159,39 @@ export interface operations {
       };
     };
   };
+  Save_the_compact_fee_api_commission_fee_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CompactFeeIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_CompactSettingsOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   List_member_state_contacts_for_the_Commission_api_commission_member_contacts_get: {
     parameters: {
       query?: never;
@@ -2026,6 +2208,180 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_list_MemberContactOut__"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Get_the_compact_settings_api_commission_settings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_CompactSettingsOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Get_any_state_settings_api_commission_states__state_code__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StateSettingsOut_"];
+        };
+      };
+      /** @description No such state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Save_any_state_settings_api_commission_states__state_code__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommissionStateSettingsIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StateSettingsOut_"];
+        };
+      };
+      /** @description No such state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A change the state's standing does not allow */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Make_a_state_live_api_commission_states__state_code__go_live_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StateSettingsOut_"];
+        };
+      };
+      /** @description No such state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A change the state's standing does not allow */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Unprocessable Content */

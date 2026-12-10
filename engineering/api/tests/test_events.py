@@ -50,6 +50,8 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'document.uploaded',
         'document.scanned',
         'state.configured',
+        'state.went_live',
+        'compact.fee_set',
         'user.invited',
         'user.mfa_reset',
     }
