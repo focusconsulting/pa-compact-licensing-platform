@@ -5,9 +5,11 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from licensing_api.context import ChangeContext
+from licensing_api.repo import license_record
 from licensing_api.repo.domain_event import DomainEvent
 from licensing_api.repo.history import QualifyingLicenseHistory
 from licensing_api.repo.license_record import (
@@ -137,9 +139,30 @@ async def test_an_npi_and_identity_keys_naming_different_pas_find_neither(db_ses
     assert found is None
 
 
-async def test_keys_matching_nobody_find_no_pa(db_session):
+async def test_an_npi_matching_nobody_finds_no_pa(db_session):
     assert await find_practitioner(db_session, MatchKeys(npi='0000000000')) is None
+
+
+async def test_no_keys_find_no_pa(db_session):
     assert await find_practitioner(db_session, MatchKeys()) is None
+
+
+async def test_a_blank_npi_is_ignored_and_the_identity_keys_find_the_pa(db_session):
+    pa = await _make_pa_with_ssn(db_session)
+
+    assert await find_practitioner(db_session, _identity_of_pat(npi='   ')) == pa.id
+
+
+async def test_ssn_digits_with_surrounding_spaces_find_the_pa(db_session):
+    pa = await _make_pa_with_ssn(db_session)
+
+    assert await find_practitioner(db_session, _identity_of_pat(ssn_last4=' 6789 ')) == pa.id
+
+
+async def test_a_blank_name_counts_as_missing_and_finds_no_pa(db_session):
+    await _make_pa_with_ssn(db_session, legal_first_name='')
+
+    assert await find_practitioner(db_session, _identity_of_pat(first_name='  ')) is None
 
 
 async def test_a_new_license_matching_one_pa_is_created_linked_and_recorded(db_session):
@@ -250,6 +273,74 @@ async def test_a_write_naming_another_pa_leaves_the_license_with_the_first(db_se
         True,
         frozenset(),
     )
+
+
+async def test_a_write_naming_another_pa_changes_none_of_the_license_s_fields(db_session):
+    first_pa = await make_practitioner(db_session)
+    other_pa = await make_practitioner(db_session)
+    first = await _record(db_session, practitioner_id=first_pa.id)
+
+    again = await _record(
+        db_session,
+        replace(_FIELDS, state_reported_status=LicenseStatus.LAPSED),
+        practitioner_id=other_pa.id,
+    )
+
+    assert (again.license.state_reported_status, again.link_conflict, again.changes) == (
+        'active',
+        True,
+        frozenset(),
+    )
+    assert await _history_count(db_session, first.license) == 1
+    assert await _event_types(db_session, first.license) == ['qualifying_license.recorded']
+
+
+async def test_a_number_with_other_spaces_and_capitals_updates_the_same_license(db_session):
+    first = await _record(db_session)
+
+    renewed = await _record(
+        db_session, replace(_FIELDS, license_number=' pa-1001 ', expires_on=date(2028, 12, 31))
+    )
+
+    assert (renewed.license.id, renewed.license.license_number, renewed.created) == (
+        first.license.id,
+        'PA-1001',
+        False,
+    )
+
+
+async def test_a_license_another_write_created_first_is_updated_not_created_twice(
+    db_session, monkeypatch
+):
+    first = await _record(db_session)
+    lock_license = license_record._lock_license
+    calls = 0
+
+    async def _lock_license_missing_on_first_call(*args):
+        nonlocal calls
+        calls += 1
+        return None if calls == 1 else await lock_license(*args)
+
+    monkeypatch.setattr(license_record, '_lock_license', _lock_license_missing_on_first_call)
+
+    renewed = await _record(db_session, replace(_FIELDS, expires_on=date(2028, 12, 31)))
+
+    assert (renewed.license.id, renewed.created, renewed.changes) == (
+        first.license.id,
+        False,
+        frozenset({LicenseChange.RENEWAL}),
+    )
+
+
+async def test_a_license_in_a_state_that_does_not_exist_raises_an_integrity_error(db_session):
+    with pytest.raises(IntegrityError):
+        await record_license(
+            db_session,
+            await _context(db_session),
+            state_code='ZZ',
+            fields=_FIELDS,
+            source=LicenseSource.MANUAL,
+        )
 
 
 async def test_a_write_keeps_the_state_s_verification_and_records_the_new_source(db_session):
