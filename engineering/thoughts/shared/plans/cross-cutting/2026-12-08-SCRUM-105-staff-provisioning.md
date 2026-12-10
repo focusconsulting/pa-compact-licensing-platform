@@ -162,9 +162,9 @@ Branch `feature/SCRUM-105-staff-routes`, stacked on PR 1.
 ### Success criteria
 
 #### Automated verification
-- [ ] `cd engineering/api && just lint && just test-coverage` at 100%
-- [ ] `just generate` (repo root) regenerates the OpenAPI document and client types with no client errors: `cd engineering/client && pnpm exec tsc --noEmit`
-- [ ] `pre-commit run --files engineering/docs/roles-and-permissions.md`
+- [x] `cd engineering/api && just lint && just test-coverage` at 100%
+- [x] `just generate` (repo root) regenerates the OpenAPI document and client types with no client errors: `cd engineering/client && pnpm exec tsc --noEmit`
+- [x] `pre-commit run --files engineering/docs/roles-and-permissions.md`
 
 #### Manual verification
 - [ ] With `just up`, signed in as `kansas.admin@demo.example`, `POST /api/states/KS/staff` from the API docs page creates a user, the Worker creates them in the Cognito mock, and `GET /api/commission/audit` (as an admin) shows the row

@@ -56,7 +56,22 @@ The [confidentiality tiers](data-model.md#confidentiality-tiers) map onto these:
 
 A `compact_admin` user who may reveal SSNs holds `{"*": ["read_ssn"]}`. `*` is the only key a Commission user holds, `read_ssn` is the only permission granted under it, and it gives no standing in any state. Only a `compact_admin` may hold it.
 
-A value that names no permission matches nothing, so a typo denies rather than allows. So does a permission the role may not be granted (`GRANTABLE_PERMISSIONS`): staff are granted only `read_private`, `read_ssn`, `write`, and `admin` under state codes, and a `compact_admin` only `read_ssn` under `*`. A role's own permissions, such as `compact_admin`, are never granted. Grants are read on every request, so a change takes effect on the user's next request. No route creates staff or changes their grants yet. A command-line tool will, writing each change to `audit_log` as a security event. `admin` and `compact_admin` may use it in any state, and a holder of the `admin` grant in a state may use it in that state.
+A value that names no permission matches nothing, so a typo denies rather than allows. So does a permission the role may not be granted (`GRANTABLE_PERMISSIONS`): staff are granted only `read_private`, `read_ssn`, `write`, and `admin` under state codes, and a `compact_admin` only `read_ssn` under `*`. A role's own permissions, such as `compact_admin`, are never granted. Grants are read on every request, so a change takes effect on the user's next request. The [staff routes](#staff-accounts) change them.
+
+## Staff accounts
+
+Staff accounts are created and changed through the API; there is no screen for it. Each route takes the staff member's email in the request body, and a staff member outside the route's scope returns `404`.
+
+| Routes | Who calls them | Which accounts |
+|---|---|---|
+| `/states/{st}/staff` | A holder of the `admin` grant in `st` | `state_staff` and `state_admin` whose `state_code` is `st` |
+| `/commission/states/{st}/staff` | `compact_admin`, `admin` | The same, in any state |
+| `/commission/users/reset-mfa` | `compact_admin`, `admin` | Any `state_staff`, `state_admin`, or `compact_admin` |
+| `/admin/staff` | `admin` | `compact_admin`, with grants under `*` |
+
+Under each prefix, `POST ''` creates an account, `PUT /permissions` replaces its grants there, `POST /deactivate` refuses its requests from then on, `POST /resend-invite` emails a new invitation to someone who has not yet signed in, for example because their temporary password expired, and `POST /reset-mfa` (not under `/admin/staff`) makes the person set up a new authenticator app at their next sign-in. A new account's grants, and any change to them, must be ones its role may hold (`GRANTABLE_PERMISSIONS`).
+
+Creating an account sends the person an invitation with a temporary password. Each change is written to `audit_log`, naming the caller, as `user.created`, `user.permissions_changed` (with the grants before and after), `user.deactivated`, `user.invite_resent`, or `user.mfa_reset`. A deactivated user can still sign in to Cognito, but every API request they make returns `403 USER_INACTIVE`.
 
 ## What the client sees
 
@@ -102,10 +117,13 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | `/states/{st}/adverse-actions`, `/sii-reports`: read | `read_general` | The practitioner is `related_to(st)` | — | ✓ | ✓ | — | — |
 | The same: report, update, lift, close | `write` | Reported by `st` | — | grant | grant | — | — |
 | `/states/{st}/settings`: fees, proofs, contacts, practice requirements | `admin` | The state itself | — | grant | grant | — | — |
+| `/states/{st}/staff`: create, change grants, deactivate, reset an authenticator | `admin` | Staff whose `state_code` is `st` | — | grant | grant | — | — |
 | `/states/{st}/member-contacts`, `/reports`, `/dashboard` | `read_general` | The state's own figures; every member state's contacts | — | ✓ | ✓ | — | — |
 | `/commission/...`: every state's records, reports, member contacts, audit log | `compact_admin` | Every state | — | — | — | ✓ | ✓ |
 | `/commission/practitioners/{id}/ssn`: reveal, audited | `compact_admin`, then `read_ssn` | Every state | — | — | — | grant | — |
 | `/commission/settings`, `/commission/states/{st}`, `/commission/privileges/{id}/deactivate` | `compact_admin` | Every state | — | — | — | ✓ | ✓ |
+| `/commission/states/{st}/staff`, `/commission/users/reset-mfa` | `compact_admin` | Every state's staff | — | — | — | ✓ | ✓ |
+| `/admin/staff`: Commission accounts | `system_admin` | `compact_admin` users | — | — | — | — | ✓ |
 | `/admin/...` | `system_admin` | | — | — | — | — | ✓ |
 
 ## Declaring a route

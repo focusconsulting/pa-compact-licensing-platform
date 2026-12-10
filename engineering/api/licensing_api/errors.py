@@ -13,6 +13,7 @@ class ErrorCode(StrEnum):
     MfaRequired = 'MFA_REQUIRED'
     UserNotFound = 'USER_NOT_FOUND'
     UserInactive = 'USER_INACTIVE'
+    UserExists = 'USER_EXISTS'
     Forbidden = 'FORBIDDEN'
     NotFound = 'NOT_FOUND'
     DocumentNotClean = 'DOCUMENT_NOT_CLEAN'
