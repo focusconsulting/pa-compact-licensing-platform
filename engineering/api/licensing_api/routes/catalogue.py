@@ -38,17 +38,30 @@ class AttestationOut(BaseModel):
 
 
 class StateOut(BaseModel):
-    """A state, and whether it takes applications: only a live member does."""
+    """A state and what PAs can do there.
+
+    PAs can request a privilege in a live member state, and join the compact with a license from
+    one that also accepts applications to join (a state of qualifying license).
+    """
 
     model_config = ConfigDict(
         from_attributes=True,
-        json_schema_extra=example(code='KS', name='Kansas', is_member=True, is_live=True),
+        json_schema_extra=example(
+            code='KS',
+            name='Kansas',
+            is_member=True,
+            is_live=True,
+            accepts_sql_applications=True,
+            practice_requirements_url='https://ks.example/pa-practice',
+        ),
     )
 
     code: str
     name: str
     is_member: bool
     is_live: bool
+    accepts_sql_applications: bool
+    practice_requirements_url: str | None
 
 
 @router.get(
@@ -69,7 +82,7 @@ async def list_attestations(
 @router.get(
     '/states',
     name='List states',
-    description='Every US jurisdiction, by name, with its membership and whether it is live.',
+    description='Every US jurisdiction, by name, with its membership, whether it is live, whether it accepts applications to join, and its practice requirements link.',
     dependencies=[public()],
 )
 async def list_states(

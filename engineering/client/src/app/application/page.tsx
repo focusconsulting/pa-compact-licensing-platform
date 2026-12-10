@@ -219,7 +219,11 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
   });
   const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
   const { application, profile, states } = loaded;
-  const liveStates = states.filter((state) => state.is_live);
+  // The states a PA can join with: live, and able to be a state of qualifying license.
+  const joinableStates = states.filter(
+    (state) =>
+      state.is_member && state.is_live && state.accepts_sql_applications,
+  );
   const isDraft = !application || application.status === "draft";
   const { verified } = profile;
   // The PA cannot change a field a state has verified. The API still lets them fill in a verified
@@ -419,7 +423,7 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
             id="sqlStateCode"
             label={t("start.state")}
             hint={t("start.stateHint")}
-            options={liveStates.map((state) => [state.code, state.name])}
+            options={joinableStates.map((state) => [state.code, state.name])}
             required
             error={fixMessage("sqlStateCode")}
           />

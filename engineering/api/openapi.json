@@ -2184,16 +2184,22 @@
         "type": "string"
       },
       "StateOut": {
-        "description": "A state, and whether it takes applications: only a live member does.",
+        "description": "A state and what PAs can do there.\n\nPAs can request a privilege in a live member state, and join the compact with a license from\none that also accepts applications to join (a state of qualifying license).",
         "examples": [
           {
+            "accepts_sql_applications": true,
             "code": "KS",
             "is_live": true,
             "is_member": true,
-            "name": "Kansas"
+            "name": "Kansas",
+            "practice_requirements_url": "https://ks.example/pa-practice"
           }
         ],
         "properties": {
+          "accepts_sql_applications": {
+            "title": "Accepts Sql Applications",
+            "type": "boolean"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -2209,13 +2215,26 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "practice_requirements_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Requirements Url"
           }
         },
         "required": [
           "code",
           "name",
           "is_member",
-          "is_live"
+          "is_live",
+          "accepts_sql_applications",
+          "practice_requirements_url"
         ],
         "title": "StateOut",
         "type": "object"
@@ -3730,7 +3749,7 @@
     },
     "/api/public/states": {
       "get": {
-        "description": "Every US jurisdiction, by name, with its membership and whether it is live.",
+        "description": "Every US jurisdiction, by name, with its membership, whether it is live, whether it accepts applications to join, and its practice requirements link.",
         "operationId": "List_states_api_public_states_get",
         "responses": {
           "200": {

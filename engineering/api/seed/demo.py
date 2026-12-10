@@ -40,11 +40,12 @@ from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequ
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.sii_report import SiiReport
 from licensing_api.repo.state import State
-from licensing_api.repo.state_contact import ContactPurpose, StateContact
+from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 from licensing_api.repo.status import LicenseComputedStatus, PrivilegeComputedStatus
 from licensing_api.repo.user import User
 
 LIVE_STATES = ('KS', 'OK', 'MO', 'CO')
+NOT_YET_SQL_STATE = 'NE'
 # The four outcomes of the v_compact_eligibility view (ML §4.A.8).
 ELIGIBILITY_OUTCOMES = ('not_barred', 'barred', 'barred_until', 'bar_ended')
 # State staff who sign in through the Cognito mock (engineering/mocks/cognito/db/local_licensing.json):
@@ -502,24 +503,22 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
             demo.day_from_today(-365),
             True,
         )
+        state.accepts_sql_applications = True
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
-        fee = Fee(
-            state_code=code,
-            fee_type=FeeType.PRIVILEGE,
-            amount_cents=10000,
-            effective_from=demo.day_from_today(-365),
-            created_by=demo.ctx.user_id,
-        )
-        await demo.add_with_history(fee)
-        for purpose in ContactPurpose:
-            contact = StateContact(
-                state_code=code,
-                purpose=purpose,
-                email=f'{code.lower()}-{purpose}@demo.example',
-                created_by=demo.ctx.user_id,
-            )
-            await demo.add_with_history(contact)
+        await _seed_fee_and_contacts(demo, state)
+    # Live for privileges, but not yet a state of qualifying license.
+    not_yet = await demo.session.get_one(State, NOT_YET_SQL_STATE)
+    before = history.snapshot_entity(not_yet)
+    not_yet.is_member, not_yet.member_effective_on, not_yet.is_live = (
+        True,
+        demo.day_from_today(-30),
+        True,
+    )
+    not_yet.sql_applications_note = 'Background check not in place'
+    not_yet.updated_by = demo.ctx.user_id
+    await history.write_history(demo.session, demo.ctx, not_yet, before=before)
+    await _seed_fee_and_contacts(demo, not_yet)
     commission_fee = Fee(
         fee_type=FeeType.PARTICIPATION,
         amount_cents=5000,
@@ -529,6 +528,35 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
     await demo.add_with_history(commission_fee)
     for email, given, family, role, state_code, grants in STAFF_USERS:
         await demo.add_user(email, given, family, role, state_code, **{state_code: grants})
+
+
+async def _seed_fee_and_contacts(demo: _DemoBuilder, state: State) -> None:
+    """Give a live state the privilege fee, email lists, and administrator its pages and notifications need."""
+    fee = Fee(
+        state_code=state.code,
+        fee_type=FeeType.PRIVILEGE,
+        amount_cents=10000,
+        effective_from=demo.day_from_today(-365),
+        created_by=demo.ctx.user_id,
+    )
+    await demo.add_with_history(fee)
+    for purpose in EMAIL_LIST_PURPOSES:
+        contact = StateContact(
+            state_code=state.code,
+            purpose=purpose,
+            email=f'{state.code.lower()}-{purpose}@demo.example',
+            created_by=demo.ctx.user_id,
+        )
+        await demo.add_with_history(contact)
+    administrator = StateContact(
+        state_code=state.code,
+        purpose=ContactPurpose.ADMINISTRATOR,
+        email=f'{state.code.lower()}-licensing@demo.example',
+        name=f'{state.name} Licensing',
+        phone='555-0100',
+        created_by=demo.ctx.user_id,
+    )
+    await demo.add_with_history(administrator)
 
 
 async def _seed_applications(demo: _DemoBuilder) -> None:

@@ -4,7 +4,8 @@ from datetime import date
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlmodel import Field
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import Field, col, select
 
 from licensing_api.repo.base import AuditColumns
 
@@ -37,3 +38,36 @@ class Fee(AuditColumns, table=True):
     fee_type: str
     amount_cents: int
     effective_from: date
+
+
+class FeeNotSetError(Exception):
+    """A state has no fee of a type in force on a day. Unlike the Commission's, a state's has no default."""
+
+
+async def fee_row_in_force(
+    session: AsyncSession, *, state_code: str | None, fee_type: FeeType, on: date
+) -> Fee | None:
+    """The row in force on ``on``: the latest on or before it, or None when there is none."""
+    state = (
+        col(Fee.state_code).is_(None) if state_code is None else col(Fee.state_code) == state_code
+    )
+    statement = (
+        select(Fee)
+        .where(state, col(Fee.fee_type) == fee_type, col(Fee.effective_from) <= on)
+        .order_by(col(Fee.effective_from).desc())
+        .limit(1)
+    )
+    return (await session.scalars(statement)).first()
+
+
+async def fee_in_force(
+    session: AsyncSession, *, state_code: str | None, fee_type: FeeType, on: date
+) -> int:
+    """Cents in force on ``on``. With no row the Commission's fee (``state_code`` None) is 0,
+    since Rule 6 has set none, and a state's raises ``FeeNotSetError``."""
+    row = await fee_row_in_force(session, state_code=state_code, fee_type=fee_type, on=on)
+    if row is not None:
+        return row.amount_cents
+    if state_code is None:
+        return 0
+    raise FeeNotSetError(f'{state_code} has no {fee_type} fee in force on {on}')

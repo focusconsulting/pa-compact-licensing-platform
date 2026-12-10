@@ -56,7 +56,9 @@ def pa(client, route_db_session):
     async def _make() -> tuple[str, Practitioner]:
         for code in ('KS', 'OK'):
             await route_db_session.execute(
-                update(State).where(col(State.code) == code).values(is_member=True, is_live=True)
+                update(State)
+                .where(col(State.code) == code)
+                .values(is_member=True, is_live=True, accepts_sql_applications=True)
             )
         practitioner = await make_practitioner(route_db_session)
         user = await route_db_session.get(User, practitioner.user_id)
@@ -740,18 +742,29 @@ def test_submitting_with_attestations_not_accepted_returns_409_and_stays_a_draft
     assert _fetch_application_status(client, route_db_session, application['id']) == 'draft'
 
 
-def test_submitting_to_a_state_that_is_no_longer_live_returns_409(
-    client, auth_header, route_db_session, pa
+@pytest.mark.parametrize(
+    'closed',
+    [
+        {'is_live': False, 'accepts_sql_applications': False},
+        {
+            'accepts_sql_applications': False,
+            'sql_applications_note': 'Background check not in place',
+        },
+    ],
+    ids=['no_longer_live', 'live_but_not_accepting_applications_to_join'],
+)
+def test_submitting_to_a_state_that_no_longer_accepts_applications_to_join_returns_409(
+    client, auth_header, route_db_session, pa, closed
 ):
     email, _ = pa
     application = _start_application_with_accepted_attestations(client, auth_header, email)
 
-    async def _make_kansas_not_live() -> None:
+    async def _close_kansas_to_applications() -> None:
         await route_db_session.execute(
-            update(State).where(col(State.code) == 'KS').values(is_live=False)
+            update(State).where(col(State.code) == 'KS').values(**closed)
         )
 
-    _run_on_app_event_loop(client, _make_kansas_not_live)
+    _run_on_app_event_loop(client, _close_kansas_to_applications)
 
     response = _submit_application(client, auth_header, email, application['id'])
 

@@ -7,7 +7,7 @@ from licensing_api.context import get_system_context
 from licensing_api.events import Handler
 from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.notification import Notification
-from licensing_api.repo.state_contact import ContactPurpose
+from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES
 from tests.factories import make_state_contact
 
 # The Commission operations mailbox that tests set ``commission_ops_email`` to.
@@ -17,7 +17,7 @@ OPS_TEST_EMAIL = 'commission-ops@demo.example'
 async def generate_test_contacts(session: AsyncSession, *states: str) -> None:
     """Insert one contact for each notification purpose in each of ``states``, with the address ``<state>-<purpose>@demo.example``."""
     for state in states:
-        for purpose in ContactPurpose:
+        for purpose in EMAIL_LIST_PURPOSES:
             await make_state_contact(
                 session, state, purpose, f'{state.lower()}-{purpose}@demo.example'
             )

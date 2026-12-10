@@ -502,7 +502,7 @@ def _require_application_is_editable(application: ParticipationApplication) -> N
 
 async def _require_state_is_active(session: AsyncSession, state_code: str) -> None:
     state = await session.get(State, state_code)
-    if state is None or not (state.is_member and state.is_live):
+    if state is None or not (state.is_member and state.is_live and state.accepts_sql_applications):
         raise AppError(409, ErrorCode.StateNotLive, [f'{state_code} is not accepting applications'])
 
 
