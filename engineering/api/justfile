@@ -56,7 +56,7 @@ job name env-file=".env":
 email-preview *args:
     uv run --env-file .env python -m licensing_api.notifications.preview {{ args }}
 
-# Create, reinvite, change the grants of, or deactivate a staff account, signed in as yourself (`just staff create jo@ks.example.gov --state KS ...`; docs/staff-accounts.md)
+# Sign in (`just staff login`), then create, reinvite, change the grants of, or deactivate a staff account as yourself (`just staff create jo@ks.example.gov --state KS ...`; docs/staff-accounts.md)
 [positional-arguments]
 staff *args:
     {{ staff_env }}uv run --env-file .env python -m staff_cli staff "$@"

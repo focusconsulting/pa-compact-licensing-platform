@@ -1,6 +1,9 @@
 """``python -m staff_cli``: create staff accounts, change their grants, deactivate them, send their
 invitation again, and reset their authenticator app, signed in as the person running it.
 
+The operator signs in once with ``staff login``, which asks for their email, password, and
+authenticator code. The other commands use that sign-in until it expires.
+
 ``just staff ...`` and ``just user ...`` run it; ``engineering/docs/staff-accounts.md`` has examples.
 """
 
@@ -13,6 +16,7 @@ from typing import Any
 
 import httpx
 
+from staff_cli import session
 from staff_cli.client import ApiError, StaffApi
 from staff_cli.settings import Settings
 from staff_cli.sign_in import SignInError, sign_in
@@ -56,6 +60,12 @@ def _parser() -> argparse.ArgumentParser:
 
     staff = groups.add_parser('staff', help='Create, change, and deactivate staff accounts')
     actions = staff.add_subparsers(dest='action', required=True)
+    actions.add_parser(
+        'login', help='Sign in once for the commands that follow, until the sign-in expires'
+    ).set_defaults(handle=_log_in)
+    actions.add_parser('logout', help='Forget the sign-in kept by login').set_defaults(
+        handle=_log_out
+    )
     create = _command(actions, 'create', _create, 'Create an account and email an invitation')
     create.add_argument('--role', help='state_staff or state_admin; only with --state')
     create.add_argument('--given-name', required=True)
@@ -91,7 +101,7 @@ def _command(
     command.add_argument(
         '--state', help='The state the account is in; leave out for a Commission account'
     )
-    command.set_defaults(run=run)
+    command.set_defaults(handle=_call_api, run=run)
     return command
 
 
@@ -115,14 +125,38 @@ def _describe(staff: dict[str, Any]) -> str:
 
 
 def main(argv: Sequence[str], transport: httpx.BaseTransport | None = None) -> int:
-    """Run the command in ``argv``. Returns the process exit code: 0 when the API made the change.
+    """Run the command in ``argv``. Returns the process exit code: 0 when it succeeded.
 
     ``transport`` replaces the network, so tests can call the API in the same process.
     """
     args = _parser().parse_args(argv)
-    settings = Settings()
+    return args.handle(args, Settings(), transport)
+
+
+def _log_in(
+    args: argparse.Namespace, settings: Settings, transport: httpx.BaseTransport | None
+) -> int:
     try:
-        id_token = sign_in(settings)
+        id_token = session.sign_in_and_save(settings, sign_in)
+    except SignInError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(session.describe(id_token))
+    return 0
+
+
+def _log_out(
+    args: argparse.Namespace, settings: Settings, transport: httpx.BaseTransport | None
+) -> int:
+    print('Signed out.' if session.forget(settings) else 'You were not signed in.')
+    return 0
+
+
+def _call_api(
+    args: argparse.Namespace, settings: Settings, transport: httpx.BaseTransport | None
+) -> int:
+    try:
+        id_token = session.saved_sign_in(settings)
         with httpx.Client(
             base_url=settings.api_base_url,
             headers={'Authorization': f'Bearer {id_token}'},

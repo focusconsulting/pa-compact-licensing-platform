@@ -26,7 +26,25 @@ just env=staging staff ...
 
 You must have signed in to the web application at least once, to choose your password and set up your authenticator app.
 
-Each command asks for your email, password, and authenticator code, then prints the account as it now is. A refusal prints the API's reason and exits with status 1.
+Each command prints the account as it now is. A refusal prints the API's reason and exits with status 1.
+
+## Sign in
+
+Before running any other command, sign in with your email, password, and authenticator code:
+
+```bash
+just staff login
+```
+
+The command prints when the sign-in expires, an hour later by default. Once it has expired, the other commands refuse to run until you sign in again.
+
+The sign-in is kept in a file in `~/.cache/pa-compact-staff/` that only you can read, one for each environment. Anyone who copies that file can act as you until it expires, so sign out when you finish:
+
+```bash
+just staff logout
+```
+
+Against a deployed environment, name it in both commands, as in `just env=staging staff login`.
 
 ## Create the first system operator
 

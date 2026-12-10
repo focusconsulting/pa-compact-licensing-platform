@@ -1,5 +1,6 @@
 """The staff command-line tool, calling the API in the same process as the signed-in operator."""
 
+import time
 import uuid
 from collections.abc import Callable
 
@@ -10,7 +11,6 @@ from sqlmodel import col, select
 from licensing_api.repo.user import User
 from staff_cli import __main__ as cli
 from staff_cli.client import StaffApi
-from staff_cli.sign_in import SignInError
 from tests.factories import make_user
 
 
@@ -53,8 +53,8 @@ def api_calls() -> list[str]:
 
 
 @pytest.fixture
-def run(client, route_db_session, api_calls, auth_header, monkeypatch) -> Callable[..., int]:
-    """Runs the tool signed in as ``operator``, with its requests answered by the app in this process."""
+def run(client, route_db_session, api_calls, auth_header, save_sign_in) -> Callable[..., int]:
+    """Runs the tool logged in as ``operator``, with its requests answered by the app in this process."""
 
     def _through_the_app(request: httpx.Request) -> httpx.Response:
         api_calls.append(f'{request.method} {request.url.path}')
@@ -63,8 +63,9 @@ def run(client, route_db_session, api_calls, auth_header, monkeypatch) -> Callab
         )
 
     def _run(operator: str, *argv: str) -> int:
-        id_token = auth_header(operator)['Authorization'].removeprefix('Bearer ')
-        monkeypatch.setattr(cli, 'sign_in', lambda settings: id_token)
+        expires_in_an_hour = int(time.time()) + 3600
+        header = auth_header(operator, exp=expires_in_an_hour)
+        save_sign_in(header['Authorization'].removeprefix('Bearer '))
         return cli.main(list(argv), transport=httpx.MockTransport(_through_the_app))
 
     return _run
@@ -183,8 +184,10 @@ def _without_the_api(handler: Callable[[httpx.Request], httpx.Response]) -> int:
     return cli.main(['user', 'reset-mfa', 'jo@example.com'], transport=httpx.MockTransport(handler))
 
 
-def test_a_response_that_is_not_from_the_api_is_printed_as_it_came(monkeypatch, capsys):
-    monkeypatch.setattr(cli, 'sign_in', lambda settings: 'token')
+def test_a_response_that_is_not_from_the_api_is_printed_as_it_came(
+    save_sign_in, unsigned_id_token, capsys
+):
+    save_sign_in(unsigned_id_token())
 
     exit_code = _without_the_api(lambda request: httpx.Response(502, text='Bad Gateway'))
 
@@ -192,26 +195,14 @@ def test_a_response_that_is_not_from_the_api_is_printed_as_it_came(monkeypatch, 
     assert capsys.readouterr().err == 'Refused (502 Bad Gateway)\n'
 
 
-def test_an_api_that_cannot_be_reached_is_reported(monkeypatch, capsys):
-    monkeypatch.setattr(cli, 'sign_in', lambda settings: 'token')
+def test_an_api_that_cannot_be_reached_is_reported(save_sign_in, unsigned_id_token, capsys):
+    save_sign_in(unsigned_id_token())
 
     def _refuse(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError('Connection refused')
 
     assert _without_the_api(_refuse) == 1
     assert capsys.readouterr().err.startswith('Could not reach the API at http')
-
-
-def test_a_failed_sign_in_stops_before_any_request(monkeypatch, capsys):
-    def _fail(settings):
-        raise SignInError('Sign-in failed: Incorrect username or password.')
-
-    monkeypatch.setattr(cli, 'sign_in', _fail)
-
-    exit_code = _without_the_api(lambda request: pytest.fail('The API was called'))
-
-    assert exit_code == 1
-    assert capsys.readouterr().err == 'Sign-in failed: Incorrect username or password.\n'
 
 
 def test_an_unknown_command_exits_with_a_usage_error(capsys):

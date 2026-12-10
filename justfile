@@ -43,7 +43,7 @@ down:
 seed name="users":
     cd engineering/api && just seed {{ name }}
 
-# Create, reinvite, change the grants of, or deactivate a staff account, signed in as yourself (engineering/docs/staff-accounts.md); `just env=<env> staff ...` acts on a deployed environment
+# Sign in (`just staff login`), then create, reinvite, change the grants of, or deactivate a staff account as yourself (engineering/docs/staff-accounts.md); `just env=<env> staff ...` acts on a deployed environment
 [positional-arguments]
 staff *args:
     cd engineering/api && just env={{ env }} staff "$@"
