@@ -122,6 +122,7 @@ describe("AppShell", () => {
       "Upload license records",
       "Past uploads",
       "PA records",
+      "State contacts",
     ]);
     expect(screen.getByText("Taylor Sample, KS")).toBeInTheDocument();
   });
@@ -135,7 +136,12 @@ describe("AppShell", () => {
 
     renderShell();
 
-    expect(primaryNavLinkTexts()).toEqual(["Home", "PA records", "Settings"]);
+    expect(primaryNavLinkTexts()).toEqual([
+      "Home",
+      "PA records",
+      "Settings",
+      "State contacts",
+    ]);
     expect(screen.getByText("Taylor Sample")).toBeInTheDocument();
   });
 

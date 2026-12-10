@@ -43,6 +43,34 @@ export const publicApi = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 });
 
+/** A failed API call. `code` is the API's error code, or the HTTP status when the response body has none. */
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    readonly details: string[] = [],
+  ) {
+    super(code);
+  }
+}
+
+/** What the API client resolves a call to: the response body on success, or the error body. */
+interface ApiCallResult<T> {
+  data?: { data: T };
+  error?: { code?: string; details?: string[] };
+  response: Response;
+}
+
+/** Returns the `data` of a successful call, and throws an `ApiError` when the call failed. */
+export async function responseDataOrThrow<T>(
+  apiCall: Promise<ApiCallResult<T>>,
+): Promise<T> {
+  const { data, error, response } = await apiCall;
+  if (!data) {
+    throw new ApiError(error?.code ?? String(response.status), error?.details);
+  }
+  return data.data;
+}
+
 /** Calls `fetch` on an API path with the signed-in user's ID token, for calls the typed client cannot make, such as non-JSON bodies. */
 export async function authFetch(
   path: string,
