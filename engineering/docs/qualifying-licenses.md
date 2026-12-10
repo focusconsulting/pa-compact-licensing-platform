@@ -15,16 +15,19 @@ optionally who it belongs to. It runs in the caller's transaction, and the
 caller checks that its user may write in that state.
 
 - **Found by state and number.** A license is found by its state and license
-  number, and created if there is none. It never creates a PA.
+  number, and created if there is none. The number is compared and stored
+  without surrounding spaces and in capitals. It never creates a PA.
 - **Linked to one PA, or none.** A license is linked to a PA when the caller
   names them, or when the match keys identify exactly one: the NPI, or the legal
   first and last name, date of birth, and last four digits of the SSN, all four
-  together. Names are compared without their surrounding spaces or capitals.
-  When the NPI and the other four are all given, they must name the same PA.
-  No match, more than one, only some of the four, or keys naming different PAs
-  leave the license unlinked, and the state links it when it verifies the PA.
+  together. Names are compared without their surrounding spaces or capitals,
+  and a key left blank counts as not given. When the NPI and the other four are
+  all given, they must name the same PA. No match, more than one, only some of
+  the four, or keys naming different PAs leave the license unlinked until a
+  later write names the PA.
 - **Never moved.** A linked license stays with its PA. A later write naming
-  someone else changes nothing about the link and reports `link_conflict`.
+  someone else changes nothing at all, logs a warning, and reports
+  `link_conflict`.
 - **The state's verification stays.** A write never sets or clears
   `verified_by` and `verified_at`; history shows what changed since.
 - **Unchanged writes record nothing.** No history row and no event.
