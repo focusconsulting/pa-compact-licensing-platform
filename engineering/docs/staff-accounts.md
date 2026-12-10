@@ -28,6 +28,90 @@ You must have signed in to the web application at least once, to choose your pas
 
 Each command asks for your email, password, and authenticator code, then prints the account as it now is. A refusal prints the API's reason and exits with status 1.
 
+## Create the first system operator
+
+Every command needs someone to sign in, so a new environment starts with one system operator (`admin`) created by hand. Locally, `just seed` already adds them.
+
+The database accepts connections only from inside the environment's network, so the insert runs as a one-off copy of the scheduled jobs' task, which already has the database credentials. You need AWS credentials allowed to run that task and create Cognito users, OpenTofu, and [`jq`](https://jqlang.org/download/). A paused environment must be resumed first (`just resume <env>` in `engineering/infrastructure`).
+
+Run every step in the same terminal, because each one uses the shell variables set before it.
+
+1. From the repository root, set the environment and the operator's details. Replace the values with your own, and write the email in lowercase, because the database and Cognito both store it as written here:
+
+   ```bash
+   environment=staging
+   operator_email=pat.morgan@example.org
+   operator_given_name=Pat
+   operator_family_name=Morgan
+   ```
+
+   Nothing in the later steps needs to be edited.
+
+2. Read the environment's names and the network settings the Worker runs with:
+
+   ```bash
+   cd engineering/infrastructure
+   just init app "$environment"
+   cd iac/components/app/opentofu
+   cluster=$(tofu output -raw ecs_cluster_name)
+   jobs_task=$(tofu output -raw jobs_task_definition_family)
+   container=$(aws ecs describe-task-definition --task-definition "$jobs_task" \
+     --query 'taskDefinition.containerDefinitions[0].name' --output text)
+   network=$(aws ecs describe-services --cluster "$cluster" \
+     --services "$(tofu output -raw worker_service_name)" \
+     --query 'services[0].networkConfiguration' --output json)
+   ```
+
+3. Add the operator's row to `users`. The task receives the details from step 1 as environment variables and passes them to the database as query parameters, never as part of the SQL text:
+
+   ```bash
+   insert_operator=$(cat <<'PY'
+   import os
+   import psycopg2
+   from licensing_api.config import settings
+
+   email = os.environ['OPERATOR_EMAIL']
+   connection = psycopg2.connect(settings.sync_db_url)
+   with connection, connection.cursor() as cursor:
+       cursor.execute(
+           """INSERT INTO users (email, given_name, family_name, role, created_by)
+           SELECT %s, %s, %s, 'admin', id FROM users WHERE email = 'system@pa-compact.invalid'
+           ON CONFLICT (email) DO NOTHING""",
+           (email, os.environ['OPERATOR_GIVEN_NAME'], os.environ['OPERATOR_FAMILY_NAME']),
+       )
+       if cursor.rowcount == 0:
+           raise SystemExit(f'{email} already has an account')
+   print('Added the system operator', email)
+   PY
+   )
+   overrides=$(jq -n --arg container "$container" --arg code "$insert_operator" \
+     --arg email "$operator_email" --arg given "$operator_given_name" \
+     --arg family "$operator_family_name" \
+     '{containerOverrides: [{name: $container, command: ["python", "-c", $code],
+       environment: [{name: "OPERATOR_EMAIL", value: $email},
+                     {name: "OPERATOR_GIVEN_NAME", value: $given},
+                     {name: "OPERATOR_FAMILY_NAME", value: $family}]}]}')
+   task=$(aws ecs run-task --cluster "$cluster" --task-definition "$jobs_task" \
+     --launch-type FARGATE --network-configuration "$network" --overrides "$overrides" \
+     --query 'tasks[0].taskArn' --output text)
+   aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task"
+   aws ecs describe-tasks --cluster "$cluster" --tasks "$task" \
+     --query 'tasks[0].containers[0].exitCode'
+   ```
+
+   The last command prints the task's exit code. `0` means the row was added. Anything else is explained in the log group `/ecs/licensing/<environment>/jobs`.
+
+4. Create the person in Cognito, which emails them an invitation with a temporary password:
+
+   ```bash
+   aws cognito-idp admin-create-user --user-pool-id "$(tofu output -raw cognito_user_pool_id)" \
+     --username "$operator_email" \
+     --user-attributes Name=email,Value="$operator_email" Name=email_verified,Value=true \
+     --desired-delivery-mediums EMAIL
+   ```
+
+Once they have signed in to the web application, chosen a password, and set up an authenticator app, they can create Commission accounts with `just env=<environment> staff create`. No one signed in to create this account, so the audit log has no entry for it.
+
 ## Set up a state's first administrator
 
 A Commission administrator (`compact_admin`) creates the first `state_admin` in a state:
