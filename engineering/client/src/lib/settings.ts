@@ -5,6 +5,10 @@ import { portalFor } from "src/lib/navigation";
 
 export type StateSettings = components["schemas"]["StateSettingsOut"];
 export type StateSettingsUpdate = components["schemas"]["StateSettingsIn"];
+export type CommissionStateSettingsUpdate =
+  components["schemas"]["CommissionStateSettingsIn"];
+export type StateStatus = components["schemas"]["StateStatusOut"];
+export type CompactSettings = components["schemas"]["CompactSettingsOut"];
 export type MemberContact = components["schemas"]["MemberContactOut"];
 export type ProofRequirement = StateSettings["jurisprudence_requirement"];
 
@@ -44,6 +48,44 @@ export const saveStateSettings = (code: string, body: StateSettingsUpdate) =>
     api.PUT("/api/states/{state_code}/settings", {
       params: { path: { state_code: code } },
       body,
+    }),
+  );
+
+/** The Commission's fee and every state's standing. */
+export const loadCompactSettings = () =>
+  responseDataOrThrow(api.GET("/api/commission/settings"));
+
+/** Saves the Commission's fee per Compact Privilege, from today. */
+export const saveCompactFee = (amountCents: number) =>
+  responseDataOrThrow(
+    api.PUT("/api/commission/fee", { body: { amount_cents: amountCents } }),
+  );
+
+/** Any state's settings, for the Commission. */
+export const loadAnyStateSettings = (code: string) =>
+  responseDataOrThrow(
+    api.GET("/api/commission/states/{state_code}", {
+      params: { path: { state_code: code } },
+    }),
+  );
+
+/** Saves any state's settings and standing, for the Commission. */
+export const saveAnyStateSettings = (
+  code: string,
+  body: CommissionStateSettingsUpdate,
+) =>
+  responseDataOrThrow(
+    api.PUT("/api/commission/states/{state_code}", {
+      params: { path: { state_code: code } },
+      body,
+    }),
+  );
+
+/** Makes a member state live. It can't be undone. */
+export const makeStateLive = (code: string) =>
+  responseDataOrThrow(
+    api.POST("/api/commission/states/{state_code}/go-live", {
+      params: { path: { state_code: code } },
     }),
   );
 

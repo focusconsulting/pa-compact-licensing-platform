@@ -142,10 +142,7 @@ describe("a state's settings, as its administrator sees them", () => {
     const onSave = vi.fn();
     render(
       <StateSettingsForm
-        settings={stateSettings({
-          privilege_fee_cents: null,
-          practice_requirements_url: null,
-        })}
+        settings={stateSettings({ privilege_fee_cents: null })}
         onSave={onSave}
       />,
     );
@@ -237,5 +234,117 @@ describe("a state's settings, as its administrator sees them", () => {
         "Your changes couldn't be saved. Check them and try again.",
       ),
     ).toBeVisible();
+  });
+});
+
+describe("a state's settings, as the Commission sees them", () => {
+  it("lets the Commission change the state's standing, and leave the fee empty", async () => {
+    const onSave = vi.fn().mockResolvedValue(stateSettings());
+    const { container } = render(
+      <StateSettingsForm
+        commission
+        settings={stateSettings({
+          privilege_fee_cents: null,
+          status: standing({
+            accepts_sql_applications: false,
+            sql_applications_note: "background check not in place",
+          }),
+        })}
+        onSave={onSave}
+      />,
+    );
+
+    expect(
+      screen.queryByText("Only the Commission can change these."),
+    ).toBeNull();
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Kansas can be a state of qualifying license/,
+      }),
+    );
+    await replace(/^Why not yet/, "");
+    await save();
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          privilege_fee_cents: null,
+          member_effective_on: "2026-01-01",
+          accepts_sql_applications: true,
+          sql_applications_note: null,
+        }),
+      ),
+    );
+    await expectNoAxeViolations(container);
+  });
+
+  it("keeps the note when the state can't yet accept applications to join", async () => {
+    const onSave = vi.fn().mockResolvedValue(stateSettings());
+    render(
+      <StateSettingsForm
+        commission
+        settings={stateSettings({
+          status: standing({ accepts_sql_applications: false }),
+        })}
+        onSave={onSave}
+      />,
+    );
+
+    await replace(/^Why not yet/, "background check not in place");
+    await save();
+
+    await waitFor(() =>
+      expect(onSave.mock.calls[0][0].sql_applications_note).toBe(
+        "background check not in place",
+      ),
+    );
+  });
+
+  it.each([
+    ["only part of it", "", "2026"],
+    ["a day that doesn't exist", "31", "2026"],
+    ["a day no month has", "99", "2026"],
+    ["a two-digit year", "1", "26"],
+  ])(
+    "refuses a membership date with %s rather than end the membership",
+    async (_case, day, year) => {
+      const onSave = vi.fn();
+      render(
+        <StateSettingsForm
+          commission
+          settings={stateSettings()}
+          onSave={onSave}
+        />,
+      );
+      const since = within(screen.getByRole("group", { name: "Member since" }));
+      await userEvent.selectOptions(since.getByRole("combobox"), "02");
+      const [dayField, yearField] = since.getAllByRole("textbox");
+      await userEvent.clear(dayField);
+      if (day) await userEvent.type(dayField, day);
+      await userEvent.clear(yearField);
+      await userEvent.type(yearField, year);
+      await save();
+
+      expect(await errorSummaryLinks("Fix these to save:")).toEqual([
+        "Enter the whole date the state became a member, or leave all of it empty.",
+      ]);
+      expect(onSave).not.toHaveBeenCalled();
+    },
+  );
+
+  it("marks the fee and the membership date as ones the Commission may leave empty", () => {
+    render(
+      <StateSettingsForm
+        commission
+        settings={stateSettings()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(field(/^Fee for a Compact Privilege in Kansas/)).not.toBeRequired();
+    const since = within(screen.getByRole("group", { name: "Member since" }));
+    since
+      .getAllByRole("textbox")
+      .forEach((part) => expect(part).not.toBeRequired());
   });
 });

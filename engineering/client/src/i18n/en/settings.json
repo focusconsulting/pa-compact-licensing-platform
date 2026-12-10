@@ -1,4 +1,37 @@
 {
+  "compact": {
+    "title": "PA Compact settings",
+    "feeHeading": "PA Compact Administrative Fee",
+    "fee": "PA Compact fee per Compact Privilege",
+    "feeHint": "Paid by the PA, with the state's fee, for every Compact Privilege.",
+    "saveFee": "Save fee",
+    "feeSaved": "The PA Compact fee is saved.",
+    "statesHeading": "States",
+    "statesIntro": "Every member state, and what PAs can do there. Making a state live can't be undone.",
+    "statesFootnote": "A live state is one PAs can pick. If it can't yet be a state of qualifying license, PAs can get Compact Privileges there but can't yet join the PA Compact with a license from that state.",
+    "addMember": "Add a member state",
+    "addMemberHint": "Choose a state, then set when it became a member.",
+    "add": "Add",
+    "madeLive": "{{state}} is live.",
+    "madeLiveNotShown": "{{state}} is live, but the list couldn't be refreshed. Refresh the page to see it.",
+    "chooseState": "Choose a state to add."
+  },
+  "states": {
+    "caption": "Member states",
+    "state": "State",
+    "memberSince": "Member since",
+    "live": "Live",
+    "canBeSql": "Can be a state of qualifying license",
+    "settings": "Settings",
+    "isLive": "Live",
+    "makeLive": "Make {{state}} live",
+    "yes": "Yes",
+    "no": "No",
+    "notYet": "Not yet: {{note}}",
+    "edit": "Edit {{state}}",
+    "confirmHeading": "Make {{state}} live?",
+    "confirmBody": "PAs will be able to pick {{state}}. You can't undo this."
+  },
   "state": {
     "title": "{{state}} settings",
     "required": "A red asterisk (*) indicates a required field.",
@@ -9,6 +42,12 @@
     "sqlNo": "Can be a state of qualifying license: no.",
     "sqlNotYet": "Can be a state of qualifying license: not yet, {{note}}.",
     "commissionOnly": "Only the Commission can change these.",
+    "memberSince": "Member since",
+    "memberSinceHint": "Leave it empty if {{state}} isn't a member.",
+    "acceptsSql": "{{state}} can be a state of qualifying license",
+    "acceptsSqlHint": "Only a live state can.",
+    "sqlNote": "Why not yet",
+    "sqlNoteHint": "Shown to the Commission, such as \"background check not in place\".",
     "feesHeading": "Fees",
     "fee": "Fee for a Compact Privilege in {{state}}",
     "feeHint": "The PA pays this for a Compact Privilege in {{state}}.",
@@ -41,6 +80,7 @@
   },
   "fix": {
     "heading": "Fix these to save:",
+    "memberSince": "Enter the whole date the state became a member, or leave all of it empty.",
     "fee": "Enter the fee in dollars, up to 100000.00, such as 100.00.",
     "practiceUrl": "Enter a link that starts with https://.",
     "applications_emails": "Check the email addresses for applications to join.",
@@ -73,6 +113,7 @@
     "heading": "Something went wrong",
     "load": "The settings couldn't be loaded. Refresh the page to try again.",
     "save": "Your changes couldn't be saved. Check them and try again.",
-    "noAccess": "Only a state's administrator or the Commission can change settings."
+    "noAccess": "Only a state's administrator or the Commission can change settings.",
+    "noAccessCommission": "Only the Commission can change another state's settings."
   }
 }
