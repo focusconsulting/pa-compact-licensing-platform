@@ -1631,6 +1631,7 @@
           "APPLICATION_OPEN",
           "ALREADY_ELIGIBLE",
           "VERIFIED_BY_STATE",
+          "LINKED_TO_ANOTHER_PA",
           "INVALID_TRANSITION",
           "STATE_NOT_LIVE",
           "ATTESTATIONS_OUT_OF_DATE",
@@ -1791,20 +1792,17 @@
             "title": "Practitioner Id"
           },
           "source": {
-            "title": "Source",
-            "type": "string"
+            "$ref": "#/components/schemas/LicenseSource"
           },
           "state_code": {
             "title": "State Code",
             "type": "string"
           },
           "state_reported_status": {
-            "title": "State Reported Status",
-            "type": "string"
+            "$ref": "#/components/schemas/LicenseStatus"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/LicenseComputedStatus"
           },
           "status_effective_on": {
             "format": "date",
@@ -2007,20 +2005,17 @@
             "title": "Practitioner Id"
           },
           "source": {
-            "title": "Source",
-            "type": "string"
+            "$ref": "#/components/schemas/LicenseSource"
           },
           "state_code": {
             "title": "State Code",
             "type": "string"
           },
           "state_reported_status": {
-            "title": "State Reported Status",
-            "type": "string"
+            "$ref": "#/components/schemas/LicenseStatus"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/LicenseComputedStatus"
           },
           "status_effective_on": {
             "format": "date",
@@ -2056,6 +2051,16 @@
         ],
         "title": "LicenseOut",
         "type": "object"
+      },
+      "LicenseSource": {
+        "description": "How a qualifying license reached the system (``source``): entered by hand, uploaded, or sent through the API.",
+        "enum": [
+          "manual",
+          "upload",
+          "api"
+        ],
+        "title": "LicenseSource",
+        "type": "string"
       },
       "LicenseStatus": {
         "description": "The status the issuing state reports. Reinstatement returns a license to ``active``.",
@@ -2924,7 +2929,7 @@
         "type": "object"
       },
       "RecordedLicenseOut": {
-        "description": "The license after a write, and what the write did. ``link_conflict`` is true when the match named a PA other than the one the license is linked to.",
+        "description": "The license after a write, and what the write did.",
         "examples": [
           {
             "created": true,
@@ -2941,7 +2946,6 @@
               "status": "active",
               "status_effective_on": "2024-01-01"
             },
-            "link_conflict": false,
             "linked_by_this_write": true
           }
         ],
@@ -2953,10 +2957,6 @@
           "license": {
             "$ref": "#/components/schemas/LicenseOut"
           },
-          "link_conflict": {
-            "title": "Link Conflict",
-            "type": "boolean"
-          },
           "linked_by_this_write": {
             "title": "Linked By This Write",
             "type": "boolean"
@@ -2965,8 +2965,7 @@
         "required": [
           "license",
           "created",
-          "linked_by_this_write",
-          "link_conflict"
+          "linked_by_this_write"
         ],
         "title": "RecordedLicenseOut",
         "type": "object"
@@ -5508,7 +5507,7 @@
     },
     "/api/states/{state_code}/qualifying-licenses": {
       "put": {
-        "description": "Creates the license, or updates the one with this number in the state, and links it to a PA when `match` identifies exactly one. A license already linked to a PA stays with them. A write that changes nothing records nothing.",
+        "description": "Creates the license, or updates the one with this number in the state, and links it to a PA when `match` identifies exactly one. A write that changes nothing records nothing. A license already linked to a PA stays with them: a write whose `match` names someone else saves nothing and is `409 LINKED_TO_ANOTHER_PA`. A state that is not a member is `404`.",
         "operationId": "Record_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses_put",
         "parameters": [
           {
@@ -5544,6 +5543,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such member state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The license is linked to another PA"
           },
           "422": {
             "content": {

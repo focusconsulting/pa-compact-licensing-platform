@@ -1,7 +1,8 @@
 """A state's qualifying licenses: its staff record one, and read one back with its history.
 
 Both routes need ``write`` in the state in the path, and reach only that state's licenses
-(Rule 4 §4.6(a)). Each write goes through ``record_license``, which links a license to a PA
+(Rule 4 §4.6(a)). Only a member state records licenses, because a linked license lets its
+state read the PA's private record. Each write goes through ``record_license``, which links a license to a PA
 only on one exact match (``engineering/docs/qualifying-licenses.md``).
 """
 
@@ -30,7 +31,8 @@ from licensing_api.repo.license_record import (
 )
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.qualifying_license import LicenseSource, LicenseStatus, QualifyingLicense
-from licensing_api.repo.status import QualifyingLicenseStatus
+from licensing_api.repo.state import State
+from licensing_api.repo.status import LicenseComputedStatus, QualifyingLicenseStatus
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 
@@ -42,8 +44,12 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No such license in this state'}
 }
-# A history row's fields that are internal keys, not something staff changed.
-_HIDDEN_HISTORY_FIELDS = frozenset({'practitioner_id', 'verified_by'})
+_PUT_ERRORS: dict[int | str, dict[str, Any]] = {
+    404: {'model': ErrorResponse, 'description': 'No such member state'},
+    409: {'model': ErrorResponse, 'description': 'The license is linked to another PA'},
+}
+# A history row's field that records which state user verified the license, not something staff changed.
+_HIDDEN_HISTORY_FIELDS = frozenset({'verified_by'})
 _EXAMPLE_LICENSE = {
     'id': '0b9a3f4e-2d1c-4e8b-9a7f-6c5d4e3b2a10',
     'state_code': 'KS',
@@ -111,30 +117,27 @@ class LicenseOut(BaseModel):
     id: UUID
     state_code: str
     license_number: str
-    state_reported_status: str
+    state_reported_status: LicenseStatus
     status_effective_on: date
     issued_on: date | None
     expires_on: date | None
     is_unrestricted: bool
-    source: str
-    status: str
+    source: LicenseSource
+    status: LicenseComputedStatus
     practitioner_id: UUID | None
     verified_at: datetime | None
 
 
 class RecordedLicenseOut(BaseModel):
-    """The license after a write, and what the write did. ``link_conflict`` is true when the match named a PA other than the one the license is linked to."""
+    """The license after a write, and what the write did."""
 
     model_config = ConfigDict(
-        json_schema_extra=example(
-            license=_EXAMPLE_LICENSE, created=True, linked_by_this_write=True, link_conflict=False
-        )
+        json_schema_extra=example(license=_EXAMPLE_LICENSE, created=True, linked_by_this_write=True)
     )
 
     license: LicenseOut
     created: bool
     linked_by_this_write: bool
-    link_conflict: bool
 
 
 class LicenseHistoryEntry(BaseModel):
@@ -173,9 +176,12 @@ StateWriter = Annotated[User, require(Permission.WRITE, state_param='state_code'
     name="Record a state's qualifying license",
     description=(
         'Creates the license, or updates the one with this number in the state, and links it to '
-        'a PA when `match` identifies exactly one. A license already linked to a PA stays with '
-        'them. A write that changes nothing records nothing.'
+        'a PA when `match` identifies exactly one. A write that changes nothing records nothing. '
+        'A license already linked to a PA stays with them: a write whose `match` names someone '
+        'else saves nothing and is `409 LINKED_TO_ANOTHER_PA`. A state that is not a member is '
+        '`404`.'
     ),
+    responses=_PUT_ERRORS,
 )
 async def put_qualifying_license(
     state_code: StateCode,
@@ -185,6 +191,9 @@ async def put_qualifying_license(
     session: Session,
 ) -> Data[RecordedLicenseOut]:
     """Record a license the state reports, entered by its staff."""
+    state = await session.get(State, state_code.upper())
+    if state is None or not state.is_member:
+        raise AppError(404, ErrorCode.NotFound, [f'No such member state: {state_code.upper()}'])
     match = MatchKeys(**body.match.model_dump()) if body.match else None
     fields = LicenseFields(**body.model_dump(exclude={'match'}))
     recorded = await record_license(
@@ -195,13 +204,18 @@ async def put_qualifying_license(
         source=LicenseSource.MANUAL,
         match=match,
     )
+    if recorded.link_conflict:
+        raise AppError(
+            409,
+            ErrorCode.LinkedToAnotherPa,
+            ['This license is linked to another PA; check who it belongs to'],
+        )
     await session.commit()
     return Data(
         data=RecordedLicenseOut(
             license=await _license_response(session, recorded.license),
             created=recorded.created,
             linked_by_this_write=recorded.linked_by_this_write,
-            link_conflict=recorded.link_conflict,
         )
     )
 
@@ -240,14 +254,14 @@ async def _license_response(session: AsyncSession, license: QualifyingLicense) -
         id=license.public_id,
         state_code=license.state_code,
         license_number=license.license_number,
-        state_reported_status=license.state_reported_status,
+        state_reported_status=LicenseStatus(license.state_reported_status),
         status_effective_on=license.status_effective_on,
         issued_on=license.issued_on,
         expires_on=license.expires_on,
         is_unrestricted=license.is_unrestricted,
-        source=license.source,
+        source=LicenseSource(license.source),
         # The status view has a row for every license.
-        status=(await session.execute(status_statement)).scalar_one(),
+        status=LicenseComputedStatus((await session.execute(status_statement)).scalar_one()),
         practitioner_id=practitioner_public_id,
         verified_at=license.verified_at,
     )

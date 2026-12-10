@@ -650,7 +650,7 @@ export interface paths {
     get?: never;
     /**
      * Record A State'S Qualifying License
-     * @description Creates the license, or updates the one with this number in the state, and links it to a PA when `match` identifies exactly one. A license already linked to a PA stays with them. A write that changes nothing records nothing.
+     * @description Creates the license, or updates the one with this number in the state, and links it to a PA when `match` identifies exactly one. A write that changes nothing records nothing. A license already linked to a PA stays with them: a write whose `match` names someone else saves nothing and is `409 LINKED_TO_ANOTHER_PA`. A state that is not a member is `404`.
      */
     put: operations["Record_a_state_s_qualifying_license_api_states__state_code__qualifying_licenses_put"];
     post?: never;
@@ -1396,6 +1396,7 @@ export interface components {
       | "APPLICATION_OPEN"
       | "ALREADY_ELIGIBLE"
       | "VERIFIED_BY_STATE"
+      | "LINKED_TO_ANOTHER_PA"
       | "INVALID_TRANSITION"
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"
@@ -1493,14 +1494,11 @@ export interface components {
       license_number: string;
       /** Practitioner Id */
       practitioner_id: string | null;
-      /** Source */
-      source: string;
+      source: components["schemas"]["LicenseSource"];
       /** State Code */
       state_code: string;
-      /** State Reported Status */
-      state_reported_status: string;
-      /** Status */
-      status: string;
+      state_reported_status: components["schemas"]["LicenseStatus"];
+      status: components["schemas"]["LicenseComputedStatus"];
       /**
        * Status Effective On
        * Format: date
@@ -1576,14 +1574,11 @@ export interface components {
       license_number: string;
       /** Practitioner Id */
       practitioner_id: string | null;
-      /** Source */
-      source: string;
+      source: components["schemas"]["LicenseSource"];
       /** State Code */
       state_code: string;
-      /** State Reported Status */
-      state_reported_status: string;
-      /** Status */
-      status: string;
+      state_reported_status: components["schemas"]["LicenseStatus"];
+      status: components["schemas"]["LicenseComputedStatus"];
       /**
        * Status Effective On
        * Format: date
@@ -1592,6 +1587,12 @@ export interface components {
       /** Verified At */
       verified_at: string | null;
     };
+    /**
+     * LicenseSource
+     * @description How a qualifying license reached the system (``source``): entered by hand, uploaded, or sent through the API.
+     * @enum {string}
+     */
+    LicenseSource: "manual" | "upload" | "api";
     /**
      * LicenseStatus
      * @description The status the issuing state reports. Reinstatement returns a license to ``active``.
@@ -1987,7 +1988,7 @@ export interface components {
     };
     /**
      * RecordedLicenseOut
-     * @description The license after a write, and what the write did. ``link_conflict`` is true when the match named a PA other than the one the license is linked to.
+     * @description The license after a write, and what the write did.
      * @example {
      *       "created": true,
      *       "license": {
@@ -2003,7 +2004,6 @@ export interface components {
      *         "status": "active",
      *         "status_effective_on": "2024-01-01"
      *       },
-     *       "link_conflict": false,
      *       "linked_by_this_write": true
      *     }
      */
@@ -2011,8 +2011,6 @@ export interface components {
       /** Created */
       created: boolean;
       license: components["schemas"]["LicenseOut"];
-      /** Link Conflict */
-      link_conflict: boolean;
       /** Linked By This Write */
       linked_by_this_write: boolean;
     };
@@ -3494,6 +3492,24 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_RecordedLicenseOut_"];
+        };
+      };
+      /** @description No such member state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The license is linked to another PA */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Unprocessable Content */
