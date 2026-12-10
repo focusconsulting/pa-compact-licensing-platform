@@ -36,6 +36,22 @@ Linking matters because it lets the license's state read the PA's private
 record (Rule 4 §4.6(a)). The NPI is entered by the PA and never checked, so the
 state sees the link before it verifies the PA.
 
+## Routes
+
+Both need the `write` permission in the state in the path, and reach only that
+state's licenses.
+
+- `PUT /states/{state_code}/qualifying-licenses` records a license its staff
+  entered (`source` `manual`). The body is the license's details and, optionally,
+  `match`: the NPI, or the four identity keys. The answer is the license, and
+  whether this write created it or linked it. A `match` naming a PA other than
+  the one the license is linked to saves nothing and is
+  `409 LINKED_TO_ANOTHER_PA`. A state that is not a member is `404`.
+- `GET /states/{state_code}/qualifying-licenses/{license_id}` returns the license
+  and its history, newest first, each change labelled with its kinds and the
+  fields it changed, including `practitioner_id` when it was linked. Another
+  state's license is `404`.
+
 ## What a change records
 
 Each change writes one row to `qualifying_licenses_history`, then these events:

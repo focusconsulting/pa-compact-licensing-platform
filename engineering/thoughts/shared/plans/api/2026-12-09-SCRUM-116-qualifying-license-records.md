@@ -2,7 +2,7 @@
 
 ## Overview
 
-SCRUM-116 builds the license-record service that SCRUM-114 agreed: one function every license write goes through, whether state staff enter it (L-01) or a state uploads or sends it (L-02, epic 13). It finds or creates a license by state and number, links it to a PA on one exact match, classifies each change, and emits the license events. State `write` users reach it through two routes, and the PA's dashboard shows a license linked to them.
+SCRUM-116 builds the license-record service that SCRUM-114 agreed: one function every license write goes through, whether state staff enter it (L-01) or a state uploads or sends it (L-02, epic 13). It finds or creates a license by state and number, links it to a PA on one exact match, classifies each change, and emits the license events. State `write` users reach it through two routes.
 
 ## Related
 
@@ -22,7 +22,7 @@ SCRUM-116 builds the license-record service that SCRUM-114 agreed: one function 
 3. **Two routes** under `/states/{state_code}/qualifying-licenses`, both requiring `write` in the path's state:
    - `PUT ''`: find or create by license number, with optional match keys. Answers the license, its computed status, whether this write created or linked it, and `link_conflict`.
    - `GET /{license_id}`: the license, its computed status, and its history, each entry labelled with its kinds. Another state's license is `404`. SCRUM-117's case view builds on it.
-4. **The dashboard falls back to the PA's linked license.** Today it shows only the license an application links. With no such application, it shows the PA's newest linked license, so a license a state records before the PA applies appears.
+4. **The dashboard is unchanged.** It already shows the license to an eligible PA, through the application the state verified (`EligibleSection`). A fallback to any linked license would show nothing before eligibility, since the client shows the license only then, and no frame draws a license before it.
 5. **The demo seed keeps writing licenses directly**, since it sets fields the service does not (`terminated_on`, the verification stamp). `data-model.md` says every route, upload, and API write goes through the service.
 
 ## Constitution Check
@@ -66,18 +66,16 @@ A state `write` user can record a license through the API and read it back with 
 
 **Tests:** `tests/test_license_record.py`: matching (NPI, identity keys, both agreeing and disagreeing, several matches, partial keys), linking and never relinking, the stamp kept, events per change, unchanged writes, classification of each kind.
 
-## Phase 2: Routes and the dashboard (PR B)
+## Phase 2: Routes (PR B)
 
 **File:** `engineering/api/licensing_api/routes/qualifying_license.py` (new), registered under `/states/{state_code}`:
 
 - `PUT /qualifying-licenses` (`write`): body `LicenseIn` (the fields and optional match keys; unknown fields forbidden), `source='manual'`. Answers `RecordedLicenseOut`: the license (`id` is its public ID), `status` from the view, `created`, `linked_by_this_write`, `link_conflict`, and `practitioner_id` (public ID) when linked.
 - `GET /qualifying-licenses/{license_id}` (`write`): `LicenseDetailOut`, with `history` newest first: when, `changes` (kinds), and the fields that changed. Another state's license, or none, is `404`.
 
-**File:** `routes/dashboard.py`: `_get_qualifying_license_summary` falls back to the PA's newest linked license.
+**Docs:** `qualifying-licenses.md` names the routes. The permission matrix already has the row (`write`, `state_code = st`). OpenAPI and `schema.d.ts` regenerated.
 
-**Docs:** permission matrix row in `roles-and-permissions.md`; `qualifying-licenses.md` names the routes. OpenAPI and `schema.d.ts` regenerated.
-
-**Tests:** `tests/test_qualifying_license_routes.py`: create, update, renewal in history, status the day after expiry (as of a date), own state only (`403` for another state's path, `404` for another state's license), no `write` `403`, validation `422`. Dashboard: a linked license with no application shows.
+**Tests:** `tests/test_qualifying_license_routes.py`: create, update, renewal in history, status the day after expiry (as of a date), own state only (`403` for another state's path, `404` for another state's license), no `write` `403`, validation `422`.
 
 ## Security Impact Assessment
 
