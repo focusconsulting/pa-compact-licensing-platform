@@ -13,12 +13,12 @@ rules-cited: [ML §4.A, ML §4.B, R2r §2.1, R3r §3.2(a), R3r §3.4(a)-(d), R5 
 tickets: [U-01, U-03, L-01, L-03, L-04, L-05, P-01, P-02, P-03]
 decisions: [D2, D6, D7, D9, D15]
 see-also: [FLOW-02, FLOW-03, FLOW-06, compactconnect-crosswalk §2-§3]
-atoms: [ATOM-GOV-ML-01, ATOM-GOV-ML-02, ATOM-GOV-R23-03, ATOM-GOV-R23-05, ATOM-GOV-R23-07, ATOM-GOV-R23-08, ATOM-GOV-R5-02, ATOM-GOV-R5-03, ATOM-GOV-R5-04, ATOM-GOV-RFP-01]
+atoms: [ATOM-GOV-ML-01, ATOM-GOV-ML-02, ATOM-GOV-R23-03, ATOM-GOV-R3-01, ATOM-GOV-R23-07, ATOM-GOV-R23-08, ATOM-GOV-R5-02, ATOM-GOV-R4-03, ATOM-GOV-R4-06, ATOM-GOV-RFP-01]
 tensions: [TENSION-04-state-upload-versus-multi-party-record]
 signals: [SIGNAL-the-sql-is-the-sole-eligibility-authority, SIGNAL-the-system-does-the-heavy-lifting-for-states, SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance]
 ---
 
-> **Needs review (2026-10-01, SCRUM-39).** This file cites two atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-05` is replaced by `ATOM-GOV-R3-01`; `ATOM-GOV-R5-02` is replaced by `ATOM-GOV-R4-01`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`.  Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R5-03` is replaced by `ATOM-GOV-R4-03`. The adopted Rule 4.3(d) adds "where applicable" after "shall verify and submit". See the change index. Added 2026-10-02 (SCRUM-39): the "designate SQL + basis" step (line 53) and `R2r §2.1` in `rules-cited` come from draft Rule 2.1, which was not adopted. See `ATOM-GOV-R23-01` in the change index and `TENSION-02`. Added 2026-10-05 (SCRUM-39): the bullet "the 15 fields the SQL verifies and submits" counts the 15 items in the draft rule (draft §5.3(c)). The adopted Rule 4.3(c) has 14: the draft's item (5), "National Provider Identifier Number", was dropped. See `ATOM-GOV-R4-01`. Remove this note when the file is updated.
+> **Needs review (2026-10-01, SCRUM-39).** This file cites two atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-05` is replaced by `ATOM-GOV-R3-01`; `ATOM-GOV-R5-02` is replaced by `ATOM-GOV-R4-01`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`.  Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R5-03` is replaced by `ATOM-GOV-R4-03`. The adopted Rule 4.3(d) adds "where applicable" after "shall verify and submit". See the change index. Added 2026-10-02 (SCRUM-39): the "designate SQL + basis" step (line 53) and `R2r §2.1` in `rules-cited` come from draft Rule 2.1, which was not adopted. See `ATOM-GOV-R23-01` in the change index and `TENSION-02`. Added 2026-10-05 (SCRUM-39): the bullet "the 15 fields the SQL verifies and submits" counts the 15 items in the draft rule (draft §5.3(c)). The adopted Rule 4.3(c) has 14: the draft's item (5), "National Provider Identifier Number", was dropped. See `ATOM-GOV-R4-01`. Updated 2026-12-11 (SCRUM-241): citations whose lines still match the adopted text now point to the adopted-rule atoms. The others change when this flow is updated. Remove this note when the file is updated.
 
 # FLOW-01 — End-to-end compact privilege issuance
 
@@ -148,11 +148,11 @@ Atoms are in `product/context/evidence/atoms/`; signals and tensions beside them
 
 - `ATOM-GOV-ML-01`, `ATOM-GOV-ML-02` — definitions of Qualifying License and Compact Privilege
 - `ATOM-GOV-R23-03` — the Commission provides the application, facilitates SQL review, collects and remits fees
-- `ATOM-GOV-R23-05` — Phase 1: online application with sworn statement, SQL designation, CBC, fees
+- `ATOM-GOV-R3-01` — Phase 1: online application with sworn statement, SQL designation, CBC, fees
 - `ATOM-GOV-R23-07`, `ATOM-GOV-R23-08` — Phase 2: application to remote states; issuance on fees + info + SQL verification
 - `ATOM-GOV-R5-02` — the 15 fields the SQL verifies and submits (Phase 0 profile fields, Phase 1 verification)
-- `ATOM-GOV-R5-03` — the privilege fields the remote state verifies and submits (Phase 2 issuance)
-- `ATOM-GOV-R5-04` — address and email history, applications, attestations, and state documents are part of the record
+- `ATOM-GOV-R4-03` — the privilege fields the remote state verifies and submits (Phase 2 issuance)
+- `ATOM-GOV-R4-06` — address and email history, applications, attestations, and state documents are part of the record
 - `ATOM-GOV-RFP-01` — the PA priority story this flow satisfies end to end
 - `SIGNAL-the-sql-is-the-sole-eligibility-authority` — why there are two phases
 - `SIGNAL-the-system-does-the-heavy-lifting-for-states` — why the Commission has no manual step in the happy path
