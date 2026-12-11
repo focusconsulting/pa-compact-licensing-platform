@@ -41,7 +41,10 @@ class StaffApi:
         return f'{self.staff_path(state_code)}/reset-mfa'
 
     def send_staff_request(self, method: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
-        """The ``data`` of a successful response, or ``ApiError`` with the API's reasons."""
+        """Send ``body`` as JSON to ``path`` with ``method``, and return the response's ``data``.
+
+        Raises ``ApiError`` with the API's reasons when it answers with an error.
+        """
         return self._response_data_or_raise(self._http.request(method, path, json=body))
 
     def _operator_role(self) -> str:

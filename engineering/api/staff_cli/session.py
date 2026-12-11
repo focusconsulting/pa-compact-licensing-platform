@@ -30,7 +30,10 @@ _LOG_IN_FIRST_MESSAGE = (
 
 
 def load_saved_id_token(settings: Settings) -> str:
-    """The ID token ``staff login`` saved, or ``SignInError`` when there is none or it has expired."""
+    """Read the ID token ``staff login`` saved for the user pool in ``settings``, and return it.
+
+    Raises ``SignInError`` when there is none, or when it has expired or is about to.
+    """
     try:
         id_token = _session_file(settings).read_text().strip()
     except FileNotFoundError:
@@ -56,7 +59,7 @@ def delete_saved_sign_in(settings: Settings) -> bool:
 
 
 def describe_sign_in(id_token: str) -> str:
-    """Who the token signs in, and until when, in the operator's local time."""
+    """Describe whom ``id_token`` signs in, and until when in the operator's local time."""
     claims = _read_unverified_claims(id_token)
     until = datetime.fromtimestamp(claims['exp']).strftime('%Y-%m-%d %H:%M')
     return f'Signed in as {claims["email"]} until {until}.'

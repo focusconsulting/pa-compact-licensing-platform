@@ -60,7 +60,11 @@ def _begin_cognito_sign_in(
     email: str,
     entered_password: str,
 ) -> Mapping[str, Any]:
-    """Tokens, or the challenge Cognito sets after checking the password."""
+    """Start signing in to Cognito as ``email`` with ``entered_password``, in the sign-in flow
+    that ``settings`` names.
+
+    Returns Cognito's tokens, or the challenge it sets next, such as an authenticator code.
+    """
     if settings.cognito_auth_flow == 'USER_PASSWORD_AUTH':
         return cognito.initiate_auth(
             AuthFlow='USER_PASSWORD_AUTH',
