@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from licensing_api import operators
-from licensing_api.operators import OperatorExistsError, create_operator
+from licensing_api.operators import EmailTakenError, create_operator
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.domain_event import DomainEvent
 from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
@@ -75,7 +75,7 @@ async def test_creating_an_operator_whose_email_has_an_account_raises_and_adds_n
 ):
     await make_user(db_session, email=_OPERATOR_EMAIL, role='state_staff', state_code='KS')
 
-    with pytest.raises(OperatorExistsError):
+    with pytest.raises(EmailTakenError):
         await create_operator(
             rolled_back_sessions, email=_OPERATOR_EMAIL, given_name='Pat', family_name='Morgan'
         )
