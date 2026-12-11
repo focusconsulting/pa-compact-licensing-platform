@@ -15,8 +15,8 @@ class Settings(BaseSettings):
     cognito_client_id: str = 'invalid'
     # The Cognito API base URL. Unset or empty in AWS; the local stack points it at the Cognito mock.
     cognito_endpoint_url: str | None = None
-    # SRP, as deployed app clients allow. Only the local `.env` names password sign-in, because the
-    # Cognito mock cannot do SRP.
+    # USER_SRP_AUTH proves the password without sending it, the only sign-in deployed environments
+    # accept. The local `.env` sends the password itself, the only sign-in the Cognito mock accepts.
     cognito_auth_flow: Literal['USER_SRP_AUTH', 'USER_PASSWORD_AUTH'] = 'USER_SRP_AUTH'
     # The password a deployed environment can ask for before serving anything, API calls included.
     # Unset locally and where the environment has none.

@@ -1,8 +1,8 @@
 """Signs the operator in to Cognito with their password and authenticator code, for an ID token.
 
-Deployed app clients allow only SRP sign-in, which proves the password without sending it.
-boto3 does not compute SRP, so pycognito does. The token is kept in memory and never written
-anywhere.
+Deployed environments accept only Secure Remote Password (SRP) sign-in, which proves the
+password without sending it. boto3 cannot do the calculation it needs, so pycognito does. The
+token is kept in memory and never written anywhere.
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ def _answer_authenticator_code(
     challenge: Mapping[str, Any],
 ) -> Mapping[str, Any]:
     code = input('Authenticator code: ').strip()
-    # After SRP, Cognito names the user by its own ID rather than the email they typed.
+    # After an SRP sign-in, Cognito names the user by its own ID rather than the email they typed.
     username = challenge.get('ChallengeParameters', {}).get('USER_ID_FOR_SRP', email)
     return cognito.respond_to_auth_challenge(
         ClientId=settings.cognito_client_id,

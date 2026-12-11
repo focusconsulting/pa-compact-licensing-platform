@@ -171,7 +171,7 @@ just --list
 | [httpx](https://www.python-httpx.org/)                                            | HTTP client (JWKS fetching)     | <https://www.python-httpx.org/>                                |
 | [Jinja](https://jinja.palletsprojects.com/en/stable/)                             | Email templates ([ADR-0014](../adrs/0014-email-templates-and-smtp.md)) | <https://jinja.palletsprojects.com/en/stable/> |
 | [boto3](https://boto3.amazonaws.com/v1/documentation/api/latest/index.html)       | Documents bucket: presigned links, scan tags ([ADR-0017](../adrs/0017-s3-client.md)) | <https://boto3.amazonaws.com/v1/documentation/api/latest/index.html> |
-| [pycognito](https://github.com/NabuCasa/pycognito)                                | SRP sign-in for the staff tool, not in the image ([ADR-0027](../adrs/0027-pycognito-for-command-line-sign-in.md)) | <https://github.com/NabuCasa/pycognito> |
+| [pycognito](https://github.com/NabuCasa/pycognito)                                | Signs the staff tool in to Cognito without sending the password; not in the image ([ADR-0027](../adrs/0027-pycognito-for-command-line-sign-in.md)) | <https://github.com/NabuCasa/pycognito> |
 | [uv](https://docs.astral.sh/uv/)                                                  | Dependency management           | <https://docs.astral.sh/uv/>                                   |
 | [pytest](https://docs.pytest.org/en/9.0.x/)                                       | Test framework                  | <https://docs.pytest.org/en/9.0.x/>                            |
 | [pytest-asyncio](https://pytest-asyncio.readthedocs.io/en/stable/)                | Async test support              | <https://pytest-asyncio.readthedocs.io/en/stable/>             |
