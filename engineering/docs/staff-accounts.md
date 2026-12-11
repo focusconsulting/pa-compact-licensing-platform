@@ -18,6 +18,12 @@ just seed demo
 
 Then sign in as one of them, such as `kansas.admin@demo.example` ([`demo.md`](demo.md)), with `Local-Passw0rd!`.
 
+Locally, an invitation is not emailed: the Cognito mock writes it to its log instead. The `Code` it shows is the new person's temporary password:
+
+```bash
+docker logs pa-compact-cognito-local-1 2>&1 | grep -A8 "AdminCreateUser"
+```
+
 Against a deployed environment, you need AWS credentials for its account and OpenTofu, which the tool uses to read the environment's Cognito pool and address. Name the environment before the command:
 
 ```bash
