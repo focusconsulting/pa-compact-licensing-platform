@@ -7,7 +7,8 @@ image_tag := if `git rev-parse --is-inside-work-tree 2>/dev/null || true` == "tr
 open_cmd := if os() == "macos" { "open" } else { "xdg-open" }
 
 # Where `just staff` and `just user` act: `local`, or a deployed environment (`just env=staging staff ...`).
-# A deployed one's Cognito pool and API address are exported first, and exports win over .env.
+# For a deployed one, its Cognito pool, API address, and site password, if it has one, are exported
+# first and take the place of the values in .env.
 env := "local"
 staff_env := if env == "local" { "" } else { 'exports=$(cd ../infrastructure && just cognito-env ' + env + ') && eval "$exports" && ' }
 

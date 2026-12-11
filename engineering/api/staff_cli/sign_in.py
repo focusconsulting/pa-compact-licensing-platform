@@ -1,8 +1,8 @@
 """Signs the operator in to Cognito with their password and authenticator code, for an ID token.
 
 Deployed environments accept only Secure Remote Password (SRP) sign-in, which proves the
-password without sending it. boto3 cannot do the calculation it needs, so pycognito does. The
-token is kept in memory and never written anywhere.
+password without sending it. boto3 cannot do the calculation it needs, so pycognito does. This
+module only returns the token; ``session.py`` saves it for the commands that follow.
 """
 
 from __future__ import annotations
@@ -71,6 +71,15 @@ def _begin_cognito_sign_in(
             ClientId=settings.cognito_client_id,
             AuthParameters={'USERNAME': email, 'PASSWORD': entered_password},
         )
+    return _begin_srp_sign_in(settings, cognito, email, entered_password)
+
+
+def _begin_srp_sign_in(
+    settings: Settings,
+    cognito: CognitoIdentityProviderClient,
+    email: str,
+    entered_password: str,
+) -> Mapping[str, Any]:
     srp = AWSSRP(
         email,
         entered_password,

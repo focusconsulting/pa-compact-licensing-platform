@@ -54,7 +54,7 @@ resource "aws_cognito_user_pool" "main" {
         Authenticator or Microsoft Authenticator, which gives you a code at every sign-in.</p>
       EOT
       # The pool sends no text messages, but Cognito rejects a template whose text message is
-      # empty, and an empty one is what the provider sends when this is left out.
+      # empty, and an empty one is what OpenTofu's AWS provider sends when this is left out.
       sms_message = "Your PA Compact Data System username is {username} and temporary password is {####}"
     }
   }
