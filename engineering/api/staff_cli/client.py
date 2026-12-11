@@ -16,7 +16,7 @@ _COMMISSION_ROLES = {'compact_admin', 'admin'}
 
 
 class ApiError(Exception):
-    """The API refused a call, or could not be reached. The message is for the operator."""
+    """The API answered a call with an error. The message is for the operator."""
 
 
 class StaffApi:

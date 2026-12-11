@@ -63,22 +63,17 @@ def _reset_staff_authenticator(api: StaffApi, args: argparse.Namespace) -> dict[
 def _build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='python -m staff_cli')
     groups = parser.add_subparsers(dest='group', required=True)
+    _add_staff_commands(
+        groups.add_parser('staff', help='Create, change, and deactivate staff accounts')
+    )
+    _add_user_commands(groups.add_parser('user', help="Act on any staff member's sign-in"))
+    return parser
 
-    staff = groups.add_parser('staff', help='Create, change, and deactivate staff accounts')
+
+def _add_staff_commands(staff: argparse.ArgumentParser) -> None:
     actions = staff.add_subparsers(dest='action', required=True)
-    actions.add_parser(
-        'login', help='Sign in once for the commands that follow, until the sign-in expires'
-    ).set_defaults(handle=_log_in)
-    actions.add_parser('logout', help='Forget the sign-in kept by login').set_defaults(
-        handle=_log_out
-    )
-    create = _add_staff_subcommand(
-        actions, 'create', _create_staff_account, 'Create an account and email an invitation'
-    )
-    create.add_argument('--role', help='state_staff or state_admin; only with --state')
-    create.add_argument('--given-name', required=True)
-    create.add_argument('--family-name', required=True)
-    _add_grant_option(create)
+    _add_sign_in_commands(actions)
+    _add_create_command(actions)
     _add_grant_option(
         _add_staff_subcommand(
             actions, 'permit', _replace_staff_grants, "Replace the account's grants"
@@ -97,14 +92,33 @@ def _build_argument_parser() -> argparse.ArgumentParser:
         'Email a new invitation to someone who has not signed in yet',
     )
 
-    user = groups.add_parser('user', help="Act on any staff member's sign-in")
+
+def _add_sign_in_commands(actions: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    actions.add_parser(
+        'login', help='Sign in once for the commands that follow, until the sign-in expires'
+    ).set_defaults(handle=_log_in)
+    actions.add_parser('logout', help='Forget the sign-in kept by login').set_defaults(
+        handle=_log_out
+    )
+
+
+def _add_create_command(actions: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    create = _add_staff_subcommand(
+        actions, 'create', _create_staff_account, 'Create an account and email an invitation'
+    )
+    create.add_argument('--role', help='state_staff or state_admin; only with --state')
+    create.add_argument('--given-name', required=True)
+    create.add_argument('--family-name', required=True)
+    _add_grant_option(create)
+
+
+def _add_user_commands(user: argparse.ArgumentParser) -> None:
     _add_staff_subcommand(
         user.add_subparsers(dest='action', required=True),
         'reset-mfa',
         _reset_staff_authenticator,
         'Make the person set up a new authenticator app at their next sign-in',
     )
-    return parser
 
 
 def _add_staff_subcommand(
