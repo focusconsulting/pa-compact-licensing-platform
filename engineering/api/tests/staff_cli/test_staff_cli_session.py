@@ -23,7 +23,8 @@ _LOG_IN_FIRST = (
     'You are not signed in, or your sign-in has expired. Run `just staff login` first, '
     'or `just env=<environment> staff login` for a deployed environment.\n'
 )
-# The SHA-256 of the basic-auth header for pacompact:a-site-password, which CloudFront checks for.
+# A hash of a fake password used only in these tests, not a real credential: the SHA-256 of the
+# basic-auth header for pacompact:a-site-password, which is the cookie value CloudFront checks for.
 _SITE_COOKIE_VALUE = 'ce3ad600c2edd40627847b73f6c2c63b3153b432c67eaeace7b37b1c30c18bd8'
 
 
