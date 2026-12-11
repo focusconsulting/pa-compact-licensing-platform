@@ -15,11 +15,11 @@ tickets: [P-01, P-02, P-03, S-01, C-02]
 decisions: [D2, D6, D9, D15]
 open-questions: [Q-02, Q-02b, Q-02c, Q-05, Q-07]
 see-also: [FLOW-01, FLOW-04, FLOW-06, compactconnect-crosswalk §3.6, §4.5]
-atoms: [ATOM-GOV-ML-07, ATOM-GOV-R23-03, ATOM-GOV-R23-07, ATOM-GOV-R23-08, ATOM-GOV-R23-13, ATOM-GOV-R5-03, ATOM-GOV-RFP-05, ATOM-GOV-RFPQA-03]
+atoms: [ATOM-GOV-ML-07, ATOM-GOV-R23-03, ATOM-GOV-R23-07, ATOM-GOV-R23-08, ATOM-GOV-R23-13, ATOM-GOV-R4-03, ATOM-GOV-RFP-05, ATOM-GOV-RFPQA-03]
 signals: [SIGNAL-the-system-does-the-heavy-lifting-for-states, SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance]
 ---
 
-> **Needs review (2026-10-01, SCRUM-39).** This file cites one atom that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-13` is replaced by `ATOM-GOV-R3-04`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`. Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R5-03` is replaced by `ATOM-GOV-R4-03`. The adopted Rule 4.3(d) adds "where applicable" after "shall verify and submit". See the change index. Remove this note when the file is updated.
+> **Needs review (2026-10-01, SCRUM-39).** This file cites one atom that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-13` is replaced by `ATOM-GOV-R3-04`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`. Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R5-03` is replaced by `ATOM-GOV-R4-03`. The adopted Rule 4.3(d) adds "where applicable" after "shall verify and submit". See the change index. Updated 2026-12-11 (SCRUM-241): citations whose lines still match the adopted text now point to the adopted-rule atoms. The others change when this flow is updated. Remove this note when the file is updated.
 
 # FLOW-03 — Payment and remote-state issuance
 
@@ -127,7 +127,7 @@ Atoms are in `product/context/evidence/atoms/`; signals and tensions beside them
 - `ATOM-GOV-R23-03` — the Commission collects and remits fees (why line items are tagged by state)
 - `ATOM-GOV-ML-07` — the 2-year bar guard on the request
 - `ATOM-GOV-R23-13` — 60-day abandonment of an unpaid request
-- `ATOM-GOV-R5-03` — what the remote state "verifies and submits" on issuance (issue date, status, expiration, privilege number); the privilege row is that submission
+- `ATOM-GOV-R4-03` — what the remote state "verifies and submits" on issuance (issue date, status, expiration, privilege number); the privilege row is that submission
 - `ATOM-GOV-RFP-05` — the 72-hour story (operational target, not an SLA)
 - `ATOM-GOV-RFPQA-03` — the Commission selects the payment processor
 - `SIGNAL-the-system-does-the-heavy-lifting-for-states`

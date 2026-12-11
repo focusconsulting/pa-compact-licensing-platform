@@ -15,12 +15,12 @@ tickets: [A-01, A-02, L-06, C-01]
 decisions: [D1, D2, D9]
 open-questions: [Q-16, Q-17]
 see-also: [FLOW-02, FLOW-06, compactconnect-crosswalk §4.7]
-atoms: [ATOM-GOV-ML-03, ATOM-GOV-ML-07, ATOM-GOV-ML-09, ATOM-GOV-ML-11, ATOM-GOV-ML-16, ATOM-GOV-ML-17, ATOM-GOV-R23-15, ATOM-GOV-R5-05, ATOM-GOV-R5-06, ATOM-GOV-R5-09, ATOM-GOV-M0209-02, ATOM-GOV-M0209-03]
+atoms: [ATOM-GOV-ML-03, ATOM-GOV-ML-07, ATOM-GOV-ML-09, ATOM-GOV-ML-11, ATOM-GOV-ML-16, ATOM-GOV-ML-17, ATOM-GOV-R3-06, ATOM-GOV-R5-05, ATOM-GOV-R4-09, ATOM-GOV-R4-13, ATOM-GOV-M0209-02, ATOM-GOV-M0209-03]
 tensions: [TENSION-01-adverse-action-notification-breadth]
 signals: [SIGNAL-disciplinary-data-is-confidential-by-default, SIGNAL-the-sql-is-the-sole-eligibility-authority]
 ---
 
-> **Needs review (2026-10-01, SCRUM-39).** This file cites two atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-15` is replaced by `ATOM-GOV-R3-06`; `ATOM-GOV-R5-05` is replaced by `ATOM-GOV-R4-02`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`. Remove this note when the file is updated.
+> **Needs review (2026-10-01, SCRUM-39).** This file cites two atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-15` is replaced by `ATOM-GOV-R3-06`; `ATOM-GOV-R5-05` is replaced by `ATOM-GOV-R4-02`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`. Updated 2026-12-11 (SCRUM-241): citations whose lines still match the adopted text now point to the adopted-rule atoms. The others change when this flow is updated. Remove this note when the file is updated.
 
 # FLOW-05 — Adverse action on the qualifying license
 
@@ -95,9 +95,9 @@ Atoms are in `product/context/evidence/atoms/`; signals and tensions beside them
 
 - `ATOM-GOV-ML-09`, `ATOM-GOV-ML-11` — QL adverse action removes every privilege until restrictions lift plus two years
 - `ATOM-GOV-ML-07` — the 2-year bar on re-eligibility
-- `ATOM-GOV-R23-15`, `ATOM-GOV-M0209-02` — eligibility withdrawal auto-cancels privileges; remote states have no say
+- `ATOM-GOV-R3-06`, `ATOM-GOV-M0209-02` — eligibility withdrawal auto-cancels privileges; remote states have no say
 - `ATOM-GOV-R5-05` — adverse action report content and windows (the Nov 10 amendment to summary + 5 days was struck at review; cite the minutes directly if needed)
 - `ATOM-GOV-ML-03` — what counts as Significant Investigative Information
-- `ATOM-GOV-ML-17`, `ATOM-GOV-R5-06` — public/not-public designation and the public subset
-- `ATOM-GOV-ML-16`, `ATOM-GOV-R5-09`, `ATOM-GOV-M0209-03` — notification breadth; see `TENSION-01-adverse-action-notification-breadth`
+- `ATOM-GOV-ML-17`, `ATOM-GOV-R4-09` — public/not-public designation and the public subset
+- `ATOM-GOV-ML-16`, `ATOM-GOV-R4-13`, `ATOM-GOV-M0209-03` — notification breadth; see `TENSION-01-adverse-action-notification-breadth`
 - `SIGNAL-disciplinary-data-is-confidential-by-default` (borderline — see the signal for how to strengthen it)

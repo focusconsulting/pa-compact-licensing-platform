@@ -11,11 +11,11 @@ rules-cited: [R3r §3.4, R3r §3.5, R3r §3.6, R3r §3.8, ML §4.B]
 tickets: [F-02, L-03, L-05, L-06, P-01, P-03, A-01, A-02, A-04]
 decisions: [D1, D15]
 see-also: [FLOW-02, FLOW-03, FLOW-05, compactconnect-crosswalk §7]
-atoms: [ATOM-GOV-ML-09, ATOM-GOV-R23-09, ATOM-GOV-R23-11, ATOM-GOV-R23-13, ATOM-GOV-R23-15]
+atoms: [ATOM-GOV-ML-09, ATOM-GOV-R23-09, ATOM-GOV-R23-11, ATOM-GOV-R23-13, ATOM-GOV-R3-06]
 signals: [SIGNAL-privilege-life-is-tied-to-the-qualifying-license]
 ---
 
-> **Needs review (2026-10-01, SCRUM-39).** This file cites two atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-13` is replaced by `ATOM-GOV-R3-04`; `ATOM-GOV-R23-15` is replaced by `ATOM-GOV-R3-06`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`.  Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R23-09` is replaced by `ATOM-GOV-R3-07`. The adopted Rule 3.5(a) adds "or the qualifying license is voluntarily terminated by the PA" and "in accordance with Section 4.A of the model legislation". See the change index. Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R23-11` quotes draft text the adopted rules left out (privileges staying active after the license's expiry date), and has no replacement. See the change index and `TENSION-03`. Remove this note when the file is updated.
+> **Needs review (2026-10-01, SCRUM-39).** This file cites two atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-13` is replaced by `ATOM-GOV-R3-04`; `ATOM-GOV-R23-15` is replaced by `ATOM-GOV-R3-06`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`.  Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R23-09` is replaced by `ATOM-GOV-R3-07`. The adopted Rule 3.5(a) adds "or the qualifying license is voluntarily terminated by the PA" and "in accordance with Section 4.A of the model legislation". See the change index. Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R23-11` quotes draft text the adopted rules left out (privileges staying active after the license's expiry date), and has no replacement. See the change index and `TENSION-03`. Updated 2026-12-11 (SCRUM-241): citations whose lines still match the adopted text now point to the adopted-rule atoms. The others change when this flow is updated. Remove this note when the file is updated.
 
 # FLOW-06 — State machines
 
@@ -96,6 +96,6 @@ SOW §2.1 (redline response v2) has public verification cover active and inactiv
 Atoms are in `product/context/evidence/atoms/`; signals and tensions beside them. Rule section references above resolve to these IDs.
 
 - `ATOM-GOV-R23-13` — `withdrawn` / `abandoned` after 60 days
-- `ATOM-GOV-R23-15` — `eligibility_withdrawn` → privileges cancelled
+- `ATOM-GOV-R3-06` — `eligibility_withdrawn` → privileges cancelled
 - `ATOM-GOV-ML-09`, `ATOM-GOV-R23-09`, `ATOM-GOV-R23-11` — why privilege status is computed from the QL and never stored
 - `SIGNAL-privilege-life-is-tied-to-the-qualifying-license`

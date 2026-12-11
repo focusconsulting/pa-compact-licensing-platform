@@ -16,12 +16,12 @@ tickets: [L-01, L-03, L-04, L-05, L-06]
 decisions: [D2, D9, D15]
 open-questions: [Q-04, Q-07, Q-08]
 see-also: [FLOW-01, FLOW-05, FLOW-06, compactconnect-crosswalk §4.3-§4.4]
-atoms: [ATOM-GOV-ML-05, ATOM-GOV-ML-06, ATOM-GOV-ML-14, ATOM-GOV-R23-01, ATOM-GOV-R23-05, ATOM-GOV-R23-06, ATOM-GOV-R23-13, ATOM-GOV-R23-14, ATOM-GOV-R4-01, ATOM-GOV-R5-01, ATOM-GOV-R5-02, ATOM-GOV-R5-04, ATOM-GOV-R5-08, ATOM-GOV-RFP-02, ATOM-GOV-M0825-01, ATOM-GOV-M0825-02]
+atoms: [ATOM-GOV-ML-05, ATOM-GOV-ML-06, ATOM-GOV-ML-14, ATOM-GOV-R23-01, ATOM-GOV-R3-01, ATOM-GOV-R23-06, ATOM-GOV-R23-13, ATOM-GOV-R23-14, ATOM-GOV-R4-01, ATOM-GOV-R4-05, ATOM-GOV-R5-02, ATOM-GOV-R4-06, ATOM-GOV-R4-12, ATOM-GOV-RFP-02, ATOM-GOV-M0825-01, ATOM-GOV-M0825-04, ATOM-GOV-M0825-03]
 tensions: [TENSION-04-state-upload-versus-multi-party-record]
 signals: [SIGNAL-the-sql-is-the-sole-eligibility-authority, SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance]
 ---
 
-> **Needs review (2026-10-01, SCRUM-39).** This file cites five atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-05` is replaced by `ATOM-GOV-R3-01`; `ATOM-GOV-R23-06` is replaced by `ATOM-GOV-R3-02`; `ATOM-GOV-R23-13` is replaced by `ATOM-GOV-R3-04`; `ATOM-GOV-R23-14` is replaced by `ATOM-GOV-R3-05`; `ATOM-GOV-R5-02` is replaced by `ATOM-GOV-R4-01`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`.  Added 2026-10-02 (SCRUM-39): `ATOM-GOV-M0825-01` is replaced by `ATOM-GOV-M0825-03`, which quotes the full exchange from the same minutes. In it, counsel N. Kalfas says "I do not see how the commission will generate some of this information." The adopted Rule 4.3(c)(14) has the state of qualifying license verify and submit "Any denial of licensure, and the reason(s)". Line 113 of this flow says denials are "Never entered by a state". Added 2026-10-02 (SCRUM-39): `ATOM-GOV-M0825-02` is replaced by `ATOM-GOV-M0825-04`, which adds counsel N. Kalfas's next turn: "allow the state to put in what they have". The adopted rules keep both routes: the state verifies and submits the "Primary residence address of record" (Rule 4.3(c)(6)), and PA changes are kept as history (Rule 4.3(e)(1)). Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R23-01` quotes draft text the adopted rules left out (the tests for picking a state of qualifying license), and has no replacement. See the change index and `TENSION-02`. Added 2026-10-05 (SCRUM-39): the bullet "the 15 fields the SQL 'verifies and submits'" counts the 15 items in the draft rule (draft §5.3(c)). The adopted Rule 4.3(c) has 14: the draft's item (5), "National Provider Identifier Number", was dropped. See `ATOM-GOV-R4-01`. Remove this note when the file is updated.
+> **Needs review (2026-10-01, SCRUM-39).** This file cites five atoms that quoted draft rule text. That text changed when Rules 3 and 4 were adopted on 2026-04-06. `ATOM-GOV-R23-05` is replaced by `ATOM-GOV-R3-01`; `ATOM-GOV-R23-06` is replaced by `ATOM-GOV-R3-02`; `ATOM-GOV-R23-13` is replaced by `ATOM-GOV-R3-04`; `ATOM-GOV-R23-14` is replaced by `ATOM-GOV-R3-05`; `ATOM-GOV-R5-02` is replaced by `ATOM-GOV-R4-01`. The draft and adopted text are side by side in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`.  Added 2026-10-02 (SCRUM-39): `ATOM-GOV-M0825-01` is replaced by `ATOM-GOV-M0825-03`, which quotes the full exchange from the same minutes. In it, counsel N. Kalfas says "I do not see how the commission will generate some of this information." The adopted Rule 4.3(c)(14) has the state of qualifying license verify and submit "Any denial of licensure, and the reason(s)". Line 113 of this flow says denials are "Never entered by a state". Added 2026-10-02 (SCRUM-39): `ATOM-GOV-M0825-02` is replaced by `ATOM-GOV-M0825-04`, which adds counsel N. Kalfas's next turn: "allow the state to put in what they have". The adopted rules keep both routes: the state verifies and submits the "Primary residence address of record" (Rule 4.3(c)(6)), and PA changes are kept as history (Rule 4.3(e)(1)). Added 2026-10-02 (SCRUM-39): `ATOM-GOV-R23-01` quotes draft text the adopted rules left out (the tests for picking a state of qualifying license), and has no replacement. See the change index and `TENSION-02`. Added 2026-10-05 (SCRUM-39): the bullet "the 15 fields the SQL 'verifies and submits'" counts the 15 items in the draft rule (draft §5.3(c)). The adopted Rule 4.3(c) has 14: the draft's item (5), "National Provider Identifier Number", was dropped. See `ATOM-GOV-R4-01`. Updated 2026-12-11 (SCRUM-241): citations whose lines still match the adopted text now point to the adopted-rule atoms. The others change when this flow is updated. Remove this note when the file is updated.
 
 # FLOW-02 — SQL eligibility verification
 
@@ -111,7 +111,7 @@ sequenceDiagram
 The PA enters their uniform data set (Rule 4 §4.3(c)(1)–(10)) in five groups, each stamped with who verified it and when: identity (legal and other names, sex, date of birth, SSN), residence, contact (phone and correspondence email), education, and NCCPA certification. The [data model](../../../engineering/docs/data-model.md#field-groups) lists each group's fields.
 
 - **Only the SQL stamps.** It stamps every group at once when it records the license as verified on this screen, as the application's SQL. That confirmation is its "verify and submit" of these fields.
-- **A PA edit keeps the stamp.** The edit is recorded in history and emits `practitioner.profile_changed`, and it reaches every state with a relationship to the PA (`ATOM-GOV-M0825-02`, U-03). Whether a field changed since it was verified is read from history, not stored. The SQL follows up if concerned; a re-verification flag is deferred (§5.1).
+- **A PA edit keeps the stamp.** The edit is recorded in history and emits `practitioner.profile_changed`, and it reaches every state with a relationship to the PA (`ATOM-GOV-M0825-04`, U-03). Whether a field changed since it was verified is read from history, not stored. The SQL follows up if concerned; a re-verification flag is deferred (§5.1).
 - **NPI and the NCCPA lookup are never stamped.** NPI is not in the adopted data set (`ATOM-GOV-R4-01`) and stays optional. The NCCPA lookup result (SCRUM-153) sits beside the certification group with its own source and fetch time, and never overwrites what the PA entered.
 - **Change logs come from history.** The address and email change logs (Rule 4 §4.3(e)(1)–(2)) are the residence and correspondence-email changes in the PA's history, dated when they were made.
 
@@ -136,17 +136,17 @@ Atoms are in `product/context/evidence/atoms/`; signals and tensions beside them
 
 - `ATOM-GOV-R23-06` — the four SQL duties, ending in a notice "through the data system"
 - `ATOM-GOV-R23-01` — the SQL designation bases the SQL confirms
-- `ATOM-GOV-R23-05` — what the PA submits (sworn statement, CBC via the SQL process, fees)
+- `ATOM-GOV-R3-01` — what the PA submits (sworn statement, CBC via the SQL process, fees)
 - `ATOM-GOV-ML-05`, `ATOM-GOV-ML-06` — NCCPA certification and no-conviction eligibility criteria
-- `ATOM-GOV-R5-01` — CBC results never enter the system
+- `ATOM-GOV-R4-05` — CBC results never enter the system
 - `ATOM-GOV-R5-02` — the 15 fields the SQL "verifies and submits"; this screen is where that happens
 - `ATOM-GOV-ML-14` — denial reasons exclude criminal history record information
 - `ATOM-GOV-R23-13` — 60-day abandonment
 - `ATOM-GOV-R23-14` — denial appeal lies with the SQL (confirm the 30-day window before using it in copy)
-- `ATOM-GOV-R5-04` — attestations, documents, and PA-provided changes are part of the retained record
-- `ATOM-GOV-R5-08` — state access scoped to PAs with a QL or privilege in that state
-- `ATOM-GOV-M0825-01` — state-submitted data versus Commission-maintained data (denials, ineligibility periods)
-- `ATOM-GOV-M0825-02` — the PA updates the address in the system, it propagates to states, the SQL follows up if concerned
+- `ATOM-GOV-R4-06` — attestations, documents, and PA-provided changes are part of the retained record
+- `ATOM-GOV-R4-12` — state access scoped to PAs with a QL or privilege in that state
+- `ATOM-GOV-M0825-03` — state-submitted data versus Commission-maintained data (denials, ineligibility periods)
+- `ATOM-GOV-M0825-04` — the PA updates the address in the system, it propagates to states, the SQL follows up if concerned
 - `ATOM-GOV-RFP-02` — the state-admin priority story
 - `SIGNAL-the-sql-is-the-sole-eligibility-authority`
 - `SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance`

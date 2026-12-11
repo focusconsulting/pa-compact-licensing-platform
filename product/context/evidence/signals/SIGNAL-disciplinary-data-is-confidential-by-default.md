@@ -17,10 +17,10 @@ The uniform data set is confidential except for a PA's name and the states where
 ## Supporting atoms
 
 - `ATOM-GOV-ML-17` — statute: contributing states may designate information not shareable with the public; it is still reported to the Commission
-- `ATOM-GOV-R5-06` — rule: uniform data sets are confidential except names and states of QL/privilege
-- `ATOM-GOV-R5-08` — rule: a state's access is limited to PAs holding a QL or privilege in that state
+- `ATOM-GOV-R4-09` — rule: uniform data sets are confidential except names and states of QL/privilege
+- `ATOM-GOV-R4-12` — rule: a state's access is limited to PAs holding a QL or privilege in that state
 
-Distinct sources: 2 (ML, R5) → **borderline** under signal-strength-check. Three further atoms were proposed and struck at review (`ML-15` SII available only to participating states; `R5-07` sealed and no redisclosure; `RFP-04` priority story on protecting confidential information). Approving any one of them would make this STRONG with 3 sources.
+Distinct sources: 2 (ML, R4) → **borderline** under signal-strength-check. Three further atoms were proposed and struck at review (`ML-15` SII available only to participating states; `R5-07` sealed and no redisclosure; `RFP-04` priority story on protecting confidential information). Approving any one of them would make this STRONG with 3 sources.
 
 ## Implications for the build
 

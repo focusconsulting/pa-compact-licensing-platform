@@ -12,12 +12,12 @@ rules-cited: [R5 §5.3(e), R5 §5.6(b), ML §8.C]
 tickets: [F-04, F-05, F-11, F-13, U-03, L-03, L-05, L-06, P-02, P-03, A-01, A-02, A-04]
 decisions: [D2, D7, D8, D15]
 see-also: [FLOW-01, FLOW-02, FLOW-03, FLOW-04, FLOW-05, compactconnect-crosswalk §3.7]
-atoms: [ATOM-GOV-ML-16, ATOM-GOV-R5-04, ATOM-GOV-R5-09, ATOM-GOV-R23-10, ATOM-GOV-M0209-03, ATOM-GOV-M0825-02]
+atoms: [ATOM-GOV-ML-16, ATOM-GOV-R4-06, ATOM-GOV-R4-13, ATOM-GOV-R23-10, ATOM-GOV-M0209-03, ATOM-GOV-M0825-02, ATOM-GOV-M0825-04]
 tensions: [TENSION-01-adverse-action-notification-breadth]
 signals: [SIGNAL-the-system-does-the-heavy-lifting-for-states, SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance]
 ---
 
-> **Needs review (2026-10-02, SCRUM-39).** This file cites one atom that quoted only part of an exchange in the Commission minutes. `ATOM-GOV-M0825-02` is replaced by `ATOM-GOV-M0825-04`, which adds counsel N. Kalfas's next turn: "allow the state to put in what they have". The adopted rules keep both routes: the state verifies and submits the "Primary residence address of record" (Rule 4.3(c)(6)), and PA changes are kept as history (Rule 4.3(e)(1)). The details are in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`. Remove this note when the file is updated.
+> **Needs review (2026-10-02, SCRUM-39).** This file cites one atom that quoted only part of an exchange in the Commission minutes. `ATOM-GOV-M0825-02` is replaced by `ATOM-GOV-M0825-04`, which adds counsel N. Kalfas's next turn: "allow the state to put in what they have". The adopted rules keep both routes: the state verifies and submits the "Primary residence address of record" (Rule 4.3(c)(6)), and PA changes are kept as history (Rule 4.3(e)(1)). The details are in `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`. Updated 2026-12-11 (SCRUM-241): citations whose lines still match the adopted text now point to the adopted-rule atoms. The others change when this flow is updated. Remove this note when the file is updated.
 
 # FLOW-07 — Domain event catalogue
 
@@ -74,9 +74,9 @@ Listed so the names are reserved and the producers know where they plug in. Two 
 
 Atoms are in `product/context/evidence/atoms/`; signals and tensions beside them. Rule section references above resolve to these IDs.
 
-- `ATOM-GOV-R5-09`, `ATOM-GOV-ML-16`, `ATOM-GOV-M0209-03` — recipients of `adverse_action.reported` (see `TENSION-01`)
+- `ATOM-GOV-R4-13`, `ATOM-GOV-ML-16`, `ATOM-GOV-M0209-03` — recipients of `adverse_action.reported` (see `TENSION-01`)
 - `ATOM-GOV-R23-10` — `privilege.expiring` at 60 days is the rule minimum
-- `ATOM-GOV-R5-04` — why history rows are consumers of every change
-- `ATOM-GOV-M0825-02` — why `practitioner.profile_changed` propagates to states rather than waiting for the SQL
+- `ATOM-GOV-R4-06` — why history rows are consumers of every change
+- `ATOM-GOV-M0825-04` — why `practitioner.profile_changed` propagates to states rather than waiting for the SQL
 - `SIGNAL-the-system-does-the-heavy-lifting-for-states`
 - `SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance`
