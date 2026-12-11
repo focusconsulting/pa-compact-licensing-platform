@@ -14,7 +14,7 @@ Use USWDS components from the PA Compact Parts Library, which match `@trussworks
 
 - Page frame: Header, Footer and identifier. Every screen sits inside them.
 - Navigation: Breadcrumb, Collection (a list of linked tasks), Step indicator.
-- Content: Alert, Card, Summary box, Process list, Table, Tag, Icon.
+- Content: Alert, Card, Summary box, Process list, Table, Tag, Icon, Accordion.
 - Forms: Label, Text input, Text area, Select, Checkbox, Radio, Memorable date, File input, Button, Button group.
 - Overlays: Modal, only to confirm an action that can't be undone.
 
