@@ -1,4 +1,4 @@
-"""Participation applications: the PA's draft, attestations, submit, and withdraw, and the state's withdrawal of an incomplete one.
+"""A PA's participation applications: the wizard's draft, attestations, submit, and withdraw.
 
 A draft is the PA's working copy. History starts when the PA's state of qualifying license (SQL)
 receives the application: submit and resubmit each record the whole application as sent.
@@ -17,7 +17,7 @@ from sqlmodel import col, select
 
 from licensing_api.consts import StateCode
 from licensing_api.context import ChangeContext, change_context
-from licensing_api.days import compact_today, reference_time_zone
+from licensing_api.days import reference_time_zone
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode
 from licensing_api.information_request import requested_at, resubmit_by
@@ -45,10 +45,8 @@ from licensing_api.repo.state import State
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.document import DocumentOut
-from licensing_api.routes.document import StateCode as StateCodePath
 
 me = APIRouter(prefix='/applications')
-states = APIRouter(prefix='/applications')
 
 ApplicationId = Annotated[UUID, Path(description="The application's ID")]
 
@@ -407,76 +405,6 @@ async def withdraw_my_application(
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
     return Data(data=await _out(session, application))
-
-
-@states.post(
-    '/{application_id}/withdraw',
-    name='Withdraw an incomplete application',
-    description=(
-        'Withdraws an application that is incomplete: the state asked for information and did not '
-        'have it by the last day to resubmit, 60 days after it received the application '
-        '(Rule 3 §3.7(a)(1)). With no request open: `409 INVALID_TRANSITION`. Before that last day '
-        'has passed: `409 NOT_YET_INCOMPLETE`.'
-    ),
-)
-async def withdraw_incomplete_application(
-    state_code: StateCodePath,
-    application_id: ApplicationId,
-    _caller: Annotated[User, require(Permission.WRITE, state_param='state_code')],
-    ctx: Annotated[ChangeContext, Depends(change_context)],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-) -> Data[ApplicationOut]:
-    """Only the state of qualifying license the application was sent to may withdraw it."""
-    application = await _find_sent_to_state(session, state_code, application_id)
-    await _require_request_unanswered_past_last_day(session, application)
-    await move(
-        session,
-        ctx,
-        application,
-        ApplicationStatus.WITHDRAWN,
-        EventType.APPLICATION_WITHDRAWN,
-        withdrawn_at=utc_now(),
-    )
-    await session.commit()
-    return Data(data=await _out(session, application))
-
-
-async def _find_sent_to_state(
-    session: AsyncSession, state_code: str, application_id: UUID
-) -> ParticipationApplication:
-    """The application ``application_id`` if it was sent to ``state_code``, locked for update; else a 404."""
-    statement = (
-        select(ParticipationApplication)
-        .where(
-            col(ParticipationApplication.public_id) == application_id,
-            col(ParticipationApplication.sql_state_code) == state_code.upper(),
-        )
-        .with_for_update()
-    )
-    application = (await session.scalars(statement)).one_or_none()
-    if application is None:
-        raise AppError(404, ErrorCode.NotFound, ['No such application'])
-    return application
-
-
-async def _require_request_unanswered_past_last_day(
-    session: AsyncSession, application: ParticipationApplication
-) -> None:
-    """Raise a 409 unless the state's request for information is open and the PA's last day to resubmit has passed."""
-    if application.status != ApplicationStatus.INFO_REQUESTED:
-        raise AppError(
-            409,
-            ErrorCode.InvalidTransition,
-            [f'An application that is {application.status} has no request for information open'],
-        )
-    opened_at: datetime = application.opened_at  # type: ignore[assignment]  # the database requires it once sent
-    last_day = resubmit_by(opened_at, await reference_time_zone(session))
-    if await compact_today(session) <= last_day:
-        raise AppError(
-            409,
-            ErrorCode.NotYetIncomplete,
-            [f'The PA has until {last_day.isoformat()} to resubmit'],
-        )
 
 
 def _id(application: ParticipationApplication) -> int:

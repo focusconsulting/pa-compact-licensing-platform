@@ -19,8 +19,6 @@ class ErrorCode(StrEnum):
     AlreadyEligible = 'ALREADY_ELIGIBLE'
     VerifiedByState = 'VERIFIED_BY_STATE'
     InvalidTransition = 'INVALID_TRANSITION'
-    # The state tried to withdraw an application before the PA's last day to resubmit had passed.
-    NotYetIncomplete = 'NOT_YET_INCOMPLETE'
     StateNotLive = 'STATE_NOT_LIVE'
     AttestationsOutOfDate = 'ATTESTATIONS_OUT_OF_DATE'
     ValidationError = 'VALIDATION_ERROR'

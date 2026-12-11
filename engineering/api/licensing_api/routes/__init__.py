@@ -29,7 +29,7 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     # Anyone, signed in or not: verification and published configuration.
     '/public': [catalogue.router, public_verification.router],
     # One state's staff, acting in the state named by the path.
-    '/states/{state_code}': [document.states, application.states],
+    '/states/{state_code}': [document.states],
     # Commission staff, across every state.
     '/commission': [audit.router, document.commission],
     # The system operator.

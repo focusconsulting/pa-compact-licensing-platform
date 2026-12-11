@@ -84,8 +84,8 @@ class EventKind(StrEnum):
     RESUBMITTED = 'resubmitted'
     INFO_REQUESTED = 'info_requested'
     WITHDRAWN_BY_PA = 'withdrawn_by_pa'
-    # Withdrawn by the state's staff, which may withdraw only an incomplete application: one
-    # whose request for information went unanswered past its last day (Rule 3 §3.7(a)(1)).
+    # Withdrawn by the state's staff. A state may withdraw an incomplete application: one whose
+    # request for information went unanswered past its last day (Rule 3 §3.7(a)(1)).
     WITHDRAWN_BY_STATE = 'withdrawn_by_state'
     # Withdrawn by anyone else, such as a system operator.
     WITHDRAWN = 'withdrawn'

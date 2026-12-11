@@ -456,26 +456,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/states/{state_code}/applications/{application_id}/withdraw": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Withdraw An Incomplete Application
-     * @description Withdraws an application that is incomplete: the state asked for information and did not have it by the last day to resubmit, 60 days after it received the application (Rule 3 §3.7(a)(1)). With no request open: `409 INVALID_TRANSITION`. Before that last day has passed: `409 NOT_YET_INCOMPLETE`.
-     */
-    post: operations["Withdraw_an_incomplete_application_api_states__state_code__applications__application_id__withdraw_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/states/{state_code}/documents": {
     parameters: {
       query?: never;
@@ -1116,7 +1096,6 @@ export interface components {
       | "ALREADY_ELIGIBLE"
       | "VERIFIED_BY_STATE"
       | "INVALID_TRANSITION"
-      | "NOT_YET_INCOMPLETE"
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"
       | "VALIDATION_ERROR"
@@ -2462,40 +2441,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_list_StateOut__"];
-        };
-      };
-      /** @description Unprocessable Content */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  Withdraw_an_incomplete_application_api_states__state_code__applications__application_id__withdraw_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Two-letter state code */
-        state_code: string;
-        /** @description The application's ID */
-        application_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Data_ApplicationOut_"];
         };
       };
       /** @description Unprocessable Content */

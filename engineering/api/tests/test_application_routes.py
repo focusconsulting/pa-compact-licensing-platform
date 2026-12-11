@@ -1,6 +1,6 @@
-"""Application routes: the PA's draft, save, attestations, submit, resubmit, and withdraw, and the state's withdrawal of an incomplete application."""
+"""A PA's application routes: draft, save, attestations, submit, resubmit, withdraw."""
 
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -8,7 +8,6 @@ from sqlalchemy import update
 from sqlmodel import col, select
 
 from licensing_api.context import ChangeContext
-from licensing_api.days import add_days, compact_today, reference_time_zone
 from licensing_api.repo.application_transition import move
 from licensing_api.repo.attestation import Attestation, ParticipationApplicationAttestation
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
@@ -769,134 +768,3 @@ def test_the_license_expiry_is_a_date(client, auth_header, pa):
     )
 
     assert response.status_code == 422
-
-
-def _state_withdraw_endpoint(state_code: str, application_id: str) -> str:
-    return f'/api/states/{state_code}/applications/{application_id}/withdraw'
-
-
-def _make_state_staff(client, session, state_code='KS', grants=('write',)) -> User:
-    return _db(
-        client,
-        lambda: make_user(
-            session,
-            role='state_staff',
-            state_code=state_code,
-            permissions={state_code: list(grants)},
-        ),
-    )
-
-
-async def _today_in_the_compact(session) -> str:
-    """Today in the compact's time zone, which is the last day to resubmit an application sent 60 days ago."""
-    return (await compact_today(session)).isoformat()
-
-
-def _application_sent_days_ago(client, session, practitioner, days, status='info_requested') -> str:
-    """An application in ``status`` that Kansas received ``days`` days ago, in the compact's calendar."""
-
-    async def _make():
-        sent_on = add_days(await compact_today(session), -days)
-        opened_at = datetime.combine(sent_on, time(12), tzinfo=await reference_time_zone(session))
-        application = await make_application(
-            session,
-            practitioner,
-            status=status,
-            opened_at=opened_at,
-            request_note='Upload your NCCPA certificate.' if status == 'info_requested' else None,
-        )
-        return str(application.public_id)
-
-    return _db(client, _make)
-
-
-def test_the_state_withdrawing_an_application_whose_request_went_unanswered_past_its_last_day_succeeds(
-    client, auth_header, route_db_session, pa
-):
-    _, practitioner = pa
-    staff = _make_state_staff(client, route_db_session)
-    application_id = _application_sent_days_ago(client, route_db_session, practitioner, 61)
-
-    response = client.post(
-        _state_withdraw_endpoint('KS', application_id), headers=auth_header(staff.email)
-    )
-
-    assert response.status_code == 200, response.json()
-    assert response.json()['data']['status'] == 'withdrawn'
-    assert _events(client, route_db_session, application_id) == [EventType.APPLICATION_WITHDRAWN]
-    last = _histories(client, route_db_session, application_id)[-1]
-    assert (last.updated['status'], last.changed_by) == ('withdrawn', staff.id)
-
-
-def test_the_state_withdrawing_on_the_pa_s_last_day_to_resubmit_returns_409(
-    client, auth_header, route_db_session, pa
-):
-    _, practitioner = pa
-    staff = _make_state_staff(client, route_db_session)
-    application_id = _application_sent_days_ago(client, route_db_session, practitioner, 60)
-
-    response = client.post(
-        _state_withdraw_endpoint('KS', application_id), headers=auth_header(staff.email)
-    )
-
-    last_day = _db(client, lambda: _today_in_the_compact(route_db_session))
-    assert (response.status_code, response.json()) == (
-        409,
-        {'code': 'NOT_YET_INCOMPLETE', 'details': [f'The PA has until {last_day} to resubmit']},
-    )
-
-
-def test_the_state_withdrawing_an_application_with_no_request_open_returns_409(
-    client, auth_header, route_db_session, pa
-):
-    _, practitioner = pa
-    staff = _make_state_staff(client, route_db_session)
-    application_id = _application_sent_days_ago(
-        client, route_db_session, practitioner, 61, status='submitted'
-    )
-
-    response = client.post(
-        _state_withdraw_endpoint('KS', application_id), headers=auth_header(staff.email)
-    )
-
-    assert (response.status_code, response.json()) == (
-        409,
-        {
-            'code': 'INVALID_TRANSITION',
-            'details': ['An application that is submitted has no request for information open'],
-        },
-    )
-
-
-def test_a_state_withdrawing_an_application_sent_to_another_state_returns_404(
-    client, auth_header, route_db_session, pa
-):
-    _, practitioner = pa
-    staff = _make_state_staff(client, route_db_session, state_code='OK')
-    application_id = _application_sent_days_ago(client, route_db_session, practitioner, 61)
-
-    response = client.post(
-        _state_withdraw_endpoint('OK', application_id), headers=auth_header(staff.email)
-    )
-
-    assert (response.status_code, response.json()) == (
-        404,
-        {'code': 'NOT_FOUND', 'details': ['No such application']},
-    )
-
-
-def test_state_staff_without_write_withdrawing_an_application_returns_403(
-    client, auth_header, route_db_session, pa
-):
-    _, practitioner = pa
-    staff = _make_state_staff(client, route_db_session, grants=('read_private',))
-    application_id = _application_sent_days_ago(client, route_db_session, practitioner, 61)
-
-    response = client.post(
-        _state_withdraw_endpoint('KS', application_id), headers=auth_header(staff.email)
-    )
-
-    assert (response.status_code, response.json()) == (
-        403,
-        {'code': 'FORBIDDEN', 'details': ['You need the write permission']},
-    )

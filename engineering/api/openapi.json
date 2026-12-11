@@ -1308,7 +1308,6 @@
           "ALREADY_ELIGIBLE",
           "VERIFIED_BY_STATE",
           "INVALID_TRANSITION",
-          "NOT_YET_INCOMPLETE",
           "STATE_NOT_LIVE",
           "ATTESTATIONS_OUT_OF_DATE",
           "VALIDATION_ERROR",
@@ -3758,69 +3757,6 @@
         "summary": "List States",
         "tags": [
           "public"
-        ]
-      }
-    },
-    "/api/states/{state_code}/applications/{application_id}/withdraw": {
-      "post": {
-        "description": "Withdraws an application that is incomplete: the state asked for information and did not have it by the last day to resubmit, 60 days after it received the application (Rule 3 \u00a73.7(a)(1)). With no request open: `409 INVALID_TRANSITION`. Before that last day has passed: `409 NOT_YET_INCOMPLETE`.",
-        "operationId": "Withdraw_an_incomplete_application_api_states__state_code__applications__application_id__withdraw_post",
-        "parameters": [
-          {
-            "description": "Two-letter state code",
-            "in": "path",
-            "name": "state_code",
-            "required": true,
-            "schema": {
-              "description": "Two-letter state code",
-              "pattern": "^[A-Za-z]{2}$",
-              "title": "State Code",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The application's ID",
-            "in": "path",
-            "name": "application_id",
-            "required": true,
-            "schema": {
-              "description": "The application's ID",
-              "format": "uuid",
-              "title": "Application Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Data_ApplicationOut_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Withdraw An Incomplete Application",
-        "tags": [
-          "states"
         ]
       }
     },
