@@ -5,12 +5,12 @@ import { AuthProvider } from "src/contexts/AuthContext";
 import I18nProvider from "src/components/I18nProvider";
 import AppShell from "src/components/AppShell";
 import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
+import shell from "src/i18n/en/shell.json";
 
+// Layouts read their page titles straight from the translation files. A title is written into
+// the page when the site is built, where the `useTranslation` hook cannot run.
 export const metadata: Metadata = {
-  title: {
-    default: "PA Compact Data System",
-    template: "%s | PA Compact Data System",
-  },
+  title: shell.pageTitle,
   icons: [`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/img/favicon.png`],
 };
 
