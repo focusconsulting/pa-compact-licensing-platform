@@ -3,6 +3,14 @@ output "cloudfront_domain_name" {
   value       = aws_cloudfront_distribution.frontend_distribution.domain_name
 }
 
+# Calls to the API must use this address, not the CloudFront domain above: CloudFront passes the
+# address on to the load balancer, whose certificate covers only this one, so it cannot connect
+# for a call to the CloudFront domain and answers 502.
+output "site_url" {
+  description = "The address of the site and its API"
+  value       = "https://${var.dns_name}"
+}
+
 output "cloudfront_distribution_id" {
   description = "CloudFront distribution ID — used for cache invalidation in the client deploy workflow (CLOUDFRONT_DISTRIBUTION_ID GitHub variable)"
   value       = aws_cloudfront_distribution.frontend_distribution.id

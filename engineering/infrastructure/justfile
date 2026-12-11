@@ -63,7 +63,7 @@ cognito-env env:
     # the API requires TOTP, as it does deployed. The staff tool (`just env=<env> staff ...`) also
     # signs in with SRP and calls the environment's own API.
     echo "export COGNITO_ENDPOINT_URL='' COGNITO_REGION='{{ region }}' COGNITO_USER_POOL_ID='$pool' COGNITO_CLIENT_ID='$client' COGNITO_REQUIRE_MFA='true'"
-    echo "export COGNITO_AUTH_FLOW='USER_SRP_AUTH' API_BASE_URL='https://$(out cloudfront_domain_name)'"
+    echo "export COGNITO_AUTH_FLOW='USER_SRP_AUTH' API_BASE_URL='$(out site_url)'"
     echo "export NEXT_PUBLIC_COGNITO_ENDPOINT_URL='' NEXT_PUBLIC_COGNITO_AUTH_FLOW='' NEXT_PUBLIC_COGNITO_REGION='{{ region }}' NEXT_PUBLIC_COGNITO_USER_POOL_ID='$pool' NEXT_PUBLIC_COGNITO_CLIENT_ID='$client'"
     # Where the environment has a site password, CloudFront refuses API calls without it, so the
     # staff tool is given it too. An environment without one has no such secret.
