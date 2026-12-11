@@ -514,6 +514,9 @@ erDiagram
         text state_code FK
         text purpose
         text email
+        text name
+        text phone
+        timestamptz retired_at
         timestamptz created_at
         bigint created_by FK
         timestamptz updated_at
@@ -535,7 +538,10 @@ erDiagram
         boolean is_member
         date member_effective_on
         boolean is_live
+        boolean accepts_sql_applications
+        text sql_applications_note
         text practice_requirements_url
+        bigint practice_requirements_document_id FK
         text jurisprudence_requirement
         text supervision_agreement_requirement
         text prescriptive_authority_requirement
@@ -576,6 +582,7 @@ erDiagram
     documents |o--o{ adverse_actions : "order_document_id"
     documents ||--o{ documents_history : "entity_id"
     documents |o--o{ sii_reports : "public_complaint_document_id"
+    documents |o--o{ states : "practice_requirements_document_id"
     domain_events ||--o{ domain_event_deliveries : "event_id"
     fees ||--o{ fees_history : "entity_id"
     participation_applications ||--o{ participation_application_attestations : "participation_application_id"

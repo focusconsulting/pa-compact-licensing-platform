@@ -645,7 +645,7 @@ export interface paths {
     };
     /**
      * List States
-     * @description Every US jurisdiction, by name, with its membership and whether it is live.
+     * @description Every US jurisdiction, by name, with its membership, whether it is live, whether it accepts applications to join, and its practice requirements link.
      */
     get: operations["List_states_api_public_states_get"];
     put?: never;
@@ -1925,15 +1925,22 @@ export interface components {
     };
     /**
      * StateOut
-     * @description A state, and whether it takes applications: only a live member does.
+     * @description A state and what PAs can do there.
+     *
+     *     PAs can request a privilege in a live member state, and join the compact with a license from
+     *     one that also accepts applications to join (a state of qualifying license).
      * @example {
+     *       "accepts_sql_applications": true,
      *       "code": "KS",
      *       "is_live": true,
      *       "is_member": true,
-     *       "name": "Kansas"
+     *       "name": "Kansas",
+     *       "practice_requirements_url": "https://ks.example/pa-practice"
      *     }
      */
     StateOut: {
+      /** Accepts Sql Applications */
+      accepts_sql_applications: boolean;
       /** Code */
       code: string;
       /** Is Live */
@@ -1942,6 +1949,8 @@ export interface components {
       is_member: boolean;
       /** Name */
       name: string;
+      /** Practice Requirements Url */
+      practice_requirements_url: string | null;
     };
     /**
      * StateRef

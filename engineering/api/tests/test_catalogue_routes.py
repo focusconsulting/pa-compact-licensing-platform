@@ -82,7 +82,14 @@ def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member
 ):
     async def _make_kansas_a_live_member() -> None:
         await route_db_session.execute(
-            update(State).where(col(State.code) == 'KS').values(is_member=True, is_live=True)
+            update(State)
+            .where(col(State.code) == 'KS')
+            .values(
+                is_member=True,
+                is_live=True,
+                accepts_sql_applications=True,
+                practice_requirements_url='https://ks.example/pa-practice',
+            )
         )
 
     client.portal.call(_make_kansas_a_live_member)
@@ -97,6 +104,8 @@ def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member
         'name': 'Kansas',
         'is_member': True,
         'is_live': True,
+        'accepts_sql_applications': True,
+        'practice_requirements_url': 'https://ks.example/pa-practice',
     }
     # The 50 states, the District of Columbia, and five territories.
     assert len(states_by_code) == 56
