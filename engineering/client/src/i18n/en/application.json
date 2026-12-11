@@ -107,6 +107,7 @@
       "info_requested": "{{state}} asked you for more information.",
       "withdrawn_by_pa": "You withdrew your application from {{state}}.",
       "withdrawn_by_state": "{{state}} withdrew your application as incomplete after 60 days.",
+      "withdrawn": "Your application to {{state}} was withdrawn.",
       "eligible": "{{state}} confirmed you're eligible.",
       "denied": "{{state}} decided you're not eligible.",
       "eligibility_withdrawn": "{{state}} withdrew your eligibility.",

@@ -189,6 +189,61 @@ describe("the PA dashboard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says only that an application was withdrawn when neither the PA nor the state withdrew it", async () => {
+    answers(
+      dashboard({
+        applications: [
+          summary({
+            status: "withdrawn",
+            withdrawn_at: "2026-10-16T15:00:00Z",
+            timeline: [
+              {
+                kind: "applied",
+                status: "submitted",
+                at: "2026-10-14T15:00:00Z",
+              },
+              {
+                kind: "withdrawn",
+                status: "withdrawn",
+                at: "2026-10-16T15:00:00Z",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    render(<PaDashboard />);
+
+    expect(
+      await screen.findByText("Your application to Kansas was withdrawn."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/as incomplete/)).not.toBeInTheDocument();
+  });
+
+  it("leaves out the state's request when the timeline has none, even with a last day to resubmit", async () => {
+    answers(
+      dashboard({
+        applications: [
+          summary({
+            status: "withdrawn",
+            withdrawn_at: "2026-12-14T15:00:00Z",
+            resubmit_by: "2026-12-13",
+          }),
+        ],
+      }),
+    );
+    render(<PaDashboard />);
+
+    expect(
+      await screen.findByText(
+        "To apply for PA Compact eligibility again, submit a new application.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/asked you for more information on/),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows a decision of not eligible, with how to appeal", async () => {
     answers(
       dashboard({

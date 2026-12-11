@@ -109,15 +109,15 @@ function InfoRequested({ application, state }: ApplicationProps) {
   );
 }
 
-/** Why the application was withdrawn, and how to apply again. The API gives `resubmit_by` only when the state withdrew one it had asked about. */
+/** Why the application was withdrawn, and how to apply again. The API gives `resubmit_by` only when the state withdrew one whose request for information went unanswered. */
 function Withdrawn({ application, state }: ApplicationProps) {
   const { t } = useTranslation("application");
   const asked = application.timeline.findLast(
     (step) => step.kind === "info_requested",
-  ) as Step;
+  );
   return (
     <ul className="usa-list">
-      {application.resubmit_by && (
+      {application.resubmit_by && asked && (
         <>
           <li>
             {t("dashboard.withdrawnAsked", {
