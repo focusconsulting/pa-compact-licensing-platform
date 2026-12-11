@@ -1,6 +1,6 @@
-"""History tables: one append-only row per change to an entity (ADR-0005, ADR-0008).
+"""History tables: each change to a record adds one row to that record's history table (ADR-0005, ADR-0008).
 
-A row is never changed or deleted, except that an expungement may redact values in it.
+A history row is never changed or deleted, except that expunging a record may blank values in it.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, SQLModel
 
 from licensing_api.repo.adverse_action import AdverseAction
-from licensing_api.repo.base import TimestampTZ, entity_ref, utc_now
+from licensing_api.repo.base import TimestampTZ, get_entity_ref, utc_now
 from licensing_api.repo.document import Document
 from licensing_api.repo.fee import Fee
 from licensing_api.repo.participation_application import ParticipationApplication
@@ -31,9 +31,12 @@ if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
     from licensing_api.context import ChangeContext
 
-# The keys and audit columns, which a snapshot leaves out: the history row has its own
-# entity key, time, and user.
-_UNTRACKED = frozenset({'id', 'public_id', 'created_at', 'created_by', 'updated_at', 'updated_by'})
+# The fields a snapshot leaves out: a record's keys, and the columns that say who created and
+# updated it and when. The history row has its own columns for the record's key, the time,
+# and the user.
+_UNTRACKED_FIELDS = frozenset(
+    {'id', 'public_id', 'created_at', 'created_by', 'updated_at', 'updated_by'}
+)
 
 
 class HistoryRecord(SQLModel):
@@ -50,6 +53,11 @@ class HistoryRecord(SQLModel):
     previous: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
     updated: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
     removed: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
+
+    @property
+    def took_effect_at(self) -> datetime:
+        """When the change took effect: ``effective_at``, or when it was recorded if that is unset."""
+        return self.effective_at or self.changed_at
 
 
 class PractitionerHistory(HistoryRecord, table=True):
@@ -176,12 +184,15 @@ _HISTORY_TABLES: Mapping[type[SQLModel], type[HistoryRecord]] = {
 }
 
 
-def snapshot(entity: SQLModel) -> dict[str, Any]:
-    """The entity's tracked fields as JSON values. Take it before changing the entity and pass it to ``write``."""
-    return entity.model_dump(mode='json', exclude=set(_UNTRACKED))
+def snapshot_entity(entity: SQLModel) -> dict[str, Any]:
+    """Return a copy of the entity's fields, as JSON values, leaving out its keys and its created and updated columns.
+
+    Take a snapshot before changing the entity and pass it to ``write_history`` as ``before``.
+    """
+    return entity.model_dump(mode='json', exclude=set(_UNTRACKED_FIELDS))
 
 
-async def write(
+async def write_history(
     session: AsyncSession,
     ctx: ChangeContext,
     entity: SQLModel,
@@ -191,16 +202,17 @@ async def write(
 ) -> HistoryRecord | None:
     """Record one change to ``entity`` in its history table, in the caller's transaction.
 
-    ``before`` is ``snapshot(entity)`` from before the change, or None for a new row.
-    The row holds the whole ``before`` as ``previous``, the fields that changed to a
-    value as ``updated``, and the fields that changed to null, with their old values,
-    as ``removed``. Writes nothing and returns None when no tracked field changed.
+    ``before`` is ``snapshot_entity(entity)`` from before the change, or None for a new row.
+    ``effective_at`` is when the change took effect, if that differs from now. The history
+    row holds the whole ``before`` as ``previous``, the fields that changed to a value as
+    ``updated``, and the fields that changed to null, with their old values, as ``removed``.
+    Returns the history row, or writes nothing and returns None when no field changed.
     """
     history_table = _HISTORY_TABLES.get(type(entity))
     if history_table is None:
         raise ValueError(f'{type(entity).__name__} has no history table')
     await session.flush()
-    after = snapshot(entity)
+    after = snapshot_entity(entity)
     changed = [
         field for field, value in after.items() if before is None or before.get(field) != value
     ]
@@ -210,7 +222,7 @@ async def write(
     removed = {
         field: before[field] for field in changed if before is not None and after[field] is None
     }
-    ref = entity_ref(entity)
+    ref = get_entity_ref(entity)
     key = {'state_code': ref.key} if history_table is StateHistory else {'entity_id': ref.id}
     statement = (
         insert(history_table)

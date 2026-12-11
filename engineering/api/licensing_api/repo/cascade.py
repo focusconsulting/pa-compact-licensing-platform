@@ -1,6 +1,6 @@
-"""The privilege cascade: the one function all code calls to deactivate a PA's privileges.
+"""Deactivate a PA's privileges. All code that deactivates privileges calls the one function here.
 
-Its own module because ``history`` imports ``privilege``.
+This is not in ``privilege.py`` because it imports ``history``, which imports that module.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from licensing_api.repo import history
-from licensing_api.repo.domain_event import EventType, emit
+from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
 
 if TYPE_CHECKING:
@@ -51,14 +51,16 @@ async def deactivate_privileges(
         statement = statement.where(col(Privilege.remote_state_code) == remote_state_code)
     privileges = list((await session.scalars(statement)).all())
     for privilege in privileges:
-        before = history.snapshot(privilege)
+        before = history.snapshot_entity(privilege)
         privilege.administrator_status = AdministratorStatus.INACTIVE
         privilege.deactivation_reason = reason
         privilege.deactivated_at = effective_at
         privilege.deactivation_note = note
         privilege.updated_by = ctx.user_id
-        await history.write(session, ctx, privilege, before=before, effective_at=effective_at)
-        await emit(
+        await history.write_history(
+            session, ctx, privilege, before=before, effective_at=effective_at
+        )
+        await emit_event(
             session,
             ctx,
             EventType.PRIVILEGE_DEACTIVATED,

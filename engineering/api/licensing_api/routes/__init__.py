@@ -1,8 +1,9 @@
-"""The persona namespaces every ``/api`` route lives under.
+"""The URL prefixes every ``/api`` route lives under, one for each kind of caller, such as ``/me`` for a PA.
 
-A resource module's router carries no namespace; it is listed here under the
-namespace of the people who call it. ``tests/test_route_access.py`` holds each
-namespace to its rule, which ``engineering/docs/roles-and-permissions.md`` lists.
+A module in this package defines its routes with no prefix. This file gives each router the
+prefix of the people who call it. ``engineering/docs/roles-and-permissions.md`` lists who may
+call the routes under each prefix, and ``tests/test_route_access.py`` fails when a route
+does not follow that rule.
 """
 
 from collections.abc import Mapping, Sequence
@@ -19,6 +20,7 @@ from licensing_api.routes import (
     health,
     profile,
     public_verification,
+    staff,
     status,
     user,
 )
@@ -29,11 +31,16 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     # Anyone, signed in or not: verification and published configuration.
     '/public': [catalogue.router, public_verification.router],
     # One state's staff, acting in the state named by the path.
-    '/states/{state_code}': [document.states],
+    '/states/{state_code}': [document.states, staff.states],
     # Commission staff, across every state.
-    '/commission': [audit.router, document.commission],
+    '/commission': [
+        audit.router,
+        document.commission,
+        staff.commission,
+        staff.commission_users,
+    ],
     # The system operator.
-    '/admin': [status.router],
+    '/admin': [status.router, staff.admin],
 }
 
 # A 422 carries ErrorResponse (errors.validation_error_handler), not FastAPI's default body.

@@ -13,6 +13,7 @@ import "src/styles/form.scss";
 
 export interface DateFieldsProps {
   id: string;
+  /** Text put before "month", "day", and "year" in the inputs' labels, to say which date they are for. */
   name?: string;
   optionalDay?: boolean;
   optionalMonth?: boolean;
@@ -32,7 +33,7 @@ interface DatePartProps {
   onChange: (value: string) => void;
 }
 
-/** A day or year input. USWDS's DateInput can't mark its label required, so this builds the same markup with a Label that can. */
+/** A day or year input. The USWDS `DateInput` component cannot mark its label as required, so this builds the same markup with a `Label` that can. */
 function DatePart({
   id,
   label,
@@ -58,8 +59,8 @@ function DatePart({
         required={required}
         validationStatus={error ? "error" : undefined}
         defaultValue={defaultValue}
-        onChange={(e: ChangeEvent<HTMLInputElement>) =>
-          onChange(e.target.value)
+        onChange={(event: ChangeEvent<HTMLInputElement>) =>
+          onChange(event.target.value)
         }
       />
     </FormGroup>
@@ -79,24 +80,21 @@ export function DateFields({
   const options = t("options", { returnObjects: true });
   const form = useFormContext();
 
-  const [yearVal = "", monthVal = "", dayVal = ""] =
+  const [initialYear = "", initialMonth = "", initialDay = ""] =
     form?.getValues(id)?.split("-") || [];
-  const [monthState, setMonthState] = useState(monthVal);
-  const [dayState, setDayState] = useState(dayVal);
-  const [yearState, setYearState] = useState(yearVal);
+  const [monthState, setMonthState] = useState(initialMonth);
+  const [dayState, setDayState] = useState(initialDay);
+  const [yearState, setYearState] = useState(initialYear);
 
-  interface RenderValueProps {
+  interface DateParts {
     month?: string | null;
     day?: string | null;
     year?: string | null;
   }
 
-  const renderValue = useCallback(
-    ({
-      month = null,
-      day = null,
-      year = null,
-    }: RenderValueProps): string | null =>
+  // Returns the date as YYYY-MM-DD, or null while any part is missing.
+  const toIsoDate = useCallback(
+    ({ month = null, day = null, year = null }: DateParts): string | null =>
       month && day && year ? `${year}-${month}-${day.padStart(2, "0")}` : null,
     [],
   );
@@ -105,17 +103,13 @@ export function DateFields({
     month = null,
     day = null,
     year = null,
-  }: {
-    month?: string | null;
-    day?: string | null;
-    year?: string | null;
-  } = {}): void {
+  }: DateParts = {}): void {
     if (month) setMonthState(month);
     if (day) setDayState(day);
     if (year) setYearState(year);
     form?.setValue(
       id,
-      renderValue({
+      toIsoDate({
         month: month ?? monthState,
         day: day ?? dayState,
         year: year ?? yearState,
@@ -126,12 +120,12 @@ export function DateFields({
   useEffect(() => {
     form?.setValue(
       id,
-      renderValue({ month: monthState, day: dayState, year: yearState }),
+      toIsoDate({ month: monthState, day: dayState, year: yearState }),
     );
     return () => {
       form?.setValue(id, null);
     };
-  }, [form, id, renderValue, monthState, dayState, yearState]);
+  }, [form, id, toIsoDate, monthState, dayState, yearState]);
 
   return (
     <DateInputGroup id={`${id}Date`}>
@@ -143,8 +137,8 @@ export function DateFields({
           required={!optionalMonth}
           showValuesInLabels
           error={error ? "" : undefined}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            updateValue({ month: e.target.value })
+          onChange={(event: ChangeEvent<HTMLInputElement>) =>
+            updateValue({ month: event.target.value })
           }
           defaultValue={monthState}
         />

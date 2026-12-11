@@ -1,6 +1,6 @@
-"""Giving an uploaded document to the record that owns it.
+"""Attach an uploaded document to the record it belongs to.
 
-Its own module because ``history`` imports ``document``.
+This is not in ``document.py`` because it imports ``history``, which imports that module.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from licensing_api.context import ChangeContext
 
 
-async def attach(
+async def attach_document_to_owner(
     session: AsyncSession,
     ctx: ChangeContext,
     document: Document,
@@ -35,9 +35,9 @@ async def attach(
     """
     if document.is_attached:
         raise ValueError(f'Document {document.public_id} is already attached')
-    before = history.snapshot(document)
+    before = history.snapshot_entity(document)
     document.owner_type = owner_type
     document.owner_id = owner_id
     document.owner_key = owner_key
     document.updated_by = ctx.user_id
-    await history.write(session, ctx, document, before=before)
+    await history.write_history(session, ctx, document, before=before)

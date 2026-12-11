@@ -16,9 +16,9 @@ export interface DataTableProps<T> {
 }
 
 /**
- * A bordered USWDS table of records, as the wireframes draw them. The first column
- * heads each row, so a screen reader names the record with every cell; it is
- * styled as a plain cell, as drawn.
+ * A bordered USWDS table with one row for each record. The first column's cell is the row's
+ * header, so that a screen reader names the record with each of the row's cells. It is styled
+ * to look like the other cells.
  */
 export default function DataTable<T>({
   columns,

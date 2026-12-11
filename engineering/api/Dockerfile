@@ -1,5 +1,5 @@
 # Build stage — install dependencies using uv
-FROM ghcr.io/astral-sh/uv:0.13.10-python3.13-alpine@sha256:6e3e7a0061d007bf3d7f1b24c258b62f384ef14fbe2df673493d2b53e88b526b AS build
+FROM ghcr.io/astral-sh/uv:0.13.13-python3.13-alpine@sha256:8d426e70ae19a7def674e86256c2eab0771f079b613932431667b1552fb284f9 AS build
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -14,7 +14,7 @@ RUN uv sync --frozen --no-dev
 
 
 # Dev
-FROM ghcr.io/astral-sh/uv:0.13.10-python3.13-alpine@sha256:6e3e7a0061d007bf3d7f1b24c258b62f384ef14fbe2df673493d2b53e88b526b AS dev
+FROM ghcr.io/astral-sh/uv:0.13.13-python3.13-alpine@sha256:8d426e70ae19a7def674e86256c2eab0771f079b613932431667b1552fb284f9 AS dev
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -45,6 +45,10 @@ RUN apk upgrade --no-cache zlib libcrypto3 libssl3 && \
 
 # BusyBox 1.37.0-r32 (CVE-2026-140044), also released after the pinned base image was built.
 RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
+
+# SQLite 3.54.1, which fixes CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, and six
+# medium-severity issues, also released after the pinned base image was built.
+RUN apk upgrade --no-cache sqlite-libs
 
 RUN mkdir /app && chown python:python /app
 WORKDIR /app

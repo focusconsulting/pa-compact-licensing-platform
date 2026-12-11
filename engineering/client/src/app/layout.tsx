@@ -1,20 +1,16 @@
 import "src/styles/styles.scss";
 
-/**
- * Root layout component, wraps all pages.
- * @see https://nextjs.org/docs/app/api-reference/file-conventions/layout
- */
 import { Metadata } from "next";
 import { AuthProvider } from "src/contexts/AuthContext";
 import I18nProvider from "src/components/I18nProvider";
 import AppShell from "src/components/AppShell";
 import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
+import shell from "src/i18n/en/shell.json";
 
+// Layouts read their page titles straight from the translation files. A title is written into
+// the page when the site is built, where the `useTranslation` hook cannot run.
 export const metadata: Metadata = {
-  title: {
-    default: "PA Compact Data System",
-    template: "%s | PA Compact Data System",
-  },
+  title: shell.pageTitle,
   icons: [`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/img/favicon.png`],
 };
 
@@ -22,7 +18,7 @@ interface LayoutProps {
   children: React.ReactNode;
 }
 
-/** Root layout for every page: sets the page title, provides i18n and the signed-in user, and wraps the page in the shell. */
+/** The layout around every page: it gives each page the translations and the signed-in user, and draws the header and footer around it. */
 export default function RootLayout({ children }: LayoutProps) {
   return (
     <html lang="en">

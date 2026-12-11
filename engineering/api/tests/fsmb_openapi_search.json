@@ -1,0 +1,270 @@
+{
+  "components": {
+    "schemas": {
+      "Date": {},
+      "Fid": {
+        "format": "FID",
+        "pattern": "\\d{9}",
+        "type": "string"
+      },
+      "PhysicianSearchRequest": {
+        "description": "Physician search request",
+        "properties": {
+          "birthDate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Date",
+                "description": "Date of birth (One required: birthDate, npi, licenseNumber)"
+              }
+            ]
+          },
+          "graduationYear": {
+            "description": "Graduation year",
+            "pattern": "^\\d{4}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "licenseNumber": {
+            "description": "License number (One required: birthDate, npi, licenseNumber)",
+            "maxLength": 16,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "licenseState": {
+            "description": "State of licensure (use the full name such as `Texas`)",
+            "maxLength": 25,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "medicalSchool": {
+            "description": "Medical school name",
+            "maxLength": 100,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "description": "Physician name",
+            "maxLength": 160,
+            "minLength": 3,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "npi": {
+            "description": "NPI number (One required: birthDate, npi, licenseNumber)",
+            "pattern": "^\\d{10}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "practitionerType": {
+            "description": "Practitioner type (One of: MD, DO, PA)",
+            "maxLength": 2,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "ProblemDetails": {
+        "properties": {
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SearchResult": {
+        "properties": {
+          "fid": {
+            "$ref": "#/components/schemas/Fid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "oauth2": {
+        "flows": {
+          "clientCredentials": {
+            "authorizationUrl": "https://services-pdc-demo.fsmb.org/connect/token",
+            "scopes": {
+              "pdc.member_read": "Read member information including reports.",
+              "pdc.member_write": "Update member information including generating reports.",
+              "pdc.search": "Search for physicians."
+            },
+            "tokenUrl": "https://services-pdc-demo.fsmb.org/connect/token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "contact": {
+      "email": "pdc@fsmb.org",
+      "name": "Federation of State Medical Boards",
+      "url": "https://pdc.fsmb.org"
+    },
+    "description": "Provides access to PDC data.",
+    "summary": "Provides access to PDC resources including rosters and members",
+    "termsOfService": "https://github.com/fsmb/pdc-api",
+    "title": "PDC API",
+    "version": "v2"
+  },
+  "openapi": "3.1.1",
+  "paths": {
+    "/v2/rosters/{customerKey}/search": {
+      "post": {
+        "description": "Returns a list of physicians that match the search criteria provided.",
+        "parameters": [
+          {
+            "description": "Customer key",
+            "in": "path",
+            "name": "customerKey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicianSearchRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicianSearchRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicianSearchRequest"
+              }
+            }
+          },
+          "description": "Cancellation token",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad request. Ensure that all search data is provided."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "summary": "Physician Search",
+        "tags": [
+          "Search"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://services-pdc-demo.fsmb.org/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Search"
+    }
+  ]
+}

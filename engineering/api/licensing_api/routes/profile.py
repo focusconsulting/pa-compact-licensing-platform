@@ -1,7 +1,10 @@
-"""The PA's own profile: the parts of the uniform data set the application's first step collects (Rule 4 §4.3(c)).
+"""Routes for the PA's own profile: the personal details the first step of the application collects (Rule 4 §4.3(c)).
 
-Each change writes history and the ``practitioner.profile_changed`` event, and records that
-the PA entered the group of fields that changed; a state's verification of that group stays.
+The practitioner record keeps its fields in groups, such as identity and residence, and
+records for each group who entered it and which state verified it. Each change a PA makes
+writes history and the ``practitioner.profile_changed`` event, and records the PA as the one
+who entered the group of fields that changed. It does not clear a state's verification of
+that group.
 """
 
 from __future__ import annotations
@@ -14,14 +17,14 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from licensing_api.context import ChangeContext, change_context
+from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode
 from licensing_api.permissions import Permission, require
-from licensing_api.practitioners import own_practitioner
+from licensing_api.practitioners import get_own_practitioner
 from licensing_api.repo import history
 from licensing_api.repo.base import utc_now
-from licensing_api.repo.domain_event import EventType, emit
+from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
@@ -30,8 +33,9 @@ me = APIRouter(prefix='/profile')
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
-# The profile fields each group holds; a change to one records the PA as the group's ``entered_by``.
-_GROUPS = {
+# The profile fields in each group of the practitioner record. When a PA changes one, the PA is
+# recorded in that group's ``<group>_entered_by`` column.
+_PROFILE_FIELDS_BY_GROUP = {
     'identity': ('date_of_birth',),
     'residence': (
         'residence_line1',
@@ -47,7 +51,7 @@ _GROUPS = {
 # Once a state has verified these groups, only the state changes them. The PA can still change
 # their address: under Rule 4 §4.3(c) the state verifies and submits the data, and under §4.3(e)
 # the PA reports address changes.
-_FIXED_ONCE_VERIFIED = {
+_FIELDS_FIXED_ONCE_VERIFIED_BY_GROUP = {
     'identity': ('date_of_birth', 'other_names'),
     'certification': ('nccpa_certification_number',),
 }
@@ -149,9 +153,9 @@ async def get_my_profile(
     caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[ProfileOut]:
-    """Read-only legal names come from the PA's registration."""
-    practitioner = await own_practitioner(session, caller)
-    return Data(data=await _out(session, practitioner))
+    """Return the caller's profile. The legal names in it come from the PA's registration and cannot be changed here."""
+    practitioner = await get_own_practitioner(session, caller)
+    return Data(data=await _profile_response(session, practitioner))
 
 
 @me.patch(
@@ -167,22 +171,26 @@ async def get_my_profile(
 async def save_my_profile(
     body: ProfileUpdate,
     caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
-    ctx: Annotated[ChangeContext, Depends(change_context)],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[ProfileOut]:
-    """One history row for the practitioner and one per added or removed name, and one event if anything changed."""
-    practitioner = await own_practitioner(session, caller, for_update=True)
-    fixed = await _changes_to_verified(session, practitioner, body)
+    """Save changes to the caller's profile.
+
+    Writes one history row for the practitioner and one for each name added or removed, and
+    emits one event if anything changed.
+    """
+    practitioner = await get_own_practitioner(session, caller, for_update=True)
+    fixed = await _find_changes_to_verified_fields(session, practitioner, body)
     if fixed:
         raise AppError(409, ErrorCode.VerifiedByState, fixed)
-    before = history.snapshot(practitioner)
+    before = history.snapshot_entity(practitioner)
     changes = body.model_dump(exclude_unset=True, exclude={'residence', 'other_names'})
     if body.residence is not None:
         changes |= {f'residence_{k}': v for k, v in body.residence.model_dump().items()}
     for name, value in changes.items():
         setattr(practitioner, name, value)
-    after = history.snapshot(practitioner)
-    for group, fields in _GROUPS.items():
+    after = history.snapshot_entity(practitioner)
+    for group, fields in _PROFILE_FIELDS_BY_GROUP.items():
         if any(before[f] != after[f] for f in fields):
             setattr(practitioner, f'{group}_entered_by', ctx.user_id)
     names_changed = body.other_names is not None and await _replace_other_names(
@@ -191,26 +199,26 @@ async def save_my_profile(
     if names_changed:
         practitioner.identity_entered_by = ctx.user_id
     practitioner.updated_by = ctx.user_id
-    recorded = await history.write(session, ctx, practitioner, before=before)
+    recorded = await history.write_history(session, ctx, practitioner, before=before)
     if recorded is not None or names_changed:
-        await emit(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
+        await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
     await session.commit()
-    return Data(data=await _out(session, practitioner))
+    return Data(data=await _profile_response(session, practitioner))
 
 
-def _verifications(practitioner: Practitioner) -> dict[str, Verification]:
+def _get_field_verifications(practitioner: Practitioner) -> dict[str, Verification]:
     return {
         field: Verification(
             state_code=getattr(practitioner, f'{group}_verified_by_state'),
             verified_at=getattr(practitioner, f'{group}_verified_at'),
         )
-        for group, fields in _FIXED_ONCE_VERIFIED.items()
+        for group, fields in _FIELDS_FIXED_ONCE_VERIFIED_BY_GROUP.items()
         if getattr(practitioner, f'{group}_verified_at') is not None
         for field in fields
     }
 
 
-async def _changes_to_verified(
+async def _find_changes_to_verified_fields(
     session: AsyncSession, practitioner: Practitioner, body: ProfileUpdate
 ) -> list[str]:
     """The verified fields ``body`` would change.
@@ -219,12 +227,14 @@ async def _changes_to_verified(
     allowed: a state's import can mark a group verified before every field in it is known.
     """
     changed = []
-    for field in _verifications(practitioner):
+    for field in _get_field_verifications(practitioner):
         if field not in body.model_fields_set:
             continue
         if field == 'other_names':
-            kept = {_key(n) for n in await _current_names(session, practitioner.id)}
-            if {_key(n) for n in body.other_names or []} != kept:
+            kept = {
+                _name_parts(n) for n in await _get_current_other_names(session, practitioner.id)
+            }
+            if {_name_parts(n) for n in body.other_names or []} != kept:
                 changed.append(field)
         elif getattr(practitioner, field) is not None and getattr(body, field) != getattr(
             practitioner, field
@@ -233,7 +243,7 @@ async def _changes_to_verified(
     return changed
 
 
-async def _current_names(
+async def _get_current_other_names(
     session: AsyncSession, practitioner_id: int | None
 ) -> list[PractitionerOtherName]:
     statement = (
@@ -247,40 +257,45 @@ async def _current_names(
     return list((await session.scalars(statement)).all())
 
 
-def _key(name: PractitionerOtherName | OtherName) -> tuple[str | None, ...]:
+def _name_parts(name: PractitionerOtherName | OtherName) -> tuple[str | None, ...]:
+    """Return the four parts of a name as a tuple, so that two names can be compared."""
     return (name.first_name, name.middle_name, name.last_name, name.name_suffix)
 
 
 async def _replace_other_names(
     session: AsyncSession, ctx: ChangeContext, practitioner: Practitioner, wanted: list[OtherName]
 ) -> bool:
-    """Remove names no longer listed and add new ones; a name listed again is left alone."""
-    current = await _current_names(session, practitioner.id)
-    wanted_keys = {_key(n) for n in wanted}
-    kept_keys = {_key(n) for n in current}
+    """Make the PA's other names match ``wanted``, and return whether anything changed.
+
+    A name that is no longer listed is marked removed, a new name is added, and a name
+    listed again is left alone. Each addition and removal writes a history row.
+    """
+    current = await _get_current_other_names(session, practitioner.id)
+    wanted_keys = {_name_parts(n) for n in wanted}
+    kept_keys = {_name_parts(n) for n in current}
     changed = False
     for name in current:
-        if _key(name) not in wanted_keys:
-            snapshot = history.snapshot(name)
+        if _name_parts(name) not in wanted_keys:
+            snapshot = history.snapshot_entity(name)
             name.removed_at = utc_now()
             name.updated_by = ctx.user_id
-            await history.write(session, ctx, name, before=snapshot)
+            await history.write_history(session, ctx, name, before=snapshot)
             changed = True
     for name in wanted:
-        if _key(name) not in kept_keys:
-            kept_keys.add(_key(name))
+        if _name_parts(name) not in kept_keys:
+            kept_keys.add(_name_parts(name))
             row = PractitionerOtherName(
                 practitioner_id=practitioner.id,  # type: ignore[arg-type]  # a loaded practitioner has an id
                 created_by=ctx.user_id,
                 **name.model_dump(),
             )
             session.add(row)
-            await history.write(session, ctx, row, before=None)
+            await history.write_history(session, ctx, row, before=None)
             changed = True
     return changed
 
 
-async def _out(session: AsyncSession, practitioner: Practitioner) -> ProfileOut:
+async def _profile_response(session: AsyncSession, practitioner: Practitioner) -> ProfileOut:
     residence = None
     if practitioner.residence_line1 is not None:
         # Not validated: staff or an import may have entered a partial address.
@@ -292,7 +307,7 @@ async def _out(session: AsyncSession, practitioner: Practitioner) -> ProfileOut:
             postal_code=practitioner.residence_postal_code,
             country_code=practitioner.residence_country_code,
         )
-    names = await _current_names(session, practitioner.id)
+    names = await _get_current_other_names(session, practitioner.id)
     return ProfileOut(
         legal_first_name=practitioner.legal_first_name,
         legal_last_name=practitioner.legal_last_name,
@@ -300,5 +315,5 @@ async def _out(session: AsyncSession, practitioner: Practitioner) -> ProfileOut:
         residence=residence,
         nccpa_certification_number=practitioner.nccpa_certification_number,
         other_names=[OtherName.model_validate(n, from_attributes=True) for n in names],
-        verified=_verifications(practitioner),
+        verified=_get_field_verifications(practitioner),
     )

@@ -4,38 +4,44 @@ import pytest
 
 from licensing_api.__main__ import app
 from licensing_api.dependencies import get_db_engine
-from licensing_api.routes.health import LiveResp, ReadyResp
 
 
-def test_live_returns_200(client):
+def test_live_returns_200_with_status_ok(client):
     response = client.get('/api/health/live')
+
     assert response.status_code == 200
-    assert LiveResp.model_validate(response.json()) == LiveResp(status='ok')
+    assert response.json() == {'status': 'ok'}
 
 
-def test_ready_db_healthy(client):
+def test_ready_returns_200_and_reports_a_database_that_answers_as_reachable(client):
     response = client.get('/api/health/ready')
+
     assert response.status_code == 200
-    assert ReadyResp.model_validate(response.json()) == ReadyResp(db=True)
+    assert response.json() == {'db': True}
 
 
-def _mock_engine_raising(exc: Exception) -> MagicMock:
-    cm = MagicMock()
-    cm.__aenter__ = AsyncMock(side_effect=exc)
-    cm.__aexit__ = AsyncMock(return_value=False)
+def _engine_whose_connection_raises(exc: Exception) -> MagicMock:
+    connection = MagicMock()
+    connection.__aenter__ = AsyncMock(side_effect=exc)
+    connection.__aexit__ = AsyncMock(return_value=False)
     engine = MagicMock()
-    engine.connect.return_value = cm
+    engine.connect.return_value = connection
     return engine
 
 
 @pytest.fixture()
-def db_raises(client):
-    app.dependency_overrides[get_db_engine] = lambda: _mock_engine_raising(Exception('DB error'))
+def unreachable_database(client):
+    app.dependency_overrides[get_db_engine] = lambda: _engine_whose_connection_raises(
+        Exception('DB error')
+    )
     yield
     del app.dependency_overrides[get_db_engine]
 
 
-def test_ready_db_down(client, db_raises):
+def test_ready_returns_503_and_reports_an_unreachable_database_as_not_reachable(
+    client, unreachable_database
+):
     response = client.get('/api/health/ready')
-    assert response.status_code == 200
-    assert ReadyResp.model_validate(response.json()) == ReadyResp(db=False)
+
+    assert response.status_code == 503
+    assert response.json() == {'db': False}

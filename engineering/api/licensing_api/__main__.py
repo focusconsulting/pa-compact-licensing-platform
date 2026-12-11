@@ -5,10 +5,11 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from licensing_api.config import settings
 from licensing_api.errors import (
@@ -30,10 +31,14 @@ from licensing_api.storage import create_storage
 
 
 def _configure_otel(app: FastAPI) -> None:  # pragma: no cover
-    """Configure OpenTelemetry SDK to export traces and metrics to the ADOT sidecar.
+    """Send traces of every request and database query, and metrics, to the OpenTelemetry collector.
 
-    Imports are lazy so local dev and tests don't pay the import cost when
-    otel_enabled=False (the default).
+    In AWS the collector is the AWS Distro for OpenTelemetry (ADOT), which runs as a second
+    container in the same task as the API. The collector forwards traces to AWS X-Ray and
+    metrics to CloudWatch.
+
+    The imports are inside the function so that local development and tests, where
+    ``otel_enabled`` is False, do not pay their cost.
     """
     from opentelemetry import metrics as otel_metrics
     from opentelemetry import trace
@@ -54,22 +59,20 @@ def _configure_otel(app: FastAPI) -> None:  # pragma: no cover
         }
     )
 
-    # Traces → ADOT sidecar → X-Ray
     trace_exporter = OTLPSpanExporter(endpoint=settings.otel_collector_endpoint, insecure=True)
     tracer_provider = TracerProvider(resource=resource)
     tracer_provider.add_span_processor(BatchSpanProcessor(trace_exporter))
     trace.set_tracer_provider(tracer_provider)
 
-    # Metrics → ADOT sidecar → CloudWatch EMF (namespace: LicensingAPI)
+    # Metrics land in the LicensingAPI namespace.
     metric_exporter = OTLPMetricExporter(endpoint=settings.otel_collector_endpoint, insecure=True)
     reader = PeriodicExportingMetricReader(metric_exporter, export_interval_millis=60_000)
     meter_provider = MeterProvider(resource=resource, metric_readers=[reader])
     otel_metrics.set_meter_provider(meter_provider)
 
-    # Auto-instrument asyncpg (DB query tracing)
     AsyncPGInstrumentor().instrument()
 
-    # Trace every request; after the providers above, so it uses them
+    # After the providers above, so it uses them.
     FastAPIInstrumentor.instrument_app(app)
 
     logger.info('OpenTelemetry configured', extra={'endpoint': settings.otel_collector_endpoint})
@@ -118,16 +121,20 @@ app.add_middleware(
 )
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(UnhandledExceptionMiddleware)
-# Outermost, so the ID is set before the request is logged and is on every response, including a 500.
+# Added last, so it runs first: the request ID is set before the request is logged, and is on
+# every response, including a 500.
 app.add_middleware(RequestIdMiddleware)
 
 app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
-app.add_exception_handler(HTTPException, http_exception_handler)  # type: ignore[arg-type]
+# Registered for Starlette's HTTPException, the parent of FastAPI's: the framework raises the
+# parent itself when no route matches a request, and a handler for FastAPI's class would miss it.
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
 
 app.include_router(api)
 
-# Only deployed tasks export telemetry (to the ADOT sidecar); tests and local runs leave it off.
+# Only the deployed API sends traces and metrics, to the collector container beside it. Tests
+# and local runs leave this off.
 if settings.otel_enabled:  # pragma: no cover
     _configure_otel(app)
 

@@ -14,9 +14,11 @@ export interface FormStepProps<T extends FieldValues> {
   form?: UseFormReturn<T>;
   submitTitle?: string;
   submitIcon?: ReactNode;
-  noRequiredMarker?: true | false;
-  noPreventDefault?: true | false;
-  noSpinner?: true | false;
+  /** Leaves out the note that says which fields are required. */
+  noRequiredMarker?: boolean;
+  /** Lets the browser submit the form itself as well as calling `onSubmit`. */
+  noPreventDefault?: boolean;
+  noSpinner?: boolean;
 }
 
 /**
@@ -38,7 +40,7 @@ function FormStep<T extends FieldValues>({
   const { t } = useTranslation(["common", "basic"]);
   const [submitting, setSubmitting] = useState(false);
 
-  const submitWrapper = (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     if (!noSpinner) setSubmitting(true);
     if (!noPreventDefault) {
       event.preventDefault();
@@ -71,19 +73,16 @@ function FormStep<T extends FieldValues>({
 
   const overlay = (
     <div className="width-full height-full overlay">
-      <img
-        src={loader}
-        alt="A spinner indicating the form is being submitted"
-      />
+      <img src={loader} alt={t("common:submittingSpinner")} />
     </div>
   );
 
   return (
-    // TODO: collapse these elements as possible
+    // TODO: use fewer nested elements here.
     <div className="maxw-desktop-lg radius-lg bg-white padding-top-15 padding-bottom-10 desktop:padding-x-4 padding-x-2 width-full center-contents position-relative">
       {submitting && overlay}
       <div className="maxw-desktop width-full desktop:padding-x-4 padding-x-2">
-        <Form onSubmit={submitWrapper} id="form" className="maxw-full" large>
+        <Form onSubmit={handleSubmit} id="form" className="maxw-full" large>
           {title && (
             <h1 className="margin-top-0 margin-bottom-3 text-semibold">
               {title}

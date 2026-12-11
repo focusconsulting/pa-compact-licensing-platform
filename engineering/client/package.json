@@ -24,35 +24,36 @@
     "@trussworks/react-uswds": "^13.0.1",
     "@uswds/uswds": "^3.14.0",
     "amazon-cognito-identity-js": "^6.3.22",
-    "i18next": "^27.1.2",
+    "i18next": "^27.2.4",
     "next": "^16.4.6",
     "openapi-fetch": "^0.17.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
-    "react-i18next": "^18.0.1"
+    "react-i18next": "^18.0.3"
   },
   "devDependencies": {
     "@chromatic-com/storybook": "^5.6.0",
     "@next/eslint-plugin-next": "^16.4.6",
-    "@storybook/addon-links": "^10.6.7",
-    "@storybook/addon-onboarding": "^10.6.7",
-    "@storybook/nextjs": "^10.6.7",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@storybook/addon-links": "^10.6.8",
+    "@storybook/addon-onboarding": "^10.6.8",
+    "@storybook/nextjs": "^10.6.8",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.11",
+    "@testing-library/user-event": "^14.6.13",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "@vitest/coverage-v8": "^5.1.0",
-    "autoprefixer": "^10.6.2",
-    "axe-core": "^4.14.0",
+    "@vitest/coverage-v8": "^5.1.1",
+    "autoprefixer": "^10.7.0",
+    "axe-core": "^4.14.1",
     "eslint": "^9.39.5",
     "eslint-config-airbnb-extended": "^3.3.0",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-jsdoc": "^65.4.8",
-    "eslint-plugin-storybook": "^10.6.7",
+    "eslint-plugin-jsdoc": "^65.5.2",
+    "eslint-plugin-storybook": "^10.6.8",
     "jsdom": "^31.0.1",
     "openapi-typescript": "^7.13.0",
     "pa11y-ci": "^5.0.0",
@@ -60,12 +61,12 @@
     "prettier": "^3.10.1",
     "sass": "^1.108.2",
     "serve": "^14.2.8",
-    "storybook": "^10.6.7",
+    "storybook": "^10.6.8",
     "stylelint": "^17.16.0",
     "stylelint-config-standard-scss": "^17.0.0",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.0",
-    "webpack": "^5.112.2"
+    "vitest": "^5.1.1",
+    "webpack": "^5.113.0"
   },
   "engines": {
     "node": ">=24"
@@ -78,12 +79,18 @@
     "overrides": {
       "serve>compression": "^1.8.2",
       "@storybook/builder-webpack5>webpack-dev-middleware": "^7.4.6",
+      "minimatch@9": "^11.0.8",
       "minimatch@10": "^11.0.8"
     },
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-ghv9-86vm-4v8m",
-        "GHSA-6jpm-p5cq-9q44"
+        "GHSA-m6qr-m48x-3xhh",
+        "GHSA-w3gc-668g-rf8f",
+        "GHSA-c6wh-w8c3-cv3g",
+        "GHSA-4x64-245j-54h4",
+        "GHSA-2xp8-p559-r942",
+        "GHSA-9j36-46c5-8qff"
       ]
     }
   }

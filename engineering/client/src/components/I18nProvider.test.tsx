@@ -4,16 +4,16 @@ import { useTranslation } from "react-i18next";
 import i18n from "src/i18n/config";
 import I18nProvider from "./I18nProvider";
 
-function Probe() {
+function ShowLanguageAndInitialised() {
   const { i18n: active } = useTranslation();
   return <p>{`${active.language}:${String(active.isInitialized)}`}</p>;
 }
 
 describe("I18nProvider", () => {
-  it("provides the initialised English instance", () => {
+  it("gives its children translations that are initialised in English", () => {
     render(
       <I18nProvider>
-        <Probe />
+        <ShowLanguageAndInitialised />
       </I18nProvider>,
     );
 

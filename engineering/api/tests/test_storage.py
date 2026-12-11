@@ -10,72 +10,104 @@ from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 
 from licensing_api.config import Settings
-from licensing_api.storage import SCAN_TAG, CurrentVersion, Storage, create_storage
+from licensing_api.storage import SCAN_TAG_KEY, CurrentVersion, Storage, create_storage
 from tests.conftest import TEST_SETTINGS
 
-_MINUTE = timedelta(minutes=1)
+_LINK_LIFETIME = timedelta(minutes=1)
 
 
-def _key() -> str:
+def _new_object_key() -> str:
     return f'tests/{uuid.uuid4()}'
 
 
-def _post(
+def _upload_through_presigned_link(
     storage: Storage,
     key: str,
     body: bytes,
     *,
-    declared: int,
-    content_type: str,
-    sent_type: str | None = None,
+    declared_size: int,
+    declared_content_type: str,
+    sent_content_type: str | None = None,
 ) -> httpx.Response:
+    """Ask for an upload link for a file of the declared size and type, and post ``body`` to it as a browser would.
+
+    The upload is sent with the declared content type unless ``sent_content_type`` gives another.
+    """
     upload = storage.presign_upload(
-        key, content_type=content_type, size_bytes=declared, expires=_MINUTE
+        key, content_type=declared_content_type, size_bytes=declared_size, expires=_LINK_LIFETIME
     )
-    fields = {**upload.fields, 'Content-Type': sent_type or content_type}
-    return httpx.post(
-        upload.url, data=fields, files={'file': ('f', body, sent_type or content_type)}
+    content_type = sent_content_type or declared_content_type
+    fields = {**upload.fields, 'Content-Type': content_type}
+    return httpx.post(upload.url, data=fields, files={'file': ('f', body, content_type)})
+
+
+def _upload_ten_byte_pdf(storage: Storage, key: str, body: bytes) -> httpx.Response:
+    return _upload_through_presigned_link(
+        storage, key, body, declared_size=10, declared_content_type='application/pdf'
     )
 
 
-def test_the_bucket_accepts_exactly_the_declared_size_and_type(storage):
-    response = _post(storage, _key(), b'%PDF-1.7 x', declared=10, content_type='application/pdf')
+def test_an_upload_of_the_declared_size_and_type_returns_204(storage):
+    response = _upload_through_presigned_link(
+        storage,
+        _new_object_key(),
+        b'%PDF-1.7 x',
+        declared_size=10,
+        declared_content_type='application/pdf',
+    )
 
     assert response.status_code == 204
 
 
-@pytest.mark.parametrize('size', [9, 11], ids=['smaller', 'larger'])
-def test_the_bucket_refuses_any_other_size(storage, size):
-    response = _post(storage, _key(), b'x' * size, declared=10, content_type='application/pdf')
+@pytest.mark.parametrize(
+    ('size', 'error_code'),
+    [(9, 'EntityTooSmall'), (11, 'EntityTooLarge')],
+    ids=['one-byte-smaller', 'one-byte-larger'],
+)
+def test_an_upload_not_of_the_declared_size_returns_400(storage, size, error_code):
+    response = _upload_through_presigned_link(
+        storage,
+        _new_object_key(),
+        b'x' * size,
+        declared_size=10,
+        declared_content_type='application/pdf',
+    )
 
     assert response.status_code == 400
-    assert 'Entity' in response.text
+    assert f'<Code>{error_code}</Code>' in response.text
 
 
-async def test_the_bucket_refuses_another_content_type(storage):
-    key = _key()
-    response = _post(
-        storage, key, b'x' * 10, declared=10, content_type='application/pdf', sent_type='text/html'
+async def test_an_upload_sent_with_another_content_type_is_refused_and_nothing_is_stored(storage):
+    key = _new_object_key()
+    response = _upload_through_presigned_link(
+        storage,
+        key,
+        b'x' * 10,
+        declared_size=10,
+        declared_content_type='application/pdf',
+        sent_content_type='text/html',
     )
 
     # S3 answers 403 and RustFS 400; either way nothing is stored.
     assert response.status_code in (400, 403)
-    assert await storage.read_start(key, 1) == b''
+    assert await storage.read_first_bytes(key, 1) == b''
 
 
-async def test_a_download_link_saves_one_version_under_its_name(storage):
-    key = _key()
-    _post(storage, key, b'%PDF-1.7 x', declared=10, content_type='application/pdf')
-    current = await storage.current_version(key)
+async def test_a_download_link_serves_the_named_version_as_an_attachment_with_its_file_name(
+    storage,
+):
+    key = _new_object_key()
+    _upload_ten_byte_pdf(storage, key, b'%PDF-1.7 x')
+    current = await storage.get_current_version(key)
     assert current is not None and current.version_id is not None
-    _post(storage, key, b'%PDF-1.7 y', declared=10, content_type='application/pdf')
+    _upload_ten_byte_pdf(storage, key, b'%PDF-1.7 y')
 
     url = storage.presign_download(
         key,
         file_name='Ordre "final" é.pdf',
         content_type='application/pdf',
         version_id=current.version_id,
-        expires=_MINUTE,
+        expires=_LINK_LIFETIME,
     )
     response = httpx.get(url)
 
@@ -87,33 +119,42 @@ async def test_a_download_link_saves_one_version_under_its_name(storage):
     )
 
 
-async def test_the_scan_tag_belongs_to_one_version(storage, caplog):
-    key = _key()
-    _post(storage, key, b'%PDF-1.7 x', declared=10, content_type='application/pdf')
+async def test_a_scan_tag_on_one_version_is_not_reported_for_the_version_that_replaces_it(storage):
+    key = _new_object_key()
+    _upload_ten_byte_pdf(storage, key, b'%PDF-1.7 x')
 
-    with caplog.at_level(logging.INFO, logger='licensing_api.storage'):
-        before = await storage.current_version(key)
+    before = await storage.get_current_version(key)
     assert before is not None
+    assert before.scan_status is None
     storage._client.put_object_tagging(
         Bucket='documents',
         Key=key,
         Tagging={
             'TagSet': [
                 {'Key': 'other', 'Value': 'x'},
-                {'Key': SCAN_TAG, 'Value': 'NO_THREATS_FOUND'},
+                {'Key': SCAN_TAG_KEY, 'Value': 'NO_THREATS_FOUND'},
             ]
         },
     )
-    scanned = await storage.current_version(key)
-    # The upload link is used again: a new, unscanned version.
-    _post(storage, key, b'%PDF-1.7 y', declared=10, content_type='application/pdf')
-    replaced = await storage.current_version(key)
-
-    assert before.scan_status is None
+    scanned = await storage.get_current_version(key)
     assert scanned == CurrentVersion(version_id=before.version_id, scan_status='NO_THREATS_FOUND')
+
+    # The file is uploaded again under the same key: a new, unscanned version.
+    _upload_ten_byte_pdf(storage, key, b'%PDF-1.7 y')
+    replaced = await storage.get_current_version(key)
+
     assert replaced is not None
     assert replaced.version_id != before.version_id
     assert replaced.scan_status is None
+
+
+async def test_a_storage_call_is_logged_with_its_operation_outcome_and_duration(storage, caplog):
+    key = _new_object_key()
+    _upload_ten_byte_pdf(storage, key, b'%PDF-1.7 x')
+
+    with caplog.at_level(logging.INFO, logger='licensing_api.storage'):
+        await storage.get_current_version(key)
+
     record = caplog.records[-1]
     assert (record.message, record.__dict__['outcome'], record.__dict__['operation']) == (
         'Storage call',
@@ -123,26 +164,30 @@ async def test_the_scan_tag_belongs_to_one_version(storage, caplog):
     assert record.__dict__['duration_ms'] >= 0
 
 
-async def test_the_start_of_a_version_is_read(storage):
-    key = _key()
-    _post(storage, key, b'%PDF-1.7 x', declared=10, content_type='application/pdf')
-    first = await storage.current_version(key)
+async def test_the_first_bytes_of_an_object_version_are_read(storage):
+    # read_first_bytes returns the first bytes of an object: of its current version by default, or of
+    # the version named. The scan uses them to check a file starts like its declared type.
+    key = _new_object_key()
+    _upload_ten_byte_pdf(storage, key, b'%PDF-1.7 x')
+    first = await storage.get_current_version(key)
     assert first is not None
-    _post(storage, key, b'PK\x03\x04 docx!', declared=10, content_type='application/pdf')
+    _upload_ten_byte_pdf(storage, key, b'PK\x03\x04 docx!')
 
-    assert await storage.read_start(key, 5) == b'PK\x03\x04 '
-    assert await storage.read_start(key, 5, version_id=first.version_id) == b'%PDF-'
+    assert await storage.read_first_bytes(key, 5) == b'PK\x03\x04 '
+    assert await storage.read_first_bytes(key, 5, version_id=first.version_id) == b'%PDF-'
 
 
-async def test_a_missing_object_has_no_tag_and_no_bytes(storage, caplog):
+async def test_a_missing_object_has_no_version_and_no_bytes_and_is_logged_as_missing(
+    storage, caplog
+):
     with caplog.at_level(logging.INFO, logger='licensing_api.storage'):
-        assert await storage.current_version(_key()) is None
-        assert await storage.read_start(_key(), 5) == b''
+        assert await storage.get_current_version(_new_object_key()) is None
+        assert await storage.read_first_bytes(_new_object_key(), 5) == b''
 
     assert [record.__dict__['outcome'] for record in caplog.records] == ['missing', 'missing']
 
 
-async def test_any_other_error_is_logged_and_raised(caplog):
+async def test_an_access_denied_error_is_logged_as_failed_and_raised(caplog):
     storage = create_storage(TEST_SETTINGS)
 
     with (
@@ -151,16 +196,21 @@ async def test_any_other_error_is_logged_and_raised(caplog):
         pytest.raises(ClientError),
     ):
         stubber.add_client_error('get_object_tagging', service_error_code='AccessDenied')
-        await storage.current_version('anything')
+        await storage.get_current_version('anything')
 
     record = caplog.records[-1]
     assert (record.__dict__['outcome'], record.__dict__['error_code']) == ('failed', 'AccessDenied')
 
 
 @pytest.mark.parametrize(
-    ('endpoint', 'style'), [('http://localhost:9300', 'path'), (None, 'virtual')]
+    ('endpoint', 'style'),
+    [('http://localhost:9300', 'path'), (None, 'virtual')],
+    ids=['custom-endpoint', 'no-endpoint'],
 )
-def test_rustfs_is_addressed_by_path_and_s3_by_host(endpoint, style):
+def test_a_custom_endpoint_is_addressed_by_path_and_s3_itself_by_host(endpoint, style):
+    # RustFS, the local stand-in for S3, is reached at a custom endpoint and expects the bucket
+    # in the path. S3 itself expects the bucket in the host name.
     storage = create_storage(Settings(s3_endpoint_url=endpoint))
 
-    assert storage._client.meta.config.s3 == {'addressing_style': style}
+    # botocore's type stubs do not declare the s3 attribute of Config.
+    assert storage._client.meta.config.s3 == {'addressing_style': style}  # pyright: ignore[reportAttributeAccessIssue]

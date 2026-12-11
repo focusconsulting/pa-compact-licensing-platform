@@ -24,7 +24,7 @@ interface Received {
   stateName: string;
 }
 
-/** After submitting or resubmitting: the receipt, and what the state of qualifying license does next. */
+/** Shown after the PA submits or resubmits: a confirmation that the application was received, and what the state of qualifying license does next. */
 function ReceivedPage() {
   const { t } = useTranslation("application");
   const router = useRouter();
@@ -32,28 +32,31 @@ function ReceivedPage() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let current = true;
+    let isLatestRequest = true;
     Promise.all([loadApplications(), loadStates()])
       .then(([applications, states]) => {
-        const application = applications.find((a) => a.status === "submitted");
+        const application = applications.find(
+          (each) => each.status === "submitted",
+        );
         if (!application) {
           router.replace("/application");
           return;
         }
-        const name = nameOfState(states, application.sql_state_code);
-        if (current) setReceived({ application, stateName: name });
+        const stateName = nameOfState(states, application.sql_state_code);
+        if (isLatestRequest) setReceived({ application, stateName });
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (isLatestRequest) setFailed(true);
       });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
   }, [router]);
 
-  // A submitted application with a request on it was resubmitted: the request stays.
-  const again = received?.application.request_note != null;
-  const steps = again
+  // The state's request for information stays on the application after the PA answers it, so a
+  // submitted application that has one was resubmitted.
+  const resubmitted = received?.application.request_note != null;
+  const steps = resubmitted
     ? (["again1", "again2", "next3", "next4"] as const)
     : (["next1", "next2", "next3", "next4"] as const);
 
@@ -72,11 +75,13 @@ function ReceivedPage() {
                 <AlertBanner
                   type="success"
                   heading={t(
-                    again ? "received.resubmittedHeading" : "received.heading",
+                    resubmitted
+                      ? "received.resubmittedHeading"
+                      : "received.heading",
                   )}
                   headingLevel="h1"
                 >
-                  {again
+                  {resubmitted
                     ? t("received.resubmitted", {
                         date: formatDate(String(received.application.sworn_at)),
                         state: received.stateName,
@@ -110,7 +115,7 @@ function ReceivedPage() {
   );
 }
 
-/** The receipt a PA sees after submitting their participation application. */
+/** The confirmation a signed-in PA sees after submitting their application. */
 export default function Page() {
   return (
     <ProtectedRoute>

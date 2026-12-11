@@ -49,6 +49,9 @@ newer `main` would put unrelated work into PRs already under review.
 
 ## 3. Read the diff for what the patterns miss
 
+Run `/csg-review` on the branch as well: it reads the same diff for what the
+client's reviewer will ask about.
+
 The pattern list catches names. Read `git -C <client-clone> diff <base>..<branch>`
 for what only makes sense inside Focus:
 

@@ -35,21 +35,28 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
-  test("A second request shows only its own note, starts without the last reply, and keeps every step", async ({
+  test("A PA asked for information a second time sees only the newest note, and answers it with a new reply", async ({
     page,
     expectAccessible,
   }) => {
     await signIn(page, demoPa("ari.asked-again"));
-
     const main = page.getByRole("main");
-    await expect(main.getByText("The certificate is cut off. Upload both pages.")).toBeVisible();
-    await expect(main.getByText("Upload your NCCPA certificate.")).toHaveCount(0);
-    await expect(main.getByText("Kansas asked you for more information.")).toHaveCount(2);
-    await expect(main.getByText("You resubmitted your application to Kansas.")).toBeVisible();
-    await expectAccessible(page);
 
-    await main.getByRole("link", { name: "Update your application" }).click();
-    await expect(page.getByLabel(/Your reply to Kansas/)).toHaveValue("");
+    await test.step("The dashboard shows the second note, and not the first", async () => {
+      await expect(main.getByText("The certificate is cut off. Upload both pages.")).toBeVisible();
+      await expect(main.getByText("Upload your NCCPA certificate.")).toHaveCount(0);
+    });
+
+    await test.step("The history lists both requests, and the PA's reply to the first", async () => {
+      await expect(main.getByText("Kansas asked you for more information.")).toHaveCount(2);
+      await expect(main.getByText("You resubmitted your application to Kansas.")).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    await test.step("The reply to the second request starts empty", async () => {
+      await main.getByRole("link", { name: "Update your application" }).click();
+      await expect(page.getByLabel(/Your reply to Kansas/)).toHaveValue("");
+    });
   });
 
   test("A denial says how to appeal", async ({ page, expectAccessible }) => {
@@ -89,7 +96,7 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
-  test("A barred PA is told why they can't apply, not sent to apply", async ({
+  test("A PA who is barred from applying is told they can't apply yet, and stays on the dashboard", async ({
     page,
     expectAccessible,
   }) => {
@@ -100,7 +107,7 @@ test.describe("A PA's dashboard", () => {
     await expectAccessible(page);
   });
 
-  test("A PA with a draft goes back to their application", async ({ page }) => {
+  test("A PA with a draft application is sent to it on signing in", async ({ page }) => {
     await signIn(page, demoPa("dana.draft"));
 
     await expect(page).toHaveURL(/\/application$/);

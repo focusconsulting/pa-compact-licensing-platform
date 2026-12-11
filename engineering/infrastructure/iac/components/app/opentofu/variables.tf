@@ -129,6 +129,16 @@ variable "commission_ops_email" {
   default     = ""
 }
 
+variable "fsmb_api_url" {
+  description = "FSMB's Physician Data Center: the demo server in staging, production in prod (engineering/docs/fsmb.md)"
+  type        = string
+
+  validation {
+    condition     = contains(["https://services-pdc-demo.fsmb.org", "https://services-pdc.fsmb.org"], var.fsmb_api_url)
+    error_message = "fsmb_api_url must be FSMB's demo or production PDC URL."
+  }
+}
+
 variable "log_level" {
   description = "Log level for the API, the Worker, and scheduled jobs"
   type        = string
@@ -138,4 +148,10 @@ variable "log_level" {
     condition     = contains(["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], var.log_level)
     error_message = "log_level must be one of DEBUG, INFO, WARNING, ERROR, CRITICAL."
   }
+}
+
+variable "event_wait_alarm_seconds" {
+  description = "An alarm fires when the oldest event still waiting for its handlers has waited longer than this many seconds. The default is twice the 7.5 minutes a delivery that keeps failing spends on retries, so retries alone do not raise it."
+  type        = number
+  default     = 900
 }

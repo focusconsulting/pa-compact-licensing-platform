@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPathTemplate": "/v2/rosters/{customerKey}/search",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer local-fsmb-token"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.name == 'Alexa Wood Checkey' && @.birthDate == '1988-09-02')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "metadata": {
+        "page": 1,
+        "pageSize": 25,
+        "totalItems": 1
+      },
+      "items": [
+        {
+          "fid": "999999907",
+          "name": "Alexa Wood Checkey",
+          "graduationYear": "2014",
+          "practitionerType": "PA"
+        }
+      ]
+    }
+  }
+}

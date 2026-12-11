@@ -10,11 +10,13 @@ import React, {
 } from "react";
 import { CognitoUser, CognitoUserSession } from "amazon-cognito-identity-js";
 import {
+  answerTotp as cognitoAnswerTotp,
   completeNewPassword as cognitoCompleteNewPassword,
   getCurrentSession,
   signIn as cognitoSignIn,
   signOut as cognitoSignOut,
   SignInResult,
+  verifyTotpSetup as cognitoVerifyTotpSetup,
 } from "src/lib/auth";
 
 interface AuthState {
@@ -29,7 +31,9 @@ interface AuthContextValue extends AuthState {
     user: CognitoUser,
     newPassword: string,
     userAttributes: Record<string, string>,
-  ) => Promise<void>;
+  ) => Promise<SignInResult>;
+  verifyTotpSetup: (user: CognitoUser, code: string) => Promise<void>;
+  answerTotp: (user: CognitoUser, code: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -44,7 +48,7 @@ function sessionToState(
   };
 }
 
-/** Holds the signed-in user's session, restoring it on load, and exposes sign-in and sign-out. */
+/** Holds the signed-in user's session, restores it when the app loads, and gives its children the functions that sign in and out. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>({
     isLoading: true,
@@ -52,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     email: null,
   });
 
-  // On mount, attempt to restore session from tokens stored by the Cognito SDK
+  // When the app first loads, restore the session the Cognito library stored in this browser, if any.
   useEffect(() => {
     getCurrentSession()
       .then((session) => {
@@ -65,15 +69,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch(() => setState({ isLoading: false, idToken: null, email: null }));
   }, []);
 
+  const storeSession = useCallback((session: CognitoUserSession): void => {
+    setState({ isLoading: false, ...sessionToState(session) });
+  }, []);
+
   const signIn = useCallback(
     async (email: string, password: string): Promise<SignInResult> => {
       const result = await cognitoSignIn(email, password);
-      if (result.type === "success") {
-        setState({ isLoading: false, ...sessionToState(result.session) });
-      }
+      if (result.type === "success") storeSession(result.session);
       return result;
     },
-    [],
+    [storeSession],
   );
 
   const completeNewPassword = useCallback(
@@ -81,15 +87,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user: CognitoUser,
       newPassword: string,
       userAttributes: Record<string, string>,
-    ): Promise<void> => {
-      const session = await cognitoCompleteNewPassword(
+    ): Promise<SignInResult> => {
+      const result = await cognitoCompleteNewPassword(
         user,
         newPassword,
         userAttributes,
       );
-      setState({ isLoading: false, ...sessionToState(session) });
+      if (result.type === "success") storeSession(result.session);
+      return result;
     },
-    [],
+    [storeSession],
+  );
+
+  const verifyTotpSetup = useCallback(
+    async (user: CognitoUser, code: string): Promise<void> => {
+      storeSession(await cognitoVerifyTotpSetup(user, code));
+    },
+    [storeSession],
+  );
+
+  const answerTotp = useCallback(
+    async (user: CognitoUser, code: string): Promise<void> => {
+      storeSession(await cognitoAnswerTotp(user, code));
+    },
+    [storeSession],
   );
 
   const signOut = useCallback((): void => {
@@ -97,18 +118,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState({ isLoading: false, idToken: null, email: null });
   }, []);
 
-  // Memoised so consumers re-render only when the auth state changes.
+  // Kept the same object between renders, so the components that use it re-render only when the session changes.
   const value = useMemo(
-    () => ({ ...state, signIn, completeNewPassword, signOut }),
-    [state, signIn, completeNewPassword, signOut],
+    () => ({
+      ...state,
+      signIn,
+      completeNewPassword,
+      verifyTotpSetup,
+      answerTotp,
+      signOut,
+    }),
+    [state, signIn, completeNewPassword, verifyTotpSetup, answerTotp, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-/** The current auth state and actions; must be used inside `AuthProvider`. */
+/** Returns the signed-in user's session and the functions that sign in and out. Throws when called outside `AuthProvider`. */
 export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-  return ctx;
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used within AuthProvider");
+  return context;
 }

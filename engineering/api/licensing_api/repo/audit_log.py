@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
-from licensing_api.repo.base import DOTTED_NAME, TimestampTZ, entity_ref, utc_now
+from licensing_api.repo.base import DOTTED_NAME_PATTERN, TimestampTZ, get_entity_ref, utc_now
 
 if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
@@ -20,9 +20,9 @@ if TYPE_CHECKING:
 class AuditLogEntry(SQLModel, table=True):
     """A read of private data or a security event. Changes to records are in history, not here.
 
-    Append-only: the ``prevent_mutation`` trigger rejects updates and deletes
-    outside an expungement transaction (ADR-0008). A full SSN reveal is recorded
-    here without the value (ADR-0007).
+    A row is never changed or deleted: the ``prevent_mutation`` database trigger rejects
+    updates and deletes, except while a record is being expunged (ADR-0008). A full SSN
+    reveal is recorded here without the value (ADR-0007).
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -42,7 +42,7 @@ class AuditLogEntry(SQLModel, table=True):
     request_id: str | None = None
 
 
-async def write(
+async def write_audit_entry(
     session: AsyncSession,
     ctx: ChangeContext,
     action: str,
@@ -52,17 +52,21 @@ async def write(
     after: Mapping[str, Any] | None = None,
     reason: str | None = None,
 ) -> AuditLogEntry:
-    """Record a staff read of private data or a security event on ``entity``, in the caller's transaction.
+    """Write one audit log entry about ``entity``, in the caller's transaction.
 
-    For example ``ssn.revealed``, ``document.downloaded``, ``user.permissions_changed``.
-    A change to a record is not audited: ``history.write`` records it. ``before`` and
-    ``after`` are for security events on rows with no history, such as a permission
-    change, and never hold an SSN or an expunged value (ADR-0007, ADR-0008).
+    The audit log records who read private data and security events, such as
+    ``ssn.revealed``, ``document.downloaded``, and ``user.permissions_changed``. It does not
+    record a change to a record's fields: ``history.write_history`` writes that to the
+    record's history table instead.
+
+    ``before`` and ``after`` are for a security event on a row that has no history table,
+    such as a change to a user's permissions. The caller must not pass an SSN or an expunged
+    value in them (ADR-0007, ADR-0008); this function does not check.
     """
-    if not DOTTED_NAME.fullmatch(action):
+    if not DOTTED_NAME_PATTERN.fullmatch(action):
         raise ValueError(f'Audit action {action!r} must be "<entity>.<verb>" in lower snake case')
     await session.flush()
-    ref = entity_ref(entity)
+    ref = get_entity_ref(entity)
     statement = (
         insert(AuditLogEntry)
         .values(
@@ -81,7 +85,7 @@ async def write(
     return (await session.scalars(statement)).one()
 
 
-def audit_entries(
+def select_audit_entries(
     *,
     action: str | None = None,
     entity_type: str | None = None,
@@ -91,7 +95,7 @@ def audit_entries(
     occurred_from: datetime | None = None,
     occurred_to: datetime | None = None,
 ) -> SelectOfScalar[AuditLogEntry]:
-    """Entries matching every filter given. ``occurred_to`` is exclusive."""
+    """Build the query for audit log entries that match every filter given. ``occurred_to`` is exclusive."""
     statement = select(AuditLogEntry)
     filters = {
         col(AuditLogEntry.action): action,

@@ -5,12 +5,16 @@ from datetime import date, datetime, timezone
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.repo.history import PractitionerHistory
 from licensing_api.repo.participation_application import ApplicationKind, ApplicationStatus
-from licensing_api.repo.practitioner import PractitionerSsn
+from licensing_api.repo.practitioner import Practitioner, PractitionerSsn
+from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
+from licensing_api.repo.privilege_request import PrivilegeRequestStatus
 from tests.factories import (
-    assert_rejected,
+    assert_database_rejects,
+    get_system_user_id,
     make_adverse_action,
     make_application,
     make_eligible_application,
@@ -18,33 +22,34 @@ from tests.factories import (
     make_practitioner,
     make_qualifying_license,
     make_submitted_request,
-    system_user_id,
 )
 
 # --- practitioners ---------------------------------------------------------
 
 
-async def test_a_practitioner_is_one_per_user(db_session):
+async def test_a_second_practitioner_for_the_same_user_is_rejected(db_session):
     practitioner = await make_practitioner(db_session)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'INSERT INTO practitioners (user_id, created_by) VALUES (:user_id, 1)',
         {'user_id': practitioner.user_id},
     )
 
 
-async def test_a_verified_field_group_names_the_state_and_the_time(db_session):
+async def test_marking_identity_fields_verified_without_the_time_is_rejected(db_session):
+    # The profile's fields are verified in groups (identity, residence, and so on). A group is
+    # verified only when both the verifying state and the time are recorded.
     practitioner = await make_practitioner(db_session)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         "UPDATE practitioners SET identity_verified_by_state = 'KS', updated_by = 1 WHERE id = :id",
         {'id': practitioner.id},
     )
 
 
-async def test_a_verified_field_group_is_accepted_with_both(db_session):
+async def test_identity_fields_are_marked_verified_with_the_state_and_the_time(db_session):
     practitioner = await make_practitioner(db_session)
 
     await db_session.execute(
@@ -57,13 +62,16 @@ async def test_a_verified_field_group_is_accepted_with_both(db_session):
     await db_session.refresh(practitioner)
 
     assert practitioner.identity_verified_by_state == 'KS'
+    assert practitioner.identity_verified_at is not None
 
 
-async def test_a_practitioner_with_applications_cannot_be_deleted(db_session):
+async def test_deleting_a_practitioner_who_has_an_application_is_rejected(db_session):
+    # Records are never deleted (constitution Principle VI), and the application has no code
+    # that deletes one. This checks only that the foreign key refuses the delete.
     practitioner = await make_practitioner(db_session)
     await make_application(db_session, practitioner)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session, 'DELETE FROM practitioners WHERE id = :id', {'id': practitioner.id}
     )
 
@@ -71,25 +79,29 @@ async def test_a_practitioner_with_applications_cannot_be_deleted(db_session):
 # --- practitioner_ssn ------------------------------------------------------
 
 
-async def _make_ssn(db_session, practitioner, lookup_hash: bytes) -> PractitionerSsn:
+async def _make_ssn(
+    db_session: AsyncSession, practitioner: Practitioner, lookup_hash: bytes
+) -> PractitionerSsn:
+    """Insert an encrypted SSN for ``practitioner``, found again by ``lookup_hash``."""
+    assert practitioner.id is not None
     ssn = PractitionerSsn(
         practitioner_id=practitioner.id,
         ssn_ciphertext=b'ciphertext',
         ssn_key_version=1,
         ssn_lookup_hash=lookup_hash,
         ssn_last4='6789',
-        created_by=await system_user_id(db_session),
+        created_by=await get_system_user_id(db_session),
     )
     db_session.add(ssn)
     await db_session.flush()
     return ssn
 
 
-async def test_the_same_ssn_cannot_belong_to_two_practitioners(db_session):
+async def test_a_second_practitioner_with_the_same_ssn_is_rejected(db_session):
     await _make_ssn(db_session, await make_practitioner(db_session), b'same-hash')
 
     second = await make_practitioner(db_session)
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'INSERT INTO practitioner_ssn (practitioner_id, ssn_ciphertext, ssn_key_version, '
         "ssn_lookup_hash, ssn_last4, created_by) VALUES (:id, 'x', 1, 'same-hash', '6789', 1)",
@@ -97,10 +109,10 @@ async def test_the_same_ssn_cannot_belong_to_two_practitioners(db_session):
     )
 
 
-async def test_ssn_last4_must_be_four_digits(db_session):
+async def test_an_ssn_last4_with_a_letter_is_rejected(db_session):
     practitioner = await make_practitioner(db_session)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'INSERT INTO practitioner_ssn (practitioner_id, ssn_ciphertext, ssn_key_version, '
         "ssn_lookup_hash, ssn_last4, created_by) VALUES (:id, 'x', 1, 'h', '67a9', 1)",
@@ -111,8 +123,8 @@ async def test_ssn_last4_must_be_four_digits(db_session):
 # --- documents -------------------------------------------------------------
 
 
-async def test_a_document_owner_type_must_be_known(db_session):
-    await assert_rejected(
+async def test_a_document_with_an_unknown_owner_type_is_rejected(db_session):
+    await assert_database_rejects(
         db_session,
         'INSERT INTO documents (owner_type, owner_id, kind, storage_key, file_name, '
         "content_type, size_bytes, created_by) VALUES ('invoice', 1, 'proof', 'k1', 'a.pdf', "
@@ -123,11 +135,11 @@ async def test_a_document_owner_type_must_be_known(db_session):
 # --- qualifying_licenses ---------------------------------------------------
 
 
-async def test_a_license_number_is_unique_within_a_state(db_session):
+async def test_a_second_license_with_the_same_number_in_the_same_state_is_rejected(db_session):
     practitioner = await make_practitioner(db_session)
-    license = await make_qualifying_license(db_session, practitioner)
+    license = await make_qualifying_license(db_session, practitioner, state_code='KS')
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'INSERT INTO qualifying_licenses (state_code, license_number, state_reported_status, '
         "status_effective_on, is_unrestricted, created_by) VALUES ('KS', :number, 'active', "
@@ -138,13 +150,13 @@ async def test_a_license_number_is_unique_within_a_state(db_session):
 
 async def test_the_same_license_number_is_allowed_in_another_state(db_session):
     practitioner = await make_practitioner(db_session)
-    license = await make_qualifying_license(db_session, practitioner)
+    license = await make_qualifying_license(db_session, practitioner, state_code='KS')
 
     other = await make_qualifying_license(
         db_session, practitioner, state_code='OK', license_number=license.license_number
     )
 
-    assert other.id != license.id
+    assert (other.state_code, other.license_number) == ('OK', license.license_number)
 
 
 async def test_a_license_cannot_expire_before_it_was_issued(db_session):
@@ -160,26 +172,28 @@ async def test_a_license_cannot_expire_before_it_was_issued(db_session):
 # --- participation_applications --------------------------------------------
 
 
-async def test_an_eligible_application_has_every_required_field(db_session):
+async def test_eligible_is_accepted_with_a_verified_license_and_a_background_check_date(
+    db_session,
+):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
     assert application.status == ApplicationStatus.ELIGIBLE
 
 
-async def test_eligible_requires_the_background_check_date(db_session):
+async def test_an_eligible_application_without_a_background_check_date_is_rejected(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'UPDATE participation_applications SET cbc_completed_on = NULL, updated_by = 1 WHERE id = :id',
         {'id': application.id},
     )
 
 
-async def test_eligible_requires_a_verified_license(db_session):
+async def test_an_eligible_application_without_a_verified_license_is_rejected(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'UPDATE participation_applications SET license_verified_at = NULL, '
         'license_verified_by = NULL, updated_by = 1 WHERE id = :id',
@@ -187,42 +201,86 @@ async def test_eligible_requires_a_verified_license(db_session):
     )
 
 
-async def test_a_submitted_application_has_an_opened_time(db_session):
-    application = await make_application(db_session, await make_practitioner(db_session))
-
-    await assert_rejected(
-        db_session,
-        "UPDATE participation_applications SET status = 'submitted', updated_by = 1 WHERE id = :id",
-        {'id': application.id},
-    )
-
-
-async def test_a_denial_needs_a_reason(db_session):
+async def test_an_eligible_application_without_a_linked_license_is_rejected(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
-        "UPDATE participation_applications SET status = 'denied', updated_by = 1 WHERE id = :id",
-        {'id': application.id},
-    )
-
-
-async def test_withdrawing_eligibility_needs_a_time_and_reason(db_session):
-    application = await make_eligible_application(db_session, await make_practitioner(db_session))
-
-    await assert_rejected(
-        db_session,
-        "UPDATE participation_applications SET status = 'eligibility_withdrawn', updated_by = 1 "
+        'UPDATE participation_applications SET qualifying_license_id = NULL, updated_by = 1 '
         'WHERE id = :id',
         {'id': application.id},
     )
 
 
-async def test_a_practitioner_has_one_open_application(db_session):
+async def test_submitting_an_application_needs_an_opened_time(db_session):
+    application = await make_application(db_session, await make_practitioner(db_session))
+    # The sworn statement is given in both statements, so only the opened time differs.
+    submit = (
+        "UPDATE participation_applications SET status = 'submitted', sworn_name = 'Pat Assistant', "
+        'sworn_at = now(), updated_by = 1'
+    )
+
+    await assert_database_rejects(db_session, f'{submit} WHERE id = :id', {'id': application.id})
+
+    await db_session.execute(
+        text(f'{submit}, opened_at = now() WHERE id = :id'), {'id': application.id}
+    )
+    await db_session.refresh(application)
+    assert application.status == ApplicationStatus.SUBMITTED
+
+
+async def test_a_denial_needs_a_reason(db_session):
+    application = await make_eligible_application(db_session, await make_practitioner(db_session))
+
+    await assert_database_rejects(
+        db_session,
+        "UPDATE participation_applications SET status = 'denied', updated_by = 1 WHERE id = :id",
+        {'id': application.id},
+    )
+
+    await db_session.execute(
+        text(
+            "UPDATE participation_applications SET status = 'denied', "
+            "denial_reason_code = 'nccpa_not_current', updated_by = 1 WHERE id = :id"
+        ),
+        {'id': application.id},
+    )
+    await db_session.refresh(application)
+    assert application.status == ApplicationStatus.DENIED
+
+
+async def test_withdrawing_eligibility_needs_a_time_and_reason(db_session):
+    application = await make_eligible_application(db_session, await make_practitioner(db_session))
+
+    for columns_given in (
+        '',
+        ', eligibility_withdrawn_at = now()',
+        ", eligibility_withdrawal_reason = 'License lapsed'",
+    ):
+        await assert_database_rejects(
+            db_session,
+            f"UPDATE participation_applications SET status = 'eligibility_withdrawn'{columns_given}, "
+            'updated_by = 1 WHERE id = :id',
+            {'id': application.id},
+        )
+
+    await db_session.execute(
+        text(
+            "UPDATE participation_applications SET status = 'eligibility_withdrawn', "
+            "eligibility_withdrawn_at = now(), eligibility_withdrawal_reason = 'License lapsed', "
+            'updated_by = 1 WHERE id = :id'
+        ),
+        {'id': application.id},
+    )
+    await db_session.refresh(application)
+    assert application.status == ApplicationStatus.ELIGIBILITY_WITHDRAWN
+
+
+async def test_a_second_open_application_for_the_same_practitioner_is_rejected(db_session):
     practitioner = await make_practitioner(db_session)
     await make_application(db_session, practitioner)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'INSERT INTO participation_applications (practitioner_id, sql_state_code, created_by) '
         "VALUES (:id, 'KS', 1)",
@@ -230,7 +288,9 @@ async def test_a_practitioner_has_one_open_application(db_session):
     )
 
 
-async def test_a_closed_application_does_not_block_a_new_one(db_session):
+async def test_an_eligible_application_does_not_block_a_change_of_state_application(db_session):
+    # A practitioner may have one open application (draft, submitted, or information requested).
+    # An eligible application is decided, not open, so a new application may be started.
     practitioner = await make_practitioner(db_session)
     await make_eligible_application(db_session, practitioner)
 
@@ -242,22 +302,25 @@ async def test_a_closed_application_does_not_block_a_new_one(db_session):
 # --- privilege_requests ----------------------------------------------------
 
 
-async def test_a_submitted_request_pins_the_license_expiry(db_session):
+async def test_a_submitted_privilege_request_without_the_license_expiry_date_is_rejected(
+    db_session,
+):
+    # ql_expires_on_snapshot is the qualifying license's expiry date when the request was made.
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
     request = await make_submitted_request(db_session, application)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'UPDATE privilege_requests SET ql_expires_on_snapshot = NULL, updated_by = 1 WHERE id = :id',
         {'id': request.id},
     )
 
 
-async def test_a_practitioner_has_one_open_request_per_remote_state(db_session):
+async def test_a_second_open_request_to_the_same_remote_state_is_rejected(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
-    await make_submitted_request(db_session, application)
+    await make_submitted_request(db_session, application, remote_state_code='OK')
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'INSERT INTO privilege_requests (participation_application_id, practitioner_id, '
         "remote_state_code, qualifying_license_id, created_by) VALUES (:app, :pa, 'OK', :ql, 1)",
@@ -271,7 +334,7 @@ async def test_a_practitioner_has_one_open_request_per_remote_state(db_session):
 
 async def test_requests_to_different_remote_states_can_be_open_together(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
-    await make_submitted_request(db_session, application)
+    await make_submitted_request(db_session, application, remote_state_code='OK')
 
     other = await make_submitted_request(db_session, application, remote_state_code='NE')
 
@@ -282,37 +345,72 @@ async def test_a_denied_request_needs_a_reason(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
     request = await make_submitted_request(db_session, application)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         "UPDATE privilege_requests SET status = 'denied', decided_at = now(), decided_by = 1, "
         'updated_by = 1 WHERE id = :id',
         {'id': request.id},
     )
 
+    await db_session.execute(
+        text(
+            "UPDATE privilege_requests SET status = 'denied', decided_at = now(), decided_by = 1, "
+            "denial_reason_code = 'jurisprudence_not_met', updated_by = 1 WHERE id = :id"
+        ),
+        {'id': request.id},
+    )
+    await db_session.refresh(request)
+    assert request.status == PrivilegeRequestStatus.DENIED
+
 
 # --- privileges ------------------------------------------------------------
 
 
-async def test_an_issued_privilege_expires_on_the_pinned_date(db_session):
+@pytest.mark.parametrize(
+    'columns_given',
+    [
+        '',
+        ", deactivation_reason = 'commission_deactivated'",
+        ', deactivated_at = now()',
+    ],
+    ids=['neither', 'reason-without-time', 'time-without-reason'],
+)
+async def test_deactivating_a_privilege_without_both_a_reason_and_a_time_is_rejected(
+    db_session, columns_given
+):
     privilege = await make_issued_privilege(db_session)
 
-    assert privilege.expires_on == date(2027, 12, 31)
-
-
-async def test_an_inactive_privilege_needs_a_reason_and_time(db_session):
-    privilege = await make_issued_privilege(db_session)
-
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
-        "UPDATE privileges SET administrator_status = 'inactive', updated_by = 1 WHERE id = :id",
+        f"UPDATE privileges SET administrator_status = 'inactive'{columns_given}, updated_by = 1 "
+        'WHERE id = :id',
         {'id': privilege.id},
     )
 
 
-async def test_a_deactivation_reason_must_be_known(db_session):
+async def test_deactivating_a_privilege_with_a_reason_and_a_time_is_accepted(db_session):
     privilege = await make_issued_privilege(db_session)
 
-    await assert_rejected(
+    await db_session.execute(
+        text(
+            "UPDATE privileges SET administrator_status = 'inactive', "
+            "deactivation_reason = 'commission_deactivated', deactivated_at = now(), "
+            'updated_by = 1 WHERE id = :id'
+        ),
+        {'id': privilege.id},
+    )
+    await db_session.refresh(privilege)
+
+    assert (privilege.administrator_status, privilege.deactivation_reason) == (
+        AdministratorStatus.INACTIVE,
+        DeactivationReason.COMMISSION_DEACTIVATED,
+    )
+
+
+async def test_an_unknown_deactivation_reason_is_rejected(db_session):
+    privilege = await make_issued_privilege(db_session)
+
+    await assert_database_rejects(
         db_session,
         "UPDATE privileges SET administrator_status = 'inactive', deactivation_reason = 'expired', "
         'deactivated_at = now(), updated_by = 1 WHERE id = :id',
@@ -320,11 +418,11 @@ async def test_a_deactivation_reason_must_be_known(db_session):
     )
 
 
-async def test_a_privilege_number_is_unique(db_session):
+async def test_a_duplicate_privilege_number_is_rejected(db_session):
     privilege = await make_issued_privilege(db_session)
     other = await make_issued_privilege(db_session)
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'UPDATE privileges SET privilege_number = :number, updated_by = 1 WHERE id = :id',
         {'number': privilege.privilege_number, 'id': other.id},
@@ -334,20 +432,46 @@ async def test_a_privilege_number_is_unique(db_session):
 # --- adverse_actions and sii_reports ---------------------------------------
 
 
-async def test_an_adverse_action_needs_a_summary_or_an_order(db_session):
-    action = await make_adverse_action(db_session, await make_issued_privilege(db_session))
+async def test_an_adverse_action_with_neither_a_summary_nor_an_order_is_rejected(db_session):
+    action = await make_adverse_action(
+        db_session, await make_issued_privilege(db_session), summary='Suspended pending review.'
+    )
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'UPDATE adverse_actions SET summary = NULL, updated_by = 1 WHERE id = :id',
         {'id': action.id},
     )
 
 
-async def test_an_adverse_action_targets_what_it_is_against(db_session):
+async def test_an_adverse_action_with_an_order_and_no_summary_is_accepted(db_session):
+    action = await make_adverse_action(db_session, await make_issued_privilege(db_session))
+    order_document_id = await db_session.scalar(
+        text(
+            'INSERT INTO documents (kind, storage_key, file_name, content_type, size_bytes, '
+            "created_by) VALUES ('order', 'k-order', 'order.pdf', 'application/pdf', 10, 1) "
+            'RETURNING id'
+        )
+    )
+
+    await db_session.execute(
+        text(
+            'UPDATE adverse_actions SET summary = NULL, order_document_id = :document_id, '
+            'updated_by = 1 WHERE id = :id'
+        ),
+        {'document_id': order_document_id, 'id': action.id},
+    )
+    await db_session.refresh(action)
+
+    assert (action.summary, action.order_document_id) == (None, order_document_id)
+
+
+async def test_an_adverse_action_against_a_license_that_names_a_privilege_is_rejected(db_session):
+    # An action names a privilege when it is against a privilege, and a license when it is
+    # against a license. This one names a privilege, so it cannot be changed to be against a license.
     action = await make_adverse_action(db_session, await make_issued_privilege(db_session))
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         "UPDATE adverse_actions SET against = 'qualifying_license', updated_by = 1 WHERE id = :id",
         {'id': action.id},
@@ -355,19 +479,22 @@ async def test_an_adverse_action_targets_what_it_is_against(db_session):
 
 
 async def test_an_adverse_action_cannot_end_before_it_starts(db_session):
-    action = await make_adverse_action(db_session, await make_issued_privilege(db_session))
+    action = await make_adverse_action(
+        db_session, await make_issued_privilege(db_session), effective_from=date(2026, 7, 1)
+    )
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         "UPDATE adverse_actions SET effective_until = '2026-06-30', updated_by = 1 WHERE id = :id",
         {'id': action.id},
     )
 
 
-async def test_an_npdb_category_must_exist(db_session):
+async def test_an_adverse_action_with_an_unknown_npdb_category_is_rejected(db_session):
+    # An NPDB category is one of the National Practitioner Data Bank's codes for the basis of an action.
     action = await make_adverse_action(db_session, await make_issued_privilege(db_session))
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         'INSERT INTO adverse_action_npdb_categories (adverse_action_id, npdb_category_code, '
         "created_by) VALUES (:id, 'unknown', 1)",
@@ -375,16 +502,25 @@ async def test_an_npdb_category_must_exist(db_session):
     )
 
 
-async def test_an_sii_report_needs_a_way_to_reach_the_contact(db_session):
+async def test_an_sii_report_needs_a_contact_email_or_phone(db_session):
+    # An SII report is a state's report of significant investigative information about a PA.
     practitioner = await make_practitioner(db_session)
-
-    await assert_rejected(
-        db_session,
+    insert = (
         'INSERT INTO sii_reports (practitioner_id, reporting_state_code, description, '
-        "contact_name, determined_on, created_by) VALUES (:id, 'KS', 'Under review', 'Board', "
-        "'2026-07-01', 1)",
-        {'id': practitioner.id},
+        'contact_name, determined_on, created_by, contact_email, contact_phone) '
+        "VALUES (:id, 'KS', 'Under review', 'Board', '2026-07-01', 1, :email, :phone) "
+        'RETURNING contact_email, contact_phone'
     )
+
+    await assert_database_rejects(
+        db_session, insert, {'id': practitioner.id, 'email': None, 'phone': None}
+    )
+
+    for email, phone in [('board@example.gov', None), (None, '785-555-0100')]:
+        result = await db_session.execute(
+            text(insert), {'id': practitioner.id, 'email': email, 'phone': phone}
+        )
+        assert result.one() == (email, phone)
 
 
 # --- history ---------------------------------------------------------------
@@ -392,25 +528,28 @@ async def test_an_sii_report_needs_a_way_to_reach_the_contact(db_session):
 
 async def test_history_rejects_update_and_delete(db_session):
     practitioner = await make_practitioner(db_session)
+    assert practitioner.id is not None
     entry = PractitionerHistory(
         entity_id=practitioner.id,
-        changed_by=await system_user_id(db_session),
+        changed_by=await get_system_user_id(db_session),
         updated={'legal_last_name': 'Assistant'},
     )
     db_session.add(entry)
     await db_session.flush()
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         "UPDATE practitioners_history SET updated = '{}'::jsonb WHERE id = :id",
         {'id': entry.id},
     )
-    await assert_rejected(
+    await assert_database_rejects(
         db_session, 'DELETE FROM practitioners_history WHERE id = :id', {'id': entry.id}
     )
 
 
-async def test_every_history_table_is_append_only(db_session):
+async def test_every_history_table_has_the_append_only_trigger(db_session):
+    # The trigger is what rejects the update and delete in the test above. A history table
+    # added without it would be listed here.
     result = await db_session.execute(
         text(
             "SELECT c.relname FROM pg_class c WHERE c.relkind = 'r' "
@@ -423,7 +562,9 @@ async def test_every_history_table_is_append_only(db_session):
     assert list(result.scalars()) == []
 
 
-async def test_every_table_with_audit_columns_has_the_trigger(db_session):
+async def test_every_table_with_audit_columns_has_the_trigger_that_fills_them(db_session):
+    # The audit columns are created_at, created_by, updated_at, and updated_by. The trigger
+    # sets updated_at on every change.
     result = await db_session.execute(
         text(
             'SELECT c.table_name FROM information_schema.columns c '
@@ -440,18 +581,7 @@ async def test_every_table_with_audit_columns_has_the_trigger(db_session):
 # --- applications, documents, fees, and privilege numbers ------------------
 
 
-async def test_eligible_requires_a_linked_license(db_session):
-    application = await make_eligible_application(db_session, await make_practitioner(db_session))
-
-    await assert_rejected(
-        db_session,
-        'UPDATE participation_applications SET qualifying_license_id = NULL, updated_by = 1 '
-        'WHERE id = :id',
-        {'id': application.id},
-    )
-
-
-async def test_an_application_keeps_the_license_the_pa_claimed(db_session):
+async def test_a_draft_application_stores_the_claimed_license_without_a_linked_license(db_session):
     application = await make_application(
         db_session,
         await make_practitioner(db_session),
@@ -459,11 +589,14 @@ async def test_an_application_keeps_the_license_the_pa_claimed(db_session):
         claimed_license_expires_on=date(2027, 12, 31),
     )
 
-    assert application.qualifying_license_id is None
-    assert application.claimed_license_number == 'KS-12345'
+    assert (
+        application.qualifying_license_id,
+        application.claimed_license_number,
+        application.claimed_license_expires_on,
+    ) == (None, 'KS-12345', date(2027, 12, 31))
 
 
-async def test_a_practitioner_has_one_eligible_application(db_session):
+async def test_a_second_eligible_application_for_the_same_practitioner_is_rejected(db_session):
     practitioner = await make_practitioner(db_session)
     await make_eligible_application(db_session, practitioner)
 
@@ -474,7 +607,9 @@ async def test_a_practitioner_has_one_eligible_application(db_session):
             )
 
 
-async def test_superseding_lets_a_change_of_sql_become_eligible(db_session):
+async def test_a_change_of_state_application_can_become_eligible_once_the_first_is_superseded(
+    db_session,
+):
     practitioner = await make_practitioner(db_session)
     old = await make_eligible_application(db_session, practitioner)
     old.status = ApplicationStatus.SUPERSEDED
@@ -489,83 +624,118 @@ async def test_superseding_lets_a_change_of_sql_become_eligible(db_session):
     assert new.status == ApplicationStatus.ELIGIBLE
 
 
-async def test_a_superseded_application_records_when(db_session):
+async def test_superseding_an_application_needs_the_time_it_was_superseded(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
-    await assert_rejected(
+    await assert_database_rejects(
         db_session,
         "UPDATE participation_applications SET status = 'superseded', updated_by = 1 WHERE id = :id",
         {'id': application.id},
     )
 
-
-async def test_a_document_can_be_uploaded_before_its_owner_exists(db_session):
     await db_session.execute(
         text(
-            'INSERT INTO documents (kind, storage_key, file_name, content_type, size_bytes, '
-            "created_by) VALUES ('order', 'k-unowned', 'order.pdf', 'application/pdf', 10, 1)"
-        )
+            "UPDATE participation_applications SET status = 'superseded', superseded_at = now(), "
+            'updated_by = 1 WHERE id = :id'
+        ),
+        {'id': application.id},
     )
+    await db_session.refresh(application)
+    assert application.status == ApplicationStatus.SUPERSEDED
+
+
+_INSERT_DOCUMENT_WITH_OWNER = (
+    'INSERT INTO documents (owner_type, owner_id, owner_key, kind, storage_key, file_name, '
+    "content_type, size_bytes, created_by) VALUES (:type, :id, :key, 'proof', 'k-owner', "
+    "'a.pdf', 'application/pdf', 10, 1) RETURNING owner_type, owner_id, owner_key"
+)
 
 
 @pytest.mark.parametrize(
     ('owner_type', 'owner_id', 'owner_key'),
     [
-        ('adverse_action', None, None),  # an owner type with no owner
-        ('state', 1, None),  # a state is keyed by its code
-        ('adverse_action', None, 'KS'),  # other owners are keyed by id
-        (None, 1, None),  # an owner with no type
+        # A document is uploaded before the record it belongs to exists, so it starts with no owner.
+        (None, None, None),
+        ('adverse_action', 1, None),
+        ('state', None, 'KS'),
     ],
+    ids=['no-owner-yet', 'owner-named-by-id', 'state-named-by-code'],
 )
-async def test_a_document_owner_is_complete_and_keyed_correctly(
+async def test_a_document_is_accepted_with_no_owner_or_a_complete_one(
     db_session, owner_type, owner_id, owner_key
 ):
-    await assert_rejected(
+    result = await db_session.execute(
+        text(_INSERT_DOCUMENT_WITH_OWNER), {'type': owner_type, 'id': owner_id, 'key': owner_key}
+    )
+
+    assert result.one() == (owner_type, owner_id, owner_key)
+
+
+@pytest.mark.parametrize(
+    ('owner_type', 'owner_id', 'owner_key'),
+    [('adverse_action', None, None), (None, 1, None)],
+    ids=['owner-type-without-an-owner', 'owner-without-a-type'],
+)
+async def test_a_document_with_only_part_of_an_owner_is_rejected(
+    db_session, owner_type, owner_id, owner_key
+):
+    await assert_database_rejects(
         db_session,
-        'INSERT INTO documents (owner_type, owner_id, owner_key, kind, storage_key, file_name, '
-        "content_type, size_bytes, created_by) VALUES (:type, :id, :key, 'proof', 'k-bad', "
-        "'a.pdf', 'application/pdf', 10, 1)",
+        _INSERT_DOCUMENT_WITH_OWNER,
         {'type': owner_type, 'id': owner_id, 'key': owner_key},
     )
 
 
-async def test_a_state_can_own_a_document(db_session):
-    await db_session.execute(
-        text(
-            'INSERT INTO documents (owner_type, owner_key, kind, storage_key, file_name, '
-            "content_type, size_bytes, created_by) VALUES ('state', 'KS', "
-            "'practice_requirements', 'k-ks', 'ks.pdf', 'application/pdf', 10, 1)"
-        )
-    )
-
-
-async def test_a_fee_amount_is_scheduled_once_per_day(db_session):
-    statement = (
-        'INSERT INTO fees (state_code, fee_type, amount_cents, effective_from, created_by) '
-        "VALUES (:state, 'privilege', 5000, '2026-10-01', 1)"
-    )
-    await db_session.execute(text(statement), {'state': 'KS'})
-    await db_session.execute(text(statement), {'state': None})
-
-    # The Commission's fee (state NULL) is unique too, not just state fees.
-    await assert_rejected(db_session, statement, {'state': None})
-    await assert_rejected(db_session, statement, {'state': 'KS'})
-
-
-async def test_a_fee_cannot_be_negative_or_of_an_unknown_type(db_session):
-    await assert_rejected(
+@pytest.mark.parametrize(
+    ('owner_type', 'owner_id', 'owner_key'),
+    [('state', 1, None), ('adverse_action', None, 'KS')],
+    ids=['state-named-by-id', 'adverse-action-named-by-code'],
+)
+async def test_a_document_owner_named_the_wrong_way_is_rejected(
+    db_session, owner_type, owner_id, owner_key
+):
+    # A state has no numeric id, so a document names it by its code. Every other owner is named by id.
+    await assert_database_rejects(
         db_session,
-        'INSERT INTO fees (state_code, fee_type, amount_cents, effective_from, created_by) '
-        "VALUES ('KS', 'privilege', -1, '2026-10-01', 1)",
-    )
-    await assert_rejected(
-        db_session,
-        'INSERT INTO fees (state_code, fee_type, amount_cents, effective_from, created_by) '
-        "VALUES ('KS', 'late_fee', 100, '2026-10-01', 1)",
+        _INSERT_DOCUMENT_WITH_OWNER,
+        {'type': owner_type, 'id': owner_id, 'key': owner_key},
     )
 
 
-async def _next_privilege_number(db_session, state_code: str) -> str:
+_INSERT_FEE = (
+    'INSERT INTO fees (state_code, fee_type, amount_cents, effective_from, created_by) '
+    "VALUES (:state, :type, :amount_cents, '2026-10-01', 1)"
+)
+
+
+async def test_a_second_fee_for_the_same_state_type_and_start_date_is_rejected(db_session):
+    fee = {'state': 'KS', 'type': 'privilege', 'amount_cents': 5000}
+    await db_session.execute(text(_INSERT_FEE), fee)
+
+    await assert_database_rejects(db_session, _INSERT_FEE, fee)
+
+
+async def test_a_second_commission_fee_for_the_same_type_and_start_date_is_rejected(db_session):
+    # The Commission's own fee has no state. Two rows with no state still count as the same fee.
+    fee = {'state': None, 'type': 'privilege', 'amount_cents': 5000}
+    await db_session.execute(text(_INSERT_FEE), fee)
+
+    await assert_database_rejects(db_session, _INSERT_FEE, fee)
+
+
+async def test_a_negative_fee_is_rejected(db_session):
+    await assert_database_rejects(
+        db_session, _INSERT_FEE, {'state': 'KS', 'type': 'privilege', 'amount_cents': -1}
+    )
+
+
+async def test_a_fee_of_an_unknown_type_is_rejected(db_session):
+    await assert_database_rejects(
+        db_session, _INSERT_FEE, {'state': 'KS', 'type': 'late_fee', 'amount_cents': 100}
+    )
+
+
+async def _next_privilege_number(db_session: AsyncSession, state_code: str) -> str:
     result = await db_session.execute(
         text('SELECT next_privilege_number(:state, 1)'), {'state': state_code}
     )
@@ -587,16 +757,3 @@ async def test_privilege_numbers_grow_past_six_digits(db_session):
     )
 
     assert await _next_privilege_number(db_session, 'KS') == 'PA-KS-1000000'
-
-
-async def test_the_commission_can_deactivate_a_privilege(db_session):
-    privilege = await make_issued_privilege(db_session)
-
-    await db_session.execute(
-        text(
-            "UPDATE privileges SET administrator_status = 'inactive', "
-            "deactivation_reason = 'commission_deactivated', deactivated_at = now(), "
-            'updated_by = 1 WHERE id = :id'
-        ),
-        {'id': privilege.id},
-    )

@@ -27,13 +27,15 @@ beforeEach(() => {
     signOut: mockSignOut,
     signIn: vi.fn(),
     completeNewPassword: vi.fn(),
+    verifyTotpSetup: vi.fn(),
+    answerTotp: vi.fn(),
   });
   vi.mocked(getCurrentSession).mockResolvedValue({
     getIdToken: () => ({ getJwtToken: () => "valid-token" }),
   } as CognitoUserSession);
 });
 
-const mockUser = {
+const STAFF_USER = {
   user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
   email: "user@example.com",
   given_name: "Jane",
@@ -44,7 +46,7 @@ const mockUser = {
   permissions: ["read_general"],
 };
 
-function Home() {
+function DashboardPageWithCurrentUser() {
   return (
     <CurrentUserProvider>
       <DashboardPage />
@@ -52,20 +54,20 @@ function Home() {
   );
 }
 
-function answerMe(overrides: Record<string, unknown>) {
-  answerFetch({ data: { ...mockUser, ...overrides } });
+function answerCurrentUserWith(overrides: Record<string, unknown>) {
+  answerFetch({ data: { ...STAFF_USER, ...overrides } });
 }
 
-function failMe(status: number) {
+function failCurrentUserWith(status: number) {
   answerFetch({ code: "FORBIDDEN", details: [] }, status);
 }
 
 describe("Dashboard page", () => {
-  it("shows a PA their own dashboard", async () => {
+  it("loads the PA dashboard, and not the account table, for a PA", async () => {
     routeFetch({
       "GET /api/me": Response.json({
         data: {
-          ...mockUser,
+          ...STAFF_USER,
           role: "licensee",
           permissions: ["manage_own_record"],
         },
@@ -85,18 +87,19 @@ describe("Dashboard page", () => {
       "GET /api/public/states": Response.json({ data: [] }),
     });
 
-    render(<Home />);
+    render(<DashboardPageWithCurrentUser />);
 
+    // One request each for the user, the PA's dashboard, and the list of states.
     await waitFor(() =>
       expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(3),
     );
     expect(screen.queryByText("user@example.com")).not.toBeInTheDocument();
   });
 
-  it("displays user data after successful fetch", async () => {
-    answerMe({});
+  it("shows a staff user their name, email, role, state, and status in a table", async () => {
+    answerCurrentUserWith({});
 
-    render(<Home />);
+    render(<DashboardPageWithCurrentUser />);
 
     await waitFor(() =>
       expect(screen.getByText("user@example.com")).toBeInTheDocument(),
@@ -111,28 +114,32 @@ describe("Dashboard page", () => {
     expect(screen.getByText("Active")).toBeInTheDocument();
   });
 
-  it("displays error message when fetch returns non-ok response", async () => {
-    failMe(403);
+  it("shows the status code when /api/me answers 403", async () => {
+    failCurrentUserWith(403);
 
-    render(<Home />);
+    render(<DashboardPageWithCurrentUser />);
 
     await waitFor(() => expect(screen.getByText("403")).toBeInTheDocument());
   });
 
-  it("displays error message when the session has expired", async () => {
+  it('shows "Not authenticated" when there is no session', async () => {
     vi.mocked(getCurrentSession).mockResolvedValue(null);
 
-    render(<Home />);
+    render(<DashboardPageWithCurrentUser />);
 
     await waitFor(() =>
       expect(screen.getByText("Not authenticated")).toBeInTheDocument(),
     );
   });
 
-  it("shows dash for name when given_name and family_name are null", async () => {
-    answerMe({ given_name: null, family_name: null, state_code: null });
+  it("shows one dash, for the name, when the user has no name and no state", async () => {
+    answerCurrentUserWith({
+      given_name: null,
+      family_name: null,
+      state_code: null,
+    });
 
-    render(<Home />);
+    render(<DashboardPageWithCurrentUser />);
 
     await waitFor(() => expect(screen.getByText("—")).toBeInTheDocument());
   });
@@ -140,7 +147,7 @@ describe("Dashboard page", () => {
   it("shows a generic error when the request fails with a non-Error value", async () => {
     vi.mocked(getCurrentSession).mockRejectedValue("offline");
 
-    render(<Home />);
+    render(<DashboardPageWithCurrentUser />);
 
     await waitFor(() =>
       expect(screen.getByText("Failed to load user")).toBeInTheDocument(),
@@ -148,9 +155,9 @@ describe("Dashboard page", () => {
   });
 
   it("shows an inactive user's status", async () => {
-    answerMe({ is_active: false });
+    answerCurrentUserWith({ is_active: false });
 
-    render(<Home />);
+    render(<DashboardPageWithCurrentUser />);
 
     await waitFor(() =>
       expect(screen.getByText("Inactive")).toBeInTheDocument(),
@@ -158,18 +165,18 @@ describe("Dashboard page", () => {
   });
 
   it("has no axe violations once the user loads", async () => {
-    answerMe({});
+    answerCurrentUserWith({});
 
-    const { container } = render(<Home />);
+    const { container } = render(<DashboardPageWithCurrentUser />);
     await screen.findByText("user@example.com");
 
     await expectNoAxeViolations(container);
   });
 
   it("has no axe violations when the user fails to load", async () => {
-    failMe(403);
+    failCurrentUserWith(403);
 
-    const { container } = render(<Home />);
+    const { container } = render(<DashboardPageWithCurrentUser />);
     await screen.findByText("403");
 
     await expectNoAxeViolations(container);

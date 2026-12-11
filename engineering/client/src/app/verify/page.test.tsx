@@ -4,25 +4,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
-import { found, summary } from "src/tests/verification";
+import {
+  makeHolderSummary,
+  searchResultsResponse,
+} from "src/tests/verification";
 import Page from "./page";
 
 const push = vi.fn();
-let query = "";
+let queryString = "";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
-  useSearchParams: () => new URLSearchParams(query),
+  useSearchParams: () => new URLSearchParams(queryString),
 }));
 
-const SEARCH = "GET /api/public/privilege-holders";
+const SEARCH_ROUTE = "GET /api/public/privilege-holders";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  query = "";
+  queryString = "";
 });
 
 describe("the public verification page", () => {
-  it("shows the search alone, and asks nothing of the API, until someone searches", async () => {
+  it("shows only the search form, and does not call the API, when the address has no search", async () => {
     const fetchSpy = routeFetch({});
     const { container } = render(<Page />);
 
@@ -37,7 +40,7 @@ describe("the public verification page", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("puts a search in the address", async () => {
+  it("navigates to the search's address when the form is submitted", async () => {
     render(<Page />);
 
     await userEvent.type(
@@ -55,9 +58,11 @@ describe("the public verification page", () => {
     );
   });
 
-  it("shows the results of the search in the address, under the search", async () => {
-    query = "first_name=Jordan&last_name=Sample";
-    const fetchSpy = routeFetch({ [SEARCH]: found([summary()]) });
+  it("requests and shows the results of the search in the address, and fills the form with it", async () => {
+    queryString = "first_name=Jordan&last_name=Sample";
+    const fetchSpy = routeFetch({
+      [SEARCH_ROUTE]: searchResultsResponse([makeHolderSummary()]),
+    });
     const { container } = render(<Page />);
 
     expect(
@@ -73,24 +78,36 @@ describe("the public verification page", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("asks for the page in the address, and moves to another", async () => {
-    query = "privilege_number=PA-OK-000001&page=2";
-    const fetchSpy = routeFetch({ [SEARCH]: found([summary()], 60) });
+  it("requests the page of results named in the address", async () => {
+    queryString = "privilege_number=PA-OK-000001&page=2";
+    const fetchSpy = routeFetch({
+      [SEARCH_ROUTE]: searchResultsResponse([makeHolderSummary()], 60, 2),
+    });
+    render(<Page />);
+
+    await screen.findByRole("link", { name: "Jordan Sample" });
+    const [request] = fetchSpy.mock.calls[0] as [Request];
+    expect(new URL(request.url).searchParams.get("page")).toBe("2");
+  });
+
+  it("navigates to page 3 of the same search when Next is clicked on page 2", async () => {
+    queryString = "privilege_number=PA-OK-000001&page=2";
+    routeFetch({
+      [SEARCH_ROUTE]: searchResultsResponse([makeHolderSummary()], 60, 2),
+    });
     render(<Page />);
 
     await userEvent.click(await screen.findByRole("button", { name: /Next/ }));
 
-    const [request] = fetchSpy.mock.calls[0] as [Request];
-    expect(new URL(request.url).searchParams.get("page")).toBe("2");
     expect(push).toHaveBeenCalledWith(
-      "/verify?privilege_number=PA-OK-000001&page=2",
+      "/verify?privilege_number=PA-OK-000001&page=3",
     );
   });
 
-  it("asks a visitor who is over the limit to wait, keeping their search", async () => {
-    query = "first_name=Jordan&last_name=Sample";
+  it("says there were too many searches, and keeps the form filled, when the API answers 429", async () => {
+    queryString = "first_name=Jordan&last_name=Sample";
     routeFetch({
-      [SEARCH]: Response.json(
+      [SEARCH_ROUTE]: Response.json(
         { code: "RATE_LIMITED", details: [] },
         { status: 429 },
       ),
@@ -107,8 +124,8 @@ describe("the public verification page", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("says when the search could not be made", async () => {
-    query = "first_name=Jordan&last_name=Sample";
+  it("says the search could not be made when the API cannot be reached", async () => {
+    queryString = "first_name=Jordan&last_name=Sample";
     routeFetch({});
     render(<Page />);
 
@@ -117,15 +134,18 @@ describe("the public verification page", () => {
     ).toBeInTheDocument();
   });
 
-  it("drops one search's results when the address changes to another", async () => {
-    query = "first_name=Jordan&last_name=Sample";
+  it("replaces one search's results when the address changes to another search", async () => {
+    queryString = "first_name=Jordan&last_name=Sample";
     routeFetch({
-      [SEARCH]: [found([summary()]), found([summary({ last_name: "Other" })])],
+      [SEARCH_ROUTE]: [
+        searchResultsResponse([makeHolderSummary()]),
+        searchResultsResponse([makeHolderSummary({ last_name: "Other" })]),
+      ],
     });
     const { rerender } = render(<Page />);
     await screen.findByRole("link", { name: "Jordan Sample" });
 
-    query = "first_name=Jordan&last_name=Other";
+    queryString = "first_name=Jordan&last_name=Other";
     rerender(<Page />);
 
     expect(screen.queryByRole("link", { name: "Jordan Sample" })).toBeNull();
@@ -135,8 +155,10 @@ describe("the public verification page", () => {
   });
 
   it("clears the results when the visitor switches the kind of search, until they search again", async () => {
-    query = "first_name=Jordan&last_name=Sample";
-    routeFetch({ [SEARCH]: found([summary()]) });
+    queryString = "first_name=Jordan&last_name=Sample";
+    routeFetch({
+      [SEARCH_ROUTE]: searchResultsResponse([makeHolderSummary()]),
+    });
     render(<Page />);
     await screen.findByRole("link", { name: "Jordan Sample" });
 
@@ -155,13 +177,17 @@ describe("the public verification page", () => {
     ).toBeInTheDocument();
   });
 
+  // Protects against updating a page that is no longer on screen.
   it.each([
-    ["answers", { [SEARCH]: found([summary()]) }],
+    [
+      "answers",
+      { [SEARCH_ROUTE]: searchResultsResponse([makeHolderSummary()]) },
+    ],
     ["fails", {}],
   ])(
-    "ignores a search that %s after the visitor has left",
+    "renders nothing when the search %s after the page is unmounted",
     async (_, routes) => {
-      query = "first_name=Jordan&last_name=Sample";
+      queryString = "first_name=Jordan&last_name=Sample";
       const fetchSpy = routeFetch(routes);
       const { unmount, container } = render(<Page />);
       unmount();
