@@ -73,6 +73,8 @@ Every US jurisdiction: the 50 states, DC, and five territories. Membership and g
 
 Configuration changes are kept in `states_history`, keyed by `state_code` (states have no numeric id), and events and audit rows about a state use `aggregate_key` / `entity_key`. A state's practice-requirements document is a `documents` row with `owner_type = 'state'` and `owner_key` set to the code.
 
+When a state requires an attestation, the PA accepts that state's own statement for it: an [`attestations`](#attestations) row with the state's `state_code` and a code naming the requirement and the state, such as `jurisprudence_ks`. Each state needs its own code because a statement is identified by its code and version.
+
 ### `state_contacts`
 
 The mailboxes a state wants notifications sent to: `state_code`, `purpose`, `email`, unique per state, purpose, and address. `purpose` is `applications` (as state of qualifying license), `privileges` (as remote state), or `discipline` (adverse actions and SII). A state with no contact for a purpose gets no email for it. Changes are kept in `state_contacts_history`. Tier: internal.
@@ -219,14 +221,14 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 | Column | Type | Meaning |
 |---|---|---|
 | `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first |
-| `state_code`, `license_number` | FK `states`, TEXT | Unique together |
+| `state_code`, `license_number` | FK `states`, TEXT | Unique together, since each state has one PA licensing board issuing the numbers |
 | `state_reported_status` | TEXT CHECK | `active`, `expired`, `lapsed`, `inactive`, `terminated`; reinstatement returns to `active` |
 | `status_effective_on` | DATE | When the reported status took effect |
 | `issued_on`, `expires_on` | DATE | `issued_on` ≤ `expires_on` |
 | `is_unrestricted` | BOOLEAN | Only a full and unrestricted license qualifies (Rule 3 §3.4(a)(2)) |
 | `terminated_on` | DATE, NULL | Voluntary termination by the PA (Rule 3 §3.5(a), §3.6(a)) |
-| `source` | TEXT CHECK | `manual`, `upload`, `api` |
-| `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together |
+| `source` | TEXT CHECK | `manual`, `upload`, `api`: how the latest change arrived (entered by state staff, uploaded in a file, or sent through the API). History keeps each one |
+| `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together, only when the state of qualifying license verifies the license; a later update to the license keeps them |
 
 Whether a license is in effect on a given day is computed, not stored.
 
