@@ -1,4 +1,8 @@
 {
+  "pageTitle": {
+    "default": "PA Compact Data System",
+    "template": "%s | PA Compact Data System"
+  },
   "skipLink": "Skip to main content",
   "wordmark": "PA Compact",
   "menu": "Menu",

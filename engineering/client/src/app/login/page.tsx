@@ -12,6 +12,7 @@ import {
   Label,
   TextInput,
 } from "@trussworks/react-uswds";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "src/contexts/AuthContext";
 
 // The password every user in the local Cognito mock shares. A build for a deployed
@@ -29,6 +30,7 @@ const DevSignIns = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD
 export default function LoginPage() {
   const { signIn, completeNewPassword } = useAuth();
   const router = useRouter();
+  const { t } = useTranslation("login");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -56,7 +58,9 @@ export default function LoginPage() {
         router.push("/dashboard");
       }
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Sign in failed");
+      setError(
+        caught instanceof Error ? caught.message : t("error.signInFailed"),
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -84,7 +88,7 @@ export default function LoginPage() {
   ) {
     event.preventDefault();
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("error.passwordsDoNotMatch"));
       return;
     }
     setError(null);
@@ -98,7 +102,9 @@ export default function LoginPage() {
       router.push("/dashboard");
     } catch (caught: unknown) {
       setError(
-        caught instanceof Error ? caught.message : "Password change failed",
+        caught instanceof Error
+          ? caught.message
+          : t("error.passwordChangeFailed"),
       );
     } finally {
       setIsSubmitting(false);
@@ -112,19 +118,21 @@ export default function LoginPage() {
           <div className="grid-row">
             <div className="grid-col-12 tablet:grid-col-8 desktop:grid-col-6">
               <h1 className="margin-top-0 margin-bottom-2">
-                Set a new password
+                {t("newPassword.heading")}
               </h1>
-              <p>You must set a new password before continuing.</p>
+              <p>{t("newPassword.intro")}</p>
               {error && (
                 <Alert type="error" slim className="margin-bottom-3">
-                  <AlertHeading level="h2">Error</AlertHeading>
+                  <AlertHeading level="h2">{t("error.heading")}</AlertHeading>
                   <AlertText>{error}</AlertText>
                 </Alert>
               )}
               <Form
                 onSubmit={(event) => handleNewPassword(event, pendingChallenge)}
               >
-                <Label htmlFor="new-password">New password</Label>
+                <Label htmlFor="new-password">
+                  {t("newPassword.newPassword")}
+                </Label>
                 <TextInput
                   id="new-password"
                   name="new-password"
@@ -133,7 +141,9 @@ export default function LoginPage() {
                   onChange={(event) => setNewPassword(event.target.value)}
                   required
                 />
-                <Label htmlFor="confirm-password">Confirm new password</Label>
+                <Label htmlFor="confirm-password">
+                  {t("newPassword.confirmPassword")}
+                </Label>
                 <TextInput
                   id="confirm-password"
                   name="confirm-password"
@@ -147,7 +157,9 @@ export default function LoginPage() {
                   className="margin-top-3"
                   disabled={isSubmitting}
                 >
-                  {isSubmitting ? "Saving…" : "Set password"}
+                  {isSubmitting
+                    ? t("newPassword.submitting")
+                    : t("newPassword.submit")}
                 </Button>
               </Form>
             </div>
@@ -162,16 +174,18 @@ export default function LoginPage() {
       <div className="grid-container">
         <div className="grid-row">
           <div className="grid-col-12 tablet:grid-col-8 desktop:grid-col-6">
-            <h1 className="margin-top-0 margin-bottom-3">Sign in</h1>
+            <h1 className="margin-top-0 margin-bottom-3">
+              {t("signIn.heading")}
+            </h1>
             {error && (
               <Alert type="error" slim className="margin-bottom-3">
-                <AlertHeading level="h2">Error</AlertHeading>
+                <AlertHeading level="h2">{t("error.heading")}</AlertHeading>
                 <AlertText>{error}</AlertText>
               </Alert>
             )}
             <div className="bg-base-lightest padding-3 border border-base-lighter radius-md">
               <Form onSubmit={handleSignIn}>
-                <Label htmlFor="email">Email address</Label>
+                <Label htmlFor="email">{t("signIn.email")}</Label>
                 <TextInput
                   id="email"
                   name="email"
@@ -180,7 +194,7 @@ export default function LoginPage() {
                   onChange={(event) => setEmail(event.target.value)}
                   required
                 />
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password">{t("signIn.password")}</Label>
                 <TextInput
                   id="password"
                   name="password"
@@ -194,7 +208,7 @@ export default function LoginPage() {
                   className="margin-top-3"
                   disabled={isSubmitting}
                 >
-                  {isSubmitting ? "Signing in…" : "Sign in"}
+                  {isSubmitting ? t("signIn.submitting") : t("signIn.submit")}
                 </Button>
               </Form>
             </div>

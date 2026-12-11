@@ -139,3 +139,9 @@ variable "log_level" {
     error_message = "log_level must be one of DEBUG, INFO, WARNING, ERROR, CRITICAL."
   }
 }
+
+variable "event_wait_alarm_seconds" {
+  description = "An alarm fires when the oldest event still waiting for its handlers has waited longer than this many seconds. The default is twice the 7.5 minutes a delivery that keeps failing spends on retries, so retries alone do not raise it."
+  type        = number
+  default     = 900
+}

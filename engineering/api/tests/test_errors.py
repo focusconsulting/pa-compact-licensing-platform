@@ -6,12 +6,13 @@ from fastapi import HTTPException
 from licensing_api.errors import ErrorCode, http_exception_handler, validation_error_handler
 
 
-def test_unknown_route_returns_404(client):
+def test_unknown_route_returns_404_as_an_error_response(client):
     response = client.get('/api/nonexistent')
 
-    assert response.status_code == 404
-    # No route matched, so the framework answers before the API's error handlers run, in its own format.
-    assert response.json() == {'detail': 'Not Found'}
+    assert (response.status_code, response.json()) == (
+        404,
+        {'code': ErrorCode.HttpError, 'details': ['Not Found']},
+    )
 
 
 def test_a_request_with_no_authorization_header_returns_401_as_an_error_response(client):

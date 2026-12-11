@@ -73,7 +73,10 @@ class AcceptedAttestation(BaseModel):
 
 
 class ApplicationOut(BaseModel):
-    """A participation application as its PA sees it. ``request_note`` is the SQL's latest request for information."""
+    """A participation application as its PA sees it.
+
+    ``request_note`` is the latest request for information from the state of qualifying license.
+    """
 
     model_config = ConfigDict(
         from_attributes=True,
@@ -262,7 +265,10 @@ async def save_my_application(
             raise AppError(
                 409,
                 ErrorCode.InvalidTransition,
-                ['The state cannot change once the SQL has the application'],
+                [
+                    'The state cannot change once the state of qualifying license has the '
+                    'application'
+                ],
             )
         await _require_state_is_active(session, changes['sql_state_code'])
     for name, value in changes.items():
@@ -371,8 +377,8 @@ async def submit_my_application(
     '/{application_id}/withdraw',
     name='Withdraw my application',
     description=(
-        'Withdraws an application the SQL has received and not decided (Rule 3 §3.7). A draft is never '
-        'withdrawn: `409 INVALID_TRANSITION`.'
+        'Withdraws an application the state of qualifying license has received and not decided '
+        '(Rule 3 §3.7). A draft is never withdrawn: `409 INVALID_TRANSITION`.'
     ),
 )
 async def withdraw_my_application(

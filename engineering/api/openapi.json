@@ -130,7 +130,7 @@
         "type": "string"
       },
       "ApplicationOut": {
-        "description": "A participation application as its PA sees it. ``request_note`` is the SQL's latest request for information.",
+        "description": "A participation application as its PA sees it.\n\n``request_note`` is the latest request for information from the state of qualifying license.",
         "examples": [
           {
             "attestations": [],
@@ -555,7 +555,7 @@
         "type": "object"
       },
       "AuditEntryOut": {
-        "description": "One staff read of private data or security event. ``before`` and ``after`` never hold an SSN.",
+        "description": "One staff read of private data or security event.\n\n``before`` and ``after`` are set only for a security event that changes a row with no\nhistory of its own, such as a change to a user's permissions.",
         "examples": [
           {
             "action": "ssn.revealed",
@@ -1280,7 +1280,7 @@
         "title": "LicenseComputedStatus",
         "type": "string"
       },
-      "LiveResp": {
+      "LivenessResponse": {
         "description": "The liveness response: ``status`` is always ``ok``.",
         "examples": [
           {
@@ -1296,7 +1296,7 @@
         "required": [
           "status"
         ],
-        "title": "LiveResp",
+        "title": "LivenessResponse",
         "type": "object"
       },
       "OtherName": {
@@ -1993,7 +1993,7 @@
         "title": "QualifyingLicenseSummary",
         "type": "object"
       },
-      "ReadyResp": {
+      "ReadinessResponse": {
         "description": "The readiness response: whether the database answered.",
         "examples": [
           {
@@ -2009,7 +2009,7 @@
         "required": [
           "db"
         ],
-        "title": "ReadyResp",
+        "title": "ReadinessResponse",
         "type": "object"
       },
       "Residence": {
@@ -2608,14 +2608,14 @@
     },
     "/api/health/live": {
       "get": {
-        "description": "Check whether the application is ready to receive requests",
+        "description": "Check that the API process is running. The readiness check says whether it can serve requests.",
         "operationId": "Liveness_check_api_health_live_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LiveResp"
+                  "$ref": "#/components/schemas/LivenessResponse"
                 }
               }
             },
@@ -2640,14 +2640,14 @@
     },
     "/api/health/ready": {
       "get": {
-        "description": "Check the database and other services are ready to accept requests",
+        "description": "Check the database is ready to accept requests. Answers 503 when it is not.",
         "operationId": "Ready_check_api_health_ready_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReadyResp"
+                  "$ref": "#/components/schemas/ReadinessResponse"
                 }
               }
             },
@@ -2662,6 +2662,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "The database did not answer."
           }
         },
         "summary": "Ready Check",
@@ -3023,7 +3033,7 @@
     },
     "/api/me/applications/{application_id}/withdraw": {
       "post": {
-        "description": "Withdraws an application the SQL has received and not decided (Rule 3 \u00a73.7). A draft is never withdrawn: `409 INVALID_TRANSITION`.",
+        "description": "Withdraws an application the state of qualifying license has received and not decided (Rule 3 \u00a73.7). A draft is never withdrawn: `409 INVALID_TRANSITION`.",
         "operationId": "Withdraw_my_application_api_me_applications__application_id__withdraw_post",
         "parameters": [
           {

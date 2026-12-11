@@ -1,0 +1,24 @@
+{
+  "pageTitle": "Sign in",
+  "error": {
+    "heading": "Error",
+    "signInFailed": "Sign in failed",
+    "passwordsDoNotMatch": "Passwords do not match",
+    "passwordChangeFailed": "Password change failed"
+  },
+  "signIn": {
+    "heading": "Sign in",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…"
+  },
+  "newPassword": {
+    "heading": "Set a new password",
+    "intro": "You must set a new password before continuing.",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "submit": "Set password",
+    "submitting": "Saving…"
+  }
+}
