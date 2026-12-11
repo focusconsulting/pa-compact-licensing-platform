@@ -26,7 +26,7 @@ from licensing_api.days import (
 )
 from licensing_api.dependencies import get_db_session
 from licensing_api.information_request import get_resubmit_by_date
-from licensing_api.permissions import Permission, require
+from licensing_api.permissions import Permission, Role, require
 from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
 from licensing_api.repo.history import ParticipationApplicationHistory, PrivilegeHistory
@@ -44,7 +44,7 @@ from licensing_api.repo.status import (
     PrivilegeStatus,
     QualifyingLicenseStatus,
 )
-from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
+from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 
 me = APIRouter(prefix='/dashboard')
@@ -84,8 +84,11 @@ class EventKind(StrEnum):
     RESUBMITTED = 'resubmitted'
     INFO_REQUESTED = 'info_requested'
     WITHDRAWN_BY_PA = 'withdrawn_by_pa'
-    # Withdrawn by the system user: the 60 days ran out (Rule 3 §3.7(a)(1)).
-    WITHDRAWN_BY_DEADLINE = 'withdrawn_by_deadline'
+    # Withdrawn by the state's staff. A state may withdraw an incomplete application: one whose
+    # request for information went unanswered past its last day (Rule 3 §3.7(a)(1)).
+    WITHDRAWN_BY_STATE = 'withdrawn_by_state'
+    # Withdrawn by anyone else, such as a system operator.
+    WITHDRAWN = 'withdrawn'
     ELIGIBLE = 'eligible'
     DENIED = 'denied'
     ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
@@ -115,7 +118,10 @@ class ApplicationSummary(BaseModel):
     denial_reason: str | None
     denial_reason_detail: str | None
     resubmit_by: date | None = Field(
-        description='While information is requested, the last day the state must have it'
+        description=(
+            'The last day the state must have the information it asked for: while the request is '
+            'open, or after the state withdrew the application because the request went unanswered'
+        )
     )
     timeline: list[ApplicationEvent]
 
@@ -221,9 +227,6 @@ async def get_my_dashboard(
         ).all()
     )
     barred = await session.get(CompactEligibility, practitioner_id)
-    system_user = (
-        await session.scalars(select(col(User.id)).where(col(User.email) == SYSTEM_USER_EMAIL))
-    ).one()
     time_zone = await get_reference_time_zone(session)
     return Data(
         data=Dashboard(
@@ -233,7 +236,7 @@ async def get_my_dashboard(
                     session,
                     a,
                     applied_before=_has_applied_before(applications, i),
-                    system_user=system_user,
+                    pa_user=caller.id,
                     time_zone=time_zone,
                 )
                 for i, a in enumerate(applications)
@@ -325,13 +328,13 @@ async def _build_application_summary(
     application: ParticipationApplication,
     *,
     applied_before: bool,
-    system_user: int,
+    pa_user: int,
     time_zone: ZoneInfo,
 ) -> ApplicationSummary:
     """Build the dashboard's summary of one application, with its timeline read from the application's history.
 
-    ``applied_before`` is whether the PA submitted an earlier application, and ``system_user``
-    the ID of the system user, whose changes are the ones a deadline made.
+    ``applied_before`` is whether the PA submitted an earlier application, and ``pa_user`` the
+    ID of the PA's user, whose changes are the PA's own.
     """
     rows = (
         await session.scalars(
@@ -343,6 +346,7 @@ async def _build_application_summary(
             )
         )
     ).all()
+    state_staff = await _get_state_staff_user_ids(session, {row.changed_by for row in rows})
     # A step can carry its own date, such as the day the state reviewed the application. The
     # timeline shows that date rather than when the step was recorded.
     timeline: list[ApplicationEvent] = []
@@ -354,7 +358,11 @@ async def _build_application_summary(
         timeline.append(
             ApplicationEvent(
                 kind=_classify_timeline_event(
-                    status, timeline, applied_before, row.changed_by == system_user
+                    status,
+                    timeline,
+                    applied_before,
+                    by_pa=row.changed_by == pa_user,
+                    by_state=row.changed_by in state_staff,
                 ),
                 status=status,
                 at=row.took_effect_at,
@@ -380,7 +388,7 @@ async def _build_application_summary(
         denial_reason=denial.label if denial else None,
         denial_reason_detail=application.denial_reason_detail,
         resubmit_by=get_resubmit_by_date(application.opened_at, time_zone)
-        if application.status == ApplicationStatus.INFO_REQUESTED and application.opened_at
+        if application.opened_at and _has_open_or_unanswered_request(application, timeline)
         else None,
         timeline=timeline,
     )
@@ -396,26 +404,52 @@ def _get_request_note_after_step(row: ParticipationApplicationHistory) -> str | 
     return None if 'request_note' in (row.removed or {}) else after.get('request_note')
 
 
+async def _get_state_staff_user_ids(session: AsyncSession, user_ids: set[int]) -> set[int]:
+    """Return the IDs among ``user_ids`` of users who work for a state: state staff and state admins."""
+    statement = select(col(User.id)).where(
+        col(User.id).in_(user_ids),
+        col(User.role).in_([Role.STATE_STAFF, Role.STATE_ADMIN]),
+    )
+    return set((await session.scalars(statement)).all())
+
+
+def _has_open_or_unanswered_request(
+    application: ParticipationApplication, timeline: list[ApplicationEvent]
+) -> bool:
+    """Return whether the state's request for information is open, or the state withdrew the application while it was."""
+    if application.status == ApplicationStatus.INFO_REQUESTED:
+        return True
+    return (
+        len(timeline) >= 2
+        and timeline[-1].kind == EventKind.WITHDRAWN_BY_STATE
+        and timeline[-2].kind == EventKind.INFO_REQUESTED
+    )
+
+
 def _classify_timeline_event(
     status: ApplicationStatus,
     earlier: list[ApplicationEvent],
     applied_before: bool,
-    by_system: bool,
+    *,
+    by_pa: bool,
+    by_state: bool,
 ) -> EventKind:
     """Decide what kind of step a change of status was, for the timeline to show.
 
     A change to ``submitted`` is the PA's first application, a later application, or a
-    resubmission after a request for information. A withdrawal is either the PA's own or the
-    system's, made when the deadline passed. ``earlier`` holds the steps already in this
-    application's timeline, ``applied_before`` whether the PA submitted an earlier
-    application, and ``by_system`` whether the system user made the change.
+    resubmission after a request for information. A withdrawal is the PA's own, the state's, or
+    someone else's, such as a system operator's. ``earlier`` holds the steps already in this
+    application's timeline, ``applied_before`` whether the PA submitted an earlier application,
+    ``by_pa`` whether the PA made the change, and ``by_state`` whether the state's staff did.
     """
     if status == ApplicationStatus.SUBMITTED:
         if earlier:
             return EventKind.RESUBMITTED
         return EventKind.APPLIED_AGAIN if applied_before else EventKind.APPLIED
     if status == ApplicationStatus.WITHDRAWN:
-        return EventKind.WITHDRAWN_BY_DEADLINE if by_system else EventKind.WITHDRAWN_BY_PA
+        if by_pa:
+            return EventKind.WITHDRAWN_BY_PA
+        return EventKind.WITHDRAWN_BY_STATE if by_state else EventKind.WITHDRAWN
     return EventKind(status.value)
 
 

@@ -441,32 +441,100 @@ def test_the_first_step_of_a_second_application_is_named_applied_again(
     assert [step['kind'] for step in first['timeline']] == ['applied', 'withdrawn_by_pa']
 
 
-def test_a_withdrawal_by_the_system_user_is_named_withdrawn_by_deadline(
+async def _insert_state_staff_user_id(session: AsyncSession) -> int:
+    """Insert a Kansas state staff user who may write there, and return their ID."""
+    staff = await make_user(
+        session, role='state_staff', state_code='KS', permissions={'KS': ['write']}
+    )
+    return staff.id
+
+
+# The day after the last day to resubmit an application sent at _OPENED_AT: 2026-11-29.
+_DAY_AFTER_LAST_DAY_TO_RESUBMIT = datetime(2026, 11, 30, 15, tzinfo=timezone.utc)
+
+
+async def _withdraw_application(
+    session: AsyncSession, application: ParticipationApplication, withdrawn_by_user_id: int
+) -> None:
+    """Withdraw the application as the user ``withdrawn_by_user_id``, the day after its last day to resubmit."""
+    await _move_application(
+        session,
+        application,
+        ApplicationStatus.WITHDRAWN,
+        EventType.APPLICATION_WITHDRAWN,
+        withdrawn_by_user_id,
+        withdrawn_at=_DAY_AFTER_LAST_DAY_TO_RESUBMIT,
+    )
+
+
+def test_the_state_s_withdrawal_of_an_unanswered_request_shows_the_missed_last_day(
     client, auth_header, route_db_session, pa
 ):
-    """The system user withdraws an application when the days to answer a request for information run out (Rule 3 §3.7(a)(1))."""
     email, practitioner = pa
 
-    async def _submit_request_information_then_withdraw_as_the_system_user() -> None:
+    async def _submit_request_information_then_withdraw_as_state_staff() -> None:
+        application = await _insert_submitted_application(route_db_session, practitioner)
+        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
+        staff_id = await _insert_state_staff_user_id(route_db_session)
+        await _withdraw_application(route_db_session, application, staff_id)
+
+    _run_on_app_event_loop(client, _submit_request_information_then_withdraw_as_state_staff)
+
+    [application] = _read_dashboard(client, auth_header, email)['applications']
+    assert (
+        [step['kind'] for step in application['timeline']],
+        application['resubmit_by'],
+    ) == (['applied', 'info_requested', 'withdrawn_by_state'], '2026-11-29')
+
+
+def test_the_state_s_withdrawal_after_the_pa_resubmitted_shows_no_last_day(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _submit_request_information_resubmit_then_withdraw_as_state_staff() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
         await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
         await _move_application(
             route_db_session,
             application,
-            ApplicationStatus.WITHDRAWN,
-            EventType.APPLICATION_WITHDRAWN,
-            await get_system_user_id(route_db_session),
-            withdrawn_at=_OPENED_AT,
+            ApplicationStatus.SUBMITTED,
+            EventType.APPLICATION_RESUBMITTED,
+            practitioner.user_id,
+        )
+        staff_id = await _insert_state_staff_user_id(route_db_session)
+        await _withdraw_application(route_db_session, application, staff_id)
+
+    _run_on_app_event_loop(
+        client, _submit_request_information_resubmit_then_withdraw_as_state_staff
+    )
+
+    [application] = _read_dashboard(client, auth_header, email)['applications']
+    assert (
+        [step['kind'] for step in application['timeline']],
+        application['resubmit_by'],
+    ) == (['applied', 'info_requested', 'resubmitted', 'withdrawn_by_state'], None)
+
+
+def test_a_withdrawal_by_the_system_user_is_named_withdrawn_and_shows_no_last_day(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _submit_request_information_then_withdraw_as_the_system_user() -> None:
+        application = await _insert_submitted_application(route_db_session, practitioner)
+        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
+        await _withdraw_application(
+            route_db_session, application, await get_system_user_id(route_db_session)
         )
 
     _run_on_app_event_loop(client, _submit_request_information_then_withdraw_as_the_system_user)
 
     [application] = _read_dashboard(client, auth_header, email)['applications']
-    assert [step['kind'] for step in application['timeline']] == [
-        'applied',
-        'info_requested',
-        'withdrawn_by_deadline',
-    ]
+    assert (
+        [step['kind'] for step in application['timeline']],
+        application['resubmit_by'],
+    ) == (['applied', 'info_requested', 'withdrawn'], None)
 
 
 def test_a_timeline_step_is_dated_when_the_change_took_effect_not_when_it_was_recorded(

@@ -103,6 +103,8 @@ class _DemoBuilder:
         self.today = today
         self.expected: list[ExpectedStatus] = []
         self._licenses = 0
+        # Each state's staff member, who records the steps only a state takes, such as a withdrawal.
+        self.state_staff: dict[str, int] = {}
 
     def day_from_today(self, offset: int) -> date:
         """Return the date ``offset`` days after today, or before it when ``offset`` is negative."""
@@ -235,9 +237,15 @@ class _DemoBuilder:
             before = None if step == ApplicationStatus.SUBMITTED else history.snapshot_entity(row)
             for name, value in {'status': step, **fields}.items():
                 setattr(row, name, value)
+            # The state withdraws an incomplete application; the system user records every other step.
+            ctx = (
+                ChangeContext(self.state_staff[row.sql_state_code], self.ctx.request_id)
+                if step == ApplicationStatus.WITHDRAWN
+                else self.ctx
+            )
             await history.write_history(
                 self.session,
-                self.ctx,
+                ctx,
                 row,
                 before=before,
                 effective_at=self.datetime_from_today(offset),
@@ -262,13 +270,15 @@ class _DemoBuilder:
         """
         if status == ApplicationStatus.DRAFT:
             return []
+        # A withdrawn application was sent earlier, so its 60 days ran out before the state withdrew it.
+        opened = -75 if status == ApplicationStatus.WITHDRAWN else -60
         submitted = (
             ApplicationStatus.SUBMITTED,
-            -60,
+            opened,
             {
-                'opened_at': self.datetime_from_today(-60),
+                'opened_at': self.datetime_from_today(opened),
                 'sworn_name': f'{practitioner.legal_first_name} {practitioner.legal_last_name}',
-                'sworn_at': self.datetime_from_today(-60),
+                'sworn_at': self.datetime_from_today(opened),
             },
         )
         eligible = (
@@ -305,7 +315,12 @@ class _DemoBuilder:
                 )
             ],
             ApplicationStatus.WITHDRAWN: [
-                (ApplicationStatus.WITHDRAWN, -50, {'withdrawn_at': self.datetime_from_today(-50)})
+                (
+                    ApplicationStatus.INFO_REQUESTED,
+                    -70,
+                    {'request_note': 'Upload your NCCPA certificate.'},
+                ),
+                (ApplicationStatus.WITHDRAWN, -14, {'withdrawn_at': self.datetime_from_today(-14)}),
             ],
             ApplicationStatus.ELIGIBLE: [eligible],
             ApplicationStatus.ELIGIBILITY_WITHDRAWN: [
@@ -528,7 +543,9 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
     )
     await demo.add_with_history(commission_fee)
     for email, given, family, role, state_code, grants in STAFF_USERS:
-        await demo.add_user(email, given, family, role, state_code, **{state_code: grants})
+        user = await demo.add_user(email, given, family, role, state_code, **{state_code: grants})
+        if role == 'state_staff':
+            demo.state_staff[state_code] = user.id
 
 
 async def _seed_applications(demo: _DemoBuilder) -> None:

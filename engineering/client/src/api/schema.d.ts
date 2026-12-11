@@ -1009,7 +1009,7 @@ export interface components {
       opened_at: string | null;
       /**
        * Resubmit By
-       * @description While information is requested, the last day the state must have it
+       * @description The last day the state must have the information it asked for: while the request is open, or after the state withdrew the application because the request went unanswered
        */
       resubmit_by: string | null;
       /** Sql State Code */
@@ -1433,7 +1433,8 @@ export interface components {
       | "resubmitted"
       | "info_requested"
       | "withdrawn_by_pa"
-      | "withdrawn_by_deadline"
+      | "withdrawn_by_state"
+      | "withdrawn"
       | "eligible"
       | "denied"
       | "eligibility_withdrawn"
