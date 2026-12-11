@@ -1,2 +1,3 @@
 # CodeQL results findings-gate.py accepts: rule ID, file, then the reason, tab-separated.
 # Each row has an entry in engineering/docs/security/false-positives.md.
+py/weak-sensitive-data-hashing	engineering/api/staff_cli/__main__.py	The site-access cookie must match the SHA-256 that CloudFront computes; no password is stored

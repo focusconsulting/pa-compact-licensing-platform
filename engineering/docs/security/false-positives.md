@@ -35,6 +35,7 @@ findings are therefore recorded in bulk below rather than ignored one by one.
 | Checkov | CKV_GHA_7 | `.github/workflows/deploy.yml` | The `environment` input selects a GitHub Environment from a fixed list, and that Environment's protection rules gate the run; it changes no build input. | none (report-only) | permanent |
 | Checkov | CKV_DOCKER_2 | `engineering/api/Dockerfile` | ECS runs the container's health check (`/api/health/live`, `ecs.tf`), and the ALB checks readiness. | none (report-only) | permanent |
 | Checkov | CKV_DOCKER_3 | `engineering/mocks/cognito/Dockerfile` | The Cognito mock is local tooling, never built for or deployed to AWS. | none (report-only) | permanent |
+| CodeQL | py/weak-sensitive-data-hashing (high) | `engineering/api/staff_cli/__main__.py`, `_site_access_cookie` | The staff tool sends the cookie a browser receives once it has the site password. CloudFront sets and checks that cookie as the SHA-256 of the basic-auth header (`site_access.tf`), so the tool must compute the same hash to reach the API. The hash is sent, never stored, and a slow password hash would not match. | `.github/codeql/ignore.tsv` | permanent |
 
 ZAP's low and informational alerts (missing HSTS, Permissions-Policy,
 cross-origin isolation, and X-Content-Type-Options headers; the `Server`
