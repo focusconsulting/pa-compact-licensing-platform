@@ -209,8 +209,8 @@ Branch `feature/SCRUM-105-staff-cli`, stacked on PR 2.
 - The tool uses a synchronous httpx client. Its tests pass `httpx.MockTransport`, which forwards each request to the API's `TestClient`, instead of `ASGITransport`: the routes' database session lives on the `TestClient`'s event loop.
 - Settings live in `staff_cli/settings.py`. `COGNITO_AUTH_FLOW` defaults to SRP, as the browser client's does.
 - `pyproject.toml` installs the `dev` and `cli` groups by default (`[tool.uv] default-groups`); the Dockerfile uses `--no-default-groups`, and `.dockerignore` leaves `staff_cli/` out of the image.
-- `just env=<env> staff ...` names a deployed environment (a `just` variable, since the recipes take any arguments). `cognito-env` also exports `COGNITO_AUTH_FLOW='USER_SRP_AUTH'` and `API_BASE_URL` from the CloudFront domain.
-- The runbook has no re-send step: a second `create` is `409 USER_EXISTS`.
+- `just env=<env> staff ...` names a deployed environment (a `just` variable, since the recipes take any arguments). `cognito-env` also exports `COGNITO_AUTH_FLOW='USER_SRP_AUTH'`, `API_BASE_URL` from the `site_url` output (the CloudFront domain answers the API with `502`), and the site password where the environment has one.
+- The runbook's re-send step is `just staff resend-invite`; a second `create` is `409 USER_EXISTS`.
 
 ## Testing Strategy
 
