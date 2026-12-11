@@ -334,9 +334,7 @@ def test_each_request_keeps_its_own_note_even_when_the_words_repeat(
     ]
 
 
-def test_a_later_application_is_applied_again_and_the_state_withdraws_the_first(
-    client, auth_header, route_db_session, pa
-):
+def test_a_second_application_shows_as_applied_again(client, auth_header, route_db_session, pa):
     email, practitioner = pa
 
     async def _make():
@@ -344,30 +342,136 @@ def test_a_later_application_is_applied_again_and_the_state_withdraws_the_first(
         await _step(
             route_db_session,
             first,
-            ApplicationStatus.INFO_REQUESTED,
-            EventType.APPLICATION_INFO_REQUESTED,
-            request_note='Upload your NCCPA certificate.',
-        )
-        await _step(
-            route_db_session,
-            first,
             ApplicationStatus.WITHDRAWN,
             EventType.APPLICATION_WITHDRAWN,
+            user_id=practitioner.user_id,
             withdrawn_at=_OPENED,
         )
         await _sent(route_db_session, practitioner)
 
     _call(client, _make)
 
-    latest, first = _dashboard(client, auth_header, email)['applications']
+    latest, _ = _dashboard(client, auth_header, email)['applications']
     assert [e['kind'] for e in latest['timeline']] == ['applied_again']
-    assert [e['kind'] for e in first['timeline']] == [
-        'applied',
-        'info_requested',
-        'withdrawn_by_state',
-    ]
-    assert first['resubmit_by'] == '2026-11-29'
-    assert latest['resubmit_by'] is None
+
+
+async def _make_state_staff_user_id(session) -> int:
+    return (
+        await make_user(session, role='state_staff', state_code='KS', permissions={'KS': ['write']})
+    ).id
+
+
+async def _request_information_then(session, application, *steps):
+    """Ask for information on ``application``, then take each ``(status, event, user_id)`` step."""
+    await _step(
+        session,
+        application,
+        ApplicationStatus.INFO_REQUESTED,
+        EventType.APPLICATION_INFO_REQUESTED,
+        request_note='Upload your NCCPA certificate.',
+    )
+    for to, event, user_id in steps:
+        fields = (
+            {'withdrawn_at': _DAY_AFTER_LAST_DAY_TO_RESUBMIT}
+            if to == ApplicationStatus.WITHDRAWN
+            else {}
+        )
+        await _step(session, application, to, event, user_id=user_id, **fields)
+
+
+# The day after the last day to resubmit an application sent on _OPENED.
+_DAY_AFTER_LAST_DAY_TO_RESUBMIT = datetime(2026, 11, 30, 15, tzinfo=timezone.utc)
+
+
+def test_the_state_s_withdrawal_of_an_unanswered_request_shows_the_missed_last_day(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _make():
+        application = await _sent(route_db_session, practitioner)
+        staff = await _make_state_staff_user_id(route_db_session)
+        await _request_information_then(
+            route_db_session,
+            application,
+            (ApplicationStatus.WITHDRAWN, EventType.APPLICATION_WITHDRAWN, staff),
+        )
+
+    _call(client, _make)
+
+    [application] = _dashboard(client, auth_header, email)['applications']
+    assert (
+        [e['kind'] for e in application['timeline']],
+        application['resubmit_by'],
+    ) == (['applied', 'info_requested', 'withdrawn_by_state'], '2026-11-29')
+
+
+def test_the_state_s_withdrawal_after_the_pa_resubmitted_shows_no_last_day(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _make():
+        application = await _sent(route_db_session, practitioner)
+        staff = await _make_state_staff_user_id(route_db_session)
+        await _request_information_then(
+            route_db_session,
+            application,
+            (ApplicationStatus.SUBMITTED, EventType.APPLICATION_RESUBMITTED, practitioner.user_id),
+            (ApplicationStatus.WITHDRAWN, EventType.APPLICATION_WITHDRAWN, staff),
+        )
+
+    _call(client, _make)
+
+    [application] = _dashboard(client, auth_header, email)['applications']
+    assert (
+        [e['kind'] for e in application['timeline']],
+        application['resubmit_by'],
+    ) == (['applied', 'info_requested', 'resubmitted', 'withdrawn_by_state'], None)
+
+
+def test_the_pa_s_withdrawal_while_a_request_is_open_shows_no_last_day(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _make():
+        application = await _sent(route_db_session, practitioner)
+        await _request_information_then(
+            route_db_session,
+            application,
+            (ApplicationStatus.WITHDRAWN, EventType.APPLICATION_WITHDRAWN, practitioner.user_id),
+        )
+
+    _call(client, _make)
+
+    [application] = _dashboard(client, auth_header, email)['applications']
+    assert (
+        [e['kind'] for e in application['timeline']],
+        application['resubmit_by'],
+    ) == (['applied', 'info_requested', 'withdrawn_by_pa'], None)
+
+
+def test_a_withdrawal_by_the_system_user_shows_as_withdrawn_not_by_the_state(
+    client, auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _make():
+        application = await _sent(route_db_session, practitioner)
+        await _request_information_then(
+            route_db_session,
+            application,
+            (ApplicationStatus.WITHDRAWN, EventType.APPLICATION_WITHDRAWN, None),
+        )
+
+    _call(client, _make)
+
+    [application] = _dashboard(client, auth_header, email)['applications']
+    assert (
+        [e['kind'] for e in application['timeline']],
+        application['resubmit_by'],
+    ) == (['applied', 'info_requested', 'withdrawn'], None)
 
 
 def test_a_step_shows_on_the_day_it_took_effect(client, auth_header, route_db_session, pa):

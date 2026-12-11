@@ -89,6 +89,8 @@ class _Demo:
         self.today = today
         self.expected: list[Expected] = []
         self._licenses = 0
+        # Each state's staff member, who records the steps only a state takes, such as a withdrawal.
+        self.state_staff: dict[str, int] = {}
 
     def day(self, offset: int) -> date:
         return add_days(self.today, offset)
@@ -207,9 +209,13 @@ class _Demo:
             before = None if step == ApplicationStatus.SUBMITTED else history.snapshot(row)
             for name, value in {'status': step, **fields}.items():
                 setattr(row, name, value)
-            await history.write(
-                self.session, self.ctx, row, before=before, effective_at=self.at(offset)
+            # The state withdraws an incomplete application; the system user records every other step.
+            ctx = (
+                ChangeContext(self.state_staff[row.sql_state_code], self.ctx.request_id)
+                if step == ApplicationStatus.WITHDRAWN
+                else self.ctx
             )
+            await history.write(self.session, ctx, row, before=before, effective_at=self.at(offset))
         if status != ApplicationStatus.DRAFT:
             for attestation in await self.session.scalars(
                 current_attestations(AttestationAppliesTo.PARTICIPATION)
@@ -472,7 +478,9 @@ async def _compact(demo: _Demo) -> None:
     )
     await demo.add(commission_fee)
     for email, given, family, role, state_code, grants in STAFF:
-        await demo.user(email, given, family, role, state_code, **{state_code: grants})
+        user = await demo.user(email, given, family, role, state_code, **{state_code: grants})
+        if role == 'state_staff':
+            demo.state_staff[state_code] = user.id
 
 
 async def _applications(demo: _Demo) -> None:
