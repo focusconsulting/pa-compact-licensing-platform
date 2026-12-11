@@ -6,7 +6,7 @@ description: Build or rebuild a delivery branch for the client repo, and review 
 
 The client reviews and accepts work in `csg-org/pa-compact-data-system`. Each
 delivery is one snapshot commit of an area's paths, built by
-`scripts/deliver/deliver.sh`. Nothing is ever committed in the client repo by
+`scripts/deliver/deliver.sh`. No change is ever made in the client repo by
 hand: fix it here, merge it, and redeliver.
 
 Arguments: the area (for example `02-infrastructure`) and, if not `origin/main`,
@@ -31,7 +31,12 @@ the commit to deliver.
 scripts/deliver/deliver.sh <this-repo> <commit> <client-clone> <base> <branch> "<title>" <lists>/<area>.txt
 ```
 
-`<base>` is the client's `main`, or the branch below this one in the stack.
+`<base>` is the client's `main`, or the branch below this one in the stack, for
+a new branch. For a branch already under review, `<base>` and `<branch>` are
+both that branch, so the delivery is a new commit on top: CSG's reviewer asked
+for new commits, not overwritten ones, so that he can see what changed since
+he last read it. Never force-push a delivery branch, and leave an approved pull
+request's branch alone.
 
 The script stops, before touching the clone, when a delivered file matches
 `scripts/deliver/focus-specific.txt`, and when the client's copy of an area has
@@ -43,9 +48,41 @@ drifted from its last delivery. Do not work around either:
 - Drift means someone changed the client repo directly. Bring the change into
   this repo first.
 
-When only a lower layer of a stack changes, rebuild that layer and cherry-pick
-the upper layers' commits onto it unchanged. Rebuilding the upper layers from a
-newer `main` would put unrelated work into PRs already under review.
+When the script says "nothing to deliver", the branch already holds the area as
+it is at that commit, and no commit is made.
+
+### A stack of branches
+
+Work up the stack from the lowest branch that changes. For each branch above
+it: merge the branch below (`git merge --no-ff delivery/<below>`), then run the
+script, so that each pull request still shows only its own area.
+
+An area may be everything delivered so far, as the newest branch of a stack is
+when it carries work that touches every area. Its paths overlap the areas
+below it, so merging the branch below would mix two versions of the same
+files. For such a branch, run the script first, then record the merge without
+taking anything from it (`git merge -s ours delivery/<below>`): its own
+delivery already holds those changes.
+
+Deliver every branch of a stack from sources that agree with each other. The
+branches under review hold older code than `main`, so a fix is cherry-picked
+onto a `delivery-source/...` branch cut from what the client has, tested
+there, and delivered from that branch, not from a newer `main` that would put
+unrelated work into pull requests already under review.
+
+### Check the result
+
+The lists name some files one by one. A file that was added or renamed is left
+out until its new path is in a list, and a renamed file's old path stays in
+the list so that the old file is removed. After building, compare the branch
+with the source, file by file:
+
+```bash
+diff <(git -C <this-repo> ls-tree -r <commit> -- <the area's paths> | sort) \
+     <(git -C <client-clone> ls-tree -r <branch> -- <the area's paths> | sort)
+```
+
+Only the paths in `exclude.txt` should differ.
 
 ## 3. Read the diff for what the patterns miss
 
@@ -72,6 +109,6 @@ next time.
 ## 4. Report, then push only when told to
 
 Show the branch's `--stat`, the review's findings, and the commands that would
-push it (`git push`, or `gh stack submit` for a stack). Pushing to the client
+push it (`git push`, never with `--force`). Pushing to the client
 repo is the user's call each time. PR descriptions there are one to three
 sentences on the changeset.

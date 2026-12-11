@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Build one delivery branch for the client repo: the paths a list names, as they are at
 # a commit of this repo, in a single commit on top of a base. The base is the client's
-# main, or the branch below it in a stack. Stops before touching the clone if a path
-# matches focus-specific.txt, unless unchecked.txt names the file. Pushes nothing.
+# main, the branch below it in a stack, or the branch itself to add a commit to a branch
+# that exists. Stops before touching the clone if a path matches focus-specific.txt,
+# unless unchecked.txt names the file. Pushes nothing.
 #
 #   deliver.sh <source-repo> <commit> <delivery-clone> <base> <branch> <title> <list>
 #
@@ -39,22 +40,44 @@ fi
 
 git -C "$dst" checkout -q -B "$branch" "$base"
 
-# Drift: for each area already on the base, the client's copy must still be what its
-# latest delivery put there. A fix made in the client repo would otherwise be lost.
-# An area is checked when its list sits beside <list>.
+# Drift: the client's copy of each delivered path must still be what a delivery put there.
+# A fix made in the client repo would otherwise be lost. An area is checked when its list
+# sits beside <list>, against its latest delivery on the base.
+deliveries=$(mktemp)
 seen=" "
 while IFS='|' read -r from delivered; do
     [ -n "$from" ] || continue
     case $seen in *" $delivered "*) continue ;; esac
     seen="$seen$delivered "
     [ -f "$lists/$delivered.txt" ] || { echo "not checked for drift: no list for $delivered" >&2; continue; }
-    expected=$(export_tree "$from" "$delivered")
-    while read -r p; do
-        [ -e "$expected/$p" ] || [ -e "$dst/$p" ] || continue
-        diff -rq "$expected/$p" "$dst/$p" >/dev/null || { echo "drift: $p differs from delivery $from" >&2; exit 1; }
-    done < <(list "$lists/$delivered.txt")
-    rm -rf "$expected"
+    echo "$delivered|$from|$(export_tree "$from" "$delivered")" >> "$deliveries"
 done < <(git -C "$dst" log "$base" --format='%(trailers:key=Source-Commit,valueonly,separator=)|%(trailers:key=Delivered-Area,valueonly,separator=)')
+
+# Whether a path is the same in a delivery's files and in the client's copy, or absent from both.
+same_as_delivered() { # <delivery's directory> <path>
+    if [ ! -e "$1/$2" ] && [ ! -e "$dst/$2" ]; then return 0; fi
+    diff -rq "$1/$2" "$dst/$2" >/dev/null 2>&1
+}
+# Whether an area's list names a path, or a directory the path is in.
+list_covers() { # <area> <path>
+    list "$lists/$1.txt" | awk -v p="$2" '$0 == p || index(p, $0 "/") == 1 { found = 1 } END { exit !found }'
+}
+
+# Two areas can cover the same path, as when one area is everything delivered so far. Such a
+# path may match the latest delivery of any area that covers it.
+while IFS='|' read -r delivered from expected; do
+    while read -r p; do
+        same_as_delivered "$expected" "$p" && continue
+        matched=
+        while IFS='|' read -r other _ other_expected; do
+            [ "$other" != "$delivered" ] || continue
+            if list_covers "$other" "$p" && same_as_delivered "$other_expected" "$p"; then matched=1; break; fi
+        done < "$deliveries"
+        [ -n "$matched" ] || { echo "drift: $p differs from delivery $from" >&2; exit 1; }
+    done < <(list "$lists/$delivered.txt")
+done < "$deliveries"
+while IFS='|' read -r _ _ expected; do rm -rf "$expected"; done < "$deliveries"
+rm -f "$deliveries"
 
 # Replace the area's paths, and only those, with the commit's.
 while read -r p; do git -C "$dst" rm -rq --ignore-unmatch -- "$p"; rm -rf "${dst:?}/$p"; done < <(list "$lists/$area.txt")
@@ -65,6 +88,10 @@ while read -r p; do
     if [ -e "$dst/$p" ]; then git -C "$dst" add -f -- "$p"; fi
 done < <(list "$lists/$area.txt")
 
+if git -C "$dst" diff --cached --quiet; then
+    echo "nothing to deliver: $branch already holds $area as it is at $commit"
+    exit 0
+fi
 git -C "$dst" commit -q -m "$title" -m "Source-Commit: $commit
 Delivered-Area: $area"
 git -C "$dst" show --stat --format='%h %s' HEAD | tail -1
