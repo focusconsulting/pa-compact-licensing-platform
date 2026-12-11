@@ -24,7 +24,13 @@ Locally, an invitation is not emailed: the Cognito mock writes it to its log ins
 docker logs pa-compact-cognito-local-1 2>&1 | grep -A8 "AdminCreateUser"
 ```
 
-Against a deployed environment, you need AWS credentials for its account and OpenTofu, which the tool uses to read the environment's Cognito pool, its address, and its site password if it has one. Name the environment before the command:
+Against a deployed environment, the tool reads the environment's Cognito pool, its address, and its site password if it has one. For that you need:
+
+- the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), with credentials for the environment's account
+- [OpenTofu](https://opentofu.org/docs/intro/install/)
+- [`jq`](https://jqlang.org/download/)
+
+Name the environment before the command:
 
 ```bash
 just env=staging staff ...
@@ -54,9 +60,9 @@ Against a deployed environment, name it in both commands, as in `just env=stagin
 
 ## Create the first system operator
 
-Every command needs someone to sign in, so a new environment starts with one system operator (`admin`) created by a command run against the environment. Locally, `just seed` already adds them.
+Every command needs someone to sign in, so a new environment starts with one system operator (`admin`) created by a command run against the environment. Locally, `just up` already adds several, such as `alex.admin@example.org`.
 
-You need AWS credentials for the environment's account allowed to run ECS tasks, OpenTofu, and [`jq`](https://jqlang.org/download/).
+You need the same tools as for any deployed environment ([Before you start](#before-you-start)), with AWS credentials that are allowed to run ECS tasks.
 
 Both commands run from `engineering/infrastructure`:
 
@@ -165,8 +171,9 @@ The only grant for a Commission account is `read_ssn`, which lets them see full 
 
 ## Seeing what changed
 
-Each change is in the audit log as `user.created`, `user.invite_resent`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. A Commission administrator can list them:
+Each change is in the audit log as `user.created`, `user.invite_resent`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. A Commission administrator can list them from the audit route. Locally, after `just staff login`:
 
-```text
-GET /api/commission/audit?action=user.created
+```bash
+curl -H "Authorization: Bearer $(cat ~/.cache/pa-compact-staff/local_licensing.token)" \
+  "http://localhost:8000/api/commission/audit?action=user.created"
 ```
