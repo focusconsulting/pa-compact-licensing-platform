@@ -5,3 +5,4 @@
 tests/
 seed/
 .coverage*
+staff_cli/
