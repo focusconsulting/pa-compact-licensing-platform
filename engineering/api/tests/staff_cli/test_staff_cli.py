@@ -3,6 +3,7 @@
 import time
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ from sqlmodel import col, select
 from licensing_api.repo.user import User
 from staff_cli import __main__ as cli
 from staff_cli.client import StaffApi
+from staff_cli.settings import Settings
 from tests.factories import make_user
 
 
@@ -73,42 +75,109 @@ def run_staff_cli_as(
     return _run
 
 
-def test_a_state_administrator_creates_reinvites_changes_and_deactivates_staff_in_their_state(
+def _account_fields(account: User) -> dict[str, Any]:
+    return account.model_dump(
+        include={'given_name', 'family_name', 'role', 'state_code', 'is_active', 'permissions'}
+    )
+
+
+def test_a_state_administrator_can_create_staff_in_their_state(
     add_user, fetch_stored_user, api_calls, run_staff_cli_as, capsys
 ):
-    operator = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
+    ks_state_admin = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
     email = _unique_email('new')
 
-    created = run_staff_cli_as(
-        operator,
-        *('staff', 'create', email, '--state', 'ks', '--role', 'state_staff'),
-        *('--given-name', 'Jo', '--family-name', 'Smith', '--grant', 'write'),
-        *('--grant', 'read_private'),
+    exit_code = run_staff_cli_as(
+        ks_state_admin,
+        *('staff', 'create', email, '--state', 'KS', '--role', 'state_staff'),
+        *'--given-name Jo --family-name Smith --grant write --grant read_private'.split(),
     )
-    created_output = capsys.readouterr().out
-    reinvited = run_staff_cli_as(operator, 'staff', 'resend-invite', email, '--state', 'KS')
-    permitted = run_staff_cli_as(
-        operator, 'staff', 'permit', email, '--state', 'KS', '--grant', 'read_private'
-    )
-    reset = run_staff_cli_as(operator, 'user', 'reset-mfa', email, '--state', 'KS')
-    deactivated = run_staff_cli_as(operator, 'staff', 'deactivate', email, '--state', 'KS')
 
-    assert (created, reinvited, permitted, reset, deactivated) == (0, 0, 0, 0, 0)
-    assert created_output == (
+    assert exit_code == 0
+    assert capsys.readouterr().out == (
         f'{email} (Jo Smith): state_staff in KS, active\nGrants: read_private, write\n'
     )
-    assert capsys.readouterr().out.endswith(
-        'state_staff in KS, deactivated\nGrants: read_private\n'
+    assert _account_fields(fetch_stored_user(email)) == {
+        'given_name': 'Jo',
+        'family_name': 'Smith',
+        'role': 'state_staff',
+        'state_code': 'KS',
+        'is_active': True,
+        'permissions': {'KS': ['read_private', 'write']},
+    }
+    assert api_calls == ['GET /api/me', 'POST /api/states/KS/staff']
+
+
+def test_a_state_administrator_can_resend_an_invitation_in_their_state(
+    add_user, api_calls, run_staff_cli_as, capsys
+):
+    ks_state_admin = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
+    email = add_user(
+        'state_staff', 'KS', given_name='Jo', family_name='Smith', permissions={'KS': ['write']}
     )
-    user = fetch_stored_user(email)
-    assert (user.permissions, user.is_active) == ({'KS': ['read_private']}, False)
-    assert [call for call in api_calls if call != 'GET /api/me'] == [
-        'POST /api/states/KS/staff',
-        'POST /api/states/KS/staff/resend-invite',
-        'PUT /api/states/KS/staff/permissions',
-        'POST /api/states/KS/staff/reset-mfa',
-        'POST /api/states/KS/staff/deactivate',
-    ]
+
+    exit_code = run_staff_cli_as(ks_state_admin, 'staff', 'resend-invite', email, '--state', 'KS')
+
+    assert exit_code == 0
+    assert (
+        capsys.readouterr().out == f'{email} (Jo Smith): state_staff in KS, active\nGrants: write\n'
+    )
+    assert api_calls == ['GET /api/me', 'POST /api/states/KS/staff/resend-invite']
+
+
+def test_a_state_administrator_can_replace_grants_in_their_state(
+    add_user, fetch_stored_user, api_calls, run_staff_cli_as, capsys
+):
+    ks_state_admin = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
+    email = add_user(
+        'state_staff', 'KS', given_name='Jo', family_name='Smith', permissions={'KS': ['write']}
+    )
+
+    exit_code = run_staff_cli_as(
+        ks_state_admin, 'staff', 'permit', email, '--state', 'KS', '--grant', 'read_private'
+    )
+
+    assert exit_code == 0
+    assert capsys.readouterr().out == (
+        f'{email} (Jo Smith): state_staff in KS, active\nGrants: read_private\n'
+    )
+    assert fetch_stored_user(email).permissions == {'KS': ['read_private']}
+    assert api_calls == ['GET /api/me', 'PUT /api/states/KS/staff/permissions']
+
+
+def test_a_state_administrator_can_reset_an_authenticator_in_their_state(
+    add_user, api_calls, run_staff_cli_as, capsys
+):
+    ks_state_admin = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
+    email = add_user(
+        'state_staff', 'KS', given_name='Jo', family_name='Smith', permissions={'KS': ['write']}
+    )
+
+    exit_code = run_staff_cli_as(ks_state_admin, 'user', 'reset-mfa', email, '--state', 'KS')
+
+    assert exit_code == 0
+    assert (
+        capsys.readouterr().out == f'{email} (Jo Smith): state_staff in KS, active\nGrants: write\n'
+    )
+    assert api_calls == ['GET /api/me', 'POST /api/states/KS/staff/reset-mfa']
+
+
+def test_a_state_administrator_can_deactivate_staff_in_their_state(
+    add_user, fetch_stored_user, api_calls, run_staff_cli_as, capsys
+):
+    ks_state_admin = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
+    email = add_user(
+        'state_staff', 'KS', given_name='Jo', family_name='Smith', permissions={'KS': ['write']}
+    )
+
+    exit_code = run_staff_cli_as(ks_state_admin, 'staff', 'deactivate', email, '--state', 'KS')
+
+    assert exit_code == 0
+    assert capsys.readouterr().out == (
+        f'{email} (Jo Smith): state_staff in KS, deactivated\nGrants: write\n'
+    )
+    assert fetch_stored_user(email).is_active is False
+    assert api_calls == ['GET /api/me', 'POST /api/states/KS/staff/deactivate']
 
 
 def test_commission_staff_act_in_a_state_through_the_commission_routes(
@@ -126,30 +195,41 @@ def test_commission_staff_act_in_a_state_through_the_commission_routes(
     assert api_calls == ['GET /api/me', 'PUT /api/commission/states/KS/staff/permissions']
 
 
-def test_without_a_state_the_system_operator_manages_commission_accounts(
+def test_creating_without_a_state_makes_a_commission_account_through_the_admin_route(
     add_user, fetch_stored_user, api_calls, run_staff_cli_as, capsys
 ):
-    operator = add_user('admin')
+    system_operator = add_user('admin')
     email = _unique_email('commission')
 
     exit_code = run_staff_cli_as(
-        operator, 'staff', 'create', email, '--given-name', 'Sam', '--family-name', 'Lee'
+        system_operator, 'staff', 'create', email, '--given-name', 'Sam', '--family-name', 'Lee'
     )
 
     assert exit_code == 0
     assert capsys.readouterr().out == f'{email} (Sam Lee): compact_admin, active\nGrants: none\n'
-    assert fetch_stored_user(email).role == 'compact_admin'
+    assert _account_fields(fetch_stored_user(email)) == {
+        'given_name': 'Sam',
+        'family_name': 'Lee',
+        'role': 'compact_admin',
+        'state_code': None,
+        'is_active': True,
+        'permissions': {'*': []},
+    }
     assert api_calls == ['POST /api/admin/staff']
 
 
-def test_without_a_state_the_commission_resets_any_staff_members_authenticator(
-    add_user, api_calls, run_staff_cli_as
+def test_reset_mfa_without_a_state_calls_the_commission_reset_route(
+    add_user, api_calls, run_staff_cli_as, capsys
 ):
-    operator = add_user('compact_admin')
-    email = add_user('state_staff', 'MO')
+    compact_admin = add_user('compact_admin')
+    email = add_user('state_staff', 'MO', given_name='Jo', family_name='Smith')
 
-    assert run_staff_cli_as(operator, 'user', 'reset-mfa', email) == 0
+    exit_code = run_staff_cli_as(compact_admin, 'user', 'reset-mfa', email)
 
+    assert exit_code == 0
+    assert (
+        capsys.readouterr().out == f'{email} (Jo Smith): state_staff in MO, active\nGrants: none\n'
+    )
     assert api_calls == ['POST /api/commission/users/reset-mfa']
 
 
@@ -176,7 +256,9 @@ def test_a_state_administrator_is_refused_in_another_state(
     assert fetch_stored_user(email).is_active is True
 
 
-def test_the_apis_reasons_for_refusing_a_change_are_printed(add_user, run_staff_cli_as, capsys):
+def test_creating_a_state_account_without_a_role_prints_the_apis_422(
+    add_user, run_staff_cli_as, capsys
+):
     operator = add_user('state_admin', 'KS', permissions={'KS': ['admin']})
 
     exit_code = run_staff_cli_as(
@@ -206,14 +288,18 @@ def test_a_response_that_is_not_from_the_api_is_printed_as_it_came(
     assert capsys.readouterr().err == 'Refused (502 Bad Gateway)\n'
 
 
-def test_an_api_that_cannot_be_reached_is_reported(save_sign_in, unsigned_id_token, capsys):
+def test_an_unreachable_api_exits_one_and_names_its_address(
+    save_sign_in, unsigned_id_token, capsys
+):
     save_sign_in(unsigned_id_token())
 
     def _refuse(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError('Connection refused')
 
     assert _reset_mfa_against_a_stand_in_api(_refuse) == 1
-    assert capsys.readouterr().err.startswith('Could not reach the API at http')
+    assert capsys.readouterr().err == (
+        f'Could not reach the API at {Settings().api_base_url}: Connection refused\n'
+    )
 
 
 def test_an_unknown_command_exits_with_a_usage_error(capsys):

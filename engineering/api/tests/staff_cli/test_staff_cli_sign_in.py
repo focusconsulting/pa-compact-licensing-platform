@@ -1,6 +1,7 @@
 """Signing the operator in to Cognito, with Cognito's answers given by botocore's Stubber."""
 
 import base64
+import re
 from collections.abc import Iterator
 
 import boto3
@@ -9,7 +10,12 @@ from botocore.stub import ANY, Stubber
 
 from staff_cli import sign_in as sign_in_module
 from staff_cli.settings import Settings
-from staff_cli.sign_in import SignInError, _cognito_client, sign_in
+from staff_cli.sign_in import (
+    _SET_UP_IN_WEB_APP_MESSAGE,
+    SignInError,
+    _cognito_client,
+    sign_in,
+)
 
 _USER_POOL_ID = 'us-east-1_testpool'
 _APP_CLIENT_ID = 'test-client-id'
@@ -136,21 +142,23 @@ def test_srp_sign_in_without_an_authenticator_returns_the_id_token(cognito):
     assert sign_in(_settings_for_auth_flow('USER_SRP_AUTH'), client) == 'id-token'
 
 
-def test_a_user_who_must_still_choose_a_password_is_sent_to_the_web_application(cognito):
+def test_a_user_who_must_still_choose_a_password_is_told_to_set_up_in_the_web_application_first(
+    cognito,
+):
     client, stubber = cognito
     _expect_srp_password_check(
         stubber, {'ChallengeName': 'NEW_PASSWORD_REQUIRED', 'Session': _CHALLENGE_SESSION}
     )
 
-    with pytest.raises(SignInError, match='Sign in to the web application first'):
+    with pytest.raises(SignInError, match=f'^{re.escape(_SET_UP_IN_WEB_APP_MESSAGE)}$'):
         sign_in(_settings_for_auth_flow('USER_SRP_AUTH'), client)
 
 
-def test_a_user_with_no_authenticator_app_is_sent_to_the_web_application(cognito):
+def test_a_user_with_no_authenticator_app_is_told_to_set_up_in_the_web_application_first(cognito):
     client, stubber = cognito
     _expect_password_sign_in(stubber, {'ChallengeName': 'MFA_SETUP', 'Session': _CHALLENGE_SESSION})
 
-    with pytest.raises(SignInError, match='Sign in to the web application first'):
+    with pytest.raises(SignInError, match=f'^{re.escape(_SET_UP_IN_WEB_APP_MESSAGE)}$'):
         sign_in(_settings_for_auth_flow('USER_PASSWORD_AUTH'), client)
 
 
@@ -169,6 +177,19 @@ def test_cognitos_reason_for_refusing_sign_in_is_given_to_the_operator(cognito):
     )
 
     with pytest.raises(SignInError, match=r'^Sign-in failed: Incorrect username or password\.$'):
+        sign_in(_settings_for_auth_flow('USER_PASSWORD_AUTH'), client)
+
+
+def test_a_wrong_authenticator_code_gives_cognitos_reason(cognito):
+    client, stubber = cognito
+    _expect_password_sign_in(
+        stubber, {'ChallengeName': 'SOFTWARE_TOKEN_MFA', 'Session': _CHALLENGE_SESSION}
+    )
+    stubber.add_client_error(
+        'respond_to_auth_challenge', 'CodeMismatchException', 'Invalid code received for user'
+    )
+
+    with pytest.raises(SignInError, match=r'^Sign-in failed: Invalid code received for user$'):
         sign_in(_settings_for_auth_flow('USER_PASSWORD_AUTH'), client)
 
 

@@ -10,13 +10,13 @@ from staff_cli import __main__ as cli
 from staff_cli.settings import Settings
 from staff_cli.sign_in import SignInError
 
-_STAFF_ACCOUNT_RESPONSE = {
+_DEACTIVATED_ACCOUNT_RESPONSE = {
     'email': 'jo@example.com',
     'given_name': 'Jo',
     'family_name': 'Smith',
     'role': 'compact_admin',
     'state_code': None,
-    'is_active': True,
+    'is_active': False,
     'grants': [],
 }
 _LOG_IN_FIRST_MESSAGE = (
@@ -40,7 +40,7 @@ def _deactivate_against_a_stand_in_api() -> tuple[int, list[str]]:
 
     def _api(request: httpx.Request) -> httpx.Response:
         sent.append(request.headers['Authorization'].removeprefix('Bearer '))
-        return httpx.Response(200, json={'data': _STAFF_ACCOUNT_RESPONSE})
+        return httpx.Response(200, json={'data': _DEACTIVATED_ACCOUNT_RESPONSE})
 
     exit_code = cli.main(
         ['staff', 'deactivate', 'jo@example.com'], transport=httpx.MockTransport(_api)
@@ -184,7 +184,7 @@ def _cookie_headers_sent_with_a_command(monkeypatch, unsigned_id_token) -> list[
 
     def _api(request: httpx.Request) -> httpx.Response:
         sent.append(request.headers.get('Cookie'))
-        return httpx.Response(200, json={'data': _STAFF_ACCOUNT_RESPONSE})
+        return httpx.Response(200, json={'data': _DEACTIVATED_ACCOUNT_RESPONSE})
 
     cli.main(['staff', 'deactivate', 'jo@example.com'], transport=httpx.MockTransport(_api))
     return sent
