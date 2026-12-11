@@ -4,7 +4,7 @@ flow-id: FLOW-08
 title: Public verification — anyone looks up a PA's compact privileges
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-11-17
+last-revised: 2026-12-11
 sources:
   - product/context/research-corpus/sources/rule-4-compact-data-system--confidentiality-information-sharing.md
   - product/context/research-corpus/sources/pa-compact-model-legislation.md
@@ -15,7 +15,7 @@ tickets: [V-01]
 decisions: [D1]
 open-questions: [Q-12, Q-32, Q-33]
 see-also: [FLOW-05, FLOW-06, compactconnect-crosswalk §6]
-atoms: [ATOM-GOV-R5-06, ATOM-GOV-R4-03, ATOM-GOV-ML-17]
+atoms: [ATOM-GOV-R4-09, ATOM-GOV-R4-10, ATOM-GOV-R4-03, ATOM-GOV-ML-17]
 signals: [SIGNAL-disciplinary-data-is-confidential-by-default]
 ---
 
@@ -68,6 +68,8 @@ Nothing else: no middle or other names, date of birth, NPI, contact details, lic
 ## Invariants
 
 - **Three public statuses.** `active`, `expired`, `inactive`. FLOW-06's `encumbered` shows as `inactive` whether or not the action behind it is public: if only the non-public ones were collapsed, the status would tell the two apart. R4 §4.5(c) seals adverse-action reports except publicly available ones, and R4 §4.5(d) (ML §8.E) lets a state mark information not to be shared with the public; showing neither kind is stricter than both.
+  - Open: question 42 in the open questions log that Focus and the Commission share, open again since 2026-12-10. The log confirms that a non-public adverse action does not appear in or affect the public lookup. It leaves open whether the public status changes when such an action changes a privilege internally, with no default until the Commission decides. Question 43, decided the same day: states do not report non-public adverse actions in the system.
+  - Asked: on the copy review of the "not active" screen (V3i), 2026-12-09, the Commission asked for `terminated` when discipline ends a privilege, `inactive` for a non-disciplinary reason, and to keep `expired`. A `terminated` status would be a fourth public status. It would also conflict with the "Never why" invariant in this list. Not yet decided.
 - **Never why.** A privilege that is not active carries no reason and no date of the change (FLOW-05).
 - **An expiry date only while active.** An `expired` or `inactive` privilege carries none. A date still ahead beside `inactive` would show the privilege was ended early, which is most of the way to saying it is encumbered. Decided 2026-11-17 in review of SCRUM-139; it answers Q-31.
 - **Two searches, no others.** Both names in full, ignoring letter case and surrounding spaces, or one exact privilege number. No partial names, no search by state alone, no NPI, so the register cannot be listed a letter at a time.
@@ -102,13 +104,16 @@ The front door is the backlog's three entries (epics 4 and 5), with the search o
 - **Q-32.** Whether the public word is "look up" or "verify". The screens say "Look up a Compact Privilege"; the SOW says verify.
 - **Q-33.** Whether a search may match a PA's other names, such as a maiden name, or match loosely. Someone may know only a former name, and "the names of participating PAs" (R4 §4.5(b)(1)) may or may not cover the other names of R4 §4.3(c)(2). Until answered, the two searches above stand.
 
+- **Prescribing status (question 48 in the shared open questions log, open).** Whether the lookup shows if a privilege includes authority to prescribe. Post-MVP for now, as the log noted on 2026-12-10, until the Commission answers.
+
 ## Evidence
 
 Atoms are in `product/context/evidence/atoms/`; the signal beside them.
 
-- `ATOM-GOV-R5-06` — the two public exceptions: names, and the states of qualifying license and privilege (same wording adopted as R4 §4.5(b))
+- `ATOM-GOV-R4-09` — the two public exceptions: names, and the states of qualifying license and privilege (R4 §4.5(b))
+- `ATOM-GOV-R4-10` — adverse-action and SII reports are sealed, except public complaints and publicly available records of adverse actions (R4 §4.5(c))
 - `ATOM-GOV-R4-03` — the privilege fields a remote state submits: issue date, status, expiration date, number (R4 §4.3(d))
 - `ATOM-GOV-ML-17` — statute: a state may designate information not to be shared with the public (ML §8.E; restated in R4 §4.5(d))
 - `SIGNAL-disciplinary-data-is-confidential-by-default` (borderline)
 
-Cited above with no atom yet: R4 §4.5(c), the seal on adverse-action and SII reports; SOW §2.1, "verify active and inactive PA compact privileges"; and the RFP's PA story that patients and the public can see every jurisdiction where the PA is privileged (RFP L77).
+Cited above with no atom yet: SOW §2.1, "verify active and inactive PA compact privileges"; and the RFP's PA story that patients and the public can see every jurisdiction where the PA is privileged (RFP L77).
