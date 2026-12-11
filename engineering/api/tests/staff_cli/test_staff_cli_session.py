@@ -23,6 +23,8 @@ _LOG_IN_FIRST = (
     'You are not signed in, or your sign-in has expired. Run `just staff login` first, '
     'or `just env=<environment> staff login` for a deployed environment.\n'
 )
+# The SHA-256 of the basic-auth header for pacompact:a-site-password, which CloudFront checks for.
+_SITE_COOKIE_VALUE = 'ce3ad600c2edd40627847b73f6c2c63b3153b432c67eaeace7b37b1c30c18bd8'
 
 
 def _log_in_as(monkeypatch, id_token: str) -> int:
@@ -172,3 +174,41 @@ def test_logout_forgets_the_saved_sign_in(save_sign_in, unsigned_id_token, capsy
 def test_logout_without_a_saved_sign_in_says_so(capsys):
     assert cli.main(['staff', 'logout']) == 0
     assert capsys.readouterr().out == 'You were not signed in.\n'
+
+
+def _cookies_sent(monkeypatch, unsigned_id_token) -> list[str | None]:
+    """Runs a command signed in, and returns the Cookie header of each request the API was sent."""
+    _log_in_as(monkeypatch, unsigned_id_token())
+    sent: list[str | None] = []
+
+    def _api(request: httpx.Request) -> httpx.Response:
+        sent.append(request.headers.get('Cookie'))
+        return httpx.Response(200, json={'data': _STAFF})
+
+    cli.main(['staff', 'deactivate', 'jo@example.com'], transport=httpx.MockTransport(_api))
+    return sent
+
+
+def test_with_a_site_password_each_api_call_sends_the_cookie_a_browser_would_hold(
+    monkeypatch, unsigned_id_token
+):
+    monkeypatch.setenv('SITE_USERNAME', 'pacompact')
+    monkeypatch.setenv('SITE_PASSWORD', 'a-site-password')
+
+    assert _cookies_sent(monkeypatch, unsigned_id_token) == [f'site-access={_SITE_COOKIE_VALUE}']
+
+
+@pytest.mark.parametrize(
+    'variables',
+    [{}, {'SITE_USERNAME': 'pacompact'}, {'SITE_PASSWORD': 'a-site-password'}],
+    ids=['neither', 'username_only', 'password_only'],
+)
+def test_without_both_a_site_username_and_password_no_cookie_is_sent(
+    monkeypatch, unsigned_id_token, variables
+):
+    monkeypatch.delenv('SITE_USERNAME', raising=False)
+    monkeypatch.delenv('SITE_PASSWORD', raising=False)
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+
+    assert _cookies_sent(monkeypatch, unsigned_id_token) == [None]

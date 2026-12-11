@@ -10,6 +10,8 @@ authenticator code. The other commands use that sign-in until it expires.
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import sys
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -160,6 +162,7 @@ def _call_api(
         with httpx.Client(
             base_url=settings.api_base_url,
             headers={'Authorization': f'Bearer {id_token}'},
+            cookies=_site_access_cookie(settings),
             transport=transport,
             timeout=30,
         ) as http:
@@ -172,6 +175,18 @@ def _call_api(
         return 1
     print(_describe(staff))
     return 0
+
+
+def _site_access_cookie(settings: Settings) -> dict[str, str]:
+    """The cookie a browser holds once it has the site password, which CloudFront requires on API
+    calls where the environment has one (``site_access.tf`` in the infrastructure). Its value is the
+    SHA-256 of the basic-auth header the browser sent with the password.
+    """
+    if not (settings.site_username and settings.site_password):
+        return {}
+    credentials = f'{settings.site_username}:{settings.site_password}'.encode()
+    header = f'Basic {base64.b64encode(credentials).decode()}'
+    return {'site-access': hashlib.sha256(header.encode()).hexdigest()}
 
 
 if __name__ == '__main__':

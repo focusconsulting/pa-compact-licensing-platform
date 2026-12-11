@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # SRP, as deployed app clients allow. Only the local `.env` names password sign-in, because the
     # Cognito mock cannot do SRP.
     cognito_auth_flow: Literal['USER_SRP_AUTH', 'USER_PASSWORD_AUTH'] = 'USER_SRP_AUTH'
+    # The password a deployed environment can ask for before serving anything, API calls included.
+    # Unset locally and where the environment has none.
+    site_username: str | None = None
+    site_password: str | None = None
 
     @field_validator('cognito_endpoint_url')
     @classmethod

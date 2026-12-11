@@ -24,7 +24,7 @@ Locally, an invitation is not emailed: the Cognito mock writes it to its log ins
 docker logs pa-compact-cognito-local-1 2>&1 | grep -A8 "AdminCreateUser"
 ```
 
-Against a deployed environment, you need AWS credentials for its account and OpenTofu, which the tool uses to read the environment's Cognito pool and address. Name the environment before the command:
+Against a deployed environment, you need AWS credentials for its account and OpenTofu, which the tool uses to read the environment's Cognito pool, its address, and its site password if it has one. Name the environment before the command:
 
 ```bash
 just env=staging staff ...

@@ -65,6 +65,15 @@ cognito-env env:
     echo "export COGNITO_ENDPOINT_URL='' COGNITO_REGION='{{ region }}' COGNITO_USER_POOL_ID='$pool' COGNITO_CLIENT_ID='$client' COGNITO_REQUIRE_MFA='true'"
     echo "export COGNITO_AUTH_FLOW='USER_SRP_AUTH' API_BASE_URL='https://$(out cloudfront_domain_name)'"
     echo "export NEXT_PUBLIC_COGNITO_ENDPOINT_URL='' NEXT_PUBLIC_COGNITO_AUTH_FLOW='' NEXT_PUBLIC_COGNITO_REGION='{{ region }}' NEXT_PUBLIC_COGNITO_USER_POOL_ID='$pool' NEXT_PUBLIC_COGNITO_CLIENT_ID='$client'"
+    # Where the environment has a site password, CloudFront refuses API calls without it, so the
+    # staff tool is given it too. An environment without one has no such secret.
+    if site=$(aws secretsmanager get-secret-value --region {{ region }} --secret-id {{ env }}-site-access \
+        --query SecretString --output text 2>&1); then
+        jq -r '"export SITE_USERNAME=\(.username | @sh) SITE_PASSWORD=\(.password | @sh)"' <<<"$site"
+    elif ! grep -q ResourceNotFoundException <<<"$site"; then
+        echo "$site" >&2
+        exit 1
+    fi
 
 # Create a system operator, who is emailed an invitation (`just create-operator staging maria.delarosa@example.org Maria "de la Rosa"`; ../docs/staff-accounts.md)
 create-operator env email given_name family_name: (init "app" env)
