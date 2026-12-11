@@ -23,10 +23,10 @@ from staff_cli.client import ApiError, StaffApi
 from staff_cli.settings import Settings
 from staff_cli.sign_in import SignInError, sign_in
 
-Command = Callable[[StaffApi, argparse.Namespace], dict[str, Any]]
+StaffCommand = Callable[[StaffApi, argparse.Namespace], dict[str, Any]]
 
 
-def _create(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+def _create_staff_account(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
     body: dict[str, Any] = {
         'email': args.email,
         'given_name': args.given_name,
@@ -36,27 +36,31 @@ def _create(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
     # Commission accounts have one role, so only a state account is sent one.
     if args.role is not None:
         body['role'] = args.role
-    return api.send('POST', api.staff_path(args.state), body)
+    return api.send_staff_request('POST', api.staff_path(args.state), body)
 
 
-def _permit(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+def _replace_staff_grants(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
     body = {'email': args.email, 'grants': args.grant}
-    return api.send('PUT', f'{api.staff_path(args.state)}/permissions', body)
+    return api.send_staff_request('PUT', f'{api.staff_path(args.state)}/permissions', body)
 
 
-def _deactivate(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
-    return api.send('POST', f'{api.staff_path(args.state)}/deactivate', {'email': args.email})
+def _deactivate_staff_account(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    return api.send_staff_request(
+        'POST', f'{api.staff_path(args.state)}/deactivate', {'email': args.email}
+    )
 
 
-def _resend_invite(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
-    return api.send('POST', f'{api.staff_path(args.state)}/resend-invite', {'email': args.email})
+def _resend_staff_invitation(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    return api.send_staff_request(
+        'POST', f'{api.staff_path(args.state)}/resend-invite', {'email': args.email}
+    )
 
 
-def _reset_mfa(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
-    return api.send('POST', api.reset_path(args.state), {'email': args.email})
+def _reset_staff_authenticator(api: StaffApi, args: argparse.Namespace) -> dict[str, Any]:
+    return api.send_staff_request('POST', api.reset_mfa_path(args.state), {'email': args.email})
 
 
-def _parser() -> argparse.ArgumentParser:
+def _build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='python -m staff_cli')
     groups = parser.add_subparsers(dest='group', required=True)
 
@@ -68,34 +72,45 @@ def _parser() -> argparse.ArgumentParser:
     actions.add_parser('logout', help='Forget the sign-in kept by login').set_defaults(
         handle=_log_out
     )
-    create = _command(actions, 'create', _create, 'Create an account and email an invitation')
+    create = _add_staff_subcommand(
+        actions, 'create', _create_staff_account, 'Create an account and email an invitation'
+    )
     create.add_argument('--role', help='state_staff or state_admin; only with --state')
     create.add_argument('--given-name', required=True)
     create.add_argument('--family-name', required=True)
-    _grants(create)
-    _grants(_command(actions, 'permit', _permit, "Replace the account's grants"))
-    _command(actions, 'deactivate', _deactivate, "Refuse the account's requests from now on")
-    _command(
+    _add_grant_option(create)
+    _add_grant_option(
+        _add_staff_subcommand(
+            actions, 'permit', _replace_staff_grants, "Replace the account's grants"
+        )
+    )
+    _add_staff_subcommand(
+        actions,
+        'deactivate',
+        _deactivate_staff_account,
+        "Refuse the account's requests from now on",
+    )
+    _add_staff_subcommand(
         actions,
         'resend-invite',
-        _resend_invite,
+        _resend_staff_invitation,
         'Email a new invitation to someone who has not signed in yet',
     )
 
     user = groups.add_parser('user', help="Act on any staff member's sign-in")
-    _command(
+    _add_staff_subcommand(
         user.add_subparsers(dest='action', required=True),
         'reset-mfa',
-        _reset_mfa,
+        _reset_staff_authenticator,
         'Make the person set up a new authenticator app at their next sign-in',
     )
     return parser
 
 
-def _command(
+def _add_staff_subcommand(
     actions: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
-    run: Command,
+    run: StaffCommand,
     help_text: str,
 ) -> argparse.ArgumentParser:
     command = actions.add_parser(name, help=help_text)
@@ -107,7 +122,7 @@ def _command(
     return command
 
 
-def _grants(command: argparse.ArgumentParser) -> None:
+def _add_grant_option(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         '--grant',
         action='append',
@@ -116,7 +131,7 @@ def _grants(command: argparse.ArgumentParser) -> None:
     )
 
 
-def _describe(staff: dict[str, Any]) -> str:
+def _describe_staff_account(staff: dict[str, Any]) -> str:
     where = f' in {staff["state_code"]}' if staff['state_code'] else ''
     status = 'active' if staff['is_active'] else 'deactivated'
     grants = ', '.join(staff['grants']) or 'none'
@@ -131,7 +146,7 @@ def main(argv: Sequence[str], transport: httpx.BaseTransport | None = None) -> i
 
     ``transport`` replaces the network, so tests can call the API in the same process.
     """
-    args = _parser().parse_args(argv)
+    args = _build_argument_parser().parse_args(argv)
     return args.handle(args, Settings(), transport)
 
 
@@ -143,14 +158,14 @@ def _log_in(
     except SignInError as error:
         print(error, file=sys.stderr)
         return 1
-    print(session.describe(id_token))
+    print(session.describe_sign_in(id_token))
     return 0
 
 
 def _log_out(
     args: argparse.Namespace, settings: Settings, transport: httpx.BaseTransport | None
 ) -> int:
-    print('Signed out.' if session.forget(settings) else 'You were not signed in.')
+    print('Signed out.' if session.delete_saved_sign_in(settings) else 'You were not signed in.')
     return 0
 
 
@@ -158,7 +173,7 @@ def _call_api(
     args: argparse.Namespace, settings: Settings, transport: httpx.BaseTransport | None
 ) -> int:
     try:
-        id_token = session.saved_sign_in(settings)
+        id_token = session.load_saved_id_token(settings)
         with httpx.Client(
             base_url=settings.api_base_url,
             headers={'Authorization': f'Bearer {id_token}'},
@@ -173,7 +188,7 @@ def _call_api(
     except httpx.HTTPError as error:
         print(f'Could not reach the API at {settings.api_base_url}: {error}', file=sys.stderr)
         return 1
-    print(_describe(staff))
+    print(_describe_staff_account(staff))
     return 0
 
 

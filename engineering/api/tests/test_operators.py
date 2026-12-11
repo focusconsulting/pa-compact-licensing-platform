@@ -13,7 +13,7 @@ from licensing_api.repo.domain_event import DomainEvent
 from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
 from tests.factories import get_system_user_id, make_user
 
-_EMAIL = 'pat.morgan@example.org'
+_OPERATOR_EMAIL = 'pat.morgan@example.org'
 
 
 async def _fetch_operator_records(
@@ -54,11 +54,11 @@ async def test_creating_an_operator_adds_an_active_admin_with_an_audit_entry_and
     system_user_id = await get_system_user_id(db_session)
 
     await create_operator(
-        rolled_back_sessions, email=_EMAIL, given_name='Pat', family_name='Morgan'
+        rolled_back_sessions, email=_OPERATOR_EMAIL, given_name='Pat', family_name='Morgan'
     )
 
-    assert await _fetch_operator_records(db_session, _EMAIL) == (
-        (_EMAIL, 'Pat', 'Morgan', 'admin', None, True, {}, system_user_id),
+    assert await _fetch_operator_records(db_session, _OPERATOR_EMAIL) == (
+        (_OPERATOR_EMAIL, 'Pat', 'Morgan', 'admin', None, True, {}, system_user_id),
         [
             (
                 'user.created',
@@ -73,14 +73,16 @@ async def test_creating_an_operator_adds_an_active_admin_with_an_audit_entry_and
 async def test_creating_an_operator_whose_email_has_an_account_raises_and_adds_nothing(
     db_session, rolled_back_sessions
 ):
-    await make_user(db_session, email=_EMAIL, role='state_staff', state_code='KS')
+    await make_user(db_session, email=_OPERATOR_EMAIL, role='state_staff', state_code='KS')
 
     with pytest.raises(OperatorExistsError):
         await create_operator(
-            rolled_back_sessions, email=_EMAIL, given_name='Pat', family_name='Morgan'
+            rolled_back_sessions, email=_OPERATOR_EMAIL, given_name='Pat', family_name='Morgan'
         )
 
-    accounts = (await db_session.scalars(select(User.role).where(col(User.email) == _EMAIL))).all()
+    accounts = (
+        await db_session.scalars(select(User.role).where(col(User.email) == _OPERATOR_EMAIL))
+    ).all()
     assert accounts == ['state_staff']
 
 
@@ -92,8 +94,8 @@ async def test_the_command_creates_the_operator_with_a_lowercased_email_and_exit
 
     assert await operators.main(argv, rolled_back_sessions) == 0
 
-    row, _audit, _events = await _fetch_operator_records(db_session, _EMAIL)
-    assert row == (_EMAIL, 'Pat', 'Morgan', 'admin', None, True, {}, system_user_id)
+    row, _audit, _events = await _fetch_operator_records(db_session, _OPERATOR_EMAIL)
+    assert row == (_OPERATOR_EMAIL, 'Pat', 'Morgan', 'admin', None, True, {}, system_user_id)
 
 
 async def test_the_command_exits_one_without_logging_the_email_when_the_email_has_an_account(
@@ -118,7 +120,7 @@ async def test_the_command_exits_one_without_logging_the_email_when_the_email_ha
             "not an email address: 'pat.morgan'",
         ),
         (
-            ['create', _EMAIL, '--given-name', ' ', '--family-name', 'Morgan'],
+            ['create', _OPERATOR_EMAIL, '--given-name', ' ', '--family-name', 'Morgan'],
             "must be 1 to 100 characters: ' '",
         ),
     ],

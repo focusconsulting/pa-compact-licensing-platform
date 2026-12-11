@@ -34,24 +34,24 @@ class StaffApi:
             return f'/api/commission/states/{state_code.upper()}/staff'
         return f'/api/states/{state_code.upper()}/staff'
 
-    def reset_path(self, state_code: str | None) -> str:
+    def reset_mfa_path(self, state_code: str | None) -> str:
         """Where the operator resets an authenticator: in a state, or for any staff user with none."""
         if state_code is None:
             return '/api/commission/users/reset-mfa'
         return f'{self.staff_path(state_code)}/reset-mfa'
 
-    def send(self, method: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    def send_staff_request(self, method: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
         """The ``data`` of a successful response, or ``ApiError`` with the API's reasons."""
-        return self._data(self._http.request(method, path, json=body))
+        return self._response_data_or_raise(self._http.request(method, path, json=body))
 
     def _operator_role(self) -> str:
         if self._role is None:
-            role: str = self._data(self._http.get('/api/me'))['role']
+            role: str = self._response_data_or_raise(self._http.get('/api/me'))['role']
             self._role = role
         return self._role
 
     @staticmethod
-    def _data(response: httpx.Response) -> dict[str, Any]:
+    def _response_data_or_raise(response: httpx.Response) -> dict[str, Any]:
         if response.is_success:
             return response.json()['data']
         try:

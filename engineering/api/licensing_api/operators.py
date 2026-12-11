@@ -83,7 +83,7 @@ def _parse_name(value: str) -> str:
         raise argparse.ArgumentTypeError(f'must be 1 to 100 characters: {value!r}') from None
 
 
-def _parser() -> argparse.ArgumentParser:
+def _build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='python -m licensing_api.operators')
     commands = parser.add_subparsers(dest='command', required=True)
     create = commands.add_parser('create', help='Create a system operator and email an invitation')
@@ -101,7 +101,7 @@ async def main(
     ``session_factory`` replaces the database connection ``settings`` describe, so tests can
     roll back what the command writes.
     """
-    args = _parser().parse_args(argv)
+    args = _build_argument_parser().parse_args(argv)
     engine = None
     if session_factory is None:
         engine = create_async_engine(

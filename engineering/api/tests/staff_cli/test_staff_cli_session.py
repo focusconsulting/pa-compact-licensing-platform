@@ -10,7 +10,7 @@ from staff_cli import __main__ as cli
 from staff_cli.settings import Settings
 from staff_cli.sign_in import SignInError
 
-_STAFF = {
+_STAFF_ACCOUNT_RESPONSE = {
     'email': 'jo@example.com',
     'given_name': 'Jo',
     'family_name': 'Smith',
@@ -19,7 +19,7 @@ _STAFF = {
     'is_active': True,
     'grants': [],
 }
-_LOG_IN_FIRST = (
+_LOG_IN_FIRST_MESSAGE = (
     'You are not signed in, or your sign-in has expired. Run `just staff login` first, '
     'or `just env=<environment> staff login` for a deployed environment.\n'
 )
@@ -34,13 +34,13 @@ def _log_in_as(monkeypatch, id_token: str) -> int:
     return cli.main(['staff', 'login'])
 
 
-def _deactivate() -> tuple[int, list[str]]:
+def _deactivate_against_a_stand_in_api() -> tuple[int, list[str]]:
     """Runs a command against a stand-in API. Returns its exit code and the tokens the API was sent."""
     sent: list[str] = []
 
     def _api(request: httpx.Request) -> httpx.Response:
         sent.append(request.headers['Authorization'].removeprefix('Bearer '))
-        return httpx.Response(200, json={'data': _STAFF})
+        return httpx.Response(200, json={'data': _STAFF_ACCOUNT_RESPONSE})
 
     exit_code = cli.main(
         ['staff', 'deactivate', 'jo@example.com'], transport=httpx.MockTransport(_api)
@@ -63,8 +63,8 @@ def test_after_login_each_command_sends_the_saved_sign_in(monkeypatch, unsigned_
     id_token = unsigned_id_token()
     _log_in_as(monkeypatch, id_token)
 
-    assert _deactivate() == (0, [id_token])
-    assert _deactivate() == (0, [id_token])
+    assert _deactivate_against_a_stand_in_api() == (0, [id_token])
+    assert _deactivate_against_a_stand_in_api() == (0, [id_token])
 
 
 def test_a_command_without_a_saved_sign_in_says_to_log_in_and_calls_nothing(capsys):
@@ -74,7 +74,7 @@ def test_a_command_without_a_saved_sign_in_says_to_log_in_and_calls_nothing(caps
     )
 
     assert exit_code == 1
-    assert capsys.readouterr().err == _LOG_IN_FIRST
+    assert capsys.readouterr().err == _LOG_IN_FIRST_MESSAGE
 
 
 @pytest.mark.parametrize('seconds_left', [-10, 30], ids=['expired', 'expiring_within_a_minute'])
@@ -83,15 +83,15 @@ def test_a_saved_sign_in_that_has_expired_or_is_about_to_says_to_log_in_again(
 ):
     save_sign_in(unsigned_id_token(seconds_left))
 
-    assert _deactivate() == (1, [])
-    assert capsys.readouterr().err == _LOG_IN_FIRST
+    assert _deactivate_against_a_stand_in_api() == (1, [])
+    assert capsys.readouterr().err == _LOG_IN_FIRST_MESSAGE
 
 
 def test_a_saved_file_that_is_not_a_token_says_to_log_in_again(save_sign_in, capsys):
     save_sign_in('not a token')
 
-    assert _deactivate() == (1, [])
-    assert capsys.readouterr().err == _LOG_IN_FIRST
+    assert _deactivate_against_a_stand_in_api() == (1, [])
+    assert capsys.readouterr().err == _LOG_IN_FIRST_MESSAGE
 
 
 def test_the_saved_sign_in_is_readable_only_by_the_operator(
@@ -126,7 +126,7 @@ def test_login_replaces_a_saved_sign_in_that_is_still_valid(
 
     _log_in_as(monkeypatch, second)
 
-    assert _deactivate() == (0, [second])
+    assert _deactivate_against_a_stand_in_api() == (0, [second])
 
 
 def test_a_sign_in_saved_for_one_user_pool_is_not_used_for_another(
@@ -136,7 +136,7 @@ def test_a_sign_in_saved_for_one_user_pool_is_not_used_for_another(
     save_sign_in(unsigned_id_token())
     monkeypatch.setenv('COGNITO_USER_POOL_ID', 'us-east-1_staging')
 
-    assert _deactivate() == (1, [])
+    assert _deactivate_against_a_stand_in_api() == (1, [])
 
 
 def test_without_a_cache_directory_set_the_sign_in_is_saved_under_the_home_directory(
@@ -169,7 +169,7 @@ def test_logout_forgets_the_saved_sign_in(save_sign_in, unsigned_id_token, capsy
     assert cli.main(['staff', 'logout']) == 0
 
     assert capsys.readouterr().out == 'Signed out.\n'
-    assert _deactivate() == (1, [])
+    assert _deactivate_against_a_stand_in_api() == (1, [])
 
 
 def test_logout_without_a_saved_sign_in_says_so(capsys):
@@ -177,14 +177,14 @@ def test_logout_without_a_saved_sign_in_says_so(capsys):
     assert capsys.readouterr().out == 'You were not signed in.\n'
 
 
-def _cookies_sent(monkeypatch, unsigned_id_token) -> list[str | None]:
+def _cookie_headers_sent_with_a_command(monkeypatch, unsigned_id_token) -> list[str | None]:
     """Runs a command signed in, and returns the Cookie header of each request the API was sent."""
     _log_in_as(monkeypatch, unsigned_id_token())
     sent: list[str | None] = []
 
     def _api(request: httpx.Request) -> httpx.Response:
         sent.append(request.headers.get('Cookie'))
-        return httpx.Response(200, json={'data': _STAFF})
+        return httpx.Response(200, json={'data': _STAFF_ACCOUNT_RESPONSE})
 
     cli.main(['staff', 'deactivate', 'jo@example.com'], transport=httpx.MockTransport(_api))
     return sent
@@ -196,7 +196,9 @@ def test_with_a_site_password_each_api_call_sends_the_cookie_a_browser_would_hol
     monkeypatch.setenv('SITE_USERNAME', 'pacompact')
     monkeypatch.setenv('SITE_PASSWORD', 'a-site-password')
 
-    assert _cookies_sent(monkeypatch, unsigned_id_token) == [f'site-access={_SITE_COOKIE_VALUE}']
+    assert _cookie_headers_sent_with_a_command(monkeypatch, unsigned_id_token) == [
+        f'site-access={_SITE_COOKIE_VALUE}'
+    ]
 
 
 @pytest.mark.parametrize(
@@ -212,4 +214,4 @@ def test_without_both_a_site_username_and_password_no_cookie_is_sent(
     for name, value in variables.items():
         monkeypatch.setenv(name, value)
 
-    assert _cookies_sent(monkeypatch, unsigned_id_token) == [None]
+    assert _cookie_headers_sent_with_a_command(monkeypatch, unsigned_id_token) == [None]

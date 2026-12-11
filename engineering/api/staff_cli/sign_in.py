@@ -23,8 +23,10 @@ if TYPE_CHECKING:
 
 # Cognito asks a user who has never signed in to choose a password, and a user without an
 # authenticator app (new, or after a reset) to set one up. Only the web application does both.
-_SET_UP_IN_BROWSER = {'NEW_PASSWORD_REQUIRED', 'MFA_SETUP'}
-_SET_UP_FIRST = 'Sign in to the web application first to set your password and authenticator app.'
+_CHALLENGES_ONLY_THE_WEB_APP_ANSWERS = {'NEW_PASSWORD_REQUIRED', 'MFA_SETUP'}
+_SET_UP_IN_WEB_APP_MESSAGE = (
+    'Sign in to the web application first to set your password and authenticator app.'
+)
 
 
 class SignInError(Exception):
@@ -33,12 +35,12 @@ class SignInError(Exception):
 
 def sign_in(settings: Settings, cognito: CognitoIdentityProviderClient | None = None) -> str:
     """Ask for the operator's email, password, and authenticator code, and return their ID token."""
-    cognito = cognito or _cognito(settings)
+    cognito = cognito or _cognito_client(settings)
     email = input('Email: ').strip().lower()
     # getpass's own prompt asks for the password without showing what is typed.
     entered_password = getpass()
     try:
-        response = _start(settings, cognito, email, entered_password)
+        response = _begin_cognito_sign_in(settings, cognito, email, entered_password)
         if response.get('ChallengeName') == 'SOFTWARE_TOKEN_MFA':
             response = _answer_authenticator_code(settings, cognito, email, response)
     except ClientError as error:
@@ -47,12 +49,12 @@ def sign_in(settings: Settings, cognito: CognitoIdentityProviderClient | None = 
     if 'AuthenticationResult' in response:
         return response['AuthenticationResult']['IdToken']
     challenge = response.get('ChallengeName')
-    if challenge in _SET_UP_IN_BROWSER:
-        raise SignInError(_SET_UP_FIRST)
+    if challenge in _CHALLENGES_ONLY_THE_WEB_APP_ANSWERS:
+        raise SignInError(_SET_UP_IN_WEB_APP_MESSAGE)
     raise SignInError(f'Sign-in asked for {challenge}, which this tool cannot answer.')
 
 
-def _start(
+def _begin_cognito_sign_in(
     settings: Settings,
     cognito: CognitoIdentityProviderClient,
     email: str,
@@ -99,7 +101,7 @@ def _answer_authenticator_code(
     )
 
 
-def _cognito(settings: Settings) -> CognitoIdentityProviderClient:
+def _cognito_client(settings: Settings) -> CognitoIdentityProviderClient:
     # Signing in needs no AWS credentials, only the app client's ID.
     return boto3.client(
         'cognito-idp',
