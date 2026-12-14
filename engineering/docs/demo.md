@@ -41,7 +41,7 @@ Each practitioner's surname names what they show. Kansas is the state of qualify
 | Ira Info | `info_requested` | | `active`; a CO license `terminated` | not barred |
 | Ari Asked-Again | `info_requested` again, after a reply and a resubmit | | `active` | not barred |
 | Dee Denied | `denied` (NCCPA not current) | | `inactive` | not barred |
-| Wren Withdrawn | `withdrawn` | | `lapsed` | not barred |
+| Wren Withdrawn | `withdrawn` by Kansas, after a request went unanswered for 60 days | | `lapsed` | not barred |
 | Sol Superseded | `superseded`, then `eligible` for a change of SQL to MO | | `active` in KS and MO | not barred |
 | Avery Active | `eligible` | OK `issued`, privilege `active`; MO `submitted`; CO `pending_payment` | `active` | not barred; a closed SII report from MO |
 | Pia Expired | `eligible` | OK `issued`, privilege `expired`; MO `denied`; CO `withdrawn` | `active` | not barred |
