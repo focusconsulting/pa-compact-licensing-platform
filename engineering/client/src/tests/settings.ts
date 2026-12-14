@@ -43,7 +43,10 @@ export function stateSettings(
   };
 }
 
-/** The Commission's settings: a $10.00 fee, three members, and Texas, which isn't one. */
+/**
+ * The Commission's settings: a $10.00 fee; Kansas, live; Nebraska, ready to go live; Oklahoma,
+ * not yet able to be a state of qualifying license; and Texas, which isn't a member.
+ */
 export function compactSettings(
   overrides: Partial<CompactSettings> = {},
 ): CompactSettings {
@@ -56,13 +59,13 @@ export function compactSettings(
         name: "Nebraska",
         member_effective_on: "2026-03-01",
         is_live: false,
-        accepts_sql_applications: false,
       }),
       standing({
         code: "OK",
         name: "Oklahoma",
-        accepts_sql_applications: false,
-        sql_applications_note: "background check not in place",
+        is_live: false,
+        can_be_sql: false,
+        can_be_sql_note: "background check not in place",
       }),
       standing({
         code: "TX",
@@ -70,7 +73,7 @@ export function compactSettings(
         is_member: false,
         member_effective_on: null,
         is_live: false,
-        accepts_sql_applications: false,
+        can_be_sql: false,
       }),
     ],
     ...overrides,

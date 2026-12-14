@@ -31,11 +31,21 @@ describe("the member states", () => {
     expect(
       within(nebraska).getByRole("button", { name: "Make Nebraska live" }),
     ).toBeInTheDocument();
-    expect(within(nebraska).getByText("No")).toBeInTheDocument();
+    expect(within(nebraska).getByText("Yes")).toBeInTheDocument();
+    expect(within(oklahoma).getByText("No")).toBeInTheDocument();
     expect(
       within(oklahoma).getByText("Not yet: background check not in place"),
     ).toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+
+  it("offers to make a state live only once it can be a state of qualifying license", () => {
+    render(<StatesTable states={MEMBERS} onMakeLive={vi.fn()} />);
+
+    const liveButtons = screen
+      .getAllByRole("button", { name: /^Make .* live$/ })
+      .map((button) => button.textContent);
+    expect(liveButtons).toEqual(["Make Nebraska live"]);
   });
 
   it("makes a state live only once the Commission confirms", async () => {

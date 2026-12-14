@@ -254,7 +254,7 @@ async def member_contacts(session) -> list[MemberContact]   # every member state
 - A state admin saves and reads their settings; another state's is 403; a state user without `admin` is 403; a PA and an anonymous caller are 401/403 on both directories.
 - Fee: a change adds a row effective today; the same day updates it with history; an unchanged save writes nothing; `fee_cents_in_force` on the day before a change returns the earlier amount; the Commission's with no row is 0; a state's with no row raises.
 - Contacts: replacing a list removes and adds rows with history; duplicates in one list are collapsed; a second administrator is impossible.
-- Membership and going live: non-member go-live is 409; going live twice is 409; clearing a live state's date is 409; accepting applications before live is 409.
+- Membership and going live: non-member go-live is 409; going live twice is 409; clearing a live state's date or `can_be_sql` is 409; going live without `can_be_sql` is 409.
 - Applying with a live state that does not accept applications is 409 `STATE_NOT_LIVE`.
 - Each save emits exactly one event (`record_guard`).
 
