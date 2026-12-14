@@ -30,3 +30,8 @@ export const NotYetAStateOfQualifyingLicense: Story = {
     }),
   },
 };
+
+/** The Commission edits the state's standing too. */
+export const ForTheCommission: Story = {
+  args: { commission: true },
+};

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import Settings from "../../app/settings/page";
-import { stateSettings } from "../../tests/settings";
+import { compactSettings, stateSettings } from "../../tests/settings";
 import { currentUser, stubApi } from "../../tests/stubApi";
 
 const meta: Meta<typeof Settings> = {
@@ -27,5 +27,23 @@ export const ForAStateAdministrator: Story = {
       }),
       "GET /api/states/KS/settings": stateSettings(),
       "PUT /api/states/KS/settings": stateSettings(),
+    }),
+};
+
+const COMMISSION = currentUser({
+  email: "avery.sample@pacompact.example",
+  given_name: "Avery",
+  role: "compact_admin",
+  state_code: null,
+  permissions: ["read_general", "read_private", "compact_admin"],
+});
+
+/** The Commission's fee, and each member state with what PAs can do there. "Make Nebraska live" opens a confirmation. */
+export const ForTheCommission: Story = {
+  beforeEach: () =>
+    stubApi({
+      "GET /api/me": COMMISSION,
+      "GET /api/commission/settings": compactSettings(),
+      "PUT /api/commission/fee": compactSettings(),
     }),
 };
