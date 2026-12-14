@@ -87,6 +87,18 @@ describe("SignInForm", () => {
     ).toHaveAttribute("href", "/forgot-password?entry=pa");
   });
 
+  it("says the person was signed out for being idle when the address says so", () => {
+    mockSearchParams.current = new URLSearchParams("signedOut=idle");
+
+    render(<LoginPage />);
+
+    expect(
+      screen.getByText(
+        "For your security, we signed you out. Sign in to continue.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("says the password was changed when the address says so, and not otherwise", () => {
     mockSearchParams.current = new URLSearchParams("passwordChanged=1");
     const { unmount } = render(<LoginPage />);

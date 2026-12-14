@@ -58,7 +58,8 @@ export interface SignInFormProps {
  * A sign-in page's email and password form, on the entry's user pool, then the
  * steps Cognito asks for after it. A successful sign-in goes to the dashboard.
  * With `?passwordChanged=1` in the address, as the password reset sends, it
- * says the password was changed. It reads the address, so a page shows it
+ * says the password was changed; with `?signedOut=idle`, as an idle sign-out
+ * sends, it says why the person was signed out. It reads the address, so a page shows it
  * inside `<Suspense>`.
  */
 export default function SignInForm({
@@ -134,6 +135,11 @@ export default function SignInForm({
                   </p>
                 )}
                 <PageHeading title={t("signIn.heading")} />
+                {params.get("signedOut") === "idle" && (
+                  <Alert type="info" slim className="margin-bottom-3">
+                    <AlertText>{t("idle.signedOut")}</AlertText>
+                  </Alert>
+                )}
                 {params.get("passwordChanged") && (
                   <Alert type="success" slim className="margin-bottom-3">
                     <AlertHeading level="h2">

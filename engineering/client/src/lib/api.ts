@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 
 import type { paths } from "src/api/schema";
+import { isIdle } from "src/lib/activity";
 import { getCurrentSession } from "src/lib/auth";
 
 // When `NEXT_PUBLIC_API_BASE_URL` is unset, requests go to the page's own origin.
@@ -13,7 +14,12 @@ export class NotAuthenticatedError extends Error {
   }
 }
 
+// A session is renewed only while the person is active. Without this check, a page that asks
+// the API for something on a timer would renew an idle person's session for ever.
 async function bearerToken(): Promise<string> {
+  if (isIdle(Date.now())) {
+    throw new NotAuthenticatedError();
+  }
   const session = await getCurrentSession();
   if (!session) {
     throw new NotAuthenticatedError();
@@ -31,7 +37,7 @@ const addAuthorizationHeader: Middleware = {
 /**
  * The API client, typed from the generated schema (ADR-0013). Each call
  * carries the signed-in user's ID token from Cognito, which the Cognito
- * library refreshes when it has expired.
+ * library refreshes when it has expired, unless the person has been idle.
  */
 export const api = createClient<paths>({
   baseUrl: API_BASE_URL,

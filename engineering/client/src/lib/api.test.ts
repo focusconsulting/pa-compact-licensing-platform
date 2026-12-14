@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 
+import { recordActivity } from "src/lib/activity";
 import * as authLib from "src/lib/auth";
 import { answerFetch } from "src/tests/fetch";
 import { api, authFetch, publicApi } from "./api";
@@ -42,6 +43,18 @@ describe("api", () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
 
     await expect(api.GET("/api/me")).rejects.toThrow("Not authenticated");
+  });
+
+  it("does not renew the session of a person who has been idle for ten minutes, and sends nothing", async () => {
+    signInWith("my-token");
+    recordActivity(Date.now() - 10 * 60_000);
+    const fetchSpy = answerFetch({});
+
+    await expect(api.GET("/api/me")).rejects.toThrow("Not authenticated");
+
+    expect(authLib.getCurrentSession).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    localStorage.clear();
   });
 });
 
