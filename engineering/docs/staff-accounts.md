@@ -16,13 +16,19 @@ just up
 just seed demo
 ```
 
-Then sign in as one of them, such as `kansas.admin@demo.example` ([`demo.md`](demo.md)), with `Local-Passw0rd!`.
-
-Locally, an invitation is not emailed: the Cognito mock writes it to its log instead. The `Code` it shows is the new person's temporary password:
+Then sign in as one of them, such as `kansas.admin@demo.example` ([`demo.md`](demo.md)), with `Local-Passw0rd!` and the code from:
 
 ```bash
-docker logs pa-compact-cognito-local-1 2>&1 | grep -A8 "AdminCreateUser"
+just totp kansas.admin@demo.example
 ```
+
+Locally, an invitation is not emailed: the local Cognito keeps it instead. The newest email to the new person's address holds their temporary password:
+
+```bash
+curl -s localhost:9229/_aws/ses
+```
+
+Its wording is the local Cognito's, not that of the invitation a deployed environment sends.
 
 Against a deployed environment, the tool reads the environment's Cognito pool, its address, and its site password if it has one. For that you need:
 
@@ -155,6 +161,8 @@ A Commission administrator can reset any state or Commission staff member withou
 ```bash
 just user reset-mfa sam.lee@ks.example.gov
 ```
+
+The local Cognito cannot remove an authenticator app, so locally the Worker logs the refusal and tries again. Try a reset against a deployed environment.
 
 ## Commission accounts
 

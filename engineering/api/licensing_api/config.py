@@ -28,11 +28,11 @@ class Settings(BaseSettings):
     cognito_user_pool_id: str = 'invalid'
     cognito_region: str = 'us-east-1'
     cognito_client_id: str = 'invalid'
-    # The Cognito API base URL. Unset in AWS; the local stack points it at the Cognito mock.
+    # The Cognito API base URL. Unset in AWS; the local stack points it at the local Cognito.
     cognito_endpoint_url: str | None = None
     # Whether an ID token must show a second factor (TOTP) in its `amr` claim. Turned off only by
-    # the local `.env`: the local Cognito mock cannot sign in with TOTP, so its tokens have no `amr`.
-    cognito_require_mfa: bool = True
+    # the local `.env`: the local Cognito asks for a TOTP code but writes no `amr` into its tokens.
+    cognito_require_amr_mfa: bool = True
 
     cors_origins: list[str] = ['http://localhost:3000']
 

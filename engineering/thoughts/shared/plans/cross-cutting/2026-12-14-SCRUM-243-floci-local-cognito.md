@@ -312,14 +312,14 @@ true; check Checkov's report for new findings on the Dockerfile.
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just infra` starts every service healthy.
-- [ ] `curl -s localhost:9229/local_licensing/.well-known/openid-configuration`
+- [x] `cd engineering/api && just infra` starts every service healthy.
+- [x] `curl -s localhost:9229/local_licensing/.well-known/openid-configuration`
       shows `"issuer":"http://localhost:9229/local_licensing"`.
-- [ ] `cd engineering/api && just totp alex.admin@example.org` prints six digits;
+- [x] `cd engineering/api && just totp alex.admin@example.org` prints six digits;
       `just totp backfill@example.com` exits non-zero.
-- [ ] `docker compose -p pa-compact restart cognito`, then the same `just totp`
+- [x] `docker compose -p pa-compact restart cognito`, then the same `just totp`
       prints a code: the hook skipped, and the keys survived.
-- [ ] `pre-commit run --files <changed files>` passes.
+- [x] `pre-commit run --files <changed files>` passes.
 
 #### Manual Verification
 
@@ -414,10 +414,10 @@ Cognito.
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just lint && just test-coverage`
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage`
-- [ ] `cd engineering/infrastructure && just check`
-- [ ] `git grep -n -e NEXT_PUBLIC_COGNITO_AUTH_FLOW -e cognito_require_mfa -e "COGNITO_REQUIRE_MFA\b" -- engineering ':!engineering/thoughts' ':!engineering/adrs'`
+- [x] `cd engineering/api && just lint && just test-coverage`
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage`
+- [x] `cd engineering/infrastructure && just check`
+- [x] `git grep -n -e NEXT_PUBLIC_COGNITO_AUTH_FLOW -e cognito_require_mfa -e "COGNITO_REQUIRE_MFA\b" -- engineering ':!engineering/thoughts' ':!engineering/adrs'`
       prints nothing.
 
 #### Manual Verification
@@ -503,7 +503,7 @@ Compose healthcheck needs longer on the runner, raise its retries.
 
 #### Automated Verification
 
-- [ ] `just e2e` passes against Floci locally.
+- [x] `just e2e` passes against Floci locally.
 - [ ] The E2E workflow passes on the PR.
 
 #### Manual Verification
@@ -595,8 +595,8 @@ no links into `engineering/thoughts/`.
 
 #### Automated Verification
 
-- [ ] `pre-commit run --files <changed docs>` passes.
-- [ ] `git grep -n -i "cognito-local" -- . ':!engineering/thoughts'` prints only
+- [x] `pre-commit run --files <changed docs>` passes.
+- [x] `git grep -n -i "cognito-local" -- . ':!engineering/thoughts'` prints only
       ADR-0010, ADR-0025, and ADR-0028.
 
 #### Manual Verification

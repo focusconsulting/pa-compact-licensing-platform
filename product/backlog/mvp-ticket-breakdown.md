@@ -124,7 +124,7 @@ UI terms: **Compact Privilege**, **Qualifying License**, **State of Qualifying L
 | D10 | SSN | Separate table, pgcrypto with KMS-wrapped key, last-4 elsewhere, full read needs `read_ssn` + audit | Rule names SSN as identifier |
 | D11 | UI | Next.js static export; USWDS via trussworks with theme-token overrides; i18n from day one (en); MSW for mocks | In repo already |
 | D12 | Environments | `dev` (merge → deploy), `test` (tag → deploy), `prod` (tag + approval); one Terraform, per-env tfvars; plan on PR / apply on merge | QASP: dev/test/prod, one-command deploy; `test` is the SOW §4.2 demo environment |
-| D13 | Local dev | `docker compose up` gives Postgres, maildev, RustFS, cognito-local, a mock malware scanner, mock payment and credentialing providers, the Worker; seed script | Every ticket testable offline. v4: no Redis |
+| D13 | Local dev | `docker compose up` gives Postgres, maildev, RustFS, Floci (local Cognito), a mock malware scanner, mock payment and credentialing providers, the Worker; seed script | Every ticket testable offline. v4: no Redis |
 | D14 | Open source & CI | Public repo under a Commission GitHub org from Sprint 1 (Q-01) → free Actions minutes, CodeQL, secret scanning, Dependabot | SOW §4.2, §5.1, §7.5; security scans day one at zero cost |
 | D15 | SQL → PA information requests | **Note + resubmit.** "Request information" stores a `request_note` on the application, flips it to `info_requested`, and emails the PA a link; the PA edits the application (including adding documents via F-12) and resubmits (back to `submitted`). Every note and resubmission is in history. No message thread, no remote-state requests at pilot | Satisfies R3r §3.4(a)(4) with zero new tables. The thread (v3 D15) is the §5.1 fallback if usability round 2 shows note + resubmit fails |
 
@@ -137,7 +137,7 @@ Every mock runs as a container outside the API; only endpoint and credential set
 | Email | maildev (SMTP :1025, web UI :1080) | SES SMTP interface | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` |
 | Object storage | RustFS (S3 API) | S3 | `S3_ENDPOINT_URL` |
 | Malware scan | mock scanner container that tags RustFS objects as GuardDuty does (`GuardDutyMalwareScanStatus`) | GuardDuty Malware Protection for S3 | `S3_ENDPOINT_URL` |
-| Identity | cognito-local (JWKS + hosted-UI-less SRP) | Cognito | `COGNITO_ENDPOINT_URL`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` |
+| Identity | Floci (JWKS, SRP, TOTP) | Cognito | `COGNITO_ENDPOINT_URL`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` |
 | Payments | mock provider container (amount cents `.00` approve / `.99` decline; posts the real webhook shape) | the processor's sandbox → live | `PAYMENT_PROVIDER__URL`, `PAYMENT_PROVIDER__SECRET` |
 | Worker | Docker Compose service | ECS service | — |
 | Scheduler | `just job <name>` | EventBridge → ECS run-task | — |
@@ -244,7 +244,7 @@ AC: `just lint && just test`, `pnpm lint && pnpm test` green; `/api/me` works on
 #### F-14 · Local development stack and fakes
 
 **1.5d · must · A · F-01 → every ticket**
-docker-compose: Postgres, maildev, RustFS (bucket auto-created), cognito-local, a mock malware scanner, mock payment and credentialing providers, the Worker; endpoint settings from §2.2, with no switch that changes the code path (constitution Principle IV); `just up`, `just seed`, `just job <name>`; `client` proxies to local API; Playwright can run against it; README "run the whole system locally in 5 minutes".
+docker-compose: Postgres, maildev, RustFS (bucket auto-created), Floci (local Cognito), a mock malware scanner, mock payment and credentialing providers, the Worker; endpoint settings from §2.2, with no switch that changes the code path (constitution Principle IV); `just up`, `just seed`, `just job <name>`; `client` proxies to local API; Playwright can run against it; README "run the whole system locally in 5 minutes".
 AC: fresh clone → `just up` → register a PA, log in, receive the welcome email in maildev, upload a file to RustFS, complete a fake payment — all with no AWS credentials.
 
 #### F-02 · Canonical data model v1 `CONTRACT`

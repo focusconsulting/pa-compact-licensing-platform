@@ -37,6 +37,10 @@ seed name="users" env-file=".env":
         docker compose -p pa-compact exec -T postgres psql -v ON_ERROR_STOP=1 -U licensing -d licensing < seed/{{ name }}.sql; \
     fi
 
+# Print the authenticator code for a local user, such as `just totp alex.admin@example.org`
+totp email:
+    @docker compose -p pa-compact exec -T cognito python3 /opt/local-cognito/totp.py {{ email }}
+
 # Write openapi.json from the code; the client's `pnpm generate` reads it
 openapi:
     uv run python -m scripts.export_openapi

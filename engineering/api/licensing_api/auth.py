@@ -80,12 +80,12 @@ def _check_sign_in(claims: dict, settings: Settings) -> None:
     if claims.get('token_use') != 'id':
         raise AppError(401, ErrorCode.InvalidToken, ['Expected Cognito ID token'])
     # A user row is linked to a Cognito account by email on first sign-in (context.py), so the
-    # email must be one Cognito has verified. Cognito sends true; the local mock sends "true".
-    if claims.get('email_verified') not in (True, 'true'):
+    # email must be one Cognito has verified. Cognito sends the claim as a JSON boolean.
+    if claims.get('email_verified') is not True:
         raise AppError(401, ErrorCode.InvalidToken, ['Email is not verified'])
     # Cognito lists how the user signed in: ["pwd", "otp", "mfa"] after a password and a TOTP code.
     # The pool requires TOTP too; checking here means a pool set up without it is still refused.
-    if settings.cognito_require_mfa and 'mfa' not in claims.get('amr', []):
+    if settings.cognito_require_amr_mfa and 'mfa' not in claims.get('amr', []):
         raise AppError(401, ErrorCode.MfaRequired, ['Sign-in did not use a second factor'])
 
 

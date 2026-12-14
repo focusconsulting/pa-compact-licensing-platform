@@ -8,7 +8,7 @@ date: 2026-12-07
 
 ## Status
 
-Proposed. Amends [ADR-0025](0025-local-totp-against-the-staging-pool.md).
+Proposed. Amends [ADR-0025](0025-local-totp-against-the-staging-pool.md). Amended by [ADR-0028](0028-floci-as-the-local-cognito.md): the setting is now `COGNITO_REQUIRE_AMR_MFA`.
 
 ## Date
 

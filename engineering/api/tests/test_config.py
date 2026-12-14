@@ -39,8 +39,8 @@ def test_issuer_is_the_pool_under_the_cognito_service_for_the_region():
     assert settings.cognito_issuer == 'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_pool'
 
 
-def test_totp_is_required_by_default():
-    assert Settings.model_fields['cognito_require_mfa'].default is True
+def test_the_amr_check_is_on_by_default():
+    assert Settings.model_fields['cognito_require_amr_mfa'].default is True
 
 
 @pytest.mark.parametrize('name', ['LOCAL_DEV', 'STAGING', 'PROD'])

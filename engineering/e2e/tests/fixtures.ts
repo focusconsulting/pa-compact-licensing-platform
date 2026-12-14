@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test as playwrightTest } from "@playwright/test";
 
@@ -52,12 +54,21 @@ export const test = playwrightTest.extend<{ expectAccessible: (page: Page) => Pr
 
 export { expect };
 
-/** The password every login in the local Cognito mock uses (engineering/docs/demo.md). */
+/** The password every user in the local Cognito shares (engineering/mocks/cognito/README.md). */
 const LOCAL_PASSWORD = "Local-Passw0rd!";
 
-/** A user with the admin role, from engineering/mocks/cognito/db/local_licensing.json and engineering/api/seed/users.sql. */
+/** A user with the admin role, from engineering/mocks/cognito/users.json and engineering/api/seed/users.sql. */
 export const ADMIN_USER = {
   email: "alex.admin@example.org",
+  password: LOCAL_PASSWORD,
+};
+
+/**
+ * A second admin, for a test that runs alongside one signing in as ADMIN_USER
+ * and types the code itself: Cognito accepts each code only once.
+ */
+export const SECOND_ADMIN_USER = {
+  email: "blair.admin@example.org",
   password: LOCAL_PASSWORD,
 };
 
@@ -66,11 +77,67 @@ export function demoPa(name: string) {
   return { email: `${name}@demo.example`, password: LOCAL_PASSWORD };
 }
 
-/** Signs in through the sign-in page and waits to leave it. */
-export async function signIn(page: Page, user: { email: string; password: string }) {
+/**
+ * Runs the local Cognito's `totp.py` and returns what it prints. The local
+ * Cognito holds each user's authenticator key, and `totp.py` is the one place
+ * codes are computed (engineering/mocks/cognito/README.md).
+ */
+function runLocalCognitoTotpScript(...args: string[]): string {
+  const command = ["compose", "-p", "pa-compact", "exec", "-T", "cognito"];
+  const script = ["python3", "/opt/local-cognito/totp.py", ...args];
+  return execFileSync("docker", [...command, ...script], { encoding: "utf8" }).trim();
+}
+
+/** The code a local user's authenticator app shows now. */
+export function authenticatorCode(email: string): string {
+  return runLocalCognitoTotpScript(email);
+}
+
+/** The code an authenticator app shows now for a setup key, such as the one the sign-in page shows. */
+export function authenticatorCodeForKey(setupKey: string): string {
+  return runLocalCognitoTotpScript("--key", setupKey);
+}
+
+/** A code is valid for one 30-second window. */
+const CODE_WINDOW_MS = 30_000;
+
+/** Waited past the start of the next window, so it has begun on the local Cognito's clock too. */
+const NEXT_WINDOW_MARGIN_MS = 1_000;
+
+/** Extra time a test is given to sign in again: the wait for the next window, and the sign-in itself. */
+const SIGN_IN_AGAIN_ALLOWANCE_MS = CODE_WINDOW_MS + 5_000;
+
+/** Enters the email, password, and current code, and waits to leave the sign-in page or see an error. */
+async function attemptSignIn(page: Page, user: { email: string; password: string }) {
   await page.goto("/login");
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login");
+  await page.getByLabel("Authentication code").fill(authenticatorCode(user.email));
+  await page.getByRole("button", { name: "Continue" }).click();
+  // Whichever comes first; the other wait is abandoned, and its timeout is not an error.
+  const signedIn = page
+    .waitForURL((url) => url.pathname !== "/login")
+    .then(() => true)
+    .catch(() => false);
+  const refused = page
+    .getByRole("heading", { name: "Error" })
+    .waitFor()
+    .then(() => false)
+    .catch(() => false);
+  return Promise.race([signedIn, refused]);
+}
+
+/**
+ * Signs in through the sign-in page, answering the code it asks for, and waits
+ * to leave it. Cognito accepts each code only once, so when another test has
+ * just signed in as the same user in the same 30-second window, the code is
+ * refused: the test is given longer, waits for the next window, and signs in
+ * again.
+ */
+export async function signIn(page: Page, user: { email: string; password: string }) {
+  if (await attemptSignIn(page, user)) return;
+  test.info().setTimeout(test.info().timeout + SIGN_IN_AGAIN_ALLOWANCE_MS);
+  await page.waitForTimeout(CODE_WINDOW_MS - (Date.now() % CODE_WINDOW_MS) + NEXT_WINDOW_MARGIN_MS);
+  expect(await attemptSignIn(page, user), `signed in as ${user.email} with the next code`).toBe(true);
 }
