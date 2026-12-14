@@ -46,11 +46,13 @@ deploy env:
            NEXT_PUBLIC_COGNITO_REGION={{ region }} \
            NEXT_PUBLIC_COGNITO_USER_POOL_ID="$(out cognito_user_pool_id)" \
            NEXT_PUBLIC_COGNITO_CLIENT_ID="$(out cognito_client_id)" \
+           NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID="$(out cognito_pa_user_pool_id)" \
+           NEXT_PUBLIC_COGNITO_PA_CLIENT_ID="$(out cognito_pa_client_id)" \
            pnpm build)
     aws s3 sync {{ justfile_directory() }}/../client/out/ "s3://$(out client_assets_bucket)/" --delete
     aws cloudfront create-invalidation --distribution-id "$(out cloudfront_distribution_id)" --paths "/*" >/dev/null
 
-# Print the exports that point a local API, Worker, and client at an environment's Cognito pool (`just up <env>`), and the staff tool at its pool and API (`just env=<env> staff ...`)
+# Print the exports that point a local API, Worker, and client at an environment's Cognito pools (`just up <env>`), and the staff tool at its pool and API (`just env=<env> staff ...`)
 cognito-env env:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -58,13 +60,15 @@ cognito-env env:
     out() { (cd {{ iac }}/components/app/opentofu && tofu output -raw "$1"); }
     pool=$(out cognito_user_pool_id)
     client=$(out cognito_client_id)
+    pa_pool=$(out cognito_pa_user_pool_id)
+    pa_client=$(out cognito_pa_client_id)
     # An empty endpoint means the real service, which accepts only a sign-in that proves the password
     # without sending it, as `deploy` builds the client; the API requires an authenticator code, as it
     # does deployed. The staff tool (`just env=<env> staff ...`) signs in
     # the same way and calls the environment's own API.
-    echo "export COGNITO_ENDPOINT_URL='' COGNITO_REGION='{{ region }}' COGNITO_USER_POOL_ID='$pool' COGNITO_CLIENT_ID='$client' COGNITO_REQUIRE_AMR_MFA='true'"
+    echo "export COGNITO_ENDPOINT_URL='' COGNITO_REGION='{{ region }}' COGNITO_USER_POOL_ID='$pool' COGNITO_CLIENT_ID='$client' COGNITO_PA_USER_POOL_ID='$pa_pool' COGNITO_PA_CLIENT_ID='$pa_client' COGNITO_REQUIRE_AMR_MFA='true'"
     echo "export COGNITO_AUTH_FLOW='USER_SRP_AUTH' API_BASE_URL='$(out site_url)'"
-    echo "export NEXT_PUBLIC_COGNITO_ENDPOINT_URL='' NEXT_PUBLIC_COGNITO_REGION='{{ region }}' NEXT_PUBLIC_COGNITO_USER_POOL_ID='$pool' NEXT_PUBLIC_COGNITO_CLIENT_ID='$client'"
+    echo "export NEXT_PUBLIC_COGNITO_ENDPOINT_URL='' NEXT_PUBLIC_COGNITO_REGION='{{ region }}' NEXT_PUBLIC_COGNITO_USER_POOL_ID='$pool' NEXT_PUBLIC_COGNITO_CLIENT_ID='$client' NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID='$pa_pool' NEXT_PUBLIC_COGNITO_PA_CLIENT_ID='$pa_client'"
     # Where the environment has a site password, CloudFront refuses API calls without it, so the
     # staff tool is given it too. An environment without one has no such secret.
     if site=$(aws secretsmanager get-secret-value --region {{ region }} --secret-id {{ env }}-site-access \

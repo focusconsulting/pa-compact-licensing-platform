@@ -58,6 +58,16 @@ output "cognito_client_id" {
   value       = aws_cognito_user_pool_client.web.id
 }
 
+output "cognito_pa_user_pool_id" {
+  description = "Cognito user pool ID for PAs"
+  value       = aws_cognito_user_pool.pa.id
+}
+
+output "cognito_pa_client_id" {
+  description = "Cognito app client ID for PAs"
+  value       = aws_cognito_user_pool_client.pa_web.id
+}
+
 output "cognito_user_import_role_arn" {
   description = "IAM role ARN for Cognito user import CloudWatch logging"
   value       = aws_iam_role.cognito_user_import.arn
