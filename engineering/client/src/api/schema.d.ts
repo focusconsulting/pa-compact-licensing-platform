@@ -770,7 +770,7 @@ export interface paths {
     get: operations["Get_state_settings_api_states__state_code__settings_get"];
     /**
      * Save State Settings
-     * @description Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept. A practice requirements link replaces any practice requirements document.
+     * @description Replaces the settings with the form given. A new fee takes effect today; earlier fees are kept. A form that matches the stored settings changes nothing.
      */
     put: operations["Save_state_settings_api_states__state_code__settings_put"];
     post?: never;

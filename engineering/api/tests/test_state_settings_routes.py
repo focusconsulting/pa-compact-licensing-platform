@@ -2,13 +2,11 @@
 and the Commission read."""
 
 from datetime import date
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import update
 from sqlmodel import col, select
 
-from licensing_api.repo.document import Document
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.fee import Fee, FeeType
 from licensing_api.repo.history import FeeHistory, StateContactHistory, StateHistory
@@ -17,8 +15,8 @@ from licensing_api.repo.state_contact import ContactPurpose, StateContact
 from licensing_api.repo.user import User
 from tests.factories import make_practitioner, make_state_contact, make_user
 
-_KS = '/api/states/KS/settings'
-_FORM = {
+_KS_SETTINGS_ENDPOINT = '/api/states/KS/settings'
+_KS_SETTINGS_FORM = {
     'privilege_fee_cents': 10000,
     'jurisprudence_requirement': 'attestation',
     'supervision_agreement_requirement': 'none',
@@ -32,19 +30,19 @@ _FORM = {
 }
 
 
-def _call(client, coroutine_function):
+def _run_on_app_event_loop(client, coroutine_function):
     return client.portal.call(coroutine_function)
 
 
 def _set_state(client, session, code, **values):
-    async def _go():
+    async def _update_state_columns():
         await session.execute(update(State).where(col(State.code) == code).values(**values))
 
-    _call(client, _go)
+    _run_on_app_event_loop(client, _update_state_columns)
 
 
 @pytest.fixture
-def members(client, route_db_session):
+def ks_and_ok_live_members(client, route_db_session):
     """Kansas and Oklahoma live members, which can be states of qualifying license; Nebraska not a member."""
     for code in ('KS', 'OK'):
         _set_state(
@@ -59,8 +57,8 @@ def members(client, route_db_session):
 
 
 @pytest.fixture
-def ks_admin(client, route_db_session, members):
-    user = _call(
+def ks_admin(client, route_db_session, ks_and_ok_live_members):
+    user = _run_on_app_event_loop(
         client,
         lambda: make_user(
             route_db_session, role='state_admin', state_code='KS', permissions={'KS': ['admin']}
@@ -69,8 +67,8 @@ def ks_admin(client, route_db_session, members):
     return user.email
 
 
-def _events(client, session, *types: EventType) -> list[str]:
-    async def _get():
+def _fetch_event_types(client, session, *types: EventType) -> list[str]:
+    async def _fetch():
         statement = (
             select(DomainEvent.type)
             .where(col(DomainEvent.type).in_(types))
@@ -78,19 +76,19 @@ def _events(client, session, *types: EventType) -> list[str]:
         )
         return list((await session.scalars(statement)).all())
 
-    return _call(client, _get)
+    return _run_on_app_event_loop(client, _fetch)
 
 
-def _rows(client, session, statement):
-    async def _get():
+def _fetch_rows(client, session, statement):
+    async def _fetch():
         session.expunge_all()
         return list((await session.scalars(statement)).all())
 
-    return _call(client, _get)
+    return _run_on_app_event_loop(client, _fetch)
 
 
-def _contacts(client, session, code='KS') -> list[tuple[str, str, bool]]:
-    rows = _rows(
+def _fetch_contact_rows(client, session, code='KS') -> list[tuple[str, str, bool]]:
+    rows = _fetch_rows(
         client,
         session,
         select(StateContact)
@@ -103,28 +101,38 @@ def _contacts(client, session, code='KS') -> list[tuple[str, str, bool]]:
 # A state's administrator
 
 
-def test_a_state_admin_saves_their_state_s_settings(
-    client, auth_header, route_db_session, ks_admin
-):
-    response = client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+# Kansas's standing as the members fixture sets it; only the Commission changes it.
+_KS_STATUS = {
+    'code': 'KS',
+    'name': 'Kansas',
+    'is_member': True,
+    'member_effective_on': '2026-01-01',
+    'is_live': True,
+    'can_be_sql': True,
+    'can_be_sql_note': None,
+}
+
+
+def test_saving_settings_returns_them_as_reading_them_does(client, auth_header, ks_admin):
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin)
+    )
 
     assert response.status_code == 200
-    data = response.json()['data']
-    assert data['privilege_fee_cents'] == 10000
-    assert data['jurisprudence_requirement'] == 'attestation'
-    assert data['prescriptive_authority_requirement'] == 'proof_upload'
-    assert data['practice_requirements_url'] == 'https://ks.example/pa-practice'
-    assert data['privileges_emails'] == ['privileges@ks.example', 'second@ks.example']
-    assert data['discipline_emails'] == []
-    assert data['administrator'] == {
-        'name': 'Kai Kansas',
-        'email': 'kai@ks.example',
-        'phone': '555-0100',
-    }
-    assert data['status']['is_live'] is True
-    assert client.get(_KS, headers=auth_header(ks_admin)).json()['data'] == data
-    assert _events(client, route_db_session, EventType.STATE_CONFIGURED) == ['state.configured']
-    history = _rows(
+    assert response.json()['data'] == {'status': _KS_STATUS, **_KS_SETTINGS_FORM}
+    read = client.get(_KS_SETTINGS_ENDPOINT, headers=auth_header(ks_admin))
+    assert read.json()['data'] == response.json()['data']
+
+
+def test_saving_settings_records_one_event_and_the_changed_columns(
+    client, auth_header, route_db_session, ks_admin
+):
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
+
+    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
+        'state.configured'
+    ]
+    history = _fetch_rows(
         client, route_db_session, select(StateHistory).where(col(StateHistory.state_code) == 'KS')
     )
     assert history[-1].updated == {
@@ -137,38 +145,75 @@ def test_a_state_admin_saves_their_state_s_settings(
 def test_saving_the_same_settings_again_records_nothing(
     client, auth_header, route_db_session, ks_admin
 ):
-    client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
 
-    response = client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin)
+    )
 
     assert response.status_code == 200
-    assert _events(client, route_db_session, EventType.STATE_CONFIGURED) == ['state.configured']
+    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
+        'state.configured'
+    ]
 
 
-def test_a_state_admin_cannot_see_or_change_another_state(client, auth_header, ks_admin):
-    headers = auth_header(ks_admin)
+def test_saving_the_same_settings_in_another_order_with_no_fee_records_nothing(
+    client, auth_header, route_db_session, ks_admin
+):
+    # Each address is stored once and in no order, and an empty fee keeps the fee in force, so
+    # this form asks for exactly what is stored.
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
+    reordered = _KS_SETTINGS_FORM | {
+        'privilege_fee_cents': None,
+        'privileges_emails': ['second@ks.example', 'PRIVILEGES@ks.example', 'second@ks.example'],
+    }
 
-    assert client.get('/api/states/OK/settings', headers=headers).status_code == 403
-    assert client.put('/api/states/OK/settings', json=_FORM, headers=headers).status_code == 403
+    response = client.put(_KS_SETTINGS_ENDPOINT, json=reordered, headers=auth_header(ks_admin))
+
+    assert response.status_code == 200
+    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
+        'state.configured'
+    ]
+
+
+_NO_ACCESS_TO_OK = {'code': 'FORBIDDEN', 'details': ['You have no access to OK']}
+
+
+def test_reading_another_state_s_settings_returns_403(client, auth_header, ks_admin):
+    response = client.get('/api/states/OK/settings', headers=auth_header(ks_admin))
+
+    assert (response.status_code, response.json()) == (403, _NO_ACCESS_TO_OK)
+
+
+def test_saving_another_state_s_settings_returns_403(client, auth_header, ks_admin):
+    response = client.put(
+        '/api/states/OK/settings', json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin)
+    )
+
+    assert (response.status_code, response.json()) == (403, _NO_ACCESS_TO_OK)
 
 
 def test_state_staff_without_the_admin_permission_cannot_change_settings(
-    client, auth_header, route_db_session, members
+    client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    staff = _call(
+    staff = _run_on_app_event_loop(
         client,
         lambda: make_user(
             route_db_session, role='state_staff', state_code='KS', permissions={'KS': ['write']}
         ),
     )
 
-    response = client.put(_KS, json=_FORM, headers=auth_header(staff.email))
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(staff.email)
+    )
 
     assert (response.status_code, response.json()['code']) == (403, 'FORBIDDEN')
 
 
-def test_a_state_that_is_not_a_member_has_no_settings_page(client, auth_header, route_db_session):
-    admin = _call(
+def test_settings_for_a_state_that_is_not_a_member_returns_404(
+    client, auth_header, route_db_session
+):
+    admin = _run_on_app_event_loop(
         client,
         lambda: make_user(
             route_db_session, role='state_admin', state_code='NE', permissions={'NE': ['admin']}
@@ -177,13 +222,16 @@ def test_a_state_that_is_not_a_member_has_no_settings_page(client, auth_header, 
 
     response = client.get('/api/states/NE/settings', headers=auth_header(admin.email))
 
-    assert (response.status_code, response.json()['code']) == (404, 'NOT_FOUND')
+    assert (response.status_code, response.json()) == (
+        404,
+        {'code': 'NOT_FOUND', 'details': ['No such member state: NE']},
+    )
 
 
-def test_a_state_code_that_does_not_exist_has_no_settings_page(
-    client, auth_header, route_db_session, members
+def test_settings_for_an_unknown_state_code_returns_404(
+    client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    admin = _call(
+    admin = _run_on_app_event_loop(
         client,
         lambda: make_user(
             route_db_session, role='state_admin', state_code='KS', permissions={'ZZ': ['admin']}
@@ -192,7 +240,10 @@ def test_a_state_code_that_does_not_exist_has_no_settings_page(
 
     response = client.get('/api/states/ZZ/settings', headers=auth_header(admin.email))
 
-    assert (response.status_code, response.json()['code']) == (404, 'NOT_FOUND')
+    assert (response.status_code, response.json()) == (
+        404,
+        {'code': 'NOT_FOUND', 'details': ['No such member state: ZZ']},
+    )
 
 
 @pytest.mark.parametrize('left_out', ['administrator', 'applications_emails'])
@@ -200,14 +251,14 @@ def test_a_form_with_a_field_left_out_is_rejected_and_keeps_the_contacts(
     client, auth_header, route_db_session, ks_admin, left_out
 ):
     headers = auth_header(ks_admin)
-    client.put(_KS, json=_FORM, headers=headers)
-    before = _contacts(client, route_db_session)
-    form = {name: value for name, value in _FORM.items() if name != left_out}
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
+    before = _fetch_contact_rows(client, route_db_session)
+    form = {name: value for name, value in _KS_SETTINGS_FORM.items() if name != left_out}
 
-    response = client.put(_KS, json=form, headers=headers)
+    response = client.put(_KS_SETTINGS_ENDPOINT, json=form, headers=headers)
 
     assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
-    assert _contacts(client, route_db_session) == before
+    assert _fetch_contact_rows(client, route_db_session) == before
 
 
 @pytest.mark.parametrize(
@@ -222,65 +273,12 @@ def test_a_form_with_a_field_left_out_is_rejected_and_keeps_the_contacts(
     ],
     ids=['http_link', 'bad_address', 'negative_fee', 'unknown_proof', 'unnamed_contact', 'extra'],
 )
-def test_a_form_that_does_not_validate_changes_nothing(client, auth_header, ks_admin, change):
-    response = client.put(_KS, json=_FORM | change, headers=auth_header(ks_admin))
+def test_an_invalid_form_returns_422(client, auth_header, ks_admin, change):
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM | change, headers=auth_header(ks_admin)
+    )
 
     assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
-
-
-def _give_ks_a_practice_requirements_document(client, session):
-    async def _give():
-        public_id = uuid4()
-        document = Document(
-            public_id=public_id,
-            owner_type='state',
-            owner_key='KS',
-            kind='practice_requirements',
-            file_name='practice.pdf',
-            content_type='application/pdf',
-            size_bytes=1000,
-            storage_key=f'documents/{public_id}',
-            created_by=1,
-        )
-        session.add(document)
-        await session.flush()
-        await session.execute(
-            update(State)
-            .where(col(State.code) == 'KS')
-            .values(practice_requirements_document_id=document.id)
-        )
-        return document.id
-
-    return _call(client, _give)
-
-
-def _ks(client, session) -> State:
-    return _rows(client, session, select(State).where(col(State.code) == 'KS'))[0]
-
-
-def test_saving_a_practice_requirements_link_replaces_the_state_s_document(
-    client, auth_header, route_db_session, ks_admin
-):
-    _give_ks_a_practice_requirements_document(client, route_db_session)
-
-    response = client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
-
-    assert response.status_code == 200
-    ks = _ks(client, route_db_session)
-    assert ks.practice_requirements_url == 'https://ks.example/pa-practice'
-    assert ks.practice_requirements_document_id is None
-
-
-def test_saving_without_a_practice_requirements_link_keeps_the_state_s_document(
-    client, auth_header, route_db_session, ks_admin
-):
-    document_id = _give_ks_a_practice_requirements_document(client, route_db_session)
-
-    form = _FORM | {'practice_requirements_url': None}
-    response = client.put(_KS, json=form, headers=auth_header(ks_admin))
-
-    assert response.status_code == 200
-    assert _ks(client, route_db_session).practice_requirements_document_id == document_id
 
 
 # Fees
@@ -301,11 +299,11 @@ def test_a_new_fee_is_a_new_row_from_today_and_earlier_fees_are_kept(
         )
         await route_db_session.flush()
 
-    _call(client, _earlier_fee)
+    _run_on_app_event_loop(client, _earlier_fee)
 
-    client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
 
-    fees = _rows(
+    fees = _fetch_rows(
         client,
         route_db_session,
         select(Fee).where(col(Fee.state_code) == 'KS').order_by(col(Fee.effective_from)),
@@ -318,14 +316,18 @@ def test_a_second_fee_change_the_same_day_updates_that_day_s_row(
     client, auth_header, route_db_session, ks_admin
 ):
     headers = auth_header(ks_admin)
-    client.put(_KS, json=_FORM, headers=headers)
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
 
-    response = client.put(_KS, json=_FORM | {'privilege_fee_cents': 12500}, headers=headers)
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'privilege_fee_cents': 12500},
+        headers=headers,
+    )
 
     assert response.json()['data']['privilege_fee_cents'] == 12500
-    fees = _rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS'))
+    fees = _fetch_rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS'))
     assert [fee.amount_cents for fee in fees] == [12500]
-    history = _rows(
+    history = _fetch_rows(
         client, route_db_session, select(FeeHistory).where(col(FeeHistory.entity_id) == fees[0].id)
     )
     assert [row.updated['amount_cents'] for row in history] == [10000, 12500]
@@ -335,12 +337,17 @@ def test_saving_without_a_fee_leaves_the_fee_as_it_is(
     client, auth_header, route_db_session, ks_admin
 ):
     headers = auth_header(ks_admin)
-    client.put(_KS, json=_FORM, headers=headers)
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
 
-    response = client.put(_KS, json=_FORM | {'privilege_fee_cents': None}, headers=headers)
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'privilege_fee_cents': None},
+        headers=headers,
+    )
 
     assert response.json()['data']['privilege_fee_cents'] == 10000
-    assert len(_rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS'))) == 1
+    fees = _fetch_rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS'))
+    assert [fee.amount_cents for fee in fees] == [10000]
 
 
 # Email lists and the contact for other states
@@ -350,22 +357,26 @@ def test_saving_a_list_retires_addresses_left_out_and_brings_back_one_added_agai
     client, auth_header, route_db_session, ks_admin
 ):
     headers = auth_header(ks_admin)
-    client.put(_KS, json=_FORM, headers=headers)
-    client.put(_KS, json=_FORM | {'privileges_emails': ['privileges@ks.example']}, headers=headers)
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
+    client.put(
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'privileges_emails': ['privileges@ks.example']},
+        headers=headers,
+    )
 
     response = client.put(
-        _KS,
-        json=_FORM | {'privileges_emails': ['SECOND@ks.example', 'second@ks.example']},
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'privileges_emails': ['SECOND@ks.example', 'second@ks.example']},
         headers=headers,
     )
 
     assert response.json()['data']['privileges_emails'] == ['second@ks.example']
-    privileges = [c for c in _contacts(client, route_db_session) if c[0] == 'privileges']
+    privileges = [c for c in _fetch_contact_rows(client, route_db_session) if c[0] == 'privileges']
     assert privileges == [
         ('privileges', 'privileges@ks.example', False),
         ('privileges', 'second@ks.example', True),
     ]
-    history = _rows(client, route_db_session, select(StateContactHistory))
+    history = _fetch_rows(client, route_db_session, select(StateContactHistory))
     brought_back = [row for row in history if row.removed is not None]
     assert [list(row.removed) for row in brought_back] == [['retired_at']]
 
@@ -388,27 +399,30 @@ def test_a_stored_address_in_capitals_is_kept_rather_than_added_again(
         )
         await route_db_session.flush()
 
-    _call(client, _stored_in_capitals)
+    _run_on_app_event_loop(client, _stored_in_capitals)
 
-    client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
 
-    contacts = _contacts(client, route_db_session)
-    assert ('applications', 'Licensing@KS.example', True) in contacts
-    assert ('administrator', 'Kai@KS.example', True) in contacts
-    assert len([c for c in contacts if c[0] in ('applications', 'administrator')]) == 2
+    contacts = _fetch_contact_rows(client, route_db_session)
+    assert [c for c in contacts if c[0] in ('applications', 'administrator')] == [
+        ('administrator', 'Kai@KS.example', True),
+        ('applications', 'Licensing@KS.example', True),
+    ]
 
 
 def test_changing_the_contact_retires_the_old_one_and_reuses_a_returning_address(
     client, auth_header, route_db_session, ks_admin
 ):
     headers = auth_header(ks_admin)
-    client.put(_KS, json=_FORM, headers=headers)
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
     new = {'name': 'Kim Kansas', 'email': 'kim@ks.example', 'phone': None}
-    client.put(_KS, json=_FORM | {'administrator': new}, headers=headers)
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM | {'administrator': new}, headers=headers
+    )
 
     response = client.put(
-        _KS,
-        json=_FORM | {'administrator': {'name': 'Kai K.', 'email': 'kai@ks.example'}},
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'administrator': {'name': 'Kai K.', 'email': 'kai@ks.example'}},
         headers=headers,
     )
 
@@ -417,7 +431,9 @@ def test_changing_the_contact_retires_the_old_one_and_reuses_a_returning_address
         'email': 'kai@ks.example',
         'phone': None,
     }
-    administrators = [c for c in _contacts(client, route_db_session) if c[0] == 'administrator']
+    administrators = [
+        c for c in _fetch_contact_rows(client, route_db_session) if c[0] == 'administrator'
+    ]
     assert administrators == [
         ('administrator', 'kai@ks.example', True),
         ('administrator', 'kim@ks.example', False),
@@ -426,23 +442,29 @@ def test_changing_the_contact_retires_the_old_one_and_reuses_a_returning_address
 
 def test_removing_the_contact_retires_it(client, auth_header, route_db_session, ks_admin):
     headers = auth_header(ks_admin)
-    client.put(_KS, json=_FORM, headers=headers)
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
 
-    response = client.put(_KS, json=_FORM | {'administrator': None}, headers=headers)
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM | {'administrator': None}, headers=headers
+    )
 
     assert response.json()['data']['administrator'] is None
-    assert ('administrator', 'kai@ks.example', False) in _contacts(client, route_db_session)
+    assert ('administrator', 'kai@ks.example', False) in _fetch_contact_rows(
+        client, route_db_session
+    )
 
 
 def test_saving_with_no_contact_when_there_is_none_changes_nothing(
     client, auth_header, route_db_session, ks_admin
 ):
-    form = _FORM | {'administrator': None}
-    client.put(_KS, json=form, headers=auth_header(ks_admin))
+    form = _KS_SETTINGS_FORM | {'administrator': None}
+    client.put(_KS_SETTINGS_ENDPOINT, json=form, headers=auth_header(ks_admin))
 
-    client.put(_KS, json=form, headers=auth_header(ks_admin))
+    client.put(_KS_SETTINGS_ENDPOINT, json=form, headers=auth_header(ks_admin))
 
-    assert _events(client, route_db_session, EventType.STATE_CONFIGURED) == ['state.configured']
+    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
+        'state.configured'
+    ]
 
 
 # The contacts directory
@@ -451,8 +473,10 @@ def test_saving_with_no_contact_when_there_is_none_changes_nothing(
 def test_state_staff_see_every_member_state_s_contact(
     client, auth_header, route_db_session, ks_admin
 ):
-    client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
-    staff = _call(client, lambda: make_user(route_db_session, role='state_staff', state_code='OK'))
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
+    staff = _run_on_app_event_loop(
+        client, lambda: make_user(route_db_session, role='state_staff', state_code='OK')
+    )
 
     response = client.get('/api/states/OK/member-contacts', headers=auth_header(staff.email))
 
@@ -470,42 +494,74 @@ def test_state_staff_see_every_member_state_s_contact(
 def test_commission_staff_see_every_member_state_s_contact(
     client, auth_header, route_db_session, ks_admin
 ):
-    client.put(_KS, json=_FORM, headers=auth_header(ks_admin))
-    commission = _call(client, lambda: make_user(route_db_session, role='compact_admin'))
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
+    commission = _run_on_app_event_loop(
+        client, lambda: make_user(route_db_session, role='compact_admin')
+    )
 
     response = client.get('/api/commission/member-contacts', headers=auth_header(commission.email))
 
     assert response.status_code == 200
-    assert [row['state_code'] for row in response.json()['data']] == ['KS', 'OK']
-    assert response.json()['data'][0]['contact']['email'] == 'kai@ks.example'
+    assert response.json()['data'] == [
+        {
+            'state_code': 'KS',
+            'state_name': 'Kansas',
+            'contact': {'name': 'Kai Kansas', 'email': 'kai@ks.example', 'phone': '555-0100'},
+        },
+        {'state_code': 'OK', 'state_name': 'Oklahoma', 'contact': None},
+    ]
 
 
-def test_state_staff_cannot_use_the_commission_s_contacts_directory(
-    client, auth_header, route_db_session, members
+def test_state_staff_using_the_commission_s_contacts_directory_returns_403(
+    client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    staff = _call(client, lambda: make_user(route_db_session, role='state_staff', state_code='KS'))
+    staff = _run_on_app_event_loop(
+        client, lambda: make_user(route_db_session, role='state_staff', state_code='KS')
+    )
 
     response = client.get('/api/commission/member-contacts', headers=auth_header(staff.email))
 
-    assert response.status_code == 403
+    assert (response.status_code, response.json()) == (
+        403,
+        {'code': 'FORBIDDEN', 'details': ['You need the compact_admin permission']},
+    )
 
 
-def test_staff_in_a_state_that_is_not_a_member_cannot_see_the_contacts_directory(
-    client, auth_header, route_db_session, members
+def test_the_contacts_directory_for_staff_in_a_state_that_is_not_a_member_returns_404(
+    client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    staff = _call(client, lambda: make_user(route_db_session, role='state_staff', state_code='NE'))
+    staff = _run_on_app_event_loop(
+        client, lambda: make_user(route_db_session, role='state_staff', state_code='NE')
+    )
 
     response = client.get('/api/states/NE/member-contacts', headers=auth_header(staff.email))
 
-    assert (response.status_code, response.json()['code']) == (404, 'NOT_FOUND')
+    assert (response.status_code, response.json()) == (
+        404,
+        {'code': 'NOT_FOUND', 'details': ['No such member state: NE']},
+    )
 
 
-def test_a_pa_and_the_public_cannot_reach_the_contacts_directory(
-    client, auth_header, route_db_session, members
+def test_a_pa_reading_the_contacts_directory_returns_403(
+    client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    practitioner = _call(client, lambda: make_practitioner(route_db_session))
-    pa = _call(client, lambda: route_db_session.get(User, practitioner.user_id)).email
+    practitioner = _run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
+    user = _run_on_app_event_loop(client, lambda: route_db_session.get(User, practitioner.user_id))
 
-    path = '/api/states/KS/member-contacts'
-    assert client.get(path, headers=auth_header(pa)).status_code == 403
-    assert client.get(path).status_code == 401
+    response = client.get('/api/states/KS/member-contacts', headers=auth_header(user.email))
+
+    assert (response.status_code, response.json()) == (
+        403,
+        {'code': 'FORBIDDEN', 'details': ['You have no access to KS']},
+    )
+
+
+def test_reading_the_contacts_directory_without_signing_in_returns_401(
+    client, ks_and_ok_live_members
+):
+    response = client.get('/api/states/KS/member-contacts')
+
+    assert (response.status_code, response.json()) == (
+        401,
+        {'code': 'HTTP_ERROR', 'details': ['Not authenticated']},
+    )
