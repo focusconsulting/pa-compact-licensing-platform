@@ -25,8 +25,11 @@ change, supersedes ADR-0010, and amends ADR-0025.
   (superseded), [ADR-0025](../../../../adrs/0025-local-totp-against-the-staging-pool.md)
   (amended), [ADR-0026](../../../../adrs/0026-totp-required-at-every-sign-in.md)
   (its setting renamed), [ADR-0020](../../../../adrs/0020-development-only-sign-in-list.md)
-  (the list reads the email attribute), ADR-0027 on PR #299 (pycognito).
-- **Area**: cross-cutting (mocks, api, client, e2e, infrastructure justfile, docs)
+  (the list reads the email attribute),
+  [ADR-0027](../../../../adrs/0027-pycognito-for-command-line-sign-in.md)
+  (the staff command-line tool's SRP sign-in, on `main`).
+- **Area**: cross-cutting (mocks, api, staff command-line tool, client, e2e,
+  infrastructure justfile, docs)
 
 ## Constitution Check
 
@@ -54,7 +57,8 @@ change, supersedes ADR-0010, and amends ADR-0025.
   Cognito.
 - **IX.** This plan links SCRUM-243 and D4; ADR-0028 links this plan.
 - **XI. Prose.** ADR-0028; the mock's README; root README; `architecture.md`;
-  `demo.md`; `security/infrastructure.md`; the E2E README. Floci is new
+  `demo.md`; `security/infrastructure.md`; `staff-accounts.md`; the E2E
+  README. Floci is new
   third-party software (MIT), named in the PR for the Commission's consent
   (SOW §7.5); it is local tooling and ships in no deliverable image.
 - **XII. A fresh clone runs from the README.** `just infra` and `just up` start
@@ -91,6 +95,14 @@ change, supersedes ADR-0010, and amends ADR-0025.
   for a refused code (`i18n/en/login.json:8`).
 - Seeds store no `sub`; a user row is linked to a Cognito account by email on
   first sign-in (`licensing_api/context.py:46`).
+- The staff command-line tool signs in with `COGNITO_AUTH_FLOW`
+  (`engineering/api/staff_cli/settings.py:16-20`); the local `.env.example`
+  sets `USER_PASSWORD_AUTH` (`engineering/api/.env.example:46-49`). Both
+  comments give the mock's lack of SRP as the reason.
+- The Worker invites staff with `AdminCreateUser` and removes an authenticator
+  with `AdminDeleteSoftwareToken` (`licensing_api/identity.py:38-72`).
+  `engineering/docs/staff-accounts.md:21-25` reads an invitation's temporary
+  password from `docker logs pa-compact-cognito-local-1`.
 
 ## Desired End State
 
@@ -123,6 +135,17 @@ Checked against `floci/floci:2.6.0-compat` on 2026-12-11:
   `SetUserPoolMfaConfig`, not `CreateUserPool`.
 - With `FLOCI_STORAGE_MODE=persistent` on a volume, users survive a restart.
 - `sub` cannot be set; it is a fresh UUID per user. Seeds do not depend on it.
+- Enrolment by script works with password sign-in: `InitiateAuth` returns
+  `MFA_SETUP`, then `AssociateSoftwareToken`, `VerifySoftwareToken`, and
+  `RespondToAuthChallenge` return tokens, and the next sign-in returns
+  `SOFTWARE_TOKEN_MFA` (checked 2026-12-14).
+- `AdminCreateUser` with `DesiredDeliveryMediums=['EMAIL']`, and its
+  `RESEND`, send the invitation through Floci's own email emulation, not SMTP.
+  `GET /_aws/ses` lists the emails; the body is Floci's wording, "Your username
+  is <sub> and temporary password is <password>", not the template in
+  `cognito.tf`.
+- `AdminDeleteSoftwareToken` answers `UnsupportedOperation`, as cognito-local
+  refused it, so removing an authenticator cannot be tried locally.
 - From the SCRUM-243 spike: SRP, `NEW_PASSWORD_REQUIRED`, `MFA_SETUP`,
   `SOFTWARE_TOKEN_MFA`, code reuse, and wrong-password errors behave as Cognito
   does; ID tokens have no `amr`; Floci needs `Session` on the SRP
@@ -131,8 +154,11 @@ Checked against `floci/floci:2.6.0-compat` on 2026-12-11:
 ## What We're NOT Doing
 
 - Dropping `COGNITO_REQUIRE_AMR_MFA`: Floci issues no `amr`.
-- Changing the staff command-line tool (PR #299). It rebases onto this and
-  keeps `COGNITO_AUTH_FLOW='USER_PASSWORD_AUTH'` locally.
+- Changing the staff command-line tool's code. It keeps
+  `COGNITO_AUTH_FLOW='USER_PASSWORD_AUTH'` locally; only its comments change.
+- Making authenticator removal work locally: Floci does not support
+  `AdminDeleteSoftwareToken`. A follow-up ticket asks Floci for it.
+- Matching the invitation email's wording locally: Floci uses its own.
 - The PA pool and self sign-up (SCRUM-106); its plan (PR #312) is revised for
   Floci after this merges.
 - Removing `just up <env>` and `just cognito-env`: they still check a change
@@ -369,6 +395,21 @@ return Users.flatMap((user) =>
 A developer whose `.env` predates this copies the changed lines from
 `.env.example`; the README's note on old `.env` files says so.
 
+#### 5. The staff command-line tool
+
+- `engineering/api/staff_cli/settings.py:16`: the endpoint comment reads "the
+  local stack points it at the local Cognito".
+- `engineering/api/staff_cli/settings.py:18-19`: `USER_SRP_AUTH` proves the
+  password without sending it, the only sign-in deployed environments accept.
+  The local `.env` sends the password instead, because the tool's SRP library
+  leaves out a value the local Cognito requires; the local app client allows
+  that sign-in for this tool.
+- `engineering/api/.env.example:46-48`: the same reason, in the same words.
+
+No code changes: `sign_in.py` already answers `SOFTWARE_TOKEN_MFA` with the
+code the user types, and its tests use botocore's `Stubber`, not the local
+Cognito.
+
 ### Success Criteria
 
 #### Automated Verification
@@ -376,7 +417,7 @@ A developer whose `.env` predates this copies the changed lines from
 - [ ] `cd engineering/api && just lint && just test-coverage`
 - [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage`
 - [ ] `cd engineering/infrastructure && just check`
-- [ ] `git grep -n -e COGNITO_AUTH_FLOW -e cognito_require_mfa -e "COGNITO_REQUIRE_MFA\b" -- engineering ':!engineering/thoughts' ':!engineering/adrs'`
+- [ ] `git grep -n -e NEXT_PUBLIC_COGNITO_AUTH_FLOW -e cognito_require_mfa -e "COGNITO_REQUIRE_MFA\b" -- engineering ':!engineering/thoughts' ':!engineering/adrs'`
       prints nothing.
 
 #### Manual Verification
@@ -391,6 +432,17 @@ A developer whose `.env` predates this copies the changed lines from
       completes sign-in.
 - [ ] A wrong password and a wrong code each show the page's error and leave
       the user on the sign-in page.
+- [ ] With `just up` and `just seed demo` running, `just staff login` as
+      `kansas.admin@demo.example` signs in with the code from
+      `just totp kansas.admin@demo.example`.
+- [ ] `just staff create` for a new Kansas staff member puts an invitation in
+      `curl -s localhost:9229/_aws/ses`; its temporary password signs in to the
+      web application, which asks for a new password and then an authenticator.
+- [ ] `just staff resend-invite` for that person adds a second email with a new
+      temporary password.
+- [ ] `just user reset-mfa` for an enrolled user is accepted by the API, and
+      the Worker's log shows `admin_delete_software_token` with
+      `UnsupportedOperation`, as the runbook says.
 
 **Implementation Note**: pause after this phase for manual confirmation.
 
@@ -492,7 +544,9 @@ Record the decision and describe the local Cognito as it now is.
   checked only against a deployed pool (`just up <env>`); `sub`s change when
   `just infra` runs, as the database is reset with them; a rerun of the
   enrolment test needs `just infra`; the local client differs from
-  `cognito.tf` by password sign-in.
+  `cognito.tf` by password sign-in; invitations are read from Floci's email
+  emulation, not maildev, in Floci's wording; removing an authenticator is
+  still tried only against a deployed pool.
 - **Related**: this plan; ADR-0010, ADR-0020, ADR-0025, ADR-0026.
 
 The ADR follows the rules for delivered prose in `AGENTS.md`: no ticket keys,
@@ -511,7 +565,23 @@ no links into `engineering/thoughts/`.
 - `engineering/mocks/cognito/README.md`: what it is (Floci with the local
   users), the users (`users.json` and the seeds), the password, `just totp`,
   `backfill@example.com`, and how it differs from Cognito: no `amr`, password
-  sign-in allowed for the staff tool, users kept until `just infra`.
+  sign-in allowed for the staff tool, invitations read from
+  `curl -s localhost:9229/_aws/ses` in Floci's wording, no removing an
+  authenticator, users kept until `just infra`.
+- `engineering/docs/staff-accounts.md:21-25`: locally, an invitation is not
+  emailed; Floci keeps it, and the temporary password is in the text of the
+  newest email to that address:
+
+  ```bash
+  curl -s localhost:9229/_aws/ses
+  ```
+
+  Its wording is the local Cognito's, not the invitation a deployed
+  environment sends. Line 19 adds the code from `just totp <email>`.
+- `engineering/docs/staff-accounts.md`, "Reset an authenticator app": one
+  sentence that the local Cognito cannot remove an authenticator, so locally
+  the Worker logs the refusal and retries; try a reset against a deployed
+  environment.
 - Root `README.md:90-95`: sign in as a user in `users.json`, with the code from
   `just totp <email>`; the note on old `.env` files names the changed lines.
 - `engineering/docs/architecture.md:123`: Floci, with SRP and TOTP.
@@ -564,8 +634,8 @@ no links into `engineering/thoughts/`.
    out, and sign in again with its code.
 3. `docker compose -p pa-compact restart cognito`; sign in again as the same
    user without a 403.
-4. On PR #299's branch rebased onto this, the staff tool's `login` signs in
-   with `USER_PASSWORD_AUTH` and a code.
+4. The staff tool's `login` signs in with `USER_PASSWORD_AUTH` and a code from
+   `just totp`; `just staff create` puts an invitation in `/_aws/ses`.
 
 ## Security Impact Assessment
 
@@ -590,8 +660,9 @@ Not applicable: no schema change.
 ## Documentation Updates
 
 ADR-0028; status lines of ADR-0010, ADR-0025, ADR-0026; the mock's README; root
-README; `architecture.md`; `demo.md`; `security/infrastructure.md`; the E2E
-README; the backlog's local-stack line. Floci is named in the PR for the
+README; `architecture.md`; `demo.md`; `security/infrastructure.md`;
+`staff-accounts.md`; the staff tool's setting comments; the E2E README; the
+backlog's local-stack line. Floci is named in the PR for the
 Commission's consent.
 
 ## Performance Considerations
@@ -603,8 +674,8 @@ The E2E helper adds one `docker compose exec` per sign-in, and at most one
 ## References
 
 - Jira: SCRUM-243, SCRUM-196
-- PRs that rebase onto this: #299 (staff command-line tool), #312 (SCRUM-106
-  plan)
+- Merged: #299 (staff command-line tool). Revised for Floci after this
+  merges: #312 (SCRUM-106 plan)
 - Floci: [Cognito](https://floci.io/floci/services/cognito/),
   [startup hooks](https://floci.io/floci/configuration/initialization-hooks/),
   [settings](https://floci.io/floci/configuration/environment-variables/)
