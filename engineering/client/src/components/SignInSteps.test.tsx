@@ -3,7 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { useAuth } from "src/contexts/AuthContext";
-import SignInSteps, { codeErrorKey, passwordErrorKey } from "./SignInSteps";
+import SignInSteps, {
+  appCodeErrorKey,
+  codeErrorKey,
+  passwordErrorKey,
+} from "./SignInSteps";
 
 vi.mock("src/contexts/AuthContext");
 
@@ -97,6 +101,17 @@ describe("codeErrorKey", () => {
 
   it("gives a failure that is not a Cognito error the general message", () => {
     expect(codeErrorKey("network down")).toBe("error.codeNotAccepted");
+  });
+});
+
+describe("appCodeErrorKey", () => {
+  it("tells the person to enter the app's next code when Cognito says the code expired or was used, and otherwise reads as an emailed code does", () => {
+    expect(appCodeErrorKey(cognitoError("ExpiredCodeException"))).toBe(
+      "error.appCodeExpired",
+    );
+    expect(appCodeErrorKey(cognitoError("CodeMismatchException"))).toBe(
+      "error.codeIncorrect",
+    );
   });
 });
 

@@ -14,6 +14,7 @@
     "passwordChangeFailed": "The password was not changed. Try again.",
     "codeIncorrect": "That code is incorrect.",
     "codeExpired": "That code has expired. Request a new one.",
+    "appCodeExpired": "That code has expired. Enter the next code your app shows.",
     "codeNotAccepted": "The code was not accepted. Try again.",
     "sendCodeFailed": "We could not send a code. Try again.",
     "timedOut": "Your sign-in timed out. Sign in again.",
