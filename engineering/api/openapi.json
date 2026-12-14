@@ -2440,10 +2440,9 @@
         "type": "object"
       },
       "StateOut": {
-        "description": "A state and what PAs can do there.\n\nPAs can request a privilege in a live member state, and join the compact with a license from\none that also accepts applications to join (a state of qualifying license).",
+        "description": "A state, and whether it takes applications: only a live member does.",
         "examples": [
           {
-            "accepts_sql_applications": true,
             "code": "KS",
             "is_live": true,
             "is_member": true,
@@ -2452,10 +2451,6 @@
           }
         ],
         "properties": {
-          "accepts_sql_applications": {
-            "title": "Accepts Sql Applications",
-            "type": "boolean"
-          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -2489,7 +2484,6 @@
           "name",
           "is_member",
           "is_live",
-          "accepts_sql_applications",
           "practice_requirements_url"
         ],
         "title": "StateOut",
@@ -4555,7 +4549,7 @@
     },
     "/api/public/states": {
       "get": {
-        "description": "Every US jurisdiction, by name, with its membership, whether it is live, whether it accepts applications to join, and its practice requirements link.",
+        "description": "Every US jurisdiction, by name, with its membership, whether it is live, and its practice requirements link.",
         "operationId": "List_states_api_public_states_get",
         "responses": {
           "200": {
