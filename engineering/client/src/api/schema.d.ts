@@ -665,7 +665,7 @@ export interface paths {
     };
     /**
      * List States
-     * @description Every US jurisdiction, by name, with its membership, whether it is live, whether it accepts applications to join, and its practice requirements link.
+     * @description Every US jurisdiction, by name, with its membership, whether it is live, and its practice requirements link.
      */
     get: operations["List_states_api_public_states_get"];
     put?: never;
@@ -2058,12 +2058,8 @@ export interface components {
     };
     /**
      * StateOut
-     * @description A state and what PAs can do there.
-     *
-     *     PAs can request a privilege in a live member state, and join the compact with a license from
-     *     one that also accepts applications to join (a state of qualifying license).
+     * @description A state, and whether it takes applications: only a live member does.
      * @example {
-     *       "accepts_sql_applications": true,
      *       "code": "KS",
      *       "is_live": true,
      *       "is_member": true,
@@ -2072,8 +2068,6 @@ export interface components {
      *     }
      */
     StateOut: {
-      /** Accepts Sql Applications */
-      accepts_sql_applications: boolean;
       /** Code */
       code: string;
       /** Is Live */
@@ -2147,7 +2141,7 @@ export interface components {
      *         "privileges@ks.example"
      *       ],
      *       "status": {
-     *         "accepts_sql_applications": true,
+     *         "can_be_sql": true,
      *         "code": "KS",
      *         "is_live": true,
      *         "is_member": true,
@@ -2179,18 +2173,20 @@ export interface components {
      * StateStatusOut
      * @description A state's standing in the compact, which only the Commission changes.
      * @example {
-     *       "accepts_sql_applications": true,
+     *       "can_be_sql": true,
+     *       "can_be_sql_note": null,
      *       "code": "KS",
      *       "is_live": true,
      *       "is_member": true,
      *       "member_effective_on": "2026-01-01",
-     *       "name": "Kansas",
-     *       "sql_applications_note": null
+     *       "name": "Kansas"
      *     }
      */
     StateStatusOut: {
-      /** Accepts Sql Applications */
-      accepts_sql_applications: boolean;
+      /** Can Be Sql */
+      can_be_sql: boolean;
+      /** Can Be Sql Note */
+      can_be_sql_note: string | null;
       /** Code */
       code: string;
       /** Is Live */
@@ -2201,8 +2197,6 @@ export interface components {
       member_effective_on: string | null;
       /** Name */
       name: string;
-      /** Sql Applications Note */
-      sql_applications_note: string | null;
     };
     /**
      * StatusOut
