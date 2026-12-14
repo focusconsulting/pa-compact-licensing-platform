@@ -33,8 +33,8 @@ _FORM = {
 # The state form with what only the Commission sets: here, a state that is not a member.
 _COMMISSION_FORM = _FORM | {
     'member_effective_on': None,
-    'accepts_sql_applications': False,
-    'sql_applications_note': None,
+    'can_be_sql': False,
+    'can_be_sql_note': None,
 }
 
 
@@ -555,7 +555,7 @@ def test_the_commission_adds_a_member_and_makes_it_live(
     client, auth_header, route_db_session, commission
 ):
     headers = auth_header(commission)
-    form = _COMMISSION_FORM | {'member_effective_on': '2026-03-01'}
+    form = _COMMISSION_FORM | {'member_effective_on': '2026-03-01', 'can_be_sql': True}
 
     saved = client.put('/api/commission/states/NE', json=form, headers=headers)
     live = client.post('/api/commission/states/NE/go-live', headers=headers)
@@ -594,12 +594,12 @@ def test_a_state_that_is_not_a_member_cannot_go_live(client, auth_header, commis
     [
         ('KS', {'member_effective_on': None}, 'Kansas is live, so it stays a member'),
         (
-            'NE',
-            {'member_effective_on': '2026-03-01', 'accepts_sql_applications': True},
-            'Nebraska must be live before it accepts applications to join',
+            'KS',
+            {'member_effective_on': '2026-01-01', 'can_be_sql': False},
+            'Kansas is live, so it stays a state of qualifying license',
         ),
     ],
-    ids=['live_state_stays_a_member', 'accepts_applications_only_once_live'],
+    ids=['live_state_stays_a_member', 'live_state_stays_a_state_of_qualifying_license'],
 )
 def test_the_commission_cannot_set_a_standing_the_compact_does_not_allow(
     client, auth_header, members, commission, state, membership, message
@@ -614,32 +614,26 @@ def test_the_commission_cannot_set_a_standing_the_compact_does_not_allow(
     assert response.json() == {'code': 'INVALID_TRANSITION', 'details': [message]}
 
 
-def test_the_note_goes_once_a_state_accepts_applications_to_join(
+def test_the_note_is_cleared_once_a_state_can_be_a_state_of_qualifying_license(
     client, auth_header, members, commission
 ):
     headers = auth_header(commission)
-    standing = {'member_effective_on': '2026-01-01', 'accepts_sql_applications': False}
+    standing = {'member_effective_on': '2026-01-01', 'can_be_sql': False}
     not_yet = client.put(
-        '/api/commission/states/KS',
-        json=_COMMISSION_FORM
-        | standing
-        | {'sql_applications_note': 'Background check not in place'},
+        '/api/commission/states/NE',
+        json=_COMMISSION_FORM | standing | {'can_be_sql_note': 'Background check not in place'},
         headers=headers,
     )
 
     accepting = client.put(
-        '/api/commission/states/KS',
-        json=_COMMISSION_FORM
-        | standing
-        | {'accepts_sql_applications': True, 'sql_applications_note': 'x'},
+        '/api/commission/states/NE',
+        json=_COMMISSION_FORM | standing | {'can_be_sql': True, 'can_be_sql_note': 'x'},
         headers=headers,
     )
 
-    assert not_yet.json()['data']['status']['sql_applications_note'] == (
-        'Background check not in place'
-    )
-    assert accepting.json()['data']['status']['accepts_sql_applications'] is True
-    assert accepting.json()['data']['status']['sql_applications_note'] is None
+    assert not_yet.json()['data']['status']['can_be_sql_note'] == ('Background check not in place')
+    assert accepting.json()['data']['status']['can_be_sql'] is True
+    assert accepting.json()['data']['status']['can_be_sql_note'] is None
 
 
 def test_an_unknown_state_is_not_found(client, auth_header, commission):
@@ -649,15 +643,13 @@ def test_an_unknown_state_is_not_found(client, auth_header, commission):
     assert response.json() == {'code': 'NOT_FOUND', 'details': ['No such state: ZZ']}
 
 
-@pytest.mark.parametrize(
-    'left_out', ['member_effective_on', 'accepts_sql_applications', 'sql_applications_note']
-)
+@pytest.mark.parametrize('left_out', ['member_effective_on', 'can_be_sql', 'can_be_sql_note'])
 def test_a_commission_form_with_a_standing_field_left_out_is_rejected(
     client, auth_header, members, commission, left_out
 ):
     live_member = _COMMISSION_FORM | {
         'member_effective_on': '2026-01-01',
-        'accepts_sql_applications': True,
+        'can_be_sql': True,
     }
     form = {name: value for name, value in live_member.items() if name != left_out}
 
@@ -666,7 +658,7 @@ def test_a_commission_form_with_a_standing_field_left_out_is_rejected(
     assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
     status = client.get('/api/commission/states/KS', headers=auth_header(commission))
     assert status.json()['data']['status']['is_member'] is True
-    assert status.json()['data']['status']['accepts_sql_applications'] is True
+    assert status.json()['data']['status']['can_be_sql'] is True
 
 
 def test_a_state_cannot_go_live_before_its_membership_starts(
@@ -683,11 +675,38 @@ def test_a_state_cannot_go_live_before_its_membership_starts(
     assert _events(client, route_db_session, EventType.STATE_WENT_LIVE) == []
 
 
+def test_a_state_that_cannot_be_a_state_of_qualifying_license_going_live_returns_409(
+    client, auth_header, route_db_session, commission
+):
+    headers = auth_header(commission)
+    form = _COMMISSION_FORM | {
+        'member_effective_on': '2026-03-01',
+        'can_be_sql': False,
+        'can_be_sql_note': 'Background check not in place',
+    }
+    client.put('/api/commission/states/NE', json=form, headers=headers)
+
+    response = client.post('/api/commission/states/NE/go-live', headers=headers)
+
+    assert response.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': [
+            'Nebraska must be able to be a state of qualifying license before it goes live'
+        ],
+    }
+    assert response.status_code == 409
+    assert _events(client, route_db_session, EventType.STATE_WENT_LIVE) == []
+
+
 def test_a_state_cannot_go_live_without_a_privilege_fee(
     client, auth_header, route_db_session, commission
 ):
     headers = auth_header(commission)
-    form = _COMMISSION_FORM | {'privilege_fee_cents': None, 'member_effective_on': '2026-03-01'}
+    form = _COMMISSION_FORM | {
+        'privilege_fee_cents': None,
+        'member_effective_on': '2026-03-01',
+        'can_be_sql': True,
+    }
     client.put('/api/commission/states/NE', json=form, headers=headers)
 
     response = client.post('/api/commission/states/NE/go-live', headers=headers)

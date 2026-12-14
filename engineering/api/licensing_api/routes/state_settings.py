@@ -21,7 +21,7 @@ from licensing_api.days import get_compact_today
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.permissions import Permission, require
-from licensing_api.repo.fee import FeeType, fee_in_force
+from licensing_api.repo.fee import FeeType, fee_cents_in_force
 from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import ContactPurpose
 from licensing_api.repo.state_settings import (
@@ -115,10 +115,8 @@ class CommissionStateSettingsIn(StateSettingsIn):
     """A state's settings form as the Commission sees it, with what only the Commission sets."""
 
     member_effective_on: date | None
-    accepts_sql_applications: bool
-    sql_applications_note: (
-        Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
-    )
+    can_be_sql: bool
+    can_be_sql_note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
 
 
 class StateStatusOut(BaseModel):
@@ -327,9 +325,8 @@ async def get_any_state_settings(
     name='Save any state settings',
     responses=_REFUSED,
     description=(
-        "Replaces a state's settings, and its membership and whether it accepts applications to "
-        'join, which only the Commission sets. A live state stays a member, and only a live state '
-        'accepts applications to join.'
+        "Replaces a state's settings, and its membership and whether it can be a state of "
+        'qualifying license, which only the Commission sets. A live state stays both.'
     ),
 )
 async def save_any_state_settings(
@@ -343,8 +340,8 @@ async def save_any_state_settings(
     state = await _state(session, state_code, for_update=True)
     membership = Membership(
         member_effective_on=body.member_effective_on,
-        accepts_sql_applications=body.accepts_sql_applications,
-        sql_applications_note=body.sql_applications_note or None,
+        can_be_sql=body.can_be_sql,
+        can_be_sql_note=body.can_be_sql_note or None,
     )
     try:
         await save_state_settings(
@@ -369,7 +366,8 @@ async def save_any_state_settings(
     responses=_REFUSED,
     description=(
         'Lets PAs pick the state. It cannot be undone. Only a member can go live, once its '
-        'membership has started and it has a privilege fee in force.'
+        'membership has started, it can be a state of qualifying license, and it has a privilege '
+        'fee in force.'
     ),
 )
 async def make_state_live(
@@ -458,7 +456,7 @@ async def _settings_out(session: AsyncSession, state: State) -> StateSettingsOut
 
 async def _compact_settings(session: AsyncSession) -> CompactSettingsOut:
     today = await get_compact_today(session)
-    fee = await fee_in_force(session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today)
+    fee = await fee_cents_in_force(session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today)
     all_states = (await session.scalars(select(State).order_by(col(State.name)))).all()
     return CompactSettingsOut(
         compact_fee_cents=fee, states=[StateStatusOut.model_validate(state) for state in all_states]

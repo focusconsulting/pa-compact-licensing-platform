@@ -828,10 +828,6 @@
         "additionalProperties": false,
         "description": "A state's settings form as the Commission sees it, with what only the Commission sets.",
         "properties": {
-          "accepts_sql_applications": {
-            "title": "Accepts Sql Applications",
-            "type": "boolean"
-          },
           "administrator": {
             "anyOf": [
               {
@@ -851,6 +847,22 @@
             "maxItems": 20,
             "title": "Applications Emails",
             "type": "array"
+          },
+          "can_be_sql": {
+            "title": "Can Be Sql",
+            "type": "boolean"
+          },
+          "can_be_sql_note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Be Sql Note"
           },
           "discipline_emails": {
             "items": {
@@ -920,18 +932,6 @@
             "title": "Privileges Emails",
             "type": "array"
           },
-          "sql_applications_note": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sql Applications Note"
-          },
           "supervision_agreement_requirement": {
             "$ref": "#/components/schemas/ProofRequirement"
           }
@@ -948,8 +948,8 @@
           "discipline_emails",
           "administrator",
           "member_effective_on",
-          "accepts_sql_applications",
-          "sql_applications_note"
+          "can_be_sql",
+          "can_be_sql_note"
         ],
         "title": "CommissionStateSettingsIn",
         "type": "object"
@@ -979,7 +979,7 @@
             "compact_fee_cents": 1000,
             "states": [
               {
-                "accepts_sql_applications": true,
+                "can_be_sql": true,
                 "code": "KS",
                 "is_live": true,
                 "is_member": true,
@@ -3995,7 +3995,7 @@
         ]
       },
       "put": {
-        "description": "Replaces a state's settings, and its membership and whether it accepts applications to join, which only the Commission sets. A live state stays a member, and only a live state accepts applications to join.",
+        "description": "Replaces a state's settings, and its membership and whether it can be a state of qualifying license, which only the Commission sets. A live state stays both.",
         "operationId": "Save_any_state_settings_api_commission_states__state_code__put",
         "parameters": [
           {
@@ -4076,7 +4076,7 @@
     },
     "/api/commission/states/{state_code}/go-live": {
       "post": {
-        "description": "Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started and it has a privilege fee in force.",
+        "description": "Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started, it can be a state of qualifying license, and it has a privilege fee in force.",
         "operationId": "Make_a_state_live_api_commission_states__state_code__go_live_post",
         "parameters": [
           {

@@ -18,7 +18,7 @@ from sqlmodel import and_, col, select
 from licensing_api.repo import history
 from licensing_api.repo.base import AuditColumns, utc_now
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.fee import Fee, FeeType, fee_in_force, fee_row_in_force
+from licensing_api.repo.fee import Fee, FeeType, fee_cents_in_force, fee_row_in_force
 from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 
@@ -65,8 +65,8 @@ class Membership:
     """What only the Commission sets for a state. No ``member_effective_on`` means not a member."""
 
     member_effective_on: date | None
-    accepts_sql_applications: bool
-    sql_applications_note: str | None
+    can_be_sql: bool
+    can_be_sql_note: str | None
 
 
 @dataclass(frozen=True)
@@ -115,7 +115,7 @@ async def save_state_settings(
 
     One ``state.configured`` event covers every change; a save that changes nothing writes no
     history and no event. Raises ``SettingsError`` when ``membership`` would leave a live state
-    not a member, or let a state that is not live accept applications to join.
+    not a member, or unable to be a state of qualifying license.
     """
     changed = await _save_state_columns(session, ctx, state, settings, membership)
     changed = await _save_privilege_fee(session, ctx, state.code, settings, today) or changed
@@ -134,8 +134,9 @@ async def make_live(
     """Let PAs pick ``state``. One-way.
 
     Raises ``SettingsError`` for a state that is already live, is not a member, has a membership
-    that starts after ``today``, or has no privilege fee in force today, since a PA could not be
-    charged for a privilege there.
+    that starts after ``today``, cannot be a state of qualifying license, or has no privilege fee
+    in force today, since a PA could not be charged for a privilege there. A live state must both
+    accept applications to join and issue privileges.
     """
     if state.is_live:
         raise SettingsError(f'{state.name} is already live')
@@ -143,6 +144,10 @@ async def make_live(
         raise SettingsError(f'{state.name} must be a member before it goes live')
     if state.member_effective_on > today:
         raise SettingsError(f'{state.name} cannot go live before its membership starts')
+    if not state.can_be_sql:
+        raise SettingsError(
+            f'{state.name} must be able to be a state of qualifying license before it goes live'
+        )
     fee = await fee_row_in_force(
         session, state_code=state.code, fee_type=FeeType.PRIVILEGE, on=today
     )
@@ -159,7 +164,9 @@ async def set_compact_fee(
     # The Commission's fee has no row of its own to lock, as a state's fee has the state's row,
     # so a lock held until the transaction ends keeps two saves from both adding today's row.
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('compact_fee'))"))
-    in_force = await fee_in_force(session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today)
+    in_force = await fee_cents_in_force(
+        session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today
+    )
     if in_force == amount_cents:
         return False
     # set_fee returns None only for the amount already in force, which was ruled out above.
@@ -275,16 +282,14 @@ def _membership_values(state: State, membership: Membership) -> dict[str, Any]:
     is_member = membership.member_effective_on is not None
     if state.is_live and not is_member:
         raise SettingsError(f'{state.name} is live, so it stays a member')
-    if membership.accepts_sql_applications and not state.is_live:
-        raise SettingsError(f'{state.name} must be live before it accepts applications to join')
+    if state.is_live and not membership.can_be_sql:
+        raise SettingsError(f'{state.name} is live, so it stays a state of qualifying license')
     return {
         'is_member': is_member,
         'member_effective_on': membership.member_effective_on,
-        'accepts_sql_applications': membership.accepts_sql_applications,
-        # The note says why a state cannot yet accept applications, so it goes once it can.
-        'sql_applications_note': None
-        if membership.accepts_sql_applications
-        else membership.sql_applications_note,
+        'can_be_sql': membership.can_be_sql,
+        # The note says why a state cannot be a state of qualifying license yet, so it goes once it can.
+        'can_be_sql_note': None if membership.can_be_sql else membership.can_be_sql_note,
     }
 
 
