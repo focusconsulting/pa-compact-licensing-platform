@@ -21,6 +21,7 @@ from licensing_api.routes import (
     profile,
     public_verification,
     qualifying_license,
+    staff,
     state_settings,
     status,
     user,
@@ -32,11 +33,22 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     # Anyone, signed in or not: verification and published configuration.
     '/public': [catalogue.router, public_verification.router],
     # One state's staff, acting in the state named by the path.
-    '/states/{state_code}': [qualifying_license.states, document.states, state_settings.states],
+    '/states/{state_code}': [
+        qualifying_license.states,
+        document.states,
+        staff.states,
+        state_settings.states,
+    ],
     # Commission staff, across every state.
-    '/commission': [audit.router, document.commission, state_settings.commission],
+    '/commission': [
+        audit.router,
+        document.commission,
+        staff.commission,
+        staff.commission_users,
+        state_settings.commission,
+    ],
     # The system operator.
-    '/admin': [status.router],
+    '/admin': [status.router, staff.admin],
 }
 
 # A 422 carries ErrorResponse (errors.validation_error_handler), not FastAPI's default body.
