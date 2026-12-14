@@ -23,9 +23,10 @@ test.describe("Setting up the compact and a state", () => {
       await since.getByRole("combobox").selectOption("03");
       await since.getByRole("textbox").first().fill("1");
       await since.getByRole("textbox").last().fill("2026");
-      // A state goes live only once it can be a state of qualifying license. USWDS hides the
-      // checkbox behind its own box, so click the label, as a person would.
-      await page.getByText("Vermont can be a state of qualifying license", { exact: true }).click();
+      // A state goes live only once it can be a state of qualifying license. USWDS moves the
+      // checkbox off-screen behind its own box, so click the label, as a person would. The
+      // label's text goes on to give the hint, so it is matched by how it starts.
+      await page.getByText(/^Vermont can be a state of qualifying license/).click();
       await expect(
         page.getByRole("checkbox", { name: /^Vermont can be a state of qualifying license/ }),
       ).toBeChecked();
