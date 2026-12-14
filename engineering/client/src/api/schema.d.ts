@@ -174,7 +174,7 @@ export interface paths {
     get?: never;
     /**
      * Save The Compact Fee
-     * @description The Commission fee a PA pays per privilege, with the state fee. It takes effect today; earlier fees are kept.
+     * @description The Commission fee a PA pays per privilege, with the state fee. It takes effect today; earlier fees are kept. The amount already in force changes nothing.
      */
     put: operations["Save_the_compact_fee_api_commission_fee_put"];
     post?: never;

@@ -43,7 +43,8 @@ class Permission(StrEnum):
     MANAGE_OWN_RECORD = 'manage_own_record'
     # See the non-private fields of practitioners, licenses, and privileges. Every staff role has it.
     READ_GENERAL = 'read_general'
-    # Configure the compact: fees, which states are live, report lists, privilege overrides.
+    # Configure the compact: fees, each state's membership, settings, and going live, report lists,
+    # privilege overrides.
     COMPACT_ADMIN = 'compact_admin'
     # Operate the system: the /admin routes. Only the admin role holds it.
     SYSTEM_ADMIN = 'system_admin'
@@ -58,8 +59,9 @@ class Permission(StrEnum):
     ADMIN = 'admin'
 
 
-# What each role may do everywhere. Commission roles can read any state's records but write none
-# (constitution Principle VII); a state's writes come only from a per-state grant.
+# What each role may do everywhere. Commission roles can read any state's records but change none,
+# since a state's licenses, decisions, privileges, and adverse actions change only through a
+# per-state grant (constitution Principle VII). COMPACT_ADMIN still lets them configure any state.
 ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.LICENSEE: frozenset({Permission.MANAGE_OWN_RECORD}),
     Role.STATE_STAFF: frozenset({Permission.READ_GENERAL}),

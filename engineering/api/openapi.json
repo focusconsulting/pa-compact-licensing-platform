@@ -4332,7 +4332,7 @@
     },
     "/api/commission/fee": {
       "put": {
-        "description": "The Commission fee a PA pays per privilege, with the state fee. It takes effect today; earlier fees are kept.",
+        "description": "The Commission fee a PA pays per privilege, with the state fee. It takes effect today; earlier fees are kept. The amount already in force changes nothing.",
         "operationId": "Save_the_compact_fee_api_commission_fee_put",
         "requestBody": {
           "content": {
