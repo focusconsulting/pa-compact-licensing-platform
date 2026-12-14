@@ -32,7 +32,7 @@ describe("the member states", () => {
       within(nebraska).getByRole("button", { name: "Make Nebraska live" }),
     ).toBeInTheDocument();
     expect(within(nebraska).getByText("Yes")).toBeInTheDocument();
-    expect(within(oklahoma).getByText("No")).toBeInTheDocument();
+    expect(within(oklahoma).getByText("Not yet")).toBeInTheDocument();
     expect(
       within(oklahoma).getByText("Not yet: background check not in place"),
     ).toBeInTheDocument();
