@@ -10,9 +10,9 @@ import { formatDate } from "src/lib/dates";
 import type { StateStatus } from "src/lib/settings";
 
 function canBeSql(t: TFunction<"settings">, state: StateStatus) {
-  if (state.accepts_sql_applications) return t("states.yes");
-  if (state.sql_applications_note)
-    return t("states.notYet", { note: state.sql_applications_note });
+  if (state.can_be_sql) return t("states.yes");
+  if (state.can_be_sql_note)
+    return t("states.notYet", { note: state.can_be_sql_note });
   return t("states.no");
 }
 
@@ -32,10 +32,11 @@ function columnsFor(
     {
       key: "live",
       header: t("states.live"),
-      cell: (state) =>
-        state.is_live ? (
-          t("states.isLive")
-        ) : (
+      cell: (state) => {
+        if (state.is_live) return t("states.isLive");
+        // A state goes live only once it can be a state of qualifying license.
+        if (!state.can_be_sql) return t("states.no");
+        return (
           <ModalToggleButton
             modalRef={modalRef}
             opener
@@ -44,7 +45,8 @@ function columnsFor(
           >
             {t("states.makeLive", { state: state.name })}
           </ModalToggleButton>
-        ),
+        );
+      },
     },
     {
       key: "canBeSql",

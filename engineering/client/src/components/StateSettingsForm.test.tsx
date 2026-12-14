@@ -53,16 +53,17 @@ describe("a state's settings, as its administrator sees them", () => {
 
   it.each([
     [
-      { is_live: false, accepts_sql_applications: false },
+      { is_live: false, can_be_sql: false },
       "Live: no. PAs can't choose Kansas yet.",
       "Can be a state of qualifying license: no.",
     ],
     [
       {
-        accepts_sql_applications: false,
-        sql_applications_note: "background check not in place",
+        is_live: false,
+        can_be_sql: false,
+        can_be_sql_note: "background check not in place",
       },
-      "Live: yes. PAs can choose Kansas.",
+      "Live: no. PAs can't choose Kansas yet.",
       "Can be a state of qualifying license: not yet, background check not in place.",
     ],
   ])("says what PAs can do in the state", (status, live, sql) => {
@@ -246,8 +247,9 @@ describe("a state's settings, as the Commission sees them", () => {
         settings={stateSettings({
           privilege_fee_cents: null,
           status: standing({
-            accepts_sql_applications: false,
-            sql_applications_note: "background check not in place",
+            is_live: false,
+            can_be_sql: false,
+            can_be_sql_note: "background check not in place",
           }),
         })}
         onSave={onSave}
@@ -270,21 +272,21 @@ describe("a state's settings, as the Commission sees them", () => {
         expect.objectContaining({
           privilege_fee_cents: null,
           member_effective_on: "2026-01-01",
-          accepts_sql_applications: true,
-          sql_applications_note: null,
+          can_be_sql: true,
+          can_be_sql_note: null,
         }),
       ),
     );
     await expectNoAxeViolations(container);
   });
 
-  it("keeps the note when the state can't yet accept applications to join", async () => {
+  it("keeps the note when the state can't yet be a state of qualifying license", async () => {
     const onSave = vi.fn().mockResolvedValue(stateSettings());
     render(
       <StateSettingsForm
         commission
         settings={stateSettings({
-          status: standing({ accepts_sql_applications: false }),
+          status: standing({ is_live: false, can_be_sql: false }),
         })}
         onSave={onSave}
       />,
@@ -294,7 +296,7 @@ describe("a state's settings, as the Commission sees them", () => {
     await save();
 
     await waitFor(() =>
-      expect(onSave.mock.calls[0][0].sql_applications_note).toBe(
+      expect(onSave.mock.calls[0][0].can_be_sql_note).toBe(
         "background check not in place",
       ),
     );

@@ -27,7 +27,7 @@ const TEXAS = stateSettings({
     is_member: false,
     member_effective_on: null,
     is_live: false,
-    accepts_sql_applications: false,
+    can_be_sql: false,
   }),
   privilege_fee_cents: null,
   practice_requirements_url: null,
@@ -103,7 +103,7 @@ describe("a state's settings, for the Commission", () => {
       .filter((r) => r.method === "PUT");
     expect(await sent.json()).toMatchObject({
       member_effective_on: "2026-03-01",
-      accepts_sql_applications: false,
+      can_be_sql: false,
       privilege_fee_cents: null,
     });
     await expectNoAxeViolations(container);

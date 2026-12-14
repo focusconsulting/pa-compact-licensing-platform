@@ -40,7 +40,7 @@ interface Values
   contactEmail: string;
   contactPhone: string;
   memberSince: string | null;
-  acceptsSql: boolean;
+  canBeSql: boolean;
   sqlNote: string;
 }
 
@@ -97,8 +97,8 @@ function valuesFrom(settings: StateSettings): Values {
     contactEmail: administrator?.email ?? "",
     contactPhone: administrator?.phone ?? "",
     memberSince: status.member_effective_on,
-    acceptsSql: status.accepts_sql_applications,
-    sqlNote: status.sql_applications_note ?? "",
+    canBeSql: status.can_be_sql,
+    sqlNote: status.can_be_sql_note ?? "",
   };
 }
 
@@ -156,9 +156,9 @@ function Standing({ settings }: { settings: StateSettings }) {
   const { status } = settings;
   const state = status.name;
   let sql = t("state.sqlNo");
-  if (status.accepts_sql_applications) sql = t("state.sqlYes");
-  else if (status.sql_applications_note)
-    sql = t("state.sqlNotYet", { note: status.sql_applications_note });
+  if (status.can_be_sql) sql = t("state.sqlYes");
+  else if (status.can_be_sql_note)
+    sql = t("state.sqlNotYet", { note: status.can_be_sql_note });
   return (
     <div className="bg-base-lightest border-1px border-base-lighter padding-2 margin-y-3">
       <h2 className="margin-top-0 font-sans-md">{t("state.statusHeading")}</h2>
@@ -185,7 +185,7 @@ function StandingFields({
 }) {
   const { t } = useTranslation("settings");
   const { register } = useFormContext<Values>();
-  const accepts = register("acceptsSql");
+  const accepts = register("canBeSql");
   return (
     <Fieldset legend={t("state.statusHeading")} legendStyle="large">
       <Fieldset legend={t("state.memberSince")}>
@@ -208,9 +208,9 @@ function StandingFields({
         />
       </Fieldset>
       <Checkbox
-        id="acceptsSql"
-        label={t("state.acceptsSql", { state })}
-        labelDescription={t("state.acceptsSqlHint")}
+        id="canBeSql"
+        label={t("state.canBeSql", { state })}
+        labelDescription={t("state.canBeSqlHint", { state })}
         inputRef={accepts.ref}
         name={accepts.name}
         onChange={accepts.onChange}
@@ -254,9 +254,7 @@ export type SettingsSave = StateSettingsUpdate &
   Partial<
     Pick<
       CommissionStateSettingsUpdate,
-      | "member_effective_on"
-      | "accepts_sql_applications"
-      | "sql_applications_note"
+      "member_effective_on" | "can_be_sql" | "can_be_sql_note"
     >
   >;
 
@@ -304,8 +302,8 @@ export default function StateSettingsForm({
       ...(commission
         ? {
             member_effective_on: values.memberSince,
-            accepts_sql_applications: values.acceptsSql,
-            sql_applications_note: values.sqlNote.trim() || null,
+            can_be_sql: values.canBeSql,
+            can_be_sql_note: values.sqlNote.trim() || null,
           }
         : {}),
     });

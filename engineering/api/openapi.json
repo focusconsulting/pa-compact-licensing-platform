@@ -828,10 +828,6 @@
         "additionalProperties": false,
         "description": "A state's settings form as the Commission sees it, with what only the Commission sets.",
         "properties": {
-          "accepts_sql_applications": {
-            "title": "Accepts Sql Applications",
-            "type": "boolean"
-          },
           "administrator": {
             "anyOf": [
               {
@@ -851,6 +847,22 @@
             "maxItems": 20,
             "title": "Applications Emails",
             "type": "array"
+          },
+          "can_be_sql": {
+            "title": "Can Be Sql",
+            "type": "boolean"
+          },
+          "can_be_sql_note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Be Sql Note"
           },
           "discipline_emails": {
             "items": {
@@ -920,18 +932,6 @@
             "title": "Privileges Emails",
             "type": "array"
           },
-          "sql_applications_note": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sql Applications Note"
-          },
           "supervision_agreement_requirement": {
             "$ref": "#/components/schemas/ProofRequirement"
           }
@@ -948,8 +948,8 @@
           "discipline_emails",
           "administrator",
           "member_effective_on",
-          "accepts_sql_applications",
-          "sql_applications_note"
+          "can_be_sql",
+          "can_be_sql_note"
         ],
         "title": "CommissionStateSettingsIn",
         "type": "object"
@@ -979,7 +979,7 @@
             "compact_fee_cents": 1000,
             "states": [
               {
-                "accepts_sql_applications": true,
+                "can_be_sql": true,
                 "code": "KS",
                 "is_live": true,
                 "is_member": true,
@@ -3307,10 +3307,9 @@
         "type": "object"
       },
       "StateOut": {
-        "description": "A state and what PAs can do there.\n\nPAs can request a privilege in a live member state, and join the compact with a license from\none that also accepts applications to join (a state of qualifying license).",
+        "description": "A state, and whether it takes applications: only a live member does.",
         "examples": [
           {
-            "accepts_sql_applications": true,
             "code": "KS",
             "is_live": true,
             "is_member": true,
@@ -3319,10 +3318,6 @@
           }
         ],
         "properties": {
-          "accepts_sql_applications": {
-            "title": "Accepts Sql Applications",
-            "type": "boolean"
-          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -3356,7 +3351,6 @@
           "name",
           "is_member",
           "is_live",
-          "accepts_sql_applications",
           "practice_requirements_url"
         ],
         "title": "StateOut",
@@ -3511,7 +3505,7 @@
               "privileges@ks.example"
             ],
             "status": {
-              "accepts_sql_applications": true,
+              "can_be_sql": true,
               "code": "KS",
               "is_live": true,
               "is_member": true,
@@ -3611,19 +3605,30 @@
         "description": "A state's standing in the compact, which only the Commission changes.",
         "examples": [
           {
-            "accepts_sql_applications": true,
+            "can_be_sql": true,
+            "can_be_sql_note": null,
             "code": "KS",
             "is_live": true,
             "is_member": true,
             "member_effective_on": "2026-01-01",
-            "name": "Kansas",
-            "sql_applications_note": null
+            "name": "Kansas"
           }
         ],
         "properties": {
-          "accepts_sql_applications": {
-            "title": "Accepts Sql Applications",
+          "can_be_sql": {
+            "title": "Can Be Sql",
             "type": "boolean"
+          },
+          "can_be_sql_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Be Sql Note"
           },
           "code": {
             "title": "Code",
@@ -3652,17 +3657,6 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "sql_applications_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sql Applications Note"
           }
         },
         "required": [
@@ -3671,8 +3665,8 @@
           "is_member",
           "member_effective_on",
           "is_live",
-          "accepts_sql_applications",
-          "sql_applications_note"
+          "can_be_sql",
+          "can_be_sql_note"
         ],
         "title": "StateStatusOut",
         "type": "object"
@@ -4518,7 +4512,7 @@
         ]
       },
       "put": {
-        "description": "Replaces a state's settings, and its membership and whether it accepts applications to join, which only the Commission sets. A live state stays a member, and only a live state accepts applications to join.",
+        "description": "Replaces a state's settings, and its membership and whether it can be a state of qualifying license, which only the Commission sets. A live state stays both.",
         "operationId": "Save_any_state_settings_api_commission_states__state_code__put",
         "parameters": [
           {
@@ -4599,7 +4593,7 @@
     },
     "/api/commission/states/{state_code}/go-live": {
       "post": {
-        "description": "Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started and it has a privilege fee in force.",
+        "description": "Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started, it can be a state of qualifying license, and it has a privilege fee in force.",
         "operationId": "Make_a_state_live_api_commission_states__state_code__go_live_post",
         "parameters": [
           {
@@ -6043,7 +6037,7 @@
     },
     "/api/public/states": {
       "get": {
-        "description": "Every US jurisdiction, by name, with its membership, whether it is live, whether it accepts applications to join, and its practice requirements link.",
+        "description": "Every US jurisdiction, by name, with its membership, whether it is live, and its practice requirements link.",
         "operationId": "List_states_api_public_states_get",
         "responses": {
           "200": {

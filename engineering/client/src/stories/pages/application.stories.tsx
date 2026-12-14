@@ -13,10 +13,7 @@ const meta: Meta<typeof Application> = {
 export default meta;
 type Story = StoryObj<typeof Application>;
 
-/**
- * A PA about to start. Once started, the state picker offers Kansas and Oklahoma:
- * Nebraska is live but can't yet be a state of qualifying license, and Texas isn't live.
- */
+/** A PA about to start. Once started, the state picker offers Kansas and Oklahoma, but not Texas, which isn't live. */
 export const Start: Story = {
   beforeEach: () =>
     stubApi({
