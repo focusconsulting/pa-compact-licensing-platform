@@ -47,6 +47,7 @@ class EventType(StrEnum):
     SII_CLOSED = 'sii.closed'
     DOCUMENT_UPLOADED = 'document.uploaded'
     DOCUMENT_SCANNED = 'document.scanned'
+    STATE_CONFIGURED = 'state.configured'
     USER_INVITED = 'user.invited'
     USER_MFA_RESET = 'user.mfa_reset'
 

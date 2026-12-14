@@ -114,6 +114,48 @@ async def test_history_keys_a_state_by_code(db_session):
     )
 
 
+async def _fetch_kansas_history(db_session) -> list[StateHistory]:
+    statement = select(StateHistory).where(col(StateHistory.state_code) == 'KS')
+    return list((await db_session.scalars(statement)).all())
+
+
+async def test_setting_fields_with_history_records_only_the_fields_that_differ(db_session):
+    user = await make_user(db_session)
+    kansas = await db_session.get_one(State, 'KS')
+
+    await history.set_fields_with_history(
+        db_session,
+        ChangeContext(user.id, 'req-3'),
+        kansas,
+        {
+            'practice_requirements_url': 'https://example.gov/ks',
+            'jurisprudence_requirement': kansas.jurisprudence_requirement,
+        },
+    )
+
+    rows = await _fetch_kansas_history(db_session)
+    assert [(row.updated, row.changed_by) for row in rows] == [
+        ({'practice_requirements_url': 'https://example.gov/ks'}, user.id)
+    ]
+    assert kansas.updated_by == user.id
+
+
+async def test_setting_fields_that_already_hold_their_values_writes_nothing(db_session):
+    user = await make_user(db_session)
+    kansas = await db_session.get_one(State, 'KS')
+    updated_by = kansas.updated_by
+
+    await history.set_fields_with_history(
+        db_session,
+        ChangeContext(user.id, 'req-4'),
+        kansas,
+        {'jurisprudence_requirement': kansas.jurisprudence_requirement},
+    )
+
+    assert await _fetch_kansas_history(db_session) == []
+    assert kansas.updated_by == updated_by
+
+
 async def test_history_rejects_an_entity_without_a_history_table(db_session):
     user = await make_user(db_session)
 
