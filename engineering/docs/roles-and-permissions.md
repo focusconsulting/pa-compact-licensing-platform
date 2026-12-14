@@ -60,7 +60,7 @@ A value that names no permission matches nothing, so a typo denies rather than a
 
 ## Staff accounts
 
-Staff accounts are created and changed through the API; there is no screen for it. Each route takes the staff member's email in the request body, and a staff member outside the route's scope returns `404`.
+Staff accounts are created and changed through the API; there is no screen for it. Administrators call these routes with `just staff` and `just user` ([staff accounts](staff-accounts.md)). Each route takes the staff member's email in the request body, and a staff member outside the route's scope returns `404`.
 
 | Routes | Who calls them | Which accounts |
 |---|---|---|

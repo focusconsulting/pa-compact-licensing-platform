@@ -4,6 +4,9 @@
 
 compose := "docker compose -p pa-compact -f engineering/api/docker-compose.yaml"
 
+# Where `just staff` and `just user` act: `local`, or a deployed environment (`just env=staging staff ...`)
+env := "local"
+
 # Show available commands
 default:
     @just --list
@@ -39,6 +42,16 @@ down:
 # Load local seed data from engineering/api/seed/: `users` (safe to rerun), or `demo` (docs/demo.md)
 seed name="users":
     cd engineering/api && just seed {{ name }}
+
+# Sign in (`just staff login`), then create, reinvite, change the grants of, or deactivate a staff account as yourself (engineering/docs/staff-accounts.md); `just env=<env> staff ...` acts on a deployed environment
+[positional-arguments]
+staff *args:
+    cd engineering/api && just env={{ env }} staff "$@"
+
+# Make a staff member set up a new authenticator app at their next sign-in (engineering/docs/staff-accounts.md)
+[positional-arguments]
+user *args:
+    cd engineering/api && just env={{ env }} user "$@"
 
 # Regenerate the API document, then the client's types from it
 generate:
