@@ -41,7 +41,7 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | `adverse_action.reported` / `.lifted` | `send_adverse_action` | `adverse_action_reported` / `_lifted` | `discipline` of every other state where the PA holds a license or privilege: `adverse_action_reported_staff` / `_lifted_staff` | same template (Rule 5 §5.6(b)) |
 | `sii.flagged` / `.closed` | `send_sii` | never (ML §8.C) | `discipline` of every other state where the PA holds a license or privilege: `sii_flagged_state` / `sii_closed_state` | |
 
-`practitioner.profile_changed` and `practitioner.email_change_requested` send no notification: other code acts on them, to copy a profile change to the records that hold it and to verify a new email address. `tests/test_event_catalogue.py` fails when an event type has neither a handler nor a named owner, or no test.
+`practitioner.profile_changed` and `practitioner.email_change_requested` send no notification: other code acts on them, to copy a profile change to the records that hold it and to verify a new email address. `qualifying_license.recorded` and `qualifying_license.renewed` send none either: the PA's dashboard reads the license itself. They are emitted so that renewal and discipline handling can react to a license change without reading its history. `tests/test_event_catalogue.py` fails when an event type has neither a handler nor a named owner, or no test.
 
 Each handler's handler name is `notifications.<handler>`, which keys its delivery rows and must not change while they exist ([data model](data-model.md#domain_events-and-domain_event_deliveries)).
 

@@ -42,7 +42,9 @@ The producer writes the event in the same transaction as the change (transaction
 | `privilege.deactivated` | A-01 / A-02 / L-06 | notify PA (with the state's note), issuing RS |
 | `privilege.expiring` (60 / 30 / 7) | A-04 job | notify PA |
 | `privilege.expired` | A-04 job | notify PA; history |
-| `qualifying_license.status_changed` | L-01 / A-01 | cascade privileges; notify PA, RS ops |
+| `qualifying_license.recorded` | L-01 / L-02 (the license-record service: a license created, or first linked to a PA) | history only |
+| `qualifying_license.status_changed` | L-01 / L-02 / A-01 (the state-reported status changed) | cascade privileges; notify PA, RS ops |
+| `qualifying_license.renewed` | L-01 / L-02 (`expires_on` moved later) | history only; A-05 reads the license's expiry, not the event |
 | `adverse_action.reported` / `.lifted` | A-02 | cascade; notify PA, all states with QL/privilege, Commission [R5 §5.6(b)]; metrics (reporting timeliness) |
 | `sii.flagged` / `.closed` | A-02 | notify states with QL/privilege only — never the PA [ML §8.C] |
 | `document.uploaded` / `.scanned` | F-12 | history only; D-01 lists documents |
@@ -55,7 +57,7 @@ The PA-facing emails this table produces are, in order of the PA's journey: welc
 
 ## Deferred events (§5.1)
 
-Listed so the names are reserved and the producers know where they plug in. Two rows relate to capabilities SOW §2.1 now lists (redline response v2): `renewal.*` ("Renew privileges") and `payment.settled` / `.returned` (settlement status behind "Payment reconciliation and financial reporting"). Both stay deferred until the backlog is re-prioritised (`README.md`, "SOW alignment"). State data ingestion by upload or API (SOW §2.1, §3 Phase 2) has no event row: if it writes license records through L-01 it produces `qualifying_license.status_changed` like any other license update, and a new event is needed only if ingestion gets its own producer.
+Listed so the names are reserved and the producers know where they plug in. Two rows relate to capabilities SOW §2.1 now lists (redline response v2): `renewal.*` ("Renew privileges") and `payment.settled` / `.returned` (settlement status behind "Payment reconciliation and financial reporting"). Both stay deferred until the backlog is re-prioritised (`README.md`, "SOW alignment"). State data ingestion by upload or API (SOW §2.1, §3 Phase 2) has no event row of its own: it writes license records through the license-record service, so it emits the same `qualifying_license.*` events as a state entering a license by hand.
 
 | Event | Returns with | Consumers |
 |---|---|---|
