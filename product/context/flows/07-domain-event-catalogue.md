@@ -48,7 +48,9 @@ The producer writes the event in the same transaction as the change (transaction
 | `adverse_action.reported` / `.lifted` | A-02 | cascade; notify PA, all states with QL/privilege, Commission [R5 §5.6(b)]; metrics (reporting timeliness) |
 | `sii.flagged` / `.closed` | A-02 | notify states with QL/privilege only — never the PA [ML §8.C] |
 | `document.uploaded` / `.scanned` | F-12 | history only; D-01 lists documents |
-| `state.configured` | S-01 (a state's settings, contacts, or fee changed) | history only |
+| `state.configured` | S-01 (a state's settings, contacts, fee, or membership changed) | history only |
+| `state.went_live` | S-01 (the Commission made a state live) | history only |
+| `compact.fee_set` | S-01 (the Commission's fee per privilege changed) | history only |
 | `user.invited` | F-04 (staff created) | Cognito creates the sign-in account and emails the temporary password; repeated, it re-sends the invitation until the user first signs in |
 | `user.mfa_reset` | F-04 (authenticator reset) | Cognito removes the user's authenticator app, so the next sign-in asks for a new one |
 

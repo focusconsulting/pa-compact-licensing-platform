@@ -15,6 +15,7 @@ from licensing_api.routes import (
     application,
     audit,
     catalogue,
+    commission_settings,
     dashboard,
     document,
     health,
@@ -39,7 +40,7 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
         document.commission,
         staff.commission,
         staff.commission_users,
-        state_settings.commission,
+        commission_settings.router,
     ],
     # The system operator.
     '/admin': [status.router, staff.admin],

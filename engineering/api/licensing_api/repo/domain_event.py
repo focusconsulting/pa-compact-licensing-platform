@@ -48,6 +48,8 @@ class EventType(StrEnum):
     DOCUMENT_UPLOADED = 'document.uploaded'
     DOCUMENT_SCANNED = 'document.scanned'
     STATE_CONFIGURED = 'state.configured'
+    STATE_WENT_LIVE = 'state.went_live'
+    COMPACT_FEE_SET = 'compact.fee_set'
     USER_INVITED = 'user.invited'
     USER_MFA_RESET = 'user.mfa_reset'
 

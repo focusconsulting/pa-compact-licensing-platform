@@ -1,5 +1,5 @@
-"""What a state configures: its fee, proofs, practice requirements, email lists, and contact
-for other states; and the directory of every member state's contact.
+"""What a state and the Commission configure for a state: its fee, proofs, practice
+requirements, email lists, contact for other states, and, from the Commission only, its membership.
 
 Each save is one transaction: the rows, their history, and one event. The caller commits.
 """
@@ -23,6 +23,10 @@ from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose
 
 if TYPE_CHECKING:
     from licensing_api.context import ChangeContext
+
+
+class SettingsError(ValueError):
+    """A change the state's standing in the compact does not allow, such as going live twice."""
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,15 @@ class StateSettings:
     practice_requirements_url: str | None
     email_lists: Mapping[ContactPurpose, tuple[str, ...]]
     administrator: AdministratorContact | None
+
+
+@dataclass(frozen=True)
+class Membership:
+    """What only the Commission sets for a state. No ``member_effective_on`` means not a member."""
+
+    member_effective_on: date | None
+    can_be_sql: bool
+    can_be_sql_note: str | None
 
 
 @dataclass(frozen=True)
@@ -95,13 +108,16 @@ async def save_state_settings(
     settings: StateSettings,
     *,
     today: date,
+    membership: Membership | None = None,
 ) -> None:
-    """Save ``settings``, writing history only for the rows that change, and emit one
-    ``state.configured`` event.
+    """Save ``settings``, and ``membership`` when the Commission gives it, writing history only for
+    the rows that change, and emit one ``state.configured`` event.
 
     The caller saves only settings that differ from those stored, so every save is a change.
+    Raises ``SettingsError`` when ``membership`` would leave a live state not a member, or unable
+    to be a state of qualifying license.
     """
-    await _save_state_columns(session, ctx, state, settings)
+    await _save_state_columns(session, ctx, state, settings, membership)
     await _save_privilege_fee(session, ctx, state.code, settings, today)
     contacts = await _state_contacts(session, state.code)
     for purpose in EMAIL_LIST_PURPOSES:
@@ -119,9 +135,14 @@ async def save_state_settings(
 
 
 async def _save_state_columns(
-    session: AsyncSession, ctx: ChangeContext, state: State, settings: StateSettings
+    session: AsyncSession,
+    ctx: ChangeContext,
+    state: State,
+    settings: StateSettings,
+    membership: Membership | None,
 ) -> None:
-    """Save the settings held on the state's own row: its proofs and practice requirements link."""
+    """Save the settings held on the state's own row: its proofs, practice requirements link, and,
+    when the Commission gives it, its membership."""
     values: dict[str, Any] = {
         'jurisprudence_requirement': settings.requirements.jurisprudence,
         'supervision_agreement_requirement': settings.requirements.supervision_agreement,
@@ -129,6 +150,8 @@ async def _save_state_columns(
         'other_compliance_requirement': settings.requirements.other_compliance,
         'practice_requirements_url': settings.practice_requirements_url,
     }
+    if membership is not None:
+        values |= _membership_values(state, membership)
     await history.set_fields_with_history(session, ctx, state, values)
 
 
@@ -199,6 +222,21 @@ async def list_member_contacts(session: AsyncSession) -> list[MemberContact]:
         MemberContact(state.code, state.name, _administrator_from_contact(contact))
         for state, contact in rows
     ]
+
+
+def _membership_values(state: State, membership: Membership) -> dict[str, Any]:
+    is_member = membership.member_effective_on is not None
+    if state.is_live and not is_member:
+        raise SettingsError(f'{state.name} is live, so it stays a member')
+    if state.is_live and not membership.can_be_sql:
+        raise SettingsError(f'{state.name} is live, so it stays a state of qualifying license')
+    return {
+        'is_member': is_member,
+        'member_effective_on': membership.member_effective_on,
+        'can_be_sql': membership.can_be_sql,
+        # The note says why a state cannot be a state of qualifying license yet, so it goes once it can.
+        'can_be_sql_note': None if membership.can_be_sql else membership.can_be_sql_note,
+    }
 
 
 async def _state_contacts(session: AsyncSession, state_code: str) -> list[StateContact]:
