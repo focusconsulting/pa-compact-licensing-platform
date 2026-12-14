@@ -34,7 +34,10 @@ class LocalPool:
 
 
 STAFF_POOL = LocalPool('local_licensing', 'licensing-local-client', self_signup=False)
-PA_POOL = LocalPool('local_licensing_pa', 'licensing-local-pa-client', self_signup=True)
+# One underscore, as in a Cognito pool ID. The browser's sign-in library proves the password with
+# the text between the first underscore and any second one, so Floci refuses a sign-in to a pool
+# whose ID has two.
+PA_POOL = LocalPool('local_pa', 'licensing-local-pa-client', self_signup=True)
 POOLS = (STAFF_POOL, PA_POOL)
 
 # Local-only values, shown in this mock's README. No deployed pool has these users.

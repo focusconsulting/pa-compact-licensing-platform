@@ -3,7 +3,7 @@
 [Floci](https://github.com/floci-io/floci), an open-source emulator of AWS
 services, with the two user pools that
 [`cognito.tf`](../../infrastructure/iac/components/app/opentofu/cognito.tf)
-sets up in Cognito: `local_licensing` for staff and `local_licensing_pa` for
+sets up in Cognito: `local_licensing` for staff and `local_pa` for
 PAs. It is the one emulator that signs in as Cognito does,
 authenticator codes included. `just infra` and `just up` start it on
 <http://localhost:9229>; when it first starts,

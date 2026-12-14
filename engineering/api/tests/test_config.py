@@ -41,12 +41,12 @@ def test_each_pool_is_issued_under_the_configured_endpoint():
     settings = Settings(
         cognito_endpoint_url='http://localhost:9229/',
         cognito_user_pool_id='local_licensing',
-        cognito_pa_user_pool_id='local_licensing_pa',
+        cognito_pa_user_pool_id='local_pa',
     )
 
     assert [pool.issuer for pool in settings.cognito_pools] == [
         'http://localhost:9229/local_licensing',
-        'http://localhost:9229/local_licensing_pa',
+        'http://localhost:9229/local_pa',
     ]
 
 
