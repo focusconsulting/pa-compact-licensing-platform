@@ -28,7 +28,7 @@ resource "aws_route53_record" "ses_dkim" {
   records = ["${aws_sesv2_email_identity.domain.dkim_signing_attributes[0].tokens[count.index]}.dkim.amazonses.com"]
 }
 
-# Lets Cognito send the user pool's invitations from the domain (cognito.tf), and no other pool.
+# Lets Cognito send the user pools' invitations and codes from the domain (cognito.tf), and no other pool.
 resource "aws_sesv2_email_identity_policy" "cognito" {
   email_identity = aws_sesv2_email_identity.domain.email_identity
   policy_name    = "cognito-user-pool"
@@ -42,7 +42,7 @@ resource "aws_sesv2_email_identity_policy" "cognito" {
       Condition = {
         StringEquals = {
           "aws:SourceAccount" = data.aws_caller_identity.current.account_id
-          "aws:SourceArn"     = aws_cognito_user_pool.main.arn
+          "aws:SourceArn"     = [aws_cognito_user_pool.main.arn, aws_cognito_user_pool.pa.arn]
         }
       }
     }]
