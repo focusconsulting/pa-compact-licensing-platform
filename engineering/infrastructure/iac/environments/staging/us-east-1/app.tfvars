@@ -18,6 +18,8 @@ cloudtrail_management_events = false
 # Not for the public: the username and password are in the staging-site-access secret
 site_password_protected = true
 
+pa_self_signup_enabled = true
+
 # Staging is spun up and torn down by design
 deletion_protection = false
 

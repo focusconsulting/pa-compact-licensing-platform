@@ -28,7 +28,7 @@ from tests.record_guard import RecordGuard
 TEST_SETTINGS = Settings(
     cognito_client_id='test-client-id',
     cognito_user_pool_id='us-east-1_testpool',
-    cognito_require_mfa=True,
+    cognito_require_amr_mfa=True,
 )
 
 _TEST_CLIENT_ID = 'test-client-id'

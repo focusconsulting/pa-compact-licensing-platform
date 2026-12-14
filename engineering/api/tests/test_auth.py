@@ -18,12 +18,12 @@ _TEST_KID = 'test-key-1'
 _TEST_ISSUER = 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_testpool'
 
 
-def _cognito_settings(*, require_mfa: bool = True) -> MagicMock:
+def _cognito_settings(*, require_amr_mfa: bool = True) -> MagicMock:
     """Stand in for ``Settings`` with the Cognito values ``_verify_token`` reads."""
     settings = MagicMock()
     settings.cognito_client_id = _TEST_CLIENT_ID
     settings.cognito_issuer = _TEST_ISSUER
-    settings.cognito_require_mfa = require_mfa
+    settings.cognito_require_amr_mfa = require_amr_mfa
     return settings
 
 
@@ -121,12 +121,13 @@ def test_verify_token_unverified_email_raises_401(jwks, _private_key):
     assert error == (401, ErrorCode.InvalidToken, ['Email is not verified'])
 
 
-def test_verify_token_returns_the_claims_when_email_verified_is_the_string_true(jwks, _private_key):
-    """Cognito sends ``email_verified`` as a boolean; the local Cognito mock sends the string."""
-    claims = _id_token_claims(email_verified='true')
+def test_verify_token_with_email_verified_as_the_string_true_raises_401(jwks, _private_key):
+    """Cognito sends ``email_verified`` as a JSON boolean, so a string is refused."""
+    token = _sign_token(_id_token_claims(email_verified='true'), _private_key)
 
-    with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        assert _verify_token(_sign_token(claims, _private_key), _cognito_settings()) == claims
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Email is not verified'])
 
 
 def test_verify_token_returns_the_claims_of_a_password_and_totp_sign_in(jwks, _private_key):
@@ -143,20 +144,18 @@ def test_verify_token_without_a_second_factor_raises_401_when_totp_is_required(
     """``amr`` is the claim in which Cognito lists how the user signed in."""
     token = _sign_token(_id_token_claims(amr=amr), _private_key)
 
-    error = _verify_token_error(token, jwks, _cognito_settings(require_mfa=True))
+    error = _verify_token_error(token, jwks, _cognito_settings(require_amr_mfa=True))
 
     assert error == (401, ErrorCode.MfaRequired, ['Sign-in did not use a second factor'])
 
 
-def test_verify_token_returns_the_claims_of_a_password_only_sign_in_when_totp_is_not_required(
-    jwks, _private_key
-):
-    """The local Cognito mock runs with TOTP not required."""
+def test_verify_token_accepts_a_token_without_amr_when_the_amr_check_is_off(jwks, _private_key):
+    """The local Cognito writes no `amr` into its tokens, so the local `.env` turns the check off."""
     claims = _id_token_claims(amr=None)
 
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
         verified = _verify_token(
-            _sign_token(claims, _private_key), _cognito_settings(require_mfa=False)
+            _sign_token(claims, _private_key), _cognito_settings(require_amr_mfa=False)
         )
 
     assert verified == claims

@@ -201,6 +201,14 @@ resource "aws_ecs_task_definition" "api_task" {
           valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:client_id::"
         },
         {
+          name      = "COGNITO_PA_USER_POOL_ID"
+          valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:pa_user_pool_id::"
+        },
+        {
+          name      = "COGNITO_PA_CLIENT_ID"
+          valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:pa_client_id::"
+        },
+        {
           name      = "COGNITO_REGION"
           valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:region::"
         },

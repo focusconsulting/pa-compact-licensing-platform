@@ -73,8 +73,7 @@ describe("user pool", () => {
 });
 
 describe("signIn", () => {
-  it("uses the USER_SRP_AUTH flow when no auth flow is configured", async () => {
-    vi.stubEnv("NEXT_PUBLIC_COGNITO_AUTH_FLOW", "");
+  it("signs in without sending the password to Cognito (USER_SRP_AUTH)", async () => {
     mockAuthenticateUser.mockImplementation(
       (_: unknown, callbacks: Record<string, Function>) => {
         callbacks.onSuccess({});
@@ -84,23 +83,6 @@ describe("signIn", () => {
     await signIn("test@example.com", "password");
 
     expect(mockSetAuthenticationFlowType).toHaveBeenCalledWith("USER_SRP_AUTH");
-    vi.unstubAllEnvs();
-  });
-
-  it("uses the auth flow in NEXT_PUBLIC_COGNITO_AUTH_FLOW when it is set", async () => {
-    vi.stubEnv("NEXT_PUBLIC_COGNITO_AUTH_FLOW", "USER_PASSWORD_AUTH");
-    mockAuthenticateUser.mockImplementation(
-      (_: unknown, callbacks: Record<string, Function>) => {
-        callbacks.onSuccess({});
-      },
-    );
-
-    await signIn("test@example.com", "password");
-
-    expect(mockSetAuthenticationFlowType).toHaveBeenCalledWith(
-      "USER_PASSWORD_AUTH",
-    );
-    vi.unstubAllEnvs();
   });
 
   it("resolves with success on successful authentication", async () => {
