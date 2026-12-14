@@ -1,5 +1,6 @@
 import type { components } from "src/api/schema";
-import { ApiError, api, responseDataOrThrow } from "src/lib/api";
+import { api, responseDataOrThrow } from "src/lib/api";
+import { ApiError } from "src/lib/apiError";
 
 export type Application = components["schemas"]["ApplicationOut"];
 export type Attestation = components["schemas"]["AttestationOut"];
@@ -131,11 +132,3 @@ export function hasAcceptedAttestation(
 /** Loads the signed-in PA's license, applications, privileges, and next step. */
 export const loadDashboard = () =>
   responseDataOrThrow(api.GET("/api/me/dashboard"));
-
-/** Withdraws an application the state has received and not yet decided. */
-export const withdrawApplication = (applicationId: string) =>
-  responseDataOrThrow(
-    api.POST("/api/me/applications/{application_id}/withdraw", {
-      params: { path: { application_id: applicationId } },
-    }),
-  );

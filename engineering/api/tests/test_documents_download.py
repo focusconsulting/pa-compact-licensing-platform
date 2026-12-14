@@ -419,7 +419,9 @@ def test_downloading_a_clean_document_with_no_record_of_which_version_was_scanne
     assert response.status_code == 409
     assert response.json() == {
         'code': 'DOCUMENT_NOT_CLEAN',
-        'details': ['The document cannot be downloaded: its malware scan is clean'],
+        'details': [
+            'The document cannot be downloaded: no record says which version of the file was scanned'
+        ],
     }
 
 

@@ -8,6 +8,7 @@
   "nextTitle": "Save and Continue →",
   "backTitle": "← Back",
   "goBack": "Go back",
+  "submittingSpinner": "A spinner indicating the form is being submitted",
   "stepIndicator": {
     "step": "Step",
     "of": "of",

@@ -1,15 +1,23 @@
 import createClient, { type Middleware } from "openapi-fetch";
 
 import type { paths } from "src/api/schema";
+import { ApiError } from "src/lib/apiError";
 import { getCurrentSession } from "src/lib/auth";
 
 // When `NEXT_PUBLIC_API_BASE_URL` is unset, requests go to the page's own origin.
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 
+/** Thrown by `api` and `authFetch`, before any request is sent, when no one is signed in. */
+export class NotAuthenticatedError extends Error {
+  constructor() {
+    super("Not authenticated");
+  }
+}
+
 async function bearerToken(): Promise<string> {
   const session = await getCurrentSession();
   if (!session) {
-    throw new Error("Not authenticated");
+    throw new NotAuthenticatedError();
   }
   return `Bearer ${session.getIdToken().getJwtToken()}`;
 }
@@ -42,16 +50,6 @@ export const publicApi = createClient<paths>({
   baseUrl: API_BASE_URL,
   fetch: (request) => globalThis.fetch(request),
 });
-
-/** A failed API call. `code` is the API's error code, or the HTTP status when the response body has none. */
-export class ApiError extends Error {
-  constructor(
-    readonly code: string,
-    readonly details: string[] = [],
-  ) {
-    super(code);
-  }
-}
 
 /** What the API client resolves a call to: the response body on success, or the error body. */
 interface ApiCallResult<T> {

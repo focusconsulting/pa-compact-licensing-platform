@@ -10,7 +10,7 @@ import logging
 import signal
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
@@ -24,6 +24,7 @@ from licensing_api.handlers import worker_handlers
 from licensing_api.identity import create_identity_provider
 from licensing_api.logging_config import configure_logging
 from licensing_api.notifications.sender import send_pending_notifications
+from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import DomainEvent, DomainEventDelivery, EventType
 from licensing_api.scans import check_document_scans
 from licensing_api.storage import Storage, create_storage
@@ -41,6 +42,9 @@ FIRST_RETRY_DELAY = timedelta(seconds=30)
 HANDLER_STATEMENT_TIMEOUT = timedelta(seconds=60)
 # An idle Worker waits this long before looking for new events again.
 IDLE_POLL_INTERVAL = timedelta(seconds=1)
+# How often the Worker logs how long the oldest waiting event has waited. The alarm on that
+# number looks at five minutes at a time, so a line a minute gives it several to read.
+WAITING_EVENT_AGE_LOG_INTERVAL = timedelta(minutes=1)
 _MAX_ERROR_LENGTH = 2000
 _KNOWN_EVENT_TYPES = frozenset(EventType)
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
@@ -81,10 +85,12 @@ async def run_worker(
     """Deliver events, send email, and record scans until ``stop`` is set.
 
     Scans run in their own loop, so a user waiting on a scan never waits behind a batch of
-    deliveries, and a slow S3 never holds up events or email. Each loop waits
+    deliveries, and a slow S3 never holds up events or email. Each of those two loops waits
     ``idle_poll_interval`` whenever it finds nothing due, and checks ``stop`` between batches,
     so a delivery in progress always finishes and commits; ECS waits 30 seconds after SIGTERM
-    before it kills the task.
+    before it kills the task. A third loop logs the age of the oldest waiting event once every
+    ``WAITING_EVENT_AGE_LOG_INTERVAL``. It is separate so that the age is still logged, and
+    its alarm can still fire, while a delivery hangs.
     """
 
     async def deliver_events_and_send_email() -> int:
@@ -96,12 +102,22 @@ async def run_worker(
     async def record_document_scans() -> int:
         return await check_document_scans(session_factory, storage)
 
+    async def log_oldest_waiting_event_age_then_wait() -> int:
+        await log_oldest_waiting_event_age(session_factory)
+        # Returning 0 makes the loop wait the whole interval before it logs again.
+        return 0
+
     logger.info('Worker started')
     async with asyncio.TaskGroup() as loops:
         loops.create_task(
             _repeat_until_stopped(deliver_events_and_send_email, stop, idle_poll_interval)
         )
         loops.create_task(_repeat_until_stopped(record_document_scans, stop, idle_poll_interval))
+        loops.create_task(
+            _repeat_until_stopped(
+                log_oldest_waiting_event_age_then_wait, stop, WAITING_EVENT_AGE_LOG_INTERVAL
+            )
+        )
     logger.info('Worker stopped')
 
 
@@ -113,6 +129,52 @@ async def _repeat_until_stopped(
         if await step() == 0:
             with suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), idle_poll_interval.total_seconds())
+
+
+async def log_oldest_waiting_event_age(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """Log how many seconds the oldest waiting event has waited, or 0 when no event waits.
+
+    An alarm reads the number from this log line and fires when events wait too long
+    (``alerting.tf`` in the infrastructure code). The line says nothing else about the event.
+    """
+    oldest = await get_oldest_waiting_event_time(session_factory)
+    age = utc_now() - oldest if oldest else timedelta(0)
+    logger.info(
+        'Oldest waiting event age',
+        extra={'oldest_waiting_event_age_seconds': int(age.total_seconds())},
+    )
+
+
+async def get_oldest_waiting_event_time(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> datetime | None:
+    """Return when the oldest event that is still waiting was recorded, or None when no event waits.
+
+    An event waits until the Worker has created its deliveries and every one of them has
+    succeeded, so an event whose delivery failed and will be tried again still waits. A
+    delivery that failed for the last time no longer counts: it has raised its own alarm.
+    """
+    not_yet_given_deliveries = select(func.min(col(DomainEvent.occurred_at))).where(
+        col(DomainEvent.dispatched_at).is_(None)
+    )
+    with_a_delivery_still_to_run = (
+        select(func.min(col(DomainEvent.occurred_at)))
+        .join(DomainEventDelivery, col(DomainEventDelivery.event_id) == col(DomainEvent.event_id))
+        .where(
+            col(DomainEventDelivery.handled_at).is_(None),
+            col(DomainEventDelivery.dead_lettered_at).is_(None),
+        )
+    )
+    # Each half reads only waiting rows, through the index the Worker finds its work with, so
+    # the query stays cheap however many events are stored. LEAST ignores a half that is empty.
+    oldest_of_both = select(
+        func.least(
+            not_yet_given_deliveries.scalar_subquery(),
+            with_a_delivery_still_to_run.scalar_subquery(),
+        )
+    )
+    async with session_factory() as session:
+        return await session.scalar(oldest_of_both)
 
 
 async def dispatch_events(
