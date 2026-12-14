@@ -15,7 +15,7 @@ function userWithAttributes(attributes: Record<string, string>) {
 }
 
 describe("listMockUsers", () => {
-  it("lists the user pool's emails from the local Cognito in alphabetical order", async () => {
+  it("lists the staff pool's emails from the local Cognito in alphabetical order", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "http://cognito.test");
     vi.stubEnv("NEXT_PUBLIC_COGNITO_USER_POOL_ID", "local_licensing");
     const fetchSpy = answerFetch({
@@ -25,7 +25,7 @@ describe("listMockUsers", () => {
       ],
     });
 
-    const emails = await listMockUsers();
+    const emails = await listMockUsers("staff");
 
     expect(emails).toEqual([
       "avery.active@demo.example",
@@ -40,6 +40,17 @@ describe("listMockUsers", () => {
     vi.unstubAllEnvs();
   });
 
+  it("asks for the PA pool's users for the PA entry", async () => {
+    vi.stubEnv("NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID", "local_pa");
+    const fetchSpy = answerFetch({ Users: [] });
+
+    await listMockUsers("pa");
+
+    const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(init.body).toBe('{"UserPoolId":"local_pa"}');
+    vi.unstubAllEnvs();
+  });
+
   it("leaves out a user with no email", async () => {
     answerFetch({
       Users: [
@@ -48,13 +59,13 @@ describe("listMockUsers", () => {
       ],
     });
 
-    expect(await listMockUsers()).toEqual(["avery.active@demo.example"]);
+    expect(await listMockUsers("pa")).toEqual(["avery.active@demo.example"]);
   });
 
   // Deployed Cognito refuses this unsigned request, so the list is only ever shown locally.
   it("throws when the endpoint answers 400", async () => {
     answerFetch({ __type: "NotAuthorizedException" }, 400);
 
-    await expect(listMockUsers()).rejects.toThrow("400");
+    await expect(listMockUsers("staff")).rejects.toThrow("400");
   });
 });

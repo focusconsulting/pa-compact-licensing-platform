@@ -1,20 +1,37 @@
 {
   "pageTitle": "Sign in",
+  "paPageTitle": "Sign in as a PA",
+  "forgotPasswordPageTitle": "Reset your password",
+  "cantGetACodePageTitle": "If you can't get a sign-in code",
   "error": {
     "heading": "Error",
-    "signInFailed": "Sign in failed",
-    "passwordsDoNotMatch": "Passwords do not match",
-    "passwordChangeFailed": "Password change failed",
-    "codeNotAccepted": "Code not accepted",
+    "incorrectEmailOrPassword": "The email address or password is incorrect.",
+    "passwordResetRequired": "You need to reset your password before you can sign in.",
+    "tooManyAttempts": "Too many attempts. Wait a few minutes and try again.",
+    "signInFailed": "Sign in failed. Try again.",
+    "passwordsDoNotMatch": "The passwords do not match.",
+    "passwordRejected": "The password does not meet the requirements.",
+    "passwordChangeFailed": "The password was not changed. Try again.",
+    "codeIncorrect": "That code is incorrect.",
+    "codeExpired": "That code has expired. Request a new one.",
+    "codeNotAccepted": "The code was not accepted. Try again.",
+    "sendCodeFailed": "We could not send a code. Try again.",
     "timedOut": "Your sign-in timed out. Sign in again."
   },
+  "passwordHint": "At least 12 characters, with an uppercase letter, a lowercase letter, and a number.",
   "startOver": "Start over",
+  "forgotPassword": "Forgot password?",
   "signIn": {
+    "paEyebrow": "PAs",
     "heading": "Sign in",
     "email": "Email address",
     "password": "Password",
     "submit": "Sign in",
     "submitting": "Signing in…"
+  },
+  "passwordChanged": {
+    "heading": "Password changed",
+    "text": "Sign in with your new password."
   },
   "newPassword": {
     "heading": "Set a new password",
@@ -25,17 +42,39 @@
     "submitting": "Saving…"
   },
   "authenticator": {
-    "setupHeading": "Set up your authenticator app",
-    "codeHeading": "Enter your authentication code",
-    "scan": "Scan this QR code with an authenticator app, such as Google Authenticator or Microsoft Authenticator.",
+    "setupHeading": "Set up your sign-in code",
+    "codeHeading": "Enter your code",
+    "setupIntro": "Each time you sign in, you'll enter a code from an authenticator app, such as Google Authenticator or Microsoft Authenticator.",
+    "scan": "Scan this QR code with the app.",
     "qrCodeTitle": "QR code for your authenticator app",
-    "openPrompt": "On this device, ",
+    "openPrompt": "On this device, you can also ",
     "openLink": "open it in your authenticator app",
-    "setupKeyPrompt": "; or enter this setup key:",
-    "enterSetupCode": "Then enter the 6-digit code the app shows.",
+    "setupKeyPrompt": "Or enter this key in the app:",
+    "enterSetupCode": "Enter the 6-digit code the app shows.",
     "enterCode": "Enter the 6-digit code from your authenticator app.",
-    "code": "Authentication code",
+    "code": "6-digit code",
     "submit": "Continue",
-    "submitting": "Checking…"
+    "submitting": "Checking…",
+    "cantGetACode": "Can't get a code?"
+  },
+  "reset": {
+    "heading": "Reset your password",
+    "intro": "Enter the email address you sign in with, and we'll send a code to it.",
+    "submit": "Send code",
+    "submitting": "Sending…",
+    "codeSent": "If {{email}} has an account, we've sent a code to it.",
+    "setHeading": "Set a new password",
+    "code": "Code",
+    "codeHint": "The code works for one hour.",
+    "backToSignIn": "Back to sign in"
+  },
+  "cantGetACode": {
+    "heading": "If you can't get a sign-in code",
+    "whereFrom": "Your sign-in code comes from the authenticator app you set up, such as Google Authenticator or Microsoft Authenticator.",
+    "whoToContactHeading": "If you've lost the app or the device it's on",
+    "whoToContact": "Contact {contact}. They'll check who you are before they reset your sign-in code.",
+    "whatNextHeading": "What happens next",
+    "whatNext": "Once your sign-in code is reset, sign in with your email address and password. You'll then set up a sign-in code again, with the app on your new device.",
+    "backToSignIn": "Back to sign in"
   }
 }

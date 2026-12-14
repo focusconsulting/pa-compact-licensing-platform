@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import PageHeading from "src/components/PageHeading";
 import { useCurrentUser } from "src/contexts/CurrentUserContext";
+import { SIGN_IN_PATHS } from "src/lib/auth";
 import { portalFor, type Portal } from "src/lib/navigation";
 
 const HOME_CARDS = ["pa", "staff", "lookup"] as const;
@@ -36,7 +37,8 @@ export default function Home() {
 
   const cardHref = (card: HomeCard) => {
     if (card === "lookup") return "/verify";
-    return card === ownCard ? "/dashboard" : "/login";
+    if (card === ownCard) return "/dashboard";
+    return card === "pa" ? SIGN_IN_PATHS.pa : SIGN_IN_PATHS.staff;
   };
 
   return (

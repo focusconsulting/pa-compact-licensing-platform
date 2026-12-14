@@ -62,7 +62,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // out once they arrive.
   const goHomeAndSignOut = () => {
     if (pathname === "/") {
-      signOut();
+      void signOut();
     } else {
       signOutOnHomePage.current = true;
       router.push("/");
@@ -71,7 +71,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (signOutOnHomePage.current && pathname === "/") {
       signOutOnHomePage.current = false;
-      signOut();
+      void signOut();
     }
   }, [pathname, signOut]);
 

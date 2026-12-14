@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "src/contexts/AuthContext";
+import { lastSignInEntry, SIGN_IN_PATHS } from "src/lib/auth";
 
-/** Renders its children only for a signed-in user; anyone else is sent to the sign-in page. */
+/** Renders its children only for a signed-in user; anyone else is sent to the sign-in page they last used. */
 export default function ProtectedRoute({
   children,
 }: {
@@ -15,7 +16,7 @@ export default function ProtectedRoute({
 
   useEffect(() => {
     if (!isLoading && !idToken) {
-      router.push("/login");
+      router.push(SIGN_IN_PATHS[lastSignInEntry()]);
     }
   }, [isLoading, idToken, router]);
 

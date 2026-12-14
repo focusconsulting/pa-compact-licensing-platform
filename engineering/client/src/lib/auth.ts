@@ -6,20 +6,82 @@ import {
   IAuthenticationCallback,
 } from "amazon-cognito-identity-js";
 
+/**
+ * Where a person signs in. PAs and staff sign in on separate Cognito user
+ * pools, each from its own sign-in page, and the API accepts a PA-pool account
+ * only as a PA.
+ */
+export type Entry = "pa" | "staff";
+
+/** The pages each entry signs in at. */
+export const SIGN_IN_PATHS: Record<Entry, string> = {
+  pa: "/pa/login",
+  staff: "/login",
+};
+
+// The variables are named in full, not built from a prefix: Next.js writes each NEXT_PUBLIC_*
+// value into the build only where the code names it.
+function poolSettings(entry: Entry): { UserPoolId: string; ClientId: string } {
+  return entry === "pa"
+    ? {
+        UserPoolId: process.env.NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID!,
+        ClientId: process.env.NEXT_PUBLIC_COGNITO_PA_CLIENT_ID!,
+      }
+    : {
+        UserPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID!,
+        ClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID!,
+      };
+}
+
 // Created on first use, not when this module loads: CognitoUserPool reads the browser's
 // localStorage, which does not exist while Next.js pre-renders the pages at build time.
-let userPool: CognitoUserPool | null = null;
+const userPools: Partial<Record<Entry, CognitoUserPool>> = {};
 
-function getUserPool(): CognitoUserPool {
-  if (!userPool) {
-    userPool = new CognitoUserPool({
-      UserPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID!,
-      ClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID!,
-      // Unset in AWS, so the library calls Cognito itself. Local development sets it to the local Cognito's address.
-      endpoint: process.env.NEXT_PUBLIC_COGNITO_ENDPOINT_URL || undefined,
-    });
+function getUserPool(entry: Entry): CognitoUserPool {
+  userPools[entry] ??= new CognitoUserPool({
+    ...poolSettings(entry),
+    // Unset in AWS, so the library calls Cognito itself. Local development sets it to the local Cognito's address.
+    endpoint: process.env.NEXT_PUBLIC_COGNITO_ENDPOINT_URL || undefined,
+  });
+  return userPools[entry];
+}
+
+/** Where the browser last signed in, so a signed-out visitor is sent back to the same page. */
+const LAST_ENTRY_KEY = "pa-compact.signInEntry";
+
+function rememberEntry(entry: Entry): void {
+  try {
+    localStorage.setItem(LAST_ENTRY_KEY, entry);
+  } catch {
+    // Storage can be blocked, as in a private window. The visitor is then sent to the staff page.
   }
-  return userPool;
+}
+
+/** The entry this browser last signed in at, or `staff` when it never has. */
+export function lastSignInEntry(): Entry {
+  try {
+    return localStorage.getItem(LAST_ENTRY_KEY) === "pa" ? "pa" : "staff";
+  } catch {
+    return "staff";
+  }
+}
+
+/** The signed-in user, in whichever pool holds a session in this browser. Signing in to one entry signs the other out. */
+function currentUser(): CognitoUser | null {
+  return (
+    getUserPool("pa").getCurrentUser() ?? getUserPool("staff").getCurrentUser()
+  );
+}
+
+function cognitoUser(entry: Entry, email: string): CognitoUser {
+  return new CognitoUser({ Username: email, Pool: getUserPool(entry) });
+}
+
+/** Returns the Cognito error code of a failed call, such as `CodeMismatchException`, or undefined for anything else. */
+export function cognitoErrorCode(error: unknown): string | undefined {
+  return error instanceof Error
+    ? (error as Error & { code?: string }).code
+    : undefined;
 }
 
 /** The name an authenticator app shows for the account. */
@@ -72,14 +134,20 @@ function challengeCallbacks(
 }
 
 /**
- * Signs in with Cognito. The password is proved with the Secure Remote Password
- * protocol, which never sends it. Resolves with the session, or with the
- * challenge to answer next: a new password for a user an admin created,
- * enrolling an authenticator app, or a code from it.
+ * Signs in with Cognito, on the entry's user pool. The password is proved with
+ * the Secure Remote Password protocol, which never sends it. Resolves with the
+ * session, or with the challenge to answer next: a new password for a user an
+ * admin created, enrolling an authenticator app, or a code from it.
  */
-export function signIn(email: string, password: string): Promise<SignInResult> {
+export function signIn(
+  entry: Entry,
+  email: string,
+  password: string,
+): Promise<SignInResult> {
+  currentUser()?.signOut();
+  rememberEntry(entry);
   return new Promise((resolve, reject) => {
-    const user = new CognitoUser({ Username: email, Pool: getUserPool() });
+    const user = cognitoUser(entry, email);
     user.setAuthenticationFlowType("USER_SRP_AUTH");
     const authenticationDetails = new AuthenticationDetails({
       Username: email,
@@ -148,21 +216,73 @@ export function totpUri(email: string, secret: string): string {
  * answering its challenges; after that the user must sign in again.
  */
 export function isSessionExpired(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error as Error & { code?: string }).code === "NotAuthorizedException"
-  );
+  return cognitoErrorCode(error) === "NotAuthorizedException";
 }
 
-/** Signs the current user out on this device, clearing the stored session. */
-export function signOut(): void {
-  getUserPool().getCurrentUser()?.signOut();
+/**
+ * Asks Cognito to email a code that resets the password. Resolves the same way
+ * whether or not the email has an account, so the page cannot say which. Cognito
+ * in AWS already answers alike; the local Cognito reports a missing account,
+ * which is treated as success.
+ */
+export function startPasswordReset(entry: Entry, email: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    cognitoUser(entry, email).forgotPassword({
+      onSuccess: () => resolve(),
+      onFailure: (error) =>
+        cognitoErrorCode(error) === "UserNotFoundException"
+          ? resolve()
+          : reject(error),
+    });
+  });
+}
+
+/**
+ * Sets a new password with the emailed code. An email with no account is
+ * refused as a wrong code is, with `CodeMismatchException`.
+ */
+export function confirmPasswordReset(
+  entry: Entry,
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    cognitoUser(entry, email).confirmPassword(code, newPassword, {
+      onSuccess: () => resolve(),
+      onFailure: (error) =>
+        reject(
+          cognitoErrorCode(error) === "UserNotFoundException"
+            ? Object.assign(new Error(error.message), {
+                code: "CodeMismatchException",
+              })
+            : error,
+        ),
+    });
+  });
+}
+
+/**
+ * Signs the current user out on this device. Cognito is asked to revoke the
+ * token that renews the session, so a copy of it stops working too. Resolves
+ * once that is done; when it fails, the session stored in this browser is
+ * cleared anyway.
+ */
+export function signOut(): Promise<void> {
+  const user = currentUser();
+  if (!user) return Promise.resolve();
+  return new Promise((resolve) => {
+    user.signOut((error?: unknown) => {
+      if (error) user.signOut();
+      resolve();
+    });
+  });
 }
 
 /** Returns the session stored in this browser if it is still valid, refreshing it first when it has expired. Returns null when there is none. */
 export function getCurrentSession(): Promise<CognitoUserSession | null> {
   return new Promise((resolve) => {
-    const user = getUserPool().getCurrentUser();
+    const user = currentUser();
     if (!user) {
       resolve(null);
       return;

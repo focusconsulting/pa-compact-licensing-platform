@@ -13,13 +13,14 @@ beforeEach(() => {
 });
 
 describe("DevSignIns", () => {
-  it("lists the Cognito mock's users under a heading", async () => {
+  it("lists the users of the entry's pool in the Cognito mock under a heading", async () => {
     vi.mocked(listMockUsers).mockResolvedValue([
       "avery.active@demo.example",
       "kansas.staff@demo.example",
     ]);
-    const { container } = render(<DevSignIns onPick={vi.fn()} />);
+    const { container } = render(<DevSignIns entry="pa" onPick={vi.fn()} />);
 
+    expect(listMockUsers).toHaveBeenCalledWith("pa");
     expect(
       screen.getByRole("heading", { level: 2, name: "Seeded users" }),
     ).toBeInTheDocument();
@@ -37,7 +38,7 @@ describe("DevSignIns", () => {
       "kansas.staff@demo.example",
     ]);
     const onPick = vi.fn();
-    render(<DevSignIns onPick={onPick} />);
+    render(<DevSignIns entry="staff" onPick={onPick} />);
 
     await userEvent.click(
       await screen.findByRole("button", { name: "kansas.staff@demo.example" }),
@@ -48,7 +49,7 @@ describe("DevSignIns", () => {
 
   it("shows an error message and no list when the Cognito mock cannot be reached", async () => {
     vi.mocked(listMockUsers).mockRejectedValue(new Error("offline"));
-    render(<DevSignIns onPick={vi.fn()} />);
+    render(<DevSignIns entry="staff" onPick={vi.fn()} />);
 
     expect(
       await screen.findByText("The local Cognito mock did not list its users."),
@@ -64,7 +65,9 @@ describe("DevSignIns", () => {
     "renders nothing when the mock %s after the component is unmounted",
     async (_, listUsers) => {
       vi.mocked(listMockUsers).mockImplementation(listUsers);
-      const { unmount, container } = render(<DevSignIns onPick={vi.fn()} />);
+      const { unmount, container } = render(
+        <DevSignIns entry="staff" onPick={vi.fn()} />,
+      );
       unmount();
 
       await new Promise((resolve) => {

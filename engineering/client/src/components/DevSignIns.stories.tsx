@@ -14,7 +14,7 @@ function answerListUsers(answer: () => Response) {
 const meta: Meta<typeof DevSignIns> = {
   title: "Components/DevSignIns",
   component: DevSignIns,
-  args: { onPick: () => {} },
+  args: { entry: "staff", onPick: () => {} },
 };
 
 export default meta;
