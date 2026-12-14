@@ -33,7 +33,7 @@ def members(client, route_db_session):
         await route_db_session.execute(
             update(State)
             .where(col(State.code).in_(['KS', 'OK']))
-            .values(is_member=True, is_live=True)
+            .values(is_member=True, is_live=True, can_be_sql=True)
         )
 
     _call(client, _make_kansas_and_oklahoma_members)
