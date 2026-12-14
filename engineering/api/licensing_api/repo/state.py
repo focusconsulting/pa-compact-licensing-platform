@@ -19,9 +19,9 @@ class ProofRequirement(StrEnum):
 class State(AuditColumns, table=True):
     """A US jurisdiction. Every one has a row; ``is_member`` and ``is_live`` say which take part.
 
-    A state can be live only while it is a member (``chk_states_live_requires_member``), and
-    can accept applications to join, as a state of qualifying license, only while live
-    (``chk_states_sql_requires_live``).
+    A state can be live only while it is a member (``chk_states_live_requires_member``) and
+    can be a state of qualifying license (``chk_states_live_requires_sql``), so every live
+    state accepts applications to join as well as issuing privileges.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -32,8 +32,8 @@ class State(AuditColumns, table=True):
     is_member: bool = False
     member_effective_on: date | None = None
     is_live: bool = False
-    accepts_sql_applications: bool = False
-    sql_applications_note: str | None = None
+    can_be_sql: bool = False
+    can_be_sql_note: str | None = None
     practice_requirements_url: str | None = None
     practice_requirements_document_id: int | None = Field(default=None, foreign_key='documents.id')
     jurisprudence_requirement: str = ProofRequirement.NONE
