@@ -157,7 +157,10 @@ describe("a state's settings, as its administrator sees them", () => {
       "licensing",
     );
     await replace("Compact Privilege applications for Kansas", "x");
-    await replace("Adverse actions and investigations", "y");
+    await replace(
+      "Adverse actions and existence of significant investigative information",
+      "y",
+    );
     await replace("Name", "");
     await save();
 
