@@ -538,8 +538,8 @@ erDiagram
         boolean is_member
         date member_effective_on
         boolean is_live
-        boolean accepts_sql_applications
-        text sql_applications_note
+        boolean can_be_sql
+        text can_be_sql_note
         text practice_requirements_url
         bigint practice_requirements_document_id FK
         text jurisprudence_requirement

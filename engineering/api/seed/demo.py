@@ -45,7 +45,6 @@ from licensing_api.repo.status import LicenseComputedStatus, PrivilegeComputedSt
 from licensing_api.repo.user import User
 
 LIVE_STATES = ('KS', 'OK', 'MO', 'CO')
-NOT_YET_SQL_STATE = 'NE'
 # The four outcomes of the v_compact_eligibility view (ML §4.A.8).
 ELIGIBILITY_OUTCOMES = ('not_barred', 'barred', 'barred_until', 'bar_ended')
 # State staff who sign in through the Cognito mock (engineering/mocks/cognito/db/local_licensing.json):
@@ -518,22 +517,10 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
             demo.day_from_today(-365),
             True,
         )
-        state.accepts_sql_applications = True
+        state.can_be_sql = True
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
         await _seed_fee_and_contacts(demo, state)
-    # Live for privileges, but not yet a state of qualifying license.
-    not_yet = await demo.session.get_one(State, NOT_YET_SQL_STATE)
-    before = history.snapshot_entity(not_yet)
-    not_yet.is_member, not_yet.member_effective_on, not_yet.is_live = (
-        True,
-        demo.day_from_today(-30),
-        True,
-    )
-    not_yet.sql_applications_note = 'Background check not in place'
-    not_yet.updated_by = demo.ctx.user_id
-    await history.write_history(demo.session, demo.ctx, not_yet, before=before)
-    await _seed_fee_and_contacts(demo, not_yet)
     commission_fee = Fee(
         fee_type=FeeType.PARTICIPATION,
         amount_cents=5000,
@@ -548,7 +535,7 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
 
 
 async def _seed_fee_and_contacts(demo: _DemoBuilder, state: State) -> None:
-    """Give a live state the privilege fee, email lists, and administrator its pages and notifications need."""
+    """Add a live state's privilege fee, email lists, and administrator contact, which its settings pages and notifications read."""
     fee = Fee(
         state_code=state.code,
         fee_type=FeeType.PRIVILEGE,
