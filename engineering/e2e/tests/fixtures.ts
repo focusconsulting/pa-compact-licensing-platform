@@ -157,3 +157,46 @@ export async function signIn(page: Page, user: LocalUser) {
   await page.waitForTimeout(CODE_WINDOW_MS - (Date.now() % CODE_WINDOW_MS) + NEXT_WINDOW_MARGIN_MS);
   expect(await attemptSignIn(page, user), `signed in as ${user.email} with the next code`).toBe(true);
 }
+
+/** Where the local Cognito keeps the email it would have sent (engineering/mocks/cognito/README.md). */
+const LOCAL_COGNITO_EMAIL_URL = `${process.env.LOCAL_COGNITO_URL ?? "http://localhost:9229"}/_aws/ses`;
+
+/** A new PA's email address, different on every run, so the account does not exist yet. */
+export function newPaEmail(): string {
+  return `new.pa.${Date.now()}.${Math.floor(Math.random() * 1e6)}@example.com`;
+}
+
+async function emailsTo(address: string): Promise<{ Body: { text_part: string } }[]> {
+  const response = await fetch(LOCAL_COGNITO_EMAIL_URL);
+  const { messages } = (await response.json()) as {
+    messages: { Destination: { ToAddresses: string[] }; Body: { text_part: string } }[];
+  };
+  return messages.filter((message) => message.Destination.ToAddresses.includes(address));
+}
+
+export async function emailCount(address: string): Promise<number> {
+  return (await emailsTo(address)).length;
+}
+
+/**
+ * The 6-digit code in the newest email the local Cognito sent to an address,
+ * once there are more than `sentBefore` of them.
+ */
+export async function latestEmailedCode(address: string, sentBefore = 0): Promise<string> {
+  let emails = await emailsTo(address);
+  for (let attempt = 0; emails.length <= sentBefore && attempt < 20; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 250);
+    });
+    emails = await emailsTo(address);
+  }
+  const code = emails.at(-1)?.Body.text_part.match(/\b\d{6}\b/)?.[0];
+  expect(code, `an emailed code for ${address}`).toBeTruthy();
+  return code as string;
+}
+
+/** The current authenticator code for the key shown on the sign-in code setup page. */
+export async function authenticatorCodeOnSetupPage(page: Page): Promise<string> {
+  const setupKey = (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
+  return authenticatorCodeForKey(setupKey);
+}
