@@ -163,7 +163,7 @@ const LOCAL_COGNITO_EMAIL_URL = `${process.env.LOCAL_COGNITO_URL ?? "http://loca
 
 /** A new PA's email address, different on every run, so the account does not exist yet. */
 export function newPaEmail(): string {
-  return `new.pa.${Date.now()}.${Math.floor(Math.random() * 1e6)}@example.com`;
+  return `new.pa.${crypto.randomUUID()}@example.com`;
 }
 
 async function emailsTo(address: string): Promise<{ Body: { text_part: string } }[]> {
