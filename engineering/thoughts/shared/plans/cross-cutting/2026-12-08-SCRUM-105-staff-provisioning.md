@@ -196,13 +196,21 @@ Branch `feature/SCRUM-105-staff-cli`, stacked on PR 2.
 ### Success criteria
 
 #### Automated verification
-- [ ] `cd engineering/api && just lint && just test-coverage` at 100%, including `staff_cli`
-- [ ] `pre-commit run --files engineering/docs/staff-accounts.md engineering/api/README.md README.md engineering/adrs/<new ADR>`
+- [x] `cd engineering/api && just lint && just test-coverage` at 100%, including `staff_cli`
+- [x] `pre-commit run --files engineering/docs/staff-accounts.md engineering/api/README.md README.md engineering/adrs/<new ADR>`
 
 #### Manual verification
 - [ ] Locally (`just up`): as `kansas.admin@demo.example`, `just staff create`, `permit`, `deactivate` for a Kansas user succeed; with `--state OK` they are refused
 - [ ] Against staging (`env=staging`): sign in with SRP and TOTP; create a staff user who receives the invitation, sets a password, and enrols TOTP; `just user reset-mfa` makes them enrol again at the next sign-in
 - [ ] Every command in the runbook and README works as written
+
+### Implementation notes (2026-12-09)
+
+- The tool uses a synchronous httpx client. Its tests pass `httpx.MockTransport`, which forwards each request to the API's `TestClient`, instead of `ASGITransport`: the routes' database session lives on the `TestClient`'s event loop.
+- Settings live in `staff_cli/settings.py`. `COGNITO_AUTH_FLOW` defaults to SRP, as the browser client's does.
+- `pyproject.toml` installs the `dev` and `cli` groups by default (`[tool.uv] default-groups`); the Dockerfile uses `--no-default-groups`, and `.dockerignore` leaves `staff_cli/` out of the image.
+- `just env=<env> staff ...` names a deployed environment (a `just` variable, since the recipes take any arguments). `cognito-env` also exports `COGNITO_AUTH_FLOW='USER_SRP_AUTH'`, `API_BASE_URL` from the `site_url` output (the CloudFront domain answers the API with `502`), and the site password where the environment has one.
+- The runbook's re-send step is `just staff resend-invite`; a second `create` is `409 USER_EXISTS`.
 
 ## Testing Strategy
 
