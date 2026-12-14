@@ -35,7 +35,7 @@ function columnsFor(
       cell: (state) => {
         if (state.is_live) return t("states.isLive");
         // A state goes live only once it can be a state of qualifying license.
-        if (!state.can_be_sql) return t("states.no");
+        if (!state.can_be_sql) return t("states.notLive");
         return (
           <ModalToggleButton
             modalRef={modalRef}
