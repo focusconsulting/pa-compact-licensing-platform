@@ -1,3 +1,4 @@
 # CodeQL results findings-gate.py accepts: rule ID, file, then the reason, tab-separated.
 # Each row has an entry in engineering/docs/security/false-positives.md.
 py/weak-sensitive-data-hashing	engineering/api/staff_cli/__main__.py	The site password is 32 random characters, so a fast hash of it cannot be reversed by guessing
+py/clear-text-storage-sensitive-data	engineering/mocks/cognito/create_local_pool.py	The keys belong to local users of the Cognito mock, and `just totp` and the end-to-end tests read them to compute sign-in codes
