@@ -645,7 +645,7 @@ export interface paths {
     };
     /**
      * List States
-     * @description Every US jurisdiction, by name, with its membership and whether it is live.
+     * @description Every US jurisdiction, by name, with its membership, whether it is live, and its practice requirements link.
      */
     get: operations["List_states_api_public_states_get"];
     put?: never;
@@ -1935,7 +1935,8 @@ export interface components {
      *       "code": "KS",
      *       "is_live": true,
      *       "is_member": true,
-     *       "name": "Kansas"
+     *       "name": "Kansas",
+     *       "practice_requirements_url": "https://ks.example/pa-practice"
      *     }
      */
     StateOut: {
@@ -1947,6 +1948,8 @@ export interface components {
       is_member: boolean;
       /** Name */
       name: string;
+      /** Practice Requirements Url */
+      practice_requirements_url: string | null;
     };
     /**
      * StateRef

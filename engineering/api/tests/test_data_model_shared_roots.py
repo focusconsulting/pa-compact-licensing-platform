@@ -176,14 +176,24 @@ async def test_no_jurisdiction_is_seeded_as_a_member(db_session):
 
 async def test_a_state_goes_live_only_once_it_is_a_member(db_session):
     # Kansas is not a member: no state is in a newly migrated database (the test above).
-    await assert_database_rejects(db_session, "UPDATE states SET is_live = TRUE WHERE code = 'KS'")
+    await assert_database_rejects(
+        db_session, "UPDATE states SET is_live = TRUE, can_be_sql = TRUE WHERE code = 'KS'"
+    )
 
     await db_session.execute(
-        text("UPDATE states SET is_member = TRUE, is_live = TRUE WHERE code = 'KS'")
+        text(
+            "UPDATE states SET is_member = TRUE, is_live = TRUE, can_be_sql = TRUE WHERE code = 'KS'"
+        )
     )
     kansas = await db_session.get_one(State, 'KS')
     await db_session.refresh(kansas)
-    assert (kansas.is_member, kansas.is_live) == (True, True)
+    assert (kansas.is_member, kansas.is_live, kansas.can_be_sql) == (True, True, True)
+
+
+async def test_making_a_member_live_that_cannot_be_a_sql_is_rejected(db_session):
+    await db_session.execute(text("UPDATE states SET is_member = TRUE WHERE code = 'KS'"))
+
+    await assert_database_rejects(db_session, "UPDATE states SET is_live = TRUE WHERE code = 'KS'")
 
 
 async def test_a_jurisprudence_requirement_rejects_an_unknown_value(db_session):

@@ -2446,7 +2446,8 @@
             "code": "KS",
             "is_live": true,
             "is_member": true,
-            "name": "Kansas"
+            "name": "Kansas",
+            "practice_requirements_url": "https://ks.example/pa-practice"
           }
         ],
         "properties": {
@@ -2465,13 +2466,25 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "practice_requirements_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Requirements Url"
           }
         },
         "required": [
           "code",
           "name",
           "is_member",
-          "is_live"
+          "is_live",
+          "practice_requirements_url"
         ],
         "title": "StateOut",
         "type": "object"
@@ -4536,7 +4549,7 @@
     },
     "/api/public/states": {
       "get": {
-        "description": "Every US jurisdiction, by name, with its membership and whether it is live.",
+        "description": "Every US jurisdiction, by name, with its membership, whether it is live, and its practice requirements link.",
         "operationId": "List_states_api_public_states_get",
         "responses": {
           "200": {

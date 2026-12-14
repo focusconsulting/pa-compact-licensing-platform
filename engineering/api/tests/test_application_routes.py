@@ -56,7 +56,9 @@ def pa(client, route_db_session):
     async def _make() -> tuple[str, Practitioner]:
         for code in ('KS', 'OK'):
             await route_db_session.execute(
-                update(State).where(col(State.code) == code).values(is_member=True, is_live=True)
+                update(State)
+                .where(col(State.code) == code)
+                .values(is_member=True, is_live=True, can_be_sql=True)
             )
         practitioner = await make_practitioner(route_db_session)
         user = await route_db_session.get(User, practitioner.user_id)
