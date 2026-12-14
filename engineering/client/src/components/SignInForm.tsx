@@ -33,6 +33,8 @@ const SIGN_IN_ERROR_KEYS: Record<string, LoginErrorKey> = {
   NotAuthorizedException: "error.incorrectEmailOrPassword",
   UserNotFoundException: "error.incorrectEmailOrPassword",
   PasswordResetRequiredException: "error.passwordResetRequired",
+  // A PA who created an account and never entered the code that confirms the email.
+  UserNotConfirmedException: "error.notConfirmed",
   LimitExceededException: "error.tooManyAttempts",
   TooManyRequestsException: "error.tooManyAttempts",
 };

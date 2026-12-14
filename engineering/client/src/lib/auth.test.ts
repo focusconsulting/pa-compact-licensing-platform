@@ -15,6 +15,9 @@ import {
   confirmPasswordReset,
   lastSignInEntry,
   cognitoErrorCode,
+  signUp,
+  confirmSignUp,
+  resendSignUpCode,
 } from "./auth";
 
 const mockGetCurrentUser = vi.hoisted(() => vi.fn());
@@ -24,11 +27,16 @@ const mockSetAuthenticationFlowType = vi.hoisted(() => vi.fn());
 const mockAssociateSoftwareToken = vi.hoisted(() => vi.fn());
 const mockForgotPassword = vi.hoisted(() => vi.fn());
 const mockConfirmPassword = vi.hoisted(() => vi.fn());
+const mockSignUp = vi.hoisted(() => vi.fn());
+const mockResendConfirmationCode = vi.hoisted(() => vi.fn());
+const mockConfirmRegistration = vi.hoisted(() => vi.fn());
 
 vi.mock("amazon-cognito-identity-js", () => ({
   CognitoUserPool: vi.fn(
     class {
       getCurrentUser = mockGetCurrentUser;
+
+      signUp = mockSignUp;
     },
   ),
   CognitoUser: vi.fn(
@@ -45,10 +53,19 @@ vi.mock("amazon-cognito-identity-js", () => ({
 
       confirmPassword = mockConfirmPassword;
 
+      resendConfirmationCode = mockResendConfirmationCode;
+
+      confirmRegistration = mockConfirmRegistration;
+
       signOut = vi.fn();
     },
   ),
   AuthenticationDetails: vi.fn(),
+  CognitoUserAttribute: vi.fn(
+    class {
+      constructor(readonly data: { Name: string; Value: string }) {}
+    },
+  ),
 }));
 
 beforeEach(() => {
@@ -345,6 +362,129 @@ describe("confirmPasswordReset", () => {
     ).catch((error: unknown) => error);
 
     expect(cognitoErrorCode(refusal)).toBe("ExpiredCodeException");
+  });
+});
+
+describe("signUp", () => {
+  /** Makes the pool's sign-up call answer with `error`, or succeed when it is undefined. */
+  function signUpAnswers(error?: Error) {
+    mockSignUp.mockImplementation(
+      (
+        _email: string,
+        _password: string,
+        _attributes: unknown,
+        _validation: unknown,
+        callback: (error?: Error) => void,
+      ) => callback(error),
+    );
+  }
+
+  it("creates the account with the email as its email attribute, and resolves that a code was sent", async () => {
+    signUpAnswers();
+
+    expect(await signUp("pat@example.com", "Passw0rd-long")).toBe("codeSent");
+    expect(mockSignUp).toHaveBeenCalledWith(
+      "pat@example.com",
+      "Passw0rd-long",
+      [{ data: { Name: "email", Value: "pat@example.com" } }],
+      [],
+      expect.any(Function),
+    );
+    expect(mockResendConfirmationCode).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sends the code again", undefined],
+    ["fails to send it again", new Error("LimitExceededException")],
+  ])(
+    "resolves that a code was sent, as for a new email, for an email that already has an account, when Cognito %s",
+    async (_, resendError) => {
+      signUpAnswers(cognitoError("UsernameExistsException"));
+      mockResendConfirmationCode.mockImplementation(
+        (callback: (error?: Error) => void) => callback(resendError),
+      );
+
+      expect(await signUp("pat@example.com", "Passw0rd-long")).toBe("codeSent");
+      expect(mockResendConfirmationCode).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("resolves closed where only an administrator may create accounts", async () => {
+    signUpAnswers(cognitoError("NotAuthorizedException"));
+
+    expect(await signUp("pat@example.com", "Passw0rd-long")).toBe("closed");
+  });
+
+  it("rejects a password Cognito's rules refuse", async () => {
+    signUpAnswers(cognitoError("InvalidPasswordException"));
+
+    await expect(signUp("pat@example.com", "short")).rejects.toThrow(
+      "InvalidPasswordException",
+    );
+  });
+});
+
+describe("confirmSignUp", () => {
+  function confirmationAnswers(error?: Error) {
+    mockConfirmRegistration.mockImplementation(
+      (_code: string, _force: boolean, callback: (error?: Error) => void) =>
+        callback(error),
+    );
+  }
+
+  it("sends the code and resolves once Cognito accepts it", async () => {
+    confirmationAnswers();
+
+    await confirmSignUp("pat@example.com", "123456");
+
+    expect(mockConfirmRegistration).toHaveBeenCalledWith(
+      "123456",
+      false,
+      expect.any(Function),
+    );
+  });
+
+  it.each(["ExpiredCodeException", "LimitExceededException"])(
+    "passes on %s",
+    async (code) => {
+      confirmationAnswers(cognitoError(code));
+
+      const refusal = await confirmSignUp("pat@example.com", "123456").catch(
+        (error: unknown) => error,
+      );
+
+      expect(cognitoErrorCode(refusal)).toBe(code);
+    },
+  );
+
+  it.each([
+    "CodeMismatchException",
+    "NotAuthorizedException",
+    "UserNotFoundException",
+  ])(
+    "reports %s as a wrong code, so an account already confirmed, or none, looks the same",
+    async (code) => {
+      confirmationAnswers(cognitoError(code));
+
+      const refusal = await confirmSignUp("pat@example.com", "123456").catch(
+        (error: unknown) => error,
+      );
+
+      expect(cognitoErrorCode(refusal)).toBe("CodeMismatchException");
+    },
+  );
+});
+
+describe("resendSignUpCode", () => {
+  it.each([
+    ["sends it", undefined],
+    ["refuses", new Error("LimitExceededException")],
+  ])("resolves when Cognito %s", async (_, error) => {
+    mockResendConfirmationCode.mockImplementation(
+      (callback: (error?: Error) => void) => callback(error),
+    );
+
+    await expect(resendSignUpCode("pat@example.com")).resolves.toBe(undefined);
   });
 });
 

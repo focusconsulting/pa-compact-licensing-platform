@@ -50,3 +50,10 @@ export const confirmPasswordReset: typeof auth.confirmPasswordReset = () =>
   Promise.resolve();
 
 export const cognitoErrorCode: typeof auth.cognitoErrorCode = () => undefined;
+
+export const signUp: typeof auth.signUp = () => Promise.resolve("codeSent");
+
+export const confirmSignUp: typeof auth.confirmSignUp = () => Promise.resolve();
+
+export const resendSignUpCode: typeof auth.resendSignUpCode = () =>
+  Promise.resolve();

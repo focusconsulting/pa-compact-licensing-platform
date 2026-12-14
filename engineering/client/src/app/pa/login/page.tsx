@@ -16,6 +16,10 @@ export default function PaLoginPage() {
         <p className="margin-top-3">
           <Link href="/forgot-password?entry=pa">{t("forgotPassword")}</Link>
         </p>
+        <p>
+          {t("signIn.noAccount")}{" "}
+          <Link href="/pa/create-account">{t("signIn.createAccount")}</Link>
+        </p>
       </SignInForm>
     </Suspense>
   );

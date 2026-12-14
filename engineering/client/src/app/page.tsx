@@ -38,7 +38,7 @@ export default function Home() {
   const cardHref = (card: HomeCard) => {
     if (card === "lookup") return "/verify";
     if (card === ownCard) return "/dashboard";
-    return card === "pa" ? SIGN_IN_PATHS.pa : SIGN_IN_PATHS.staff;
+    return card === "pa" ? "/pa/create-account" : SIGN_IN_PATHS.staff;
   };
 
   return (

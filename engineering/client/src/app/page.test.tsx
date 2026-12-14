@@ -38,7 +38,7 @@ describe("the home page", () => {
       screen.getByRole("heading", { level: 1, name: "PA Compact" }),
     ).toBeInTheDocument();
     expect(cardHeadingsAndLinks()).toEqual([
-      ["PAs", "Sign in as a PA", "/pa/login"],
+      ["PAs", "Sign in or create an account", "/pa/create-account"],
       ["State and Commission staff", "Sign in as staff", "/login"],
       ["Look up a Compact Privilege", "Look up a PA", "/verify"],
     ]);
@@ -65,7 +65,7 @@ describe("the home page", () => {
       renderHome(permissions);
 
       expect(cardHeadingsAndLinks().map(([, , href]) => href)).toEqual([
-        "/pa/login",
+        "/pa/create-account",
         "/dashboard",
         "/verify",
       ]);
@@ -76,7 +76,7 @@ describe("the home page", () => {
     renderHome([]);
 
     expect(cardHeadingsAndLinks().map(([, action]) => action)).toEqual([
-      "Sign in as a PA",
+      "Sign in or create an account",
       "Sign in as staff",
       "Look up a PA",
     ]);

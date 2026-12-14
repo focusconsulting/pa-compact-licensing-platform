@@ -16,7 +16,10 @@
     "codeExpired": "That code has expired. Request a new one.",
     "codeNotAccepted": "The code was not accepted. Try again.",
     "sendCodeFailed": "We could not send a code. Try again.",
-    "timedOut": "Your sign-in timed out. Sign in again."
+    "timedOut": "Your sign-in timed out. Sign in again.",
+    "notConfirmed": "Your email address isn't confirmed yet. Create an account with it again to get a new code.",
+    "emailInvalid": "Enter an email address like name@example.com.",
+    "signUpFailed": "We could not create your account. Try again."
   },
   "passwordHint": "At least 12 characters, with an uppercase letter, a lowercase letter, and a number.",
   "startOver": "Start over",
@@ -27,7 +30,9 @@
     "email": "Email address",
     "password": "Password",
     "submit": "Sign in",
-    "submitting": "Signing in…"
+    "submitting": "Signing in…",
+    "noAccount": "Don't have an account?",
+    "createAccount": "Create an account"
   },
   "passwordChanged": {
     "heading": "Password changed",
@@ -76,5 +81,32 @@
     "whatNextHeading": "What happens next",
     "whatNext": "Once your sign-in code is reset, sign in with your email address and password. You'll then set up a sign-in code again, with the app on your new device.",
     "backToSignIn": "Back to sign in"
+  },
+  "createAccountPageTitle": "Create an account",
+  "createAccount": {
+    "heading": "Create an account",
+    "intro": "With an account, you can apply to join the PA Compact and then apply for Compact Privileges in other states.",
+    "submit": "Continue",
+    "haveAccount": "Already have an account?",
+    "signIn": "Sign in",
+    "closed": "Creating an account is not open yet.",
+    "check": {
+      "heading": "Is this email address right?",
+      "text": "We'll send a code to this address to confirm it's yours.",
+      "change": "Change",
+      "submit": "Create account",
+      "submitting": "Creating…"
+    },
+    "confirm": {
+      "heading": "Confirm your email address",
+      "text": "Enter the code we emailed to {{email}}. It works for 24 hours.",
+      "alreadyHaveAccount": "If you already have an account, ",
+      "signInInstead": "sign in instead",
+      "code": "Code",
+      "submit": "Confirm",
+      "submitting": "Confirming…",
+      "resend": "Send a new code",
+      "resent": "We've sent a new code to {{email}}."
+    }
   }
 }

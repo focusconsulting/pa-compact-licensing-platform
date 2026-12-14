@@ -548,6 +548,7 @@ describe("signInErrorKey", () => {
     ["NotAuthorizedException", "error.incorrectEmailOrPassword"],
     ["UserNotFoundException", "error.incorrectEmailOrPassword"],
     ["PasswordResetRequiredException", "error.passwordResetRequired"],
+    ["UserNotConfirmedException", "error.notConfirmed"],
     ["LimitExceededException", "error.tooManyAttempts"],
     ["TooManyRequestsException", "error.tooManyAttempts"],
     ["InternalErrorException", "error.signInFailed"],
