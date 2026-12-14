@@ -330,10 +330,11 @@ async def test_two_dispatchers_running_together_handle_each_event_once(committed
 
 
 async def test_a_thousand_events_are_handled_in_under_a_minute(committed_sessions):
-    """A speed check: 1,000 waiting events handled within a minute is the rate the dispatcher was built to meet.
+    """A floor on speed, not a target: 1,000 waiting events is far more than the pilot needs.
 
-    It is a test so that a change that slows the dispatcher badly fails before it is deployed.
-    An alarm would report the same slowdown only once events were already late.
+    The test fails when a change makes the dispatcher much slower, such as handling one event on
+    each poll, which no behaviour test would catch. An alarm would report the same slowdown
+    only once events were already late.
     """
 
     async def do_nothing(session: AsyncSession, ctx: ChangeContext, event: DomainEvent) -> None:
