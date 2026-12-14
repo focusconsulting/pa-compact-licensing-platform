@@ -8,6 +8,7 @@ standing in a state's own routes.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Annotated, Any
 
@@ -30,8 +31,8 @@ from licensing_api.repo.state_settings import (
     Requirements,
     SettingsError,
     StateSettings,
+    list_member_contacts,
     make_live,
-    member_contacts,
     read_state_settings,
     save_state_settings,
     set_compact_fee,
@@ -230,9 +231,9 @@ async def get_state_settings(
     _caller: Annotated[User, require(Permission.ADMIN, state_param='state_code')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
-    """A state's own settings, for its administrator."""
-    state = await _state(session, state_code, member=True)
-    return Data(data=await _settings_out(session, state))
+    """Return a state's settings to its administrator."""
+    state = await _get_state_or_404(session, state_code, member=True)
+    return Data(data=await _state_settings_response(session, state))
 
 
 @states.put(
@@ -240,7 +241,7 @@ async def get_state_settings(
     name='Save state settings',
     description=(
         'Replaces the settings with the form given. A new fee takes effect today; earlier fees '
-        'are kept. A practice requirements link replaces any practice requirements document.'
+        'are kept. A form that matches the stored settings changes nothing.'
     ),
 )
 async def save_my_state_settings(
@@ -251,12 +252,14 @@ async def save_my_state_settings(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
     """A state's administrator saves their own state's settings."""
-    state = await _state(session, state_code, member=True, for_update=True)
-    await save_state_settings(
-        session, ctx, state, _settings(body), today=await get_compact_today(session)
-    )
-    await session.commit()
-    return Data(data=await _settings_out(session, state))
+    state = await _get_state_or_404(session, state_code, member=True, for_update=True)
+    today = await get_compact_today(session)
+    requested = _state_settings_from_request(body)
+    stored = await read_state_settings(session, state, today=today)
+    if not _is_unchanged(requested, stored):
+        await save_state_settings(session, ctx, state, requested, today=today)
+        await session.commit()
+    return Data(data=await _state_settings_response(session, state))
 
 
 @states.get(
@@ -267,9 +270,9 @@ async def list_member_contacts_for_state(
     _caller: Annotated[User, require(Permission.READ_GENERAL, state_param='state_code')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[MemberContactOut]]:
-    """The directory, for staff in a member state; a state that is not a member is not shown it."""
-    await _state(session, state_code, member=True)
-    return Data(data=await _directory(session))
+    """Return every member state's contact to staff in a member state; staff in a state that is not a member get 404."""
+    await _get_state_or_404(session, state_code, member=True)
+    return Data(data=await _member_contacts_response(session))
 
 
 @commission.get(
@@ -316,8 +319,8 @@ async def get_any_state_settings(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
     """Any state's settings, for the Commission."""
-    state = await _state(session, state_code)
-    return Data(data=await _settings_out(session, state))
+    state = await _get_state_or_404(session, state_code)
+    return Data(data=await _state_settings_response(session, state))
 
 
 @commission.put(
@@ -337,27 +340,28 @@ async def save_any_state_settings(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
     """The Commission saves any state's settings and membership."""
-    state = await _state(session, state_code, for_update=True)
+    state = await _get_state_or_404(session, state_code, for_update=True)
+    today = await get_compact_today(session)
+    requested = _state_settings_from_request(body)
+    # The note says why a state cannot be a state of qualifying license yet, so one that can keeps none.
     membership = Membership(
         member_effective_on=body.member_effective_on,
         can_be_sql=body.can_be_sql,
-        can_be_sql_note=body.can_be_sql_note or None,
+        can_be_sql_note=None if body.can_be_sql else body.can_be_sql_note or None,
     )
+    stored = await read_state_settings(session, state, today=today)
+    if _is_unchanged(requested, stored) and membership == _stored_membership(state):
+        return Data(data=await _state_settings_response(session, state))
     try:
         await save_state_settings(
-            session,
-            ctx,
-            state,
-            _settings(body),
-            today=await get_compact_today(session),
-            membership=membership,
+            session, ctx, state, requested, today=today, membership=membership
         )
     except SettingsError as error:
         # Nothing from a refused save may be committed later in this session.
         await session.rollback()
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
-    return Data(data=await _settings_out(session, state))
+    return Data(data=await _state_settings_response(session, state))
 
 
 @commission.post(
@@ -377,14 +381,14 @@ async def make_state_live(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
     """The Commission makes a member state live."""
-    state = await _state(session, state_code, for_update=True)
+    state = await _get_state_or_404(session, state_code, for_update=True)
     try:
         await make_live(session, ctx, state, today=await get_compact_today(session))
     except SettingsError as error:
         await session.rollback()
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
-    return Data(data=await _settings_out(session, state))
+    return Data(data=await _state_settings_response(session, state))
 
 
 @commission.get(
@@ -396,14 +400,14 @@ async def list_member_contacts_for_commission(
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[MemberContactOut]]:
-    """The directory, for Commission staff."""
-    return Data(data=await _directory(session))
+    """Return every member state's contact to Commission staff."""
+    return Data(data=await _member_contacts_response(session))
 
 
-async def _state(
+async def _get_state_or_404(
     session: AsyncSession, state_code: str, *, member: bool = False, for_update: bool = False
 ) -> State:
-    """The state, or 404. ``member`` also hides a state that is not a member: its staff have nothing to configure."""
+    """Return the state, or raise 404. ``member`` also refuses a state that is not a member: its staff have nothing to configure."""
     state = await session.get(State, state_code.upper(), with_for_update=for_update)
     if state is None or (member and not state.is_member):
         kind = 'member state' if member else 'state'
@@ -411,7 +415,7 @@ async def _state(
     return state
 
 
-def _settings(body: StateSettingsIn) -> StateSettings:
+def _state_settings_from_request(body: StateSettingsIn) -> StateSettings:
     administrator = body.administrator
     return StateSettings(
         privilege_fee_cents=body.privilege_fee_cents,
@@ -435,7 +439,36 @@ def _settings(body: StateSettingsIn) -> StateSettings:
     )
 
 
-async def _settings_out(session: AsyncSession, state: State) -> StateSettingsOut:
+def _is_unchanged(requested: StateSettings, stored: StateSettings) -> bool:
+    """Whether saving ``requested`` would leave the ``stored`` settings as they are.
+
+    An empty fee leaves the fee as it is, and the order of an email list and any address given
+    twice do not matter, since each address is stored once.
+    """
+    fee = requested.privilege_fee_cents
+    return _with_sorted_email_lists(
+        replace(requested, privilege_fee_cents=stored.privilege_fee_cents if fee is None else fee)
+    ) == _with_sorted_email_lists(stored)
+
+
+def _stored_membership(state: State) -> Membership:
+    """Return the membership stored on ``state``, to compare with the one the Commission sends."""
+    return Membership(
+        member_effective_on=state.member_effective_on,
+        can_be_sql=state.can_be_sql,
+        can_be_sql_note=state.can_be_sql_note,
+    )
+
+
+def _with_sorted_email_lists(settings: StateSettings) -> StateSettings:
+    """Return ``settings`` with each email list sorted and without repeats, for comparing."""
+    lists = {
+        purpose: tuple(sorted(set(emails))) for purpose, emails in settings.email_lists.items()
+    }
+    return replace(settings, email_lists=lists)
+
+
+async def _state_settings_response(session: AsyncSession, state: State) -> StateSettingsOut:
     settings = await read_state_settings(session, state, today=await get_compact_today(session))
     requirements = settings.requirements
     administrator = settings.administrator
@@ -463,12 +496,12 @@ async def _compact_settings(session: AsyncSession) -> CompactSettingsOut:
     )
 
 
-async def _directory(session: AsyncSession) -> list[MemberContactOut]:
+async def _member_contacts_response(session: AsyncSession) -> list[MemberContactOut]:
     return [
         MemberContactOut(
             state_code=member.state_code,
             state_name=member.state_name,
             contact=AdministratorOut.model_validate(member.contact) if member.contact else None,
         )
-        for member in await member_contacts(session)
+        for member in await list_member_contacts(session)
     ]
