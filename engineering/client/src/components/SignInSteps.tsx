@@ -39,6 +39,13 @@ export function codeErrorKey(error: unknown): LoginErrorKey {
   );
 }
 
+/** The message for a code from an authenticator app that Cognito refused. Cognito calls a code already used "expired", and the app shows a new one every 30 seconds. */
+export function appCodeErrorKey(error: unknown): LoginErrorKey {
+  return cognitoErrorCode(error) === "ExpiredCodeException"
+    ? "error.appCodeExpired"
+    : codeErrorKey(error);
+}
+
 /** The message for a new password Cognito refused. */
 export function passwordErrorKey(error: unknown): LoginErrorKey {
   return cognitoErrorCode(error) === "InvalidPasswordException"
@@ -177,7 +184,7 @@ export default function SignInSteps({
         await answerTotp(challenge.user, code);
       }
       onSignedIn();
-    }, codeErrorKey);
+    }, appCodeErrorKey);
   };
   return (
     <>

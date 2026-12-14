@@ -136,7 +136,8 @@ async function attemptSignIn(page: Page, user: LocalUser) {
     .then(() => true)
     .catch(() => false);
   const refused = page
-    .getByText("That code is incorrect.")
+    // A code is refused as incorrect, or as expired when another test has just used it.
+    .locator("#totp-code-error")
     .waitFor()
     .then(() => false)
     .catch(() => false);
