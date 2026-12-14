@@ -13,7 +13,7 @@ def test_live_returns_200_with_status_ok(client):
     assert response.json() == {'status': 'ok'}
 
 
-def test_ready_reports_a_database_that_answers_as_reachable(client):
+def test_ready_returns_200_and_reports_a_database_that_answers_as_reachable(client):
     response = client.get('/api/health/ready')
 
     assert response.status_code == 200
@@ -38,10 +38,10 @@ def unreachable_database(client):
     del app.dependency_overrides[get_db_engine]
 
 
-def test_ready_returns_200_and_reports_an_unreachable_database_as_not_reachable(
+def test_ready_returns_503_and_reports_an_unreachable_database_as_not_reachable(
     client, unreachable_database
 ):
     response = client.get('/api/health/ready')
 
-    assert response.status_code == 200
+    assert response.status_code == 503
     assert response.json() == {'db': False}
