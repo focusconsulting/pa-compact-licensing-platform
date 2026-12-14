@@ -2,7 +2,7 @@ import type { MemberContact, StateSettings } from "src/lib/settings";
 
 type StateStatus = StateSettings["status"];
 
-/** A state's standing; Kansas, a live member that accepts applications to join, unless overridden. */
+/** A state's standing; Kansas, a live member, unless overridden. */
 export function standing(overrides: Partial<StateStatus> = {}): StateStatus {
   return {
     code: "KS",
@@ -10,8 +10,8 @@ export function standing(overrides: Partial<StateStatus> = {}): StateStatus {
     is_member: true,
     member_effective_on: "2026-01-01",
     is_live: true,
-    accepts_sql_applications: true,
-    sql_applications_note: null,
+    can_be_sql: true,
+    can_be_sql_note: null,
     ...overrides,
   };
 }

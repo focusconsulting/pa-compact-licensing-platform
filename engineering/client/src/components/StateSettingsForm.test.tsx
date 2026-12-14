@@ -53,16 +53,17 @@ describe("a state's settings, as its administrator sees them", () => {
 
   it.each([
     [
-      { is_live: false, accepts_sql_applications: false },
+      { is_live: false, can_be_sql: false },
       "Live: no. PAs can't choose Kansas yet.",
       "Can be a state of qualifying license: no.",
     ],
     [
       {
-        accepts_sql_applications: false,
-        sql_applications_note: "background check not in place",
+        is_live: false,
+        can_be_sql: false,
+        can_be_sql_note: "background check not in place",
       },
-      "Live: yes. PAs can choose Kansas.",
+      "Live: no. PAs can't choose Kansas yet.",
       "Can be a state of qualifying license: not yet, background check not in place.",
     ],
   ])("says what PAs can do in the state", (status, live, sql) => {
