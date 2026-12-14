@@ -20,7 +20,7 @@ The Commission and each state's administrator configure the compact: the Commiss
 
 1. **Stacked PRs.** #287 → A1 → A2 → A3 → B. PR A came to about 970 lines of production code, so it is split in three (agreed 2026-12-07): **A1** the schema, `fee_cents_in_force`, the public state list, and the seed; **A2** a state's settings and the contacts directory; **A3** the Commission's settings, fee, membership, and going live. **B** is the client and E2E, split again (Commission pages, then state pages and the directory) if it passes 600 lines.
 2. **The Commission enters membership.** No membership data in a migration. The Commission sets a state's member-since date on its edit page, which makes it a member.
-3. **Practice requirements: the URL now.** The document column is added (the contract's shape) but nothing writes it. The upload and a public download of a clean document are a follow-up ticket.
+3. **Practice requirements: the URL now.** The document column is added (the contract's shape) but nothing writes it. The upload and a public download of a clean document are SCRUM-231, which also clears the document when a link is saved.
 4. **"Can be a state of qualifying license" is built, and a state goes live only once it is one (changed 2026-12-14).** `states.can_be_sql` and `can_be_sql_note`, set by the Commission. The Commission's copy review of ST1 corrected the frames: a live state must both serve as a state of qualifying license and issue privileges (Moe on SCRUM-115). So `chk_states_live_requires_sql` holds `is_live` to `can_be_sql`, the note says why a state is not live yet, the make-live button shows only when the column says yes, and a live state cannot have `can_be_sql` cleared. Being live is enough for the application gate.
 5. **The Commission's edit page is ST2 with the status box editable**: member since, and can be a state of qualifying license with its note. Moe is asked to draw it; the build uses the frames' words meanwhile.
 6. **Follow the frames over the contract.** One administrator contact (name, email, phone) per state; three email lists; no report lists, no contact role, no Commission contact rows.
@@ -72,7 +72,7 @@ A Commission admin signs in, opens Settings (ST1), saves the Commission's fee, a
 
 ## What We're NOT Doing
 
-- Uploading a practice-requirements document, and serving it publicly (follow-up ticket).
+- Uploading a practice-requirements document, and serving it publicly (SCRUM-231).
 - Report recipients and Commission recipients in the database (the reports ticket; `COMMISSION_OPS_EMAIL` stays).
 - Showing fees to PAs or on public pages: epic 8's checkout reads `fee_cents_in_force`.
 - The per-state attestation text for an `attestation` requirement: epic 8 adds it with the privilege request.
