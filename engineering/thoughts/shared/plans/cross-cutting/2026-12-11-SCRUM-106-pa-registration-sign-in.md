@@ -30,7 +30,7 @@ The branch `feature/SCRUM-106-pa-registration-sign-in` starts from `feature/SCRU
 7. **`just user reset-mfa` covers PAs.** SCRUM-105 deferred it to this ticket. The Commission's reset route accepts a `licensee`, and the Worker removes the authenticator in the PA pool.
 8. **Self-signup is the per-environment tfvar `pa_self_signup_enabled`**, with no default, as every environment choice in the module is. Off, the PA pool is admin-create-only and Cognito refuses `SignUp`; the client shows "Creating an account is not open yet." There are no `prod` files yet; when they are added, the value is `false` outside the live operations test window.
 9. **The end-to-end test covers the whole journey, TOTP enrolment included.** Floci asks a new PA to set up an authenticator (ADR-0028). Playwright reads the emailed code from Floci's email emulation (`GET /_aws/ses`) and answers enrolment with SCRUM-243's `authenticatorCodeForKey`. Only the `amr` claim, which Floci does not issue, is left to staging (`just up staging`).
-10. **The local PA pool is a second pool in Floci, created by SCRUM-243's startup script.** Floci's `ConfirmSignUp` sets `email_verified`, as Cognito does, and `ResendConfirmationCode`, `ForgotPassword`, `ConfirmForgotPassword`, `RevokeToken`, the password policy, and 10-minute tokens all behave as Cognito does (checked 2026-12-14). Codes are random and read from `GET /_aws/ses`, in the wording of the pool's verification message. Floci does not refuse `SignUp` on an admin-create-only pool, so the "not open yet" path is covered by unit tests and checked on a deployed pool.
+10. **The local PA pool is a second pool in Floci, created by SCRUM-243's startup script.** Its ID is `local_pa`, with one underscore: the browser's SRP sign-in fails against Floci for an ID with two. Floci's `ConfirmSignUp` sets `email_verified`, as Cognito does, and `ResendConfirmationCode`, `ForgotPassword`, `ConfirmForgotPassword`, `RevokeToken`, the password policy, and 10-minute tokens all behave as Cognito does (checked 2026-12-14). Codes are random and read from `GET /_aws/ses`, in the wording of the pool's verification message. Floci does not refuse `SignUp` on an admin-create-only pool, so the "not open yet" path is covered by unit tests and checked on a deployed pool.
 
 ## Constitution Check
 
@@ -182,8 +182,8 @@ The API and client ignore the new settings until PRs 2 and 3, so this PR changes
 ### Success Criteria
 
 #### Automated Verification
-- [ ] `cd engineering/infrastructure && just check`
-- [ ] Checkov passes in CI (`.github/workflows/iac.yml`)
+- [x] `cd engineering/infrastructure && just check`
+- [x] Checkov passes in CI (`.github/workflows/iac.yml`)
 
 #### Manual Verification
 - [ ] `just plan app staging` creates the PA pool, its client, the WAF association, and the IAM statement, updates the staff client and the secret in place, and replaces nothing
@@ -284,10 +284,10 @@ Neither the email nor the name is copied onto `practitioners`: the sign-in email
 ### Success Criteria
 
 #### Automated Verification
-- [ ] `cd engineering/api && just infra` starts Floci healthy with both pools; `just totp ari.asked-again@demo.example` prints a code
-- [ ] `cd engineering/api && just lint`
-- [ ] `cd engineering/api && just test-coverage` at 100%
-- [ ] `tests/test_event_catalogue.py` passes
+- [x] `cd engineering/api && just infra` starts Floci healthy with both pools; `just totp ari.asked-again@demo.example` prints a code
+- [x] `cd engineering/api && just lint`
+- [x] `cd engineering/api && just test-coverage` at 100%
+- [x] `tests/test_event_catalogue.py` passes
 
 #### Manual Verification
 - [ ] With `just up`, a demo PA signs in through the existing login page after `.env` points the client at the PA pool, and their dashboard loads
@@ -339,9 +339,9 @@ The login page's steps (new password, TOTP enrolment, TOTP code) become a `SignI
 ### Success Criteria
 
 #### Automated Verification
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
-- [ ] `pnpm build` and `scripts/check-deployed-build.sh` (built with an empty `NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD`)
-- [ ] Existing Playwright spec passes with demo PAs signing in at `/pa/login` (`engineering/e2e/tests/fixtures.ts`: `signIn` and `attemptSignIn` take the entry; the TOTP answer and retry are unchanged)
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
+- [x] `pnpm build` and `scripts/check-deployed-build.sh` (built with an empty `NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD`)
+- [x] Existing Playwright spec passes with demo PAs signing in at `/pa/login` (`engineering/e2e/tests/fixtures.ts`: `signIn` and `attemptSignIn` take the entry; the TOTP answer and retry are unchanged)
 
 #### Manual Verification
 - [ ] Locally: a demo PA signs in at `/pa/login`; the same PA's credentials fail at `/login`; a staff user's fail at `/pa/login`
@@ -391,8 +391,8 @@ With the flag off, step 2 shows "Creating an account is not open yet." and no fo
 ### Success Criteria
 
 #### Automated Verification
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
-- [ ] `pnpm build` and `scripts/check-deployed-build.sh`
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
+- [x] `pnpm build` and `scripts/check-deployed-build.sh`
 
 #### Manual Verification
 - [ ] Locally: create an account with a new email and the code from `/_aws/ses`, enrol with an authenticator app (or `totp.py --key` with the setup key); the dashboard loads; maildev has the welcome email
@@ -445,7 +445,7 @@ Everyone signed in is signed out after 10 minutes without input, with a 30-secon
 ### Success Criteria
 
 #### Automated Verification
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
 
 #### Manual Verification
 - [ ] Locally, then on staging: leave a signed-in page for 10 minutes; the warning appears at 9:30, sign-out at 10:00; a request replayed with the last ID token gets `401`
