@@ -196,4 +196,4 @@ await nccpa.aclose()
 - **What could go wrong.** NCCPA's real answers differ from its document
   (questions 4, 5, 8), and lookups fail until the model follows. A status for
   the wrong person is avoided because the PA ID addresses the PA directly;
-  comparing NCCPA's name with the applicant's is the caller's job (SCRUM-155).
+  comparing NCCPA's name with the applicant's is the caller's job.

@@ -17,7 +17,11 @@ router = APIRouter(prefix='/audit')
 
 
 class AuditEntryOut(BaseModel):
-    """One staff read of private data or security event. ``before`` and ``after`` never hold an SSN."""
+    """One staff read of private data or security event.
+
+    ``before`` and ``after`` are set only for a security event that changes a row with no
+    history of its own, such as a change to a user's permissions.
+    """
 
     model_config = ConfigDict(
         from_attributes=True,
