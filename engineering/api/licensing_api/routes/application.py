@@ -78,8 +78,9 @@ class AcceptedAttestation(BaseModel):
 class ApplicationOut(BaseModel):
     """A participation application as its PA sees it.
 
-    ``request_note`` is the SQL's latest request for information, and ``response_note`` the PA's reply.
-    While the application waits on information, ``requested_at`` says when the SQL asked,
+    ``request_note`` is the latest request for information from the state of qualifying license,
+    and ``response_note`` the PA's reply.
+    While the application waits on information, ``requested_at`` says when that state asked,
     ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
     holds only what the PA accepted since the request reached them.
     """
@@ -261,7 +262,7 @@ async def get_my_application(
     description=(
         "Saves a wizard step's answers while the application is a draft or waiting on information. "
         '`409 INVALID_TRANSITION` otherwise, when changing the state after submitting, or when replying '
-        'to a request the SQL has not made.'
+        'to a request the state of qualifying license has not made.'
     ),
 )
 async def save_my_application(
@@ -284,7 +285,10 @@ async def save_my_application(
             raise AppError(
                 409,
                 ErrorCode.InvalidTransition,
-                ['The state cannot change once the SQL has the application'],
+                [
+                    'The state cannot change once the state of qualifying license has the '
+                    'application'
+                ],
             )
         await _require_state_is_active(session, changes['sql_state_code'])
     if 'response_note' in changes:
@@ -411,8 +415,8 @@ async def submit_my_application(
     '/{application_id}/withdraw',
     name='Withdraw my application',
     description=(
-        'Withdraws an application the SQL has received and not decided (Rule 3 §3.7). A draft is never '
-        'withdrawn: `409 INVALID_TRANSITION`.'
+        'Withdraws an application the state of qualifying license has received and not decided '
+        '(Rule 3 §3.7). A draft is never withdrawn: `409 INVALID_TRANSITION`.'
     ),
 )
 async def withdraw_my_application(

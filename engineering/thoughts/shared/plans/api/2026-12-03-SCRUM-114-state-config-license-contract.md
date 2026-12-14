@@ -37,7 +37,7 @@ Defaults taken without a separate decision:
 - **Holding a change is ingestion's decision.** Epic 13 checks for an active privilege before it calls the service. The service itself never holds a change.
 - **Practice requirements are a URL or one document, never both.** `states` gains `practice_requirements_document_id`, with a CHECK that at most one is set.
 - **A state's attestation for a proof has the code `<requirement>_<state>`, such as `jurisprudence_ks`.** The attestations primary key is `(code, version)`, so each state needs its own code.
-- **One PA licensing board per state (agreed 2026-12-07).** The model legislation allows several (ML §2.L), and Question Tracker Q44 asks how to support them. Q44 is open and may be post-MVP, so licenses stay keyed by state and nothing here names a board. SCRUM-230 picks it up if Q44 lands in scope.
+- **One PA licensing board per state (agreed 2026-12-07).** The model legislation allows several (ML §2.L), demo participants said some states have two, and Question Tracker Q44 asks how to support them. Q44 is open and may be post-MVP, so licenses stay keyed by state and nothing here names a board. SCRUM-230 picks it up if Q44 lands in scope.
 
 ## Constitution Check
 
