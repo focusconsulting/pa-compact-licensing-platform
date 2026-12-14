@@ -1,6 +1,7 @@
 import type { components } from "src/api/schema";
 import type { CurrentUser } from "src/contexts/CurrentUserContext";
-import { ApiError, api, responseDataOrThrow } from "src/lib/api";
+import { api, responseDataOrThrow } from "src/lib/api";
+import { ApiError } from "src/lib/apiError";
 import { portalFor } from "src/lib/navigation";
 
 export type MemberContact = components["schemas"]["MemberContactOut"];
