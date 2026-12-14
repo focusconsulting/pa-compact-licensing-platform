@@ -6,7 +6,7 @@ SCRUM-106 lets a PA create their own account, confirm their email, set up an aut
 
 The work ships as six stacked pull requests: infrastructure, API, PA sign-in, account creation, idle sign-out, and end-to-end tests. Each merges on its own and leaves sign-in working.
 
-The branch `feature/SCRUM-106-pa-registration-sign-in` starts from `feature/SCRUM-105-staff-cli` (PR 2 extends SCRUM-105's reset route and Worker handlers). It rebases onto `main` when SCRUM-105 merges.
+The branch `feature/SCRUM-106-pa-registration-sign-in` starts from `feature/SCRUM-243-floci-local-cognito`, which replaces cognito-local with Floci as the local Cognito; PR 2 extends Floci's startup script and the end-to-end tests build on its TOTP fixtures. SCRUM-105's reset route and Worker handlers, which PR 2 also extends, are on `main`. The branch rebases onto `main` when SCRUM-243 merges.
 
 ## Related
 
@@ -16,36 +16,36 @@ The branch `feature/SCRUM-106-pa-registration-sign-in` starts from `feature/SCRU
 - **Reference**: [CompactConnect crosswalk](../../../../../product/context/reference/compactconnect-crosswalk.md) §3.1 (landing, register, login, session) and §8
 - **Decisions**: D4 (a second pool for PAs, TOTP for all); §5.1 defers self-service authenticator recovery
 - Jira: SCRUM-106 (epic SCRUM-169, relates SCRUM-92); blocked by SCRUM-104, SCRUM-87 (done); blocks SCRUM-107
-- ADRs: [0009](../../../../adrs/0009-route-authorization-and-change-context.md) (amended), [0010](../../../../adrs/0010-local-sign-in-uses-password-auth.md), [0018](../../../../adrs/0018-pyjwt-for-cognito-token-verification.md), [0020](../../../../adrs/0020-development-only-sign-in-list.md), [0024](../../../../adrs/0024-qrcode-react-for-totp-enrolment.md), [0025](../../../../adrs/0025-local-totp-against-the-staging-pool.md), [0026](../../../../adrs/0026-totp-required-at-every-sign-in.md); new ADR-0028 (PR 2) and ADR-0029 (PR 5)
+- ADRs: [0009](../../../../adrs/0009-route-authorization-and-change-context.md) (amended), [0010](../../../../adrs/0010-local-sign-in-uses-password-auth.md) (superseded by 0028), [0018](../../../../adrs/0018-pyjwt-for-cognito-token-verification.md), [0020](../../../../adrs/0020-development-only-sign-in-list.md), [0024](../../../../adrs/0024-qrcode-react-for-totp-enrolment.md), [0025](../../../../adrs/0025-local-totp-against-the-staging-pool.md), [0026](../../../../adrs/0026-totp-required-at-every-sign-in.md), [0027](../../../../adrs/0027-pycognito-for-command-line-sign-in.md), [0028](../../../../adrs/0028-floci-as-the-local-cognito.md) (on the SCRUM-243 branch: Floci as the local Cognito; supersedes 0010, amends 0025 and 0026); new ADR-0029 (PR 2) and ADR-0030 (PR 5)
 - **Area**: cross-cutting (infrastructure, api, mocks, client, e2e, docs)
 
 ## Decisions (2026-12-11)
 
 1. **The browser calls Cognito's `SignUp` directly.** On `UsernameExistsException` the client asks Cognito to resend the confirmation code, ignores the outcome, and shows the same "Confirm your email address" page as for a new account. The UI never says whether an email is registered. Someone calling Cognito's API directly can still find out, which is accepted: no password passes through the API, and no request calls Cognito.
-2. **Forgot-password and confirm-code are neutral at Cognito too.** Both pools' web clients set `prevent_user_existence_errors` to `ENABLED`, so `ForgotPassword`, `ConfirmForgotPassword`, `ConfirmSignUp`, and sign-in answer an unknown email the way they answer a wrong code or password.
+2. **Forgot-password and confirm-code are neutral at Cognito too.** Both pools' web clients set `prevent_user_existence_errors` to `ENABLED`, so `ForgotPassword`, `ConfirmForgotPassword`, `ConfirmSignUp`, and sign-in answer an unknown email the way they answer a wrong code or password. Floci ignores that setting and answers an unknown email with `UserNotFoundException` (checked 2026-12-14), so the client also treats `UserNotFoundException` from those calls as it treats success or a wrong code. Cognito never returns it with the setting on, so the client behaves the same against both.
 3. **Idle time is enforced by token lifetime.** Both web clients issue ID and access tokens valid for 10 minutes. The client refreshes the session only while the person is active. At 9 minutes 30 seconds idle it shows "Are you still there?". At 10 minutes it signs out and revokes the refresh token. A request after 10 idle minutes carries an expired token, and the API's existing expiry check refuses it with `401`. No session table, and no write per request.
 4. **Idle sign-out applies to everyone**, staff and PAs: one timer in the app shell (frame IS1 is "on any signed-in page").
 5. **The pool decides the role.** A token from the PA pool can only be a `licensee`; a token from the staff pool can never be one. A PA-pool token with no user creates one; a staff-pool token with no user stays `403 USER_NOT_FOUND`.
 6. **The first signed-in request creates the PA**, in `get_current_user`, the dependency ADR-0009 already uses to link a new staff account, so it does not depend on which route the client calls first. One transaction: the `users` row, the `practitioners` row, its history row, and `practitioner.registered`.
 7. **`just user reset-mfa` covers PAs.** SCRUM-105 deferred it to this ticket. The Commission's reset route accepts a `licensee`, and the Worker removes the authenticator in the PA pool.
 8. **Self-signup is the per-environment tfvar `pa_self_signup_enabled`**, with no default, as every environment choice in the module is. Off, the PA pool is admin-create-only and Cognito refuses `SignUp`; the client shows "Creating an account is not open yet." There are no `prod` files yet; when they are added, the value is `false` outside the live operations test window.
-9. **The end-to-end test stops short of TOTP enrolment.** The Cognito mock cannot enrol an authenticator (ADR-0025). Playwright covers register → confirm → sign in → empty dashboard; enrolling a new PA's authenticator is checked by hand against staging with `just up staging`.
-10. **The mock marks a confirmed email verified, as Cognito does.** cognito-local's `ConfirmSignUp` sets the user `CONFIRMED` but not `email_verified`, so the API would refuse every locally registered PA. The mock's image patches that one function at build time, and the build fails if the patch no longer applies.
+9. **The end-to-end test covers the whole journey, TOTP enrolment included.** Floci asks a new PA to set up an authenticator (ADR-0028). Playwright reads the emailed code from Floci's email emulation (`GET /_aws/ses`) and answers enrolment with SCRUM-243's `authenticatorCodeForKey`. Only the `amr` claim, which Floci does not issue, is left to staging (`just up staging`).
+10. **The local PA pool is a second pool in Floci, created by SCRUM-243's startup script.** Floci's `ConfirmSignUp` sets `email_verified`, as Cognito does, and `ResendConfirmationCode`, `ForgotPassword`, `ConfirmForgotPassword`, `RevokeToken`, the password policy, and 10-minute tokens all behave as Cognito does (checked 2026-12-14). Codes are random and read from `GET /_aws/ses`, in the wording of the pool's verification message. Floci does not refuse `SignUp` on an admin-create-only pool, so the "not open yet" path is covered by unit tests and checked on a deployed pool.
 
 ## Constitution Check
 
 - **I.** Token checks stay in `auth.py`, user lookup in `context.py`, queries in `repo/`. New settings in `config.py` and `.env.example`. No new dependency: the client already has `amazon-cognito-identity-js` and `qrcode.react`.
 - **II.** The API decides who a token belongs to and what role it may have (decision 5). The client's idle timer and neutral copy are convenience; the token's expiry and the pool check are the rule.
 - **III.** API changes are tested through the endpoints against Postgres with tokens minted for each pool. Client at 100% with Vitest. The pool → role check is tested from both sides.
-- **IV.** No fake switches. The local PA pool is a second pool in the Cognito mock, reached through the same SDK calls and settings as AWS. The mock's build-time patch is local tooling outside the application. `COGNITO_REQUIRE_MFA` (ADR-0026) covers both pools; no new exception.
+- **IV.** No fake switches. The local PA pool is a second pool in Floci, reached through the same SDK calls and settings as AWS. `COGNITO_REQUIRE_AMR_MFA` (ADR-0026, renamed by ADR-0028) covers both pools; no new exception. Treating `UserNotFoundException` as a neutral reply (decision 2) is not a switch: the same code runs everywhere, and Cognito never takes that branch.
 - **V.** Playwright covers the PA journey with an error path (a wrong code, then the right one), the staff/PA entry separation, and idle sign-out; every page visited is scanned with axe (PR 6). Test titles in plain language.
 - **VI.** The first-sign-in write is one transaction with a history row and an event; the welcome email is sent by the Worker. The PA authenticator reset reuses SCRUM-105's route → audit row → event → Worker path. No request calls Cognito.
-- **VII.** Least privilege: the Worker gets `AdminDeleteSoftwareToken` only on the PA pool (it never creates PA users). Both pools' web clients allow SRP and refresh only. Self-signup is off unless an environment turns it on. The PA pool is behind the regional WAF's sign-in rate limit like the staff pool.
+- **VII.** Least privilege: the Worker gets `AdminDeleteSoftwareToken` only on the PA pool (it never creates PA users). Both pools' deployed web clients allow SRP and refresh only (the local clients also allow password sign-in, for the startup script and the staff tool; ADR-0028). Self-signup is off unless an environment turns it on. The PA pool is behind the regional WAF's sign-in rate limit like the staff pool.
 - **VIII.** First sign-in logs `practitioner registered` with the practitioner's id; a log metric filter counts registrations. The PA pool gets the same WAF rate-limit alarm as the staff pool.
-- **IX.** This plan links U-01, FLOW-01, and FLOW-07. ADR-0028 and ADR-0029 carry the links forward.
+- **IX.** This plan links U-01, FLOW-01, and FLOW-07. ADR-0029 and ADR-0030 carry the links forward.
 - **X.** Every page from USWDS components through `@trussworks/react-uswds`; strings in a new `auth` i18n namespace (today's login strings are hard-coded and move into it). The idle warning uses the existing `ConfirmModal`. Every new component has a story.
 - **XI.** Docstrings and JSDoc; `engineering/docs/security/infrastructure.md` (sign-in, idle sign-out, rate limits), `roles-and-permissions.md` (the pool rule), `staff-accounts.md` (resetting a PA), `architecture.md` (two pools), the Cognito mock's README.
-- **XII.** New settings in both `.env.example` files with working local values; `just infra` builds the mock with both pools; documented commands run.
+- **XII.** New settings in both `.env.example` files with working local values; `just infra` starts Floci with both pools; documented commands run.
 - **XIII.** Not applicable: no calendar dates or day counts. Token lifetimes are durations Cognito enforces.
 - **XIV.** No migration.
 - **XV.** Six pull requests, each estimated under 600 lines of production code.
@@ -63,7 +63,7 @@ The branch `feature/SCRUM-106-pa-registration-sign-in` starts from `feature/SCRU
 
 ### API (`engineering/api/licensing_api/`)
 
-- `auth.py:58-75` verifies a token against one JWKS, one audience, and one issuer. `_check_sign_in` (`:78-89`) requires an ID token, `email_verified`, and `mfa` in `amr` when `cognito_require_mfa`. `AuthClaims` (`:22-28`) holds `sub` and `email`.
+- `auth.py:58-75` verifies a token against one JWKS, one audience, and one issuer. `_check_sign_in` (`:78-89`) requires an ID token, `email_verified`, and `mfa` in `amr` when `cognito_require_amr_mfa`. `AuthClaims` (`:22-28`) holds `sub` and `email`.
 - `config.py:28-35,95-106`: one pool id, client id, region, endpoint; `cognito_issuer` and `cognito_jwks_url` derive from them.
 - `context.py:39-66` `get_current_user`: finds the user by `sub`, else links an active row with the token's email and no `sub`. It never creates a user.
 - `users.role` CHECK allows `licensee` with no `state_code` (`20261007_090000_data_model_shared_roots.sql:55-60`). `repo/user.py:101-127` `create_user` exists.
@@ -75,19 +75,23 @@ The branch `feature/SCRUM-106-pa-registration-sign-in` starts from `feature/SCRU
 
 ### Cognito mock (`engineering/mocks/cognito/`)
 
-- cognito-local pinned by digest; `db/local_licensing.json` (one pool, staff and demo PAs together, all `CONFIRMED`), `db/clients.json` (one client, password auth).
-- The pinned image supports `SignUp`, `ConfirmSignUp`, `ForgotPassword`, `ConfirmForgotPassword`, `RevokeToken`, and `ListUsers`; not `ResendConfirmationCode`. Codes are printed to its log; the `CODE` environment variable fixes every code. `ConfirmSignUp` does not set `email_verified`.
+On the SCRUM-243 branch, the mock is Floci (`floci/floci:2.6.0-compat`, pinned by digest), Compose service `cognito` on port 9229 with a persistent volume.
+- `create_local_pool.py`, run by Floci once it is ready, creates pool `local_licensing` and client `licensing-local-client` (SRP, password, and refresh) with fixed IDs from pool tags, then every user in `users.json`: staff and demo PAs together. Each user not marked `invited` gets `Local-Passw0rd!` and an enrolled authenticator; the keys are written last to `/data/local-cognito/authenticator-keys.json`, which `totp.py --ready` (the health check) waits for.
+- `users.json` holds 23 entries: six staff on `example.org`/`example.com`, three demo staff (`kansas.staff`, `kansas.admin`, `oklahoma.staff` at `demo.example`), and 14 demo PAs (`avery.active` to `ari.asked-again` at `demo.example`).
+- `totp.py <email>` and `just totp <email>` print a user's current code; `totp.py --key <key>` prints the code for a setup key.
+- Floci's email emulation keeps every message Cognito would send: `GET /_aws/ses` on port 9229 (4566 inside the container).
+- Floci issues no `amr`, so `engineering/api/.env.example` sets `COGNITO_REQUIRE_AMR_MFA='false'`. It refuses `AdminDeleteSoftwareToken`, so an authenticator reset is tried only against a deployed pool.
 
 ### Client (`engineering/client/src/`)
 
-- `lib/auth.ts`: one lazily built `CognitoUserPool` (`:11-23`); `signIn`, `completeNewPassword`, `verifyTotpSetup`, `answerTotp`, `totpUri`, `isSessionExpired`, `signOut` (no revocation, `:162-164`), `getCurrentSession` (refreshes when the ID token has expired, `:167-184`). No sign-up or password-reset functions.
+- `lib/auth.ts`: one lazily built `CognitoUserPool` (`:13`); `signIn` (always SRP since SCRUM-243), `completeNewPassword`, `verifyTotpSetup`, `answerTotp`, `totpUri`, `isSessionExpired`, `signOut` (no revocation, `:158`), `getCurrentSession` (refreshes when the ID token has expired, `:163`). No sign-up or password-reset functions.
 - `contexts/AuthContext.tsx`: `{isLoading, idToken, email}` and the sign-in steps; `contexts/CurrentUserContext.tsx` loads `GET /api/me`; `lib/navigation.ts:45-50` `portalFor(permissions)`.
 - `lib/api.ts:9-22` calls `getCurrentSession()` before every request, which refreshes the token whenever it has expired, idle or not. Nothing handles `401`.
 - `app/login/page.tsx`: one page with every step as local state (email and password, new password, TOTP enrolment with QR code, TOTP code); strings hard-coded; lazy `DevSignIns` (`:21-24`).
 - `app/page.tsx`: three cards (`pa`, `staff`, `lookup`); `pa` and `staff` both link to `/login`.
 - `components/AppShell.tsx`: one header; `goHomeAndSignOut` (`:58-76`). `components/ProtectedRoute.tsx`: signed-in check only. `components/ConfirmModal.tsx`: USWDS modal with `forceAction`.
-- `lib/devSignIns.ts:7-26` lists one pool's users with `ListUsers`; `scripts/check-deployed-build.sh` fails a build containing that call.
-- No MSW: `src/tests/fetch.ts` stubs HTTP. Playwright is in `engineering/e2e/` with `signIn(page, user)` and `expectAccessible(page)` (`tests/fixtures.ts`).
+- `lib/devSignIns.ts:9-32` lists one pool's users' emails with `ListUsers`; `scripts/check-deployed-build.sh` fails a build containing that call.
+- No MSW: `src/tests/fetch.ts` stubs HTTP. Playwright is in `engineering/e2e/` with `signIn(page, user)` (answers the TOTP challenge with `authenticatorCode`, retrying in the next 30-second window), `authenticatorCodeForKey`, and `expectAccessible(page)` (`tests/fixtures.ts`).
 
 ## Desired End State
 
@@ -113,7 +117,7 @@ The branch `feature/SCRUM-106-pa-registration-sign-in` starts from `feature/SCRU
 - "How joining works" (B1j) and anything of flow B after sign-in; the PA lands on the existing dashboard.
 - Self-service lost-authenticator recovery (§5.1 deferral). LA1 shows the support contact placeholder from the wireframe.
 - Staff profile (SP1) and PA profile (PR1–PR3b) pages, and the "Your profile" menu item.
-- Resending a confirmation code locally: the "Send a new code" button is built and works in AWS, but the mock does not support `ResendConfirmationCode`, so locally the button reports that a code was sent and nothing arrives.
+- Making Floci refuse `SignUp` on an admin-create-only pool, or honour `PreventUserExistenceErrors`. Both are worked around (decisions 2 and 10), not fixed in Floci.
 - Hiding from direct Cognito API calls whether an email is registered at sign-up (decision 1).
 - A `prod` environment's tfvars.
 
@@ -241,19 +245,18 @@ Neither the email nor the name is copied onto `practitioners`: the sign-in email
 - `licensing_api/routes/staff.py`: `_RESETTABLE_ROLES` includes `Role.LICENSEE` for `/commission/users/reset-mfa` only; the route's description says it covers PAs. A PA in the response shows no state.
 - `staff_cli/`: no change; `just user reset-mfa` already calls that route.
 
-#### 5. ADR-0028: a user pool for PAs
+#### 5. ADR-0029: a user pool for PAs
 
-`engineering/adrs/0028-a-user-pool-for-pas.md`: two pools; the pool decides the role; a PA's first request creates their records in `get_current_user`; the browser signs up directly and hides an existing account in the UI (decision 1); amends ADR-0009 point 3.
+`engineering/adrs/0029-a-user-pool-for-pas.md`: two pools; the pool decides the role; a PA's first request creates their records in `get_current_user`; the browser signs up directly and hides an existing account in the UI (decision 1); amends ADR-0009 point 3.
 
 #### 6. The local mock
 
 **Files**: `engineering/mocks/cognito/`
-- `db/local_licensing_pa.json`: pool `local_licensing_pa`, `UsernameAttributes: ["email"]`, `AutoVerifiedAttributes: ["email"]`. The demo PAs (`*@demo.example`) move here from `local_licensing.json`, with the same `sub`s.
-- `db/clients.json`: `licensing-local-pa-client` for that pool, password auth and refresh.
-- `confirm-sign-up-verifies-email.mjs`, run by a `RUN` step in the `Dockerfile`: in cognito-local's built `start.js`, adds `email_verified: true` to the user `ConfirmSignUp` confirms, as Cognito does for an auto-verified attribute. It exits non-zero unless its target text occurs exactly once, so an image update that moves the code fails the build instead of shipping an unpatched mock.
-- `engineering/api/docker-compose.yaml`: `CODE` set to `123456` on `cognito-local`, so every emailed code is known locally and in E2E.
-- `README.md`: the PA pool, the fixed code, the patch and why, and that `ResendConfirmationCode` is unsupported.
-- `seed/demo.py`: unchanged (demo PAs keep their rows and `sub`s).
+- `users.json`: the 14 demo PAs gain `"pool": "pa"`; every other entry stays in the staff pool. The keys file stays keyed by email, so `just totp` works for both pools.
+- `create_local_pool.py`: creates a second pool, `local_licensing_pa`, set up as PR 1's `aws_cognito_user_pool.pa`: the shared password policy, `AllowAdminCreateUserOnly: False`, the verification message, MFA on, and tags fixing its ID and its client's. Its client, `licensing-local-pa-client`, has `PreventUserExistenceErrors`, token revocation, and the 10-minute token lifetimes of `pa_web`, and allows password sign-in so the script can enrol the demo PAs (a comment says so, as for the staff client). The pool and client constants and the pool-creating functions take the pool, so both are created by one code path. The "pool already exists" check looks for both, so an old volume with only the staff pool is rebuilt by `just infra`.
+- The staff client gains the same token lifetimes and revocation, matching PR 1's `web`.
+- `README.md`: the two pools, which users are in each, reading a sign-up or reset code from `curl -s localhost:9229/_aws/ses`, and two more differences: Floci answers an unknown email with an error where Cognito does not, and it accepts `SignUp` on a pool closed to it.
+- `seed/demo.py`: unchanged. Seeds store no `sub`; a demo PA's row is linked by email on first sign-in, now through the PA pool.
 
 #### 7. Tests
 
@@ -281,14 +284,14 @@ Neither the email nor the name is copied onto `practitioners`: the sign-in email
 ### Success Criteria
 
 #### Automated Verification
-- [ ] `cd engineering/api && just infra` builds the mock with both pools (the patch step passes)
+- [ ] `cd engineering/api && just infra` starts Floci healthy with both pools; `just totp ari.asked-again@demo.example` prints a code
 - [ ] `cd engineering/api && just lint`
 - [ ] `cd engineering/api && just test-coverage` at 100%
 - [ ] `tests/test_event_catalogue.py` passes
 
 #### Manual Verification
 - [ ] With `just up`, a demo PA signs in through the existing login page after `.env` points the client at the PA pool, and their dashboard loads
-- [ ] `aws cognito-idp sign-up --endpoint-url http://localhost:9229 --client-id licensing-local-pa-client ...`, then `confirm-sign-up` with `123456`, then a password sign-in returns an ID token with `email_verified: true`; `GET /api/me` with it creates the PA and the Worker queues the welcome email (visible in maildev)
+- [ ] `aws cognito-idp sign-up --endpoint-url http://localhost:9229 --client-id licensing-local-pa-client ...`, then `confirm-sign-up` with the code from `curl -s localhost:9229/_aws/ses`, then enrolling an authenticator, returns an ID token with `email_verified: true`; `GET /api/me` with it creates the PA and the Worker queues the welcome email (visible in maildev)
 - [ ] `just user reset-mfa` for a staging PA removes their authenticator (needs AWS credentials for staging)
 
 ---
@@ -307,10 +310,10 @@ Neither the email nor the name is copied onto `practitioners`: the sign-in email
 - `type Entry = "pa" | "staff"`. `getUserPool(entry)` builds one `CognitoUserPool` per entry from `NEXT_PUBLIC_COGNITO_USER_POOL_ID` and `NEXT_PUBLIC_COGNITO_CLIENT_ID` (staff) and `NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID` and `NEXT_PUBLIC_COGNITO_PA_CLIENT_ID` (PA).
 - `signIn(entry, email, password)`; the challenge callbacks are unchanged.
 - `getCurrentSession()` looks for a signed-in user in either pool (the SDK keys its storage by client id, so at most one has a session after a sign-out of the other).
-- `startPasswordReset(entry, email)` (`forgotPassword`) and `confirmPasswordReset(entry, email, code, newPassword)` (`confirmPassword`). Both resolve the same way for an unknown email (Cognito's prevention does this; the functions do not branch on error types, per ADR-0010).
+- `startPasswordReset(entry, email)` (`forgotPassword`) and `confirmPasswordReset(entry, email, code, newPassword)` (`confirmPassword`). Both answer an unknown email as they answer a known one: `startPasswordReset` resolves on `UserNotFoundException`, and `confirmPasswordReset` reports it as a code not accepted (decision 2).
 - `signOut()` passes a callback, so the SDK revokes the refresh token; it resolves once revocation finishes or fails (a failed revocation still clears the local session).
 
-**File**: `engineering/client/.env.example`: the two PA settings with local values.
+**File**: `engineering/client/.env.example`: `NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID=local_licensing_pa`, `NEXT_PUBLIC_COGNITO_PA_CLIENT_ID=licensing-local-pa-client`.
 
 #### 2. Pages
 
@@ -338,12 +341,12 @@ The login page's steps (new password, TOTP enrolment, TOTP code) become a `SignI
 #### Automated Verification
 - [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
 - [ ] `pnpm build` and `scripts/check-deployed-build.sh` (built with an empty `NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD`)
-- [ ] Existing Playwright spec passes with demo PAs signing in at `/pa/login` (`engineering/e2e/tests/fixtures.ts` `signIn` takes the entry)
+- [ ] Existing Playwright spec passes with demo PAs signing in at `/pa/login` (`engineering/e2e/tests/fixtures.ts`: `signIn` and `attemptSignIn` take the entry; the TOTP answer and retry are unchanged)
 
 #### Manual Verification
 - [ ] Locally: a demo PA signs in at `/pa/login`; the same PA's credentials fail at `/login`; a staff user's fail at `/pa/login`
-- [ ] Locally: forgot password with code `123456` sets a new one, and an unknown email shows the same reply
-- [ ] Staging with `just up staging`: a PA with an authenticator signs in with a code (needs AWS credentials)
+- [ ] Locally: forgot password with the code from `/_aws/ses` sets a new one, and an unknown email shows the same reply
+- [ ] Staging with `just up staging`: a PA with an authenticator signs in with a code and the API accepts the `amr` claim (needs AWS credentials)
 
 ---
 
@@ -370,7 +373,7 @@ AC1 → AC2 → AC3 → C7b → dashboard, with the neutral reply for an email t
 1. **AC1 Create an account**: what the account is for, email, password (the policy as the hint), "Already have an account? Sign in".
 2. **AC2 Is this email address right?**: the address, "Change" (back to AC1), "Create account" (calls `signUp`).
 3. **AC3 Confirm your email address**: the code; "Send a new code". A wrong or expired code shows its error by the field. The page never says whether the address already had an account.
-4. After `confirmSignUp`, sign in with the email and password still in memory, then **C7b** (the shared enrolment step). In the mock, which has no TOTP, sign-in succeeds directly.
+4. After `confirmSignUp`, sign in with the email and password still in memory, then **C7b** (the shared enrolment step). Floci asks for enrolment as Cognito does.
 5. `/dashboard`. The first `GET /api/me` creates the PA (PR 2).
 
 An existing, confirmed email reaches AC3 and no code arrives; AC3's copy says "If you already have an account, sign in instead." with a link to `/pa/login`.
@@ -392,9 +395,11 @@ With the flag off, step 2 shows "Creating an account is not open yet." and no fo
 - [ ] `pnpm build` and `scripts/check-deployed-build.sh`
 
 #### Manual Verification
-- [ ] Locally: create an account with a new email and code `123456`; the dashboard loads; maildev has the welcome email
+- [ ] Locally: create an account with a new email and the code from `/_aws/ses`, enrol with an authenticator app (or `totp.py --key` with the setup key); the dashboard loads; maildev has the welcome email
 - [ ] Locally: creating an account with a demo PA's email shows the same pages
+- [ ] Locally: "Send a new code" puts a second code in `/_aws/ses`, and the first is refused
 - [ ] Staging: create an account, receive the code by email, enrol an authenticator with a phone, and reach the dashboard
+- [ ] Staging, in a scratch plan with `pa_self_signup_enabled = false`: the create-account page says creating an account is not open (Floci cannot show this)
 
 ---
 
@@ -426,9 +431,9 @@ Everyone signed in is signed out after 10 minutes without input, with a 30-secon
 - Both sign-in pages show the info alert "For your security, we signed you out. Sign in to continue." when `signedOut=idle`.
 - Strings in `auth.json`.
 
-#### 4. ADR-0029: idle sign-out by token lifetime
+#### 4. ADR-0030: idle sign-out by token lifetime
 
-`engineering/adrs/0029-idle-sign-out-by-token-lifetime.md`: the 10-minute tokens, refresh only while active, revocation at sign-out; why not a server-side activity record (a write on every request, and a migration, for the same guarantee); the residual risk (a copied refresh token works until revoked or 12 hours old).
+`engineering/adrs/0030-idle-sign-out-by-token-lifetime.md`: the 10-minute tokens, refresh only while active, revocation at sign-out; why not a server-side activity record (a write on every request, and a migration, for the same guarantee); the residual risk (a copied refresh token works until revoked or 12 hours old).
 
 #### 5. Tests, stories, docs
 
@@ -443,8 +448,8 @@ Everyone signed in is signed out after 10 minutes without input, with a 30-secon
 - [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage` (100%)
 
 #### Manual Verification
-- [ ] Staging: leave a signed-in page for 10 minutes; the warning appears at 9:30, sign-out at 10:00; a request replayed with the last ID token gets `401`
-- [ ] Staging: after an idle sign-out, the refresh token is refused (`aws cognito-idp initiate-auth --auth-flow REFRESH_TOKEN_AUTH`)
+- [ ] Locally, then on staging: leave a signed-in page for 10 minutes; the warning appears at 9:30, sign-out at 10:00; a request replayed with the last ID token gets `401`
+- [ ] Locally (`--endpoint-url http://localhost:9229`) and on staging: after an idle sign-out, the refresh token is refused (`aws cognito-idp initiate-auth --auth-flow REFRESH_TOKEN_AUTH`)
 - [ ] The warning is read by VoiceOver, and "Stay signed in" is reachable by keyboard
 
 ---
@@ -458,11 +463,12 @@ Playwright covers the PA journey, the separation of entries, and idle sign-out, 
 ### Changes Required
 
 **Files**: `engineering/e2e/tests/`
-- `fixtures.ts`: `signIn(page, user, entry)`; a `newPaEmail()` helper giving a unique address per run.
+- `fixtures.ts`: `signIn(page, user, entry)`; `newPaEmail()` giving a unique address per run; `latestEmailedCode(email)` reading the newest code sent to an address from Floci's `GET /_aws/ses`.
 - `pa-account.spec.ts`:
-  - "A PA creates an account, confirms their email, and sees an empty dashboard" (create account, check the address, a wrong code, then `123456`, then the dashboard with no application)
+  - "A PA creates an account, confirms their email, sets up an authenticator app, and sees an empty dashboard" (create account, check the address, a wrong code, then the emailed code, then enrolment with `authenticatorCodeForKey` on the setup key, then the dashboard with no application)
   - "Creating an account with an email that already has one looks the same as a new one"
   - "A PA who forgot their password sets a new one and signs in"
+  - "Asking to reset the password of an email with no account looks the same as for one with an account"
 - `sign-in-entries.spec.ts`:
   - "Staff cannot sign in at the PA entry"
   - "A PA cannot sign in at the staff entry"
@@ -493,8 +499,8 @@ Playwright covers the PA journey, the separation of entries, and idle sign-out, 
 - PA authenticator reset through the Commission route; refused for a state admin.
 
 ### E2E tests (Playwright)
-- Golden path: create account, confirm, dashboard. Error paths: wrong code, wrong entry, idle sign-out.
-- TOTP enrolment is not covered: the mock cannot do it (ADR-0025).
+- Golden path: create account, confirm, enrol an authenticator, dashboard. Error paths: wrong code, wrong entry, idle sign-out.
+- Not covered locally: the `amr` claim (Floci issues none) and a pool closed to sign-up (Floci accepts `SignUp`); both are checked on staging.
 
 ### Manual testing steps
 1. On staging (flag on), create an account with a real mailbox; confirm the code arrives from the SES sender; enrol an authenticator; reach the dashboard.
@@ -512,8 +518,8 @@ Playwright covers the PA journey, the separation of entries, and idle sign-out, 
   - Account enumeration through a direct `SignUp` call to Cognito. Accepted (decision 1); the rate limit slows it.
   - Fake-account creation. Each account needs a reachable mailbox and an authenticator; a practitioner row holds nothing until the PA fills it in, and nothing is shared with a state until they apply. The rate limit and the registration metric make a surge visible.
   - A staff email registered in the PA pool. It becomes a separate `licensee` user only if no `users` row has that email; otherwise the sign-in is refused (`users.email` is unique, and the mismatch is `403`).
-  - A copied refresh token outlives the idle sign-out if revocation failed. Bounded at 12 hours (ADR-0029).
-  - The mock patch drifting from Cognito. It only adds what Cognito does; the build fails if it no longer applies.
+  - A copied refresh token outlives the idle sign-out if revocation failed. Bounded at 12 hours (ADR-0030).
+  - Floci differing from Cognito where it matters for enumeration. It reveals unknown emails where Cognito does not; the client's handling of `UserNotFoundException` hides that in the UI either way, and the staging checks confirm Cognito's behaviour.
 
 ## Dates and Deadlines
 
@@ -525,7 +531,7 @@ Not applicable: no schema change. `users.role` and `chk_users_state_code` alread
 
 ## Documentation Updates
 
-- ADR-0028 (PR 2), ADR-0029 (PR 5).
+- ADR-0029 (PR 2), ADR-0030 (PR 5).
 - `engineering/docs/security/infrastructure.md`: two pools, token lifetimes, idle sign-out, the firewall on both pools (PRs 1, 5).
 - `engineering/docs/roles-and-permissions.md`, `staff-accounts.md`, `architecture.md` (PR 2).
 - `engineering/mocks/cognito/README.md` (PR 2).
@@ -542,5 +548,5 @@ Not applicable: no schema change. `users.role` and `chk_users_state_code` alread
 ## References
 
 - Jira: SCRUM-106; wireframes from SCRUM-102 (handoff comment on SCRUM-106)
-- Plans: `engineering/thoughts/shared/plans/api/2026-11-17-SCRUM-104-authorization-and-mfa.md`, `engineering/thoughts/shared/plans/cross-cutting/2026-12-08-SCRUM-105-staff-provisioning.md`
+- Plans: `engineering/thoughts/shared/plans/api/2026-11-17-SCRUM-104-authorization-and-mfa.md`, `engineering/thoughts/shared/plans/cross-cutting/2026-12-08-SCRUM-105-staff-provisioning.md`, `engineering/thoughts/shared/plans/cross-cutting/2026-12-14-SCRUM-243-floci-local-cognito.md`
 - Similar implementation: first-sign-in linking `engineering/api/licensing_api/context.py:39-66`; Worker Cognito calls `engineering/api/licensing_api/identity.py`; sign-in steps `engineering/client/src/app/login/page.tsx`
