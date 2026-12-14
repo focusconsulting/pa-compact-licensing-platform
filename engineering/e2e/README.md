@@ -1,8 +1,8 @@
 # End-to-end tests
 
 Playwright tests of the whole system: the client, the API, and the local
-mocks, signing in through cognito-local with password auth, which locally
-replaces SRP ([ADR-0010](../adrs/0010-local-sign-in-uses-password-auth.md)).
+mocks. The tests sign in through Floci, the local Cognito, with SRP and a code
+from each user's authenticator app, as a deployed environment asks for.
 Every page a test visits is scanned with axe for WCAG 2.1
 A and AA, colour contrast included (constitution Principle V).
 
@@ -37,10 +37,16 @@ step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
 - Import `test` and `expect` from [`tests/fixtures.ts`](tests/fixtures.ts) and
   call `expectAccessible(page)` on every page the test reaches.
 - Sign in as a user from
-  [`engineering/mocks/cognito/db/local_licensing.json`](../mocks/cognito/db/local_licensing.json).
+  [`engineering/mocks/cognito/users.json`](../mocks/cognito/users.json) with
+  `signIn`, which enters the user's current code. Cognito accepts each code
+  only once, so two tests that run at the same time and type a code
+  themselves sign in as different users.
   `signIn(page, demoPa("sam.submitted"))` signs in as a PA from
   `just seed demo` ([`docs/demo.md`](../docs/demo.md) lists them), which CI
   loads. Locally, run `just seed demo` once `just up` is running.
-- A spec that changes a demo practitioner, as `application.spec.ts` does to
-  Ned Bar-Ended, needs a fresh seed: `just infra` in `engineering/api`, then
-  `just migrate`, `just seed`, and `just seed demo`.
+- Some tests change what they use: `application.spec.ts` changes Ned
+  Bar-Ended's application, and the test of an invited staff member sets up an
+  authenticator app for `backfill@example.com`. Before running the tests
+  again, reset the local data: `just infra` in `engineering/api`, then
+  restart `just up` and run `just seed demo`. `just infra` gives the local
+  Cognito new signing keys, which a running API does not know.

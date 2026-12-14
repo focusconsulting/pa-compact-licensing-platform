@@ -1,8 +1,10 @@
 # Local tooling only: never built for or deployed to AWS.
-FROM jagregory/cognito-local:latest@sha256:a5ad30d01da5016a38535a717f6e1642d1b37f886a7b17e90b67f6e5ad134831
-COPY db /app/.cognito/db
-# A token names the address that issued it, and the API refuses a token unless that is the
-# address where the API reaches this mock. Docker Compose sets ISSUER_DOMAIN to that address.
-ENV ISSUER_DOMAIN=http://localhost:9229
-ENTRYPOINT ["sh", "-c", "printf '{\"TokenConfig\":{\"IssuerDomain\":\"%s\"}}' \"$ISSUER_DOMAIN\" > .cognito/config.json && exec node /app/start.js"]
-HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD wget -qO- http://127.0.0.1:9229/local_licensing/.well-known/jwks.json || exit 1
+# The -compat image has Python and boto3, which the startup hook uses.
+FROM floci/floci:2.6.0-compat@sha256:fe5679d0dbc263b0084954366a59a05dbb59757b0b36f89c936d9e72f3cd2f9e
+COPY users.json totp.py /opt/local-cognito/
+# Floci runs the scripts in ready.d once it answers requests.
+COPY create_local_pool.py /etc/floci/init/ready.d/10-create-local-pool.py
+ENV PYTHONPATH=/opt/local-cognito
+# Healthy once the startup script has finished: checked every 2 seconds for up to 2 minutes, the
+# limit that FLOCI_INIT_HOOKS_TIMEOUT_SECONDS in engineering/api/docker-compose.yaml gives the script.
+HEALTHCHECK --interval=2s --timeout=2s --retries=60 CMD python3 /opt/local-cognito/totp.py --ready || exit 1

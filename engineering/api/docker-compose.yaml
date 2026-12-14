@@ -86,13 +86,26 @@ services:
     environment:
       S3_ENDPOINT_URL: http://rustfs:9000
 
-  # Sign-in: cognito-local with the local users (engineering/mocks/cognito)
-  cognito-local:
+  # Sign-in: Floci with the local pool and users (engineering/mocks/cognito)
+  cognito:
     build: ../mocks/cognito
     ports:
-      - "${COGNITO_PORT:-9229}:9229"
+      - "${COGNITO_PORT:-9229}:4566"
     environment:
-      ISSUER_DOMAIN: http://${COGNITO_HOST:-localhost}:${COGNITO_PORT:-9229}
+      # Tokens name this address as their issuer; the API refuses a token unless it
+      # matches the address where the API reaches Floci.
+      FLOCI_BASE_URL: http://${COGNITO_HOST:-localhost}:${COGNITO_PORT:-9229}
+      # The browser calls Floci to sign in: from the client, and from the end-to-end
+      # tests' copy of it on port 3200.
+      FLOCI_SECURITY_EXTRA_CORS_ALLOWED_ORIGINS: ${CLIENT_BASE_URL:-http://localhost:3000},http://localhost:3200
+      # Users and their authenticator keys survive a restart; `just infra` deletes the volume.
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /data
+      # The startup script creates and enrols every user in a few seconds; Floci stops it,
+      # and the container, if it takes longer than this.
+      FLOCI_INIT_HOOKS_TIMEOUT_SECONDS: "120"
+    volumes:
+      - cognito-data:/data
 
   # FSMB's Physician Data Center: WireMock with the members in engineering/mocks/fsmb
   fsmb-mock:
@@ -105,3 +118,6 @@ services:
     build: ../mocks/nccpa
     ports:
       - "${NCCPA_PORT:-8082}:8080"
+
+volumes:
+  cognito-data:

@@ -1,6 +1,6 @@
 ---
 category: architecture
-status: accepted
+status: superseded
 date: 2026-10-21
 ---
 
@@ -8,7 +8,7 @@ date: 2026-10-21
 
 ## Status
 
-Accepted. Amended by [ADR-0025](0025-local-totp-against-the-staging-pool.md): `just up staging` signs in with SRP against staging's pool.
+Superseded by [ADR-0028](0028-floci-as-the-local-cognito.md): local sign-in uses SRP against Floci. Amended by [ADR-0025](0025-local-totp-against-the-staging-pool.md): `just up staging` signs in with SRP against staging's pool.
 
 ## Date
 

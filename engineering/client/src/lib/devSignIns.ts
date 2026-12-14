@@ -1,6 +1,8 @@
 /**
- * Returns the username (an email address) of every user in the local Cognito
- * mock, sorted, for the sign-in page's development-only list (ADR-0020).
+ * Returns the email address of every user in the local Cognito, sorted, for the
+ * sign-in page's development-only list (ADR-0020). The email is read from the
+ * user's attributes: in a pool where users sign in by email, as this one, a
+ * user's `Username` is an ID, not the email.
  * Cognito in AWS refuses this call without AWS credentials, and a build for a
  * deployed environment does not include this module.
  */
@@ -20,7 +22,11 @@ export async function listMockUsers(): Promise<string[]> {
   );
   if (!response.ok) throw new Error(`${response.status}`);
   const { Users } = (await response.json()) as {
-    Users: { Username: string }[];
+    Users: { Attributes: { Name: string; Value: string }[] }[];
   };
-  return Users.map((user) => user.Username).sort();
+  return Users.flatMap((user) =>
+    user.Attributes.filter((attribute) => attribute.Name === "email").map(
+      (attribute) => attribute.Value,
+    ),
+  ).sort();
 }

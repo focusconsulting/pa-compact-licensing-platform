@@ -47,7 +47,7 @@ from licensing_api.repo.user import User
 LIVE_STATES = ('KS', 'OK', 'MO', 'CO')
 # The four outcomes of the v_compact_eligibility view (ML §4.A.8).
 ELIGIBILITY_OUTCOMES = ('not_barred', 'barred', 'barred_until', 'bar_ended')
-# State staff who sign in through the Cognito mock (engineering/mocks/cognito/db/local_licensing.json):
+# State staff who sign in through the Cognito mock (engineering/mocks/cognito/users.json):
 # each one's email, given name, family name, role, state, and the permissions granted in that state.
 STAFF_USERS = (
     ('kansas.staff@demo.example', 'Kim', 'Kansas', 'state_staff', 'KS', ['read_private', 'write']),
