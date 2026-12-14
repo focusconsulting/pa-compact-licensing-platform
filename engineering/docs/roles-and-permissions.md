@@ -29,7 +29,7 @@ Routes never check a role. To change what a role may do, change `ROLE_PERMISSION
 
 A user has exactly one role. A person who acts in two capacities, such as a PA who also works for a state board, has a separate account with a separate email address for each, so that every action is recorded against one capacity.
 
-`state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state but change none (constitution Principle VII).
+`state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state's records but change none (constitution Principle VII). They configure any state's membership and settings through `compact_admin`.
 
 ## Permissions
 
@@ -37,7 +37,7 @@ A user has exactly one role. A person who acts in two capacities, such as a PA w
 |---|---|---|
 | `manage_own_record` | Act on their own practitioner record | Role |
 | `read_general` | See the non-private fields of practitioners, licenses, and privileges | Role |
-| `compact_admin` | Configure the compact: fees, which states are live, report lists, privilege overrides | Role |
+| `compact_admin` | Configure the compact: fees, each state's membership, settings, and going live, report lists, privilege overrides | Role |
 | `system_admin` | Operate the system: the `/admin` routes | Role |
 | `read_private` | See private fields: date of birth, address, the SSN's last four digits | Grant, or a Commission role |
 | `read_ssn` | Reveal a full SSN; every reveal is audited (ADR-0007) | Grant |
