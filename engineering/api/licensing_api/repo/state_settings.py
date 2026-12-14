@@ -1,5 +1,5 @@
-"""What a state and the Commission configure: a state's fee, proofs, practice requirements,
-email lists, and contact for other states; membership; going live; and the Commission's fee.
+"""What a state and the Commission configure for a state: its fee, proofs, practice
+requirements, email lists, contact for other states, and, from the Commission only, its membership.
 
 Each save is one transaction: the rows, their history, and one event. The caller commits.
 """
@@ -9,16 +9,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_, col, select
 
 from licensing_api.repo import history
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.fee import Fee, FeeType, fee_cents_in_force, fee_row_in_force
+from licensing_api.repo.fee import Fee, FeeType, fee_row_in_force
 from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 
@@ -133,63 +132,6 @@ async def save_state_settings(
     administrators = [c for c in contacts if c.purpose == ContactPurpose.ADMINISTRATOR]
     await _save_administrator(session, ctx, state.code, settings.administrator, administrators)
     await emit_event(session, ctx, EventType.STATE_CONFIGURED, state)
-
-
-async def make_live(
-    session: AsyncSession, ctx: ChangeContext, state: State, *, today: date
-) -> None:
-    """Let PAs pick ``state``. One-way.
-
-    Raises ``SettingsError`` for a state that is already live, is not a member, has a membership
-    that starts after ``today``, cannot be a state of qualifying license, or has no privilege fee
-    in force today, since a PA could not be charged for a privilege there. A live state must both
-    accept applications to join and issue privileges.
-    """
-    if state.is_live:
-        raise SettingsError(f'{state.name} is already live')
-    if not state.is_member or state.member_effective_on is None:
-        raise SettingsError(f'{state.name} must be a member before it goes live')
-    if state.member_effective_on > today:
-        raise SettingsError(f'{state.name} cannot go live before its membership starts')
-    if not state.can_be_sql:
-        raise SettingsError(
-            f'{state.name} must be able to be a state of qualifying license before it goes live'
-        )
-    fee = await fee_row_in_force(
-        session, state_code=state.code, fee_type=FeeType.PRIVILEGE, on=today
-    )
-    if fee is None:
-        raise SettingsError(f'{state.name} needs a privilege fee before it goes live')
-    await history.set_fields_with_history(session, ctx, state, {'is_live': True})
-    await emit_event(session, ctx, EventType.STATE_WENT_LIVE, state)
-
-
-async def set_compact_fee(
-    session: AsyncSession, ctx: ChangeContext, *, amount_cents: int, today: date
-) -> bool:
-    """Make ``amount_cents`` the Commission's fee per privilege from ``today``. Returns whether it changed."""
-    # The Commission's fee has no row of its own to lock, as a state's fee has the state's row,
-    # so a lock held until the transaction ends keeps two saves from both adding today's row.
-    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('compact_fee'))"))
-    in_force = await fee_cents_in_force(
-        session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today
-    )
-    if in_force == amount_cents:
-        return False
-    # set_fee returns None only for the amount already in force, which was ruled out above.
-    fee = cast(
-        Fee,
-        await set_fee(
-            session,
-            ctx,
-            state_code=None,
-            fee_type=FeeType.PRIVILEGE,
-            amount_cents=amount_cents,
-            today=today,
-        ),
-    )
-    await emit_event(session, ctx, EventType.COMPACT_FEE_SET, fee)
-    return True
 
 
 async def _save_state_columns(
