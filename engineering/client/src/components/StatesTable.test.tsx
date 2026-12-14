@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
-import { compactSettings } from "src/tests/settings";
+import { compactSettings, standing } from "src/tests/settings";
 import StatesTable from "./StatesTable";
 
 // The modal's focus trap counts an element as visible only if it has layout, which jsdom never gives.
@@ -46,6 +46,25 @@ describe("the member states", () => {
       .getAllByRole("button", { name: /^Make .* live$/ })
       .map((button) => button.textContent);
     expect(liveButtons).toEqual(["Make Nebraska live"]);
+  });
+
+  it("says no for a member that can't be a state of qualifying license and has no reason given", () => {
+    const iowa = standing({
+      code: "IA",
+      name: "Iowa",
+      is_live: false,
+      can_be_sql: false,
+    });
+    render(<StatesTable states={[iowa]} onMakeLive={vi.fn()} />);
+
+    const [, row] = screen.getAllByRole("row");
+    expect(Array.from(row.children, (column) => column.textContent)).toEqual([
+      "Iowa",
+      "Jan 1, 2026",
+      "Not yet",
+      "No",
+      "Edit Iowa",
+    ]);
   });
 
   it("makes a state live only once the Commission confirms", async () => {
