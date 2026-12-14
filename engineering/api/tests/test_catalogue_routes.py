@@ -87,7 +87,7 @@ def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member
             .values(
                 is_member=True,
                 is_live=True,
-                accepts_sql_applications=True,
+                can_be_sql=True,
                 practice_requirements_url='https://ks.example/pa-practice',
             )
         )
@@ -104,7 +104,6 @@ def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member
         'name': 'Kansas',
         'is_member': True,
         'is_live': True,
-        'accepts_sql_applications': True,
         'practice_requirements_url': 'https://ks.example/pa-practice',
     }
     # The 50 states, the District of Columbia, and five territories.

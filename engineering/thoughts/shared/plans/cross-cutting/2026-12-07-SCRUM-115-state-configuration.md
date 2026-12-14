@@ -18,10 +18,10 @@ The Commission and each state's administrator configure the compact: the Commiss
 
 ## Decisions (agreed 2026-12-07)
 
-1. **Stacked PRs.** #287 → A1 → A2 → A3 → B. PR A came to about 970 lines of production code, so it is split in three (agreed 2026-12-07): **A1** the schema, `fee_in_force`, the accepts-applications gate, the public state list, and the seed; **A2** a state's settings and the contacts directory; **A3** the Commission's settings, fee, membership, and going live. **B** is the client and E2E, split again (Commission pages, then state pages and the directory) if it passes 600 lines.
+1. **Stacked PRs.** #287 → A1 → A2 → A3 → B. PR A came to about 970 lines of production code, so it is split in three (agreed 2026-12-07): **A1** the schema, `fee_cents_in_force`, the public state list, and the seed; **A2** a state's settings and the contacts directory; **A3** the Commission's settings, fee, membership, and going live. **B** is the client and E2E, split again (Commission pages, then state pages and the directory) if it passes 600 lines.
 2. **The Commission enters membership.** No membership data in a migration. The Commission sets a state's member-since date on its edit page, which makes it a member.
 3. **Practice requirements: the URL now.** The document column is added (the contract's shape) but nothing writes it. The upload and a public download of a clean document are a follow-up ticket.
-4. **"Can be a state of qualifying license" is built.** `states.accepts_sql_applications` and `sql_applications_note`, set by the Commission. The application gate refuses a state that does not accept them.
+4. **"Can be a state of qualifying license" is built, and a state goes live only once it is one (changed 2026-12-14).** `states.can_be_sql` and `can_be_sql_note`, set by the Commission. The Commission's copy review of ST1 corrected the frames: a live state must both serve as a state of qualifying license and issue privileges (Moe on SCRUM-115). So `chk_states_live_requires_sql` holds `is_live` to `can_be_sql`, the note says why a state is not live yet, the make-live button shows only when the column says yes, and a live state cannot have `can_be_sql` cleared. Being live is enough for the application gate.
 5. **The Commission's edit page is ST2 with the status box editable**: member since, and can be a state of qualifying license with its note. Moe is asked to draw it; the build uses the frames' words meanwhile.
 6. **Follow the frames over the contract.** One administrator contact (name, email, phone) per state; three email lists; no report lists, no contact role, no Commission contact rows.
 
@@ -35,12 +35,12 @@ Defaults taken without a separate decision:
 - **One settings write per save.** `PUT` takes the whole form and changes only what differs; an unchanged save writes no history and no event.
 - **Removed contacts are retired, not deleted (found while building).** A contact's history rows hold a foreign key to it, so `state_contacts` gains `retired_at`. Saving a list retires the addresses left out, and an address added again comes back. Notifications read only current contacts. Addresses are stored in lower case.
 - **The fee may be left out (found while building).** A null `privilege_fee_cents` leaves the fee as it is, so the Commission can add a member before the state has set a fee. The state's form still marks it required.
-- **The gate's client half and the demo seed are in PR A.** Once the API refuses a live state that does not accept applications to join, the application page must stop offering one, and the demo's live states must accept them, or the existing application tests and E2E break. The demo also makes Nebraska live but "Background check not in place".
+- **The demo seed is in PR A.** The demo's live states must set `can_be_sql`, or the seed breaks the new check.
 
 ## Constitution Check
 
 - **I:** one module per resource in each layer: `repo/state_settings.py`, `routes/state_settings.py`. Errors are `AppError`.
-- **II:** every check runs in the API. A state admin passes `/states/{st}` only with `admin` in that state (ADR-0021 standing). The Commission uses `/commission`. Fees shown are `fee_in_force`'s.
+- **II:** every check runs in the API. A state admin passes `/states/{st}` only with `admin` in that state (ADR-0021 standing). The Commission uses `/commission`. Fees shown are `fee_cents_in_force`'s.
 - **III:** 100% branch coverage. Tests go through the endpoints against Postgres.
 - **IV:** no seed data in the migration. The demo seed (local tooling) sets the new columns for the live states.
 - **V:** Playwright covers the Commission making a state live and a state admin saving settings, with an error path and an axe scan on every page.
@@ -48,7 +48,7 @@ Defaults taken without a separate decision:
 - **VII:** the directory is `read_general` in `/states/{st}` and `compact_admin` in `/commission`; no PA or public route reaches it. Request bodies reject unknown fields; emails and URLs are validated.
 - **X:** USWDS through react-uswds; every string through i18next; every new component has a story.
 - **XI:** `data-model.md`, `notifications.md`, and `roles-and-permissions.md` are updated with the code. Docstrings on every public function.
-- **XIII:** "today" for a fee is `compact_today`; `fee_in_force` compares DATEs.
+- **XIII:** "today" for a fee is `compact_today`; `fee_cents_in_force` compares DATEs.
 - **XIV:** additive migration; see Migration Notes.
 - **XV:** PR A is about 550 lines of production code; PR B is measured when built.
 
@@ -74,7 +74,7 @@ A Commission admin signs in, opens Settings (ST1), saves the Commission's fee, a
 
 - Uploading a practice-requirements document, and serving it publicly (follow-up ticket).
 - Report recipients and Commission recipients in the database (the reports ticket; `COMMISSION_OPS_EMAIL` stays).
-- Showing fees to PAs or on public pages: epic 8's checkout reads `fee_in_force`.
+- Showing fees to PAs or on public pages: epic 8's checkout reads `fee_cents_in_force`.
 - The per-state attestation text for an `attestation` requirement: epic 8 adds it with the privilege request.
 - Renewal and participation fees: no screen sets them (Q-05).
 - Removing a state's membership.
@@ -89,15 +89,18 @@ A Commission admin signs in, opens Settings (ST1), saves the Commission's fee, a
 -- Migration: state configuration
 -- Created: 2026-12-07
 
--- A state can be live for privileges before it can be a state of qualifying
--- license, for example while its background check is not in place.
+-- A state goes live only once it can be a state of qualifying license.
 ALTER TABLE states
-    ADD COLUMN accepts_sql_applications BOOLEAN NOT NULL DEFAULT FALSE,
-    ADD COLUMN sql_applications_note TEXT CHECK (char_length(sql_applications_note) <= 200),
+    ADD COLUMN can_be_sql BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN can_be_sql_note TEXT CHECK (char_length(can_be_sql_note) <= 200),
     ADD COLUMN practice_requirements_document_id BIGINT REFERENCES documents (id),
     ADD CONSTRAINT chk_states_one_practice_requirements
-        CHECK (practice_requirements_url IS NULL OR practice_requirements_document_id IS NULL),
-    ADD CONSTRAINT chk_states_sql_requires_live CHECK (NOT accepts_sql_applications OR is_live);
+        CHECK (practice_requirements_url IS NULL OR practice_requirements_document_id IS NULL);
+
+UPDATE states SET can_be_sql = TRUE WHERE is_live;
+
+ALTER TABLE states
+    ADD CONSTRAINT chk_states_live_requires_sql CHECK (NOT is_live OR can_be_sql);
 
 -- Each state's contact for other states, shown to staff in every member state.
 ALTER TABLE state_contacts
@@ -119,7 +122,7 @@ Existing live states would break `chk_states_sql_requires_live` only if the flag
 
 **Files**: `licensing_api/repo/state.py`, `repo/state_contact.py`, `repo/fee.py`
 
-- `State` gains `accepts_sql_applications: bool = False`, `sql_applications_note: str | None`, `practice_requirements_document_id: int | None`.
+- `State` gains `can_be_sql: bool = False`, `can_be_sql_note: str | None`, `practice_requirements_document_id: int | None`.
 - `ContactPurpose.ADMINISTRATOR`; `StateContact` gains `name`, `phone`.
 - `fee.py`:
 
@@ -127,7 +130,7 @@ Existing live states would break `chk_states_sql_requires_live` only if the flag
 class FeeNotSetError(Exception):
     """A state has no fee in force on the day asked for; a state has no default."""
 
-async def fee_in_force(session, *, state_code: str | None, fee_type: FeeType, on: date) -> int:
+async def fee_cents_in_force(session, *, state_code: str | None, fee_type: FeeType, on: date) -> int:
     """Cents in force on ``on``: the latest row on or before it. The Commission's is 0 with none."""
 
 async def set_fee(session, ctx, *, state_code: str | None, fee_type: FeeType, amount_cents: int, today: date) -> Fee | None:
@@ -153,14 +156,14 @@ class StateSettings:
 
 async def read_state_settings(session, state_code, *, today) -> StateSettings
 async def save_state_settings(session, ctx, state: State, settings: StateSettings, *, today) -> bool
-async def save_membership(session, ctx, state: State, *, member_effective_on, accepts_sql_applications, sql_applications_note) -> bool
+async def save_membership(session, ctx, state: State, *, member_effective_on, can_be_sql, can_be_sql_note) -> bool
 async def make_live(session, ctx, state: State) -> None
 async def member_contacts(session) -> list[MemberContact]   # every member state, contact or None, by name
 ```
 
 - `save_state_settings` writes the state's columns with one history row, sets the fee through `set_fee`, and replaces contact rows per purpose (history per row added or removed). It emits `state.configured` once if anything changed and returns whether it did.
-- `save_membership` sets `is_member` with the date. Clearing the date of a live state raises `ValueError`, which the route turns into 409.
-- `make_live` requires a member that is not yet live (409 `InvalidTransition` otherwise) and emits `state.went_live`.
+- `save_membership` sets `is_member` with the date. Clearing the date, or `can_be_sql`, of a live state raises `ValueError`, which the route turns into 409.
+- `make_live` requires a member that is not yet live and can be a state of qualifying license (409 `InvalidTransition` otherwise) and emits `state.went_live`.
 
 ### 4. Routes
 
@@ -168,10 +171,10 @@ async def member_contacts(session) -> list[MemberContact]   # every member state
 
 | Method and path | Permission | Body / response |
 |---|---|---|
-| `GET /states/{st}/settings` | `admin` in `st` | `StateSettingsOut` (with `status`: member since, live, accepts applications, note) |
+| `GET /states/{st}/settings` | `admin` in `st` | `StateSettingsOut` (with `status`: member since, live, can be a state of qualifying license, note) |
 | `PUT /states/{st}/settings` | `admin` in `st` | `StateSettingsIn` → `StateSettingsOut` |
 | `GET /states/{st}/member-contacts` | `read_general` in `st` | `list[MemberContactOut]` |
-| `GET /commission/settings` | `compact_admin` | Commission fee, and every state's row for ST1 (name, member since, live, accepts applications, note) |
+| `GET /commission/settings` | `compact_admin` | Commission fee, and every state's row for ST1 (name, member since, live, can be a state of qualifying license, note) |
 | `PUT /commission/fee` | `compact_admin` | `{amount_cents}` |
 | `GET /commission/states/{st}` | `compact_admin` | `StateSettingsOut` |
 | `PUT /commission/states/{st}` | `compact_admin` | `CommissionStateSettingsIn` (the state fields plus membership) |
@@ -184,8 +187,7 @@ async def member_contacts(session) -> list[MemberContact]   # every member state
 
 ### 5. The application gate and the public list
 
-- `routes/application.py:_require_state_is_active` also requires `accepts_sql_applications`. Its message stays "is not accepting applications".
-- `routes/catalogue.py:StateOut` gains `accepts_sql_applications` and `practice_requirements_url` (both public configuration).
+- `routes/catalogue.py:StateOut` gains `practice_requirements_url` (public configuration).
 
 ### 6. Events, docs, OpenAPI
 
@@ -250,7 +252,7 @@ async def member_contacts(session) -> list[MemberContact]   # every member state
 
 ### API (through the endpoints, real Postgres)
 - A state admin saves and reads their settings; another state's is 403; a state user without `admin` is 403; a PA and an anonymous caller are 401/403 on both directories.
-- Fee: a change adds a row effective today; the same day updates it with history; an unchanged save writes nothing; `fee_in_force` on the day before a change returns the earlier amount; the Commission's with no row is 0; a state's with no row raises.
+- Fee: a change adds a row effective today; the same day updates it with history; an unchanged save writes nothing; `fee_cents_in_force` on the day before a change returns the earlier amount; the Commission's with no row is 0; a state's with no row raises.
 - Contacts: replacing a list removes and adds rows with history; duplicates in one list are collapsed; a second administrator is impossible.
 - Membership and going live: non-member go-live is 409; going live twice is 409; clearing a live state's date is 409; accepting applications before live is 409.
 - Applying with a live state that does not accept applications is 409 `STATE_NOT_LIVE`.
@@ -267,7 +269,7 @@ async def member_contacts(session) -> list[MemberContact]   # every member state
 
 ## Dates and Deadlines
 
-A fee takes effect on `compact_today()`. `fee_in_force` compares DATEs. Tests freeze the day and cover the day before and the day of a change.
+A fee takes effect on `compact_today()`. `fee_cents_in_force` compares DATEs. Tests freeze the day and cover the day before and the day of a change.
 
 ## Migration Notes
 

@@ -156,9 +156,9 @@ function Standing({ settings }: { settings: StateSettings }) {
   const { status } = settings;
   const state = status.name;
   let sql = t("state.sqlNo");
-  if (status.accepts_sql_applications) sql = t("state.sqlYes");
-  else if (status.sql_applications_note)
-    sql = t("state.sqlNotYet", { note: status.sql_applications_note });
+  if (status.can_be_sql) sql = t("state.sqlYes");
+  else if (status.can_be_sql_note)
+    sql = t("state.sqlNotYet", { note: status.can_be_sql_note });
   return (
     <div className="bg-base-lightest border-1px border-base-lighter padding-2 margin-y-3">
       <h2 className="margin-top-0 font-sans-md">{t("state.statusHeading")}</h2>

@@ -238,7 +238,7 @@ export interface paths {
     get: operations["Get_any_state_settings_api_commission_states__state_code__get"];
     /**
      * Save Any State Settings
-     * @description Replaces a state's settings, and its membership and whether it accepts applications to join, which only the Commission sets. A live state stays a member, and only a live state accepts applications to join.
+     * @description Replaces a state's settings, and its membership and whether it can be a state of qualifying license, which only the Commission sets. A live state stays both.
      */
     put: operations["Save_any_state_settings_api_commission_states__state_code__put"];
     post?: never;
@@ -259,7 +259,7 @@ export interface paths {
     put?: never;
     /**
      * Make A State Live
-     * @description Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started and it has a privilege fee in force.
+     * @description Lets PAs pick the state. It cannot be undone. Only a member can go live, once its membership has started, it can be a state of qualifying license, and it has a privilege fee in force.
      */
     post: operations["Make_a_state_live_api_commission_states__state_code__go_live_post"];
     delete?: never;
@@ -749,7 +749,7 @@ export interface paths {
     };
     /**
      * List States
-     * @description Every US jurisdiction, by name, with its membership, whether it is live, whether it accepts applications to join, and its practice requirements link.
+     * @description Every US jurisdiction, by name, with its membership, whether it is live, and its practice requirements link.
      */
     get: operations["List_states_api_public_states_get"];
     put?: never;
@@ -1309,11 +1309,13 @@ export interface components {
      * @description A state's settings form as the Commission sees it, with what only the Commission sets.
      */
     CommissionStateSettingsIn: {
-      /** Accepts Sql Applications */
-      accepts_sql_applications: boolean;
       administrator: components["schemas"]["AdministratorIn"] | null;
       /** Applications Emails */
       applications_emails: string[];
+      /** Can Be Sql */
+      can_be_sql: boolean;
+      /** Can Be Sql Note */
+      can_be_sql_note: string | null;
       /** Discipline Emails */
       discipline_emails: string[];
       jurisprudence_requirement: components["schemas"]["ProofRequirement"];
@@ -1327,8 +1329,6 @@ export interface components {
       privilege_fee_cents: number | null;
       /** Privileges Emails */
       privileges_emails: string[];
-      /** Sql Applications Note */
-      sql_applications_note: string | null;
       supervision_agreement_requirement: components["schemas"]["ProofRequirement"];
     };
     /**
@@ -1349,7 +1349,7 @@ export interface components {
      *       "compact_fee_cents": 1000,
      *       "states": [
      *         {
-     *           "accepts_sql_applications": true,
+     *           "can_be_sql": true,
      *           "code": "KS",
      *           "is_live": true,
      *           "is_member": true,
@@ -2207,12 +2207,8 @@ export interface components {
     };
     /**
      * StateOut
-     * @description A state and what PAs can do there.
-     *
-     *     PAs can request a privilege in a live member state, and join the compact with a license from
-     *     one that also accepts applications to join (a state of qualifying license).
+     * @description A state, and whether it takes applications: only a live member does.
      * @example {
-     *       "accepts_sql_applications": true,
      *       "code": "KS",
      *       "is_live": true,
      *       "is_member": true,
@@ -2221,8 +2217,6 @@ export interface components {
      *     }
      */
     StateOut: {
-      /** Accepts Sql Applications */
-      accepts_sql_applications: boolean;
       /** Code */
       code: string;
       /** Is Live */
@@ -2296,7 +2290,7 @@ export interface components {
      *         "privileges@ks.example"
      *       ],
      *       "status": {
-     *         "accepts_sql_applications": true,
+     *         "can_be_sql": true,
      *         "code": "KS",
      *         "is_live": true,
      *         "is_member": true,
@@ -2328,18 +2322,20 @@ export interface components {
      * StateStatusOut
      * @description A state's standing in the compact, which only the Commission changes.
      * @example {
-     *       "accepts_sql_applications": true,
+     *       "can_be_sql": true,
+     *       "can_be_sql_note": null,
      *       "code": "KS",
      *       "is_live": true,
      *       "is_member": true,
      *       "member_effective_on": "2026-01-01",
-     *       "name": "Kansas",
-     *       "sql_applications_note": null
+     *       "name": "Kansas"
      *     }
      */
     StateStatusOut: {
-      /** Accepts Sql Applications */
-      accepts_sql_applications: boolean;
+      /** Can Be Sql */
+      can_be_sql: boolean;
+      /** Can Be Sql Note */
+      can_be_sql_note: string | null;
       /** Code */
       code: string;
       /** Is Live */
@@ -2350,8 +2346,6 @@ export interface components {
       member_effective_on: string | null;
       /** Name */
       name: string;
-      /** Sql Applications Note */
-      sql_applications_note: string | null;
     };
     /**
      * StatusOut
