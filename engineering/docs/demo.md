@@ -14,7 +14,7 @@ Dates count from the compact's today, so every status holds whenever the seed ru
 
 ## Who to sign in as
 
-Every login uses the password `Local-Passw0rd!` against the local Cognito mock.
+Every login uses the password `Local-Passw0rd!` against the local Cognito, then the code `just totp <email>` prints.
 
 | Email | Role | For |
 |---|---|---|

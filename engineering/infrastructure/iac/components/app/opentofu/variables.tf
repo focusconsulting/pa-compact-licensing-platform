@@ -99,6 +99,11 @@ variable "site_password_protected" {
   description = "Whether CloudFront asks for the site password before it serves a page or passes an API call. On for an environment the public should not reach; the password is in the <environment_name>-site-access secret."
 }
 
+variable "pa_self_signup_enabled" {
+  type        = bool
+  description = "Whether PAs may create their own accounts. Off, only an administrator can create one."
+}
+
 variable "deletion_protection" {
   type        = bool
   description = "Guards everything that would block or lose data in a teardown. Leave on wherever data must survive; an environment that is spun up and torn down turns it off."

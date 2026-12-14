@@ -89,13 +89,20 @@ No AWS account or credentials are needed.
 | NCCPA mock in Swagger UI (`just nccpa-try`) | <http://localhost:8087> |
 
 Sign in as any user in
-[`engineering/mocks/cognito/db/local_licensing.json`](engineering/mocks/cognito/db/local_licensing.json)
-with `Local-Passw0rd!`.
-`backfill@example.com` (`Temp-Passw0rd!`) is asked to choose a new password
-on first sign-in.
+[`engineering/mocks/cognito/users.json`](engineering/mocks/cognito/users.json)
+with `Local-Passw0rd!`, then enter the code from:
 
-To sign in with SRP and an authenticator code (TOTP) as a deployed
-environment does, sign in against that environment's Cognito pool. Everything
+```bash
+just totp alex.admin@example.org
+```
+
+`backfill@example.com` (`Temp-Passw0rd!`) is asked to choose a new password
+and set up an authenticator app on first sign-in
+([`engineering/mocks/cognito`](engineering/mocks/cognito/README.md)).
+
+The local Cognito does not say in its tokens that a code was given, so
+locally the API does not check for it. To check sign-in against a real
+Cognito pool, sign in against a deployed environment's pool. Everything
 else stays local. You need AWS credentials for the environment's account and
 OpenTofu.
 
@@ -129,9 +136,7 @@ OpenTofu.
    code with an authenticator app, and enter its code.
 
 Each AWS service is replaced by a local one that the app reaches through
-its production client; only URLs differ (constitution Principle IV), except
-that sign-in uses password auth instead of SRP
-([ADR-0010](engineering/adrs/0010-local-sign-in-uses-password-auth.md)). The
+its production client; only URLs differ (constitution Principle IV). The
 names, ports, and settings are in
 [`engineering/api/.env.example`](engineering/api/.env.example) and
 [`engineering/client/.env.example`](engineering/client/.env.example). If your

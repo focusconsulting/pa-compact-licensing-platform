@@ -224,6 +224,13 @@ resource "aws_wafv2_web_acl_association" "cognito" {
   web_acl_arn  = aws_wafv2_web_acl.cognito.arn
 }
 
+# The PA pool shares the staff pool's firewall, so one address's sign-in requests to the two
+# pools count toward one limit.
+resource "aws_wafv2_web_acl_association" "cognito_pa" {
+  resource_arn = aws_cognito_user_pool.pa.arn
+  web_acl_arn  = aws_wafv2_web_acl.cognito.arn
+}
+
 # WAF writes only to log groups whose names start aws-waf-logs-, and CloudFront's web
 # ACL only to one in us-east-1.
 resource "aws_cloudwatch_log_group" "waf_cloudfront" {

@@ -36,6 +36,7 @@ locals {
     { name = "FSMB_CLIENT_ID", valueFrom = "${aws_secretsmanager_secret.fsmb_credentials.arn}:client_id::" },
     { name = "FSMB_CLIENT_SECRET", valueFrom = "${aws_secretsmanager_secret.fsmb_credentials.arn}:client_secret::" },
     { name = "COGNITO_USER_POOL_ID", valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:user_pool_id::" },
+    { name = "COGNITO_PA_USER_POOL_ID", valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:pa_user_pool_id::" },
     { name = "COGNITO_REGION", valueFrom = "${aws_secretsmanager_secret.cognito_config.arn}:region::" },
   ]
 }

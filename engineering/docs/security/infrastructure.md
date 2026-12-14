@@ -87,18 +87,27 @@ with the `Authorization` and `Cookie` headers redacted.
 
 ## Sign-in
 
-Every sign-in needs a password and a code from an authenticator app
-(`cognito.tf`). A user without one is asked to add one at their next sign-in,
-and has 15 minutes between sign-in steps to do it.
+Staff and PAs sign in on separate Cognito user pools (`cognito.tf`). Only an
+administrator can create a staff account. PAs create their own where the
+environment's `pa_self_signup_enabled` is on, and confirm their email with a
+code first.
+
+Every sign-in needs a password and a code from an authenticator app. A user
+without one is asked to add one at their next sign-in, and has 15 minutes
+between sign-in steps to do it.
+
+Signing in, resetting a password, and confirming a code answer an email with
+no account the way they answer a wrong password or code. Tokens last 10
+minutes, and the token that renews them lasts 12 hours and is revoked at sign-out.
 
 The API refuses a token with `401 MFA_REQUIRED` unless Cognito says the user
 gave a code (`amr` includes `mfa`), and with `401 INVALID_TOKEN` unless the
 token was issued by the environment's own pool
 ([`auth.py`](../../api/licensing_api/auth.py)).
 
-Locally, the Cognito mock cannot sign in with a code, so
+Locally, the Cognito stand-in asks for a code but does not set `amr`, so
 [`engineering/api/.env.example`](../../api/.env.example) turns the API's code
-check off with `COGNITO_REQUIRE_MFA='false'`. `just up <env>` signs in
+check off with `COGNITO_REQUIRE_AMR_MFA='false'`. `just up <env>` signs in
 against that environment's pool and turns it back on.
 
 ## Rate limits
@@ -110,8 +119,9 @@ the API's own error body, `{"code": "RATE_LIMITED", "details": [...]}`, so the
 client reads it like any other error. An alarm fires when a limit blocks 100
 requests in five minutes.
 
-The firewall in front of Cognito allows 200 sign-in requests and blocks with
-its default `403`: Cognito's SDK reads its own errors.
+The firewall in front of both Cognito pools allows 200 sign-in requests from
+one address, counted across the two, and blocks with its default `403`:
+Cognito's SDK reads its own errors.
 
 There is no rate limit locally, and the API never sends a `429` itself.
 

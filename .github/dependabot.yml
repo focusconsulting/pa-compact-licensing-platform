@@ -90,7 +90,7 @@ updates:
       - dependency-name: python
         update-types: ["version-update:semver-minor"]
 
-  # cognito-local image (engineering/mocks/cognito/, local tooling)
+  # Floci image (engineering/mocks/cognito/, local tooling)
   - package-ecosystem: docker
     directory: /engineering/mocks/cognito
     schedule:

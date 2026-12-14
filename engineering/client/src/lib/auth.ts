@@ -15,7 +15,7 @@ function getUserPool(): CognitoUserPool {
     userPool = new CognitoUserPool({
       UserPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID!,
       ClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID!,
-      // Unset in AWS, so the library calls Cognito itself. Local development sets it to the Cognito mock's address.
+      // Unset in AWS, so the library calls Cognito itself. Local development sets it to the local Cognito's address.
       endpoint: process.env.NEXT_PUBLIC_COGNITO_ENDPOINT_URL || undefined,
     });
   }
@@ -73,18 +73,14 @@ function challengeCallbacks(
 
 /**
  * Signs in with Cognito. The password is proved with the Secure Remote Password
- * protocol, which never sends it, unless `NEXT_PUBLIC_COGNITO_AUTH_FLOW` names
- * another flow: the local Cognito mock does not support that protocol
- * (ADR-0010). Resolves with the session, or with the challenge to answer next:
- * a new password for a user an admin created, enrolling an authenticator app,
- * or a code from it.
+ * protocol, which never sends it. Resolves with the session, or with the
+ * challenge to answer next: a new password for a user an admin created,
+ * enrolling an authenticator app, or a code from it.
  */
 export function signIn(email: string, password: string): Promise<SignInResult> {
   return new Promise((resolve, reject) => {
     const user = new CognitoUser({ Username: email, Pool: getUserPool() });
-    user.setAuthenticationFlowType(
-      process.env.NEXT_PUBLIC_COGNITO_AUTH_FLOW || "USER_SRP_AUTH",
-    );
+    user.setAuthenticationFlowType("USER_SRP_AUTH");
     const authenticationDetails = new AuthenticationDetails({
       Username: email,
       Password: password,
