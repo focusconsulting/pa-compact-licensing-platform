@@ -27,8 +27,8 @@ _POSTGRES_TYPES_BY_PYTHON_TYPE = {
     bytes: {'bytea'},
 }
 
-# Tables owned by yoyo, and the local-only seed table awaiting removal from migrations.
-_TABLES_WITHOUT_MODELS = {'_yoyo_log', '_yoyo_migration', '_yoyo_version', 'yoyo_lock', 'test'}
+# Tables owned by yoyo, the library that applies the migrations.
+_TABLES_WITHOUT_MODELS = {'_yoyo_log', '_yoyo_migration', '_yoyo_version', 'yoyo_lock'}
 
 
 def _python_type_of(column: Column) -> type:

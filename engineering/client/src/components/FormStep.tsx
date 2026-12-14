@@ -73,10 +73,7 @@ function FormStep<T extends FieldValues>({
 
   const overlay = (
     <div className="width-full height-full overlay">
-      <img
-        src={loader}
-        alt="A spinner indicating the form is being submitted"
-      />
+      <img src={loader} alt={t("common:submittingSpinner")} />
     </div>
   );
 
