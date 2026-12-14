@@ -150,7 +150,7 @@ describe("a state's settings, as its administrator sees them", () => {
 
     await replace("Link to Kansas' practice requirements", "http://ks.example");
     await replace(
-      "Applications to join from PAs licensed in Kansas",
+      "Applications for PA Compact eligibility from PAs licensed in Kansas",
       "licensing",
     );
     await replace("Compact Privilege applications for Kansas", "x");
@@ -164,9 +164,9 @@ describe("a state's settings, as its administrator sees them", () => {
     expect(await errorSummaryLinks("Fix these to save:")).toEqual([
       "Enter the fee in dollars, up to 100000.00, such as 100.00.",
       "Enter a link that starts with https://.",
-      "Check the email addresses for applications to join.",
+      "Check the email addresses for applications for PA Compact eligibility.",
       "Check the email addresses for Compact Privilege applications.",
-      "Check the email addresses for adverse actions and investigations.",
+      "Check the email addresses for adverse actions and significant investigative information.",
       "Enter the contact's name, or clear the contact's email address and phone.",
     ]);
     expect(onSave).not.toHaveBeenCalled();
