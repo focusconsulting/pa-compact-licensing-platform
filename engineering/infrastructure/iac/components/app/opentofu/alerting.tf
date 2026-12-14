@@ -269,3 +269,18 @@ resource "aws_cloudwatch_metric_alarm" "events_waiting_too_long" {
   alarm_actions      = [aws_sns_topic.api_alerts.arn]
   ok_actions         = [aws_sns_topic.api_alerts.arn]
 }
+
+# Counts the PAs who sign in for the first time, which creates their records
+# (register_practitioner in the API's practitioners.py), so a sudden rise in new accounts is
+# visible on a graph.
+resource "aws_cloudwatch_log_metric_filter" "practitioners_registered" {
+  name           = "${var.environment_name}-${local.application_name}-PractitionersRegistered"
+  log_group_name = aws_cloudwatch_log_group.api_logs.name
+  pattern        = "{ $.logger = \"licensing_api.practitioners\" && $.outcome = \"registered\" }"
+
+  metric_transformation {
+    name      = "PractitionersRegistered"
+    namespace = "${local.application_name}/${var.environment_name}/api"
+    value     = "1"
+  }
+}

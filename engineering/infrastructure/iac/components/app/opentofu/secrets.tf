@@ -10,11 +10,13 @@ resource "aws_secretsmanager_secret" "cognito_config" {
 # secret_string_wo_version number is increased.
 resource "aws_secretsmanager_secret_version" "cognito_config_version" {
   secret_id                = aws_secretsmanager_secret.cognito_config.id
-  secret_string_wo_version = 1
+  secret_string_wo_version = 2
   secret_string_wo = jsonencode({
-    user_pool_id = aws_cognito_user_pool.main.id
-    client_id    = aws_cognito_user_pool_client.web.id
-    region       = var.aws_region
+    user_pool_id    = aws_cognito_user_pool.main.id
+    client_id       = aws_cognito_user_pool_client.web.id
+    pa_user_pool_id = aws_cognito_user_pool.pa.id
+    pa_client_id    = aws_cognito_user_pool_client.pa_web.id
+    region          = var.aws_region
   })
 }
 

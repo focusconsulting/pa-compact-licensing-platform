@@ -16,6 +16,9 @@ cloudtrail_management_events = true
 # Not for the public: the username and password are in the staging-site-access secret
 site_password_protected = true
 
+# True only where PAs may create their own accounts
+pa_self_signup_enabled = false
+
 # False only for an environment that is torn down and whose data need not survive
 deletion_protection = true
 
