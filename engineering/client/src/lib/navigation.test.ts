@@ -35,6 +35,15 @@ describe("navItemsFor", () => {
     ]);
   });
 
+  it("gives a state's administrator its settings", () => {
+    expect(navItemKeysFor(["read_general", "admin"])).toEqual([
+      "home",
+      "practitioners",
+      "settings",
+      "contacts",
+    ]);
+  });
+
   it("hides the items that need write from read-only state staff", () => {
     expect(navItemKeysFor(["read_general", "read_private"])).toEqual([
       "home",
