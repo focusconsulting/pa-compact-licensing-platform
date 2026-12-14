@@ -6,10 +6,17 @@ import { getCurrentSession } from "src/lib/auth";
 // When `NEXT_PUBLIC_API_BASE_URL` is unset, requests go to the page's own origin.
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 
+/** Thrown by `api` and `authFetch`, before any request is sent, when no one is signed in. */
+export class NotAuthenticatedError extends Error {
+  constructor() {
+    super("Not authenticated");
+  }
+}
+
 async function bearerToken(): Promise<string> {
   const session = await getCurrentSession();
   if (!session) {
-    throw new Error("Not authenticated");
+    throw new NotAuthenticatedError();
   }
   return `Bearer ${session.getIdToken().getJwtToken()}`;
 }

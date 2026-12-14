@@ -1,4 +1,5 @@
 {
+  "pageTitle": "Look up a Compact Privilege",
   "title": "Look up a Compact Privilege",
   "intro": "Check whether a PA holds a Compact Privilege to practice in a PA Compact state. You don't need an account.",
   "required": "A red asterisk (*) indicates a required field.",
@@ -24,6 +25,7 @@
     "pages": "Pages of results"
   },
   "holder": {
+    "pageTitle": "A PA's Compact Privileges",
     "title": "Compact Privileges",
     "backToResults": "Back to results",
     "searchAgain": "Look up another PA",
