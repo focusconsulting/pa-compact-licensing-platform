@@ -307,11 +307,7 @@ describe("the application's first step", () => {
       screen.queryByRole("combobox", { name: "State *" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Kansas", { selector: "p" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "To apply through another state, withdraw this application and apply again.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/withdraw/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(
         "Only if Kansas' note asks for one. One file: PDF, Word, PNG or JPEG.",

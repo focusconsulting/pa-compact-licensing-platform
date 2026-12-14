@@ -424,10 +424,7 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
             error={fixMessage("sqlStateCode")}
           />
         ) : (
-          <>
-            <p>{stateName}</p>
-            <p>{t("update.anotherState")}</p>
-          </>
+          <p>{stateName}</p>
         )}
         <h2>{t("start.licenseHeading")}</h2>
         <TextField
