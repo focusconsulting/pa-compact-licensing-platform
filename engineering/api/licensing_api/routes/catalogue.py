@@ -42,13 +42,20 @@ class StateOut(BaseModel):
 
     model_config = ConfigDict(
         from_attributes=True,
-        json_schema_extra=example(code='KS', name='Kansas', is_member=True, is_live=True),
+        json_schema_extra=example(
+            code='KS',
+            name='Kansas',
+            is_member=True,
+            is_live=True,
+            practice_requirements_url='https://ks.example/pa-practice',
+        ),
     )
 
     code: str
     name: str
     is_member: bool
     is_live: bool
+    practice_requirements_url: str | None
 
 
 @router.get(
@@ -69,7 +76,7 @@ async def list_attestations(
 @router.get(
     '/states',
     name='List states',
-    description='Every US jurisdiction, by name, with its membership and whether it is live.',
+    description='Every US jurisdiction, by name, with its membership, whether it is live, and its practice requirements link.',
     dependencies=[public()],
 )
 async def list_states(
