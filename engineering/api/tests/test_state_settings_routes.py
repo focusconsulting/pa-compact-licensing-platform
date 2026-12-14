@@ -51,7 +51,7 @@ def _set_state(client, session, code, **values):
 
 @pytest.fixture
 def members(client, route_db_session):
-    """Kansas and Oklahoma live members that accept applications to join; Nebraska not a member."""
+    """Kansas and Oklahoma live members, which can be states of qualifying license; Nebraska not a member."""
     for code in ('KS', 'OK'):
         _set_state(
             client,
@@ -60,7 +60,7 @@ def members(client, route_db_session):
             is_member=True,
             member_effective_on=date(2026, 1, 1),
             is_live=True,
-            accepts_sql_applications=True,
+            can_be_sql=True,
         )
 
 

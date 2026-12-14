@@ -132,8 +132,8 @@ class StateStatusOut(BaseModel):
             is_member=True,
             member_effective_on=date(2026, 1, 1),
             is_live=True,
-            accepts_sql_applications=True,
-            sql_applications_note=None,
+            can_be_sql=True,
+            can_be_sql_note=None,
         ),
     )
 
@@ -142,8 +142,8 @@ class StateStatusOut(BaseModel):
     is_member: bool
     member_effective_on: date | None
     is_live: bool
-    accepts_sql_applications: bool
-    sql_applications_note: str | None
+    can_be_sql: bool
+    can_be_sql_note: str | None
 
 
 _SETTINGS_EXAMPLE = {
