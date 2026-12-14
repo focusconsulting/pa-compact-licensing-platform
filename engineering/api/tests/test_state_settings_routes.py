@@ -346,15 +346,17 @@ def test_a_second_fee_change_the_same_day_updates_that_day_s_row(
     assert [row.updated['amount_cents'] for row in history] == [10000, 12500]
 
 
-def test_saving_without_a_fee_leaves_the_fee_as_it_is(
+def test_saving_other_changes_without_a_fee_leaves_the_fee_as_it_is(
     client, auth_header, route_db_session, ks_admin
 ):
     headers = auth_header(ks_admin)
     client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
 
+    # The discipline list changes too, so the save runs rather than finding nothing to change.
     response = client.put(
         _KS_SETTINGS_ENDPOINT,
-        json=_KS_SETTINGS_FORM | {'privilege_fee_cents': None},
+        json=_KS_SETTINGS_FORM
+        | {'privilege_fee_cents': None, 'discipline_emails': ['enforcement@ks.example']},
         headers=headers,
     )
 
