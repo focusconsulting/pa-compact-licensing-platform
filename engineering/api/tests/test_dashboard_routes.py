@@ -37,7 +37,7 @@ _INFORMATION_REQUEST_NOTE = 'Upload your NCCPA certificate.'
 # make_privilege issues at midnight UTC on June 3, which is June 2 in the compact's time zone.
 _ISSUED_ON = '2026-06-02'
 
-# The type of the ``auth_header`` fixture.
+# The type of the ``pa_auth_header`` fixture.
 type AuthHeaderBuilder = Callable[..., dict]
 
 
@@ -60,8 +60,8 @@ def _run_on_app_event_loop[T](
     return client.portal.call(coroutine_function)
 
 
-def _read_dashboard(client: TestClient, auth_header: AuthHeaderBuilder, email: str) -> dict:
-    response = client.get(_DASHBOARD_ENDPOINT, headers=auth_header(email))
+def _read_dashboard(client: TestClient, pa_auth_header: AuthHeaderBuilder, email: str) -> dict:
+    response = client.get(_DASHBOARD_ENDPOINT, headers=pa_auth_header(email))
     assert response.status_code == 200, response.json()
     return response.json()['data']
 
@@ -111,10 +111,10 @@ async def _request_information(
     )
 
 
-def test_a_pa_with_no_application_is_offered_participation(client, auth_header, pa):
+def test_a_pa_with_no_application_is_offered_participation(client, pa_auth_header, pa):
     email, _ = pa
 
-    assert _read_dashboard(client, auth_header, email) == {
+    assert _read_dashboard(client, pa_auth_header, email) == {
         'qualifying_license': None,
         'applications': [],
         'privileges': [],
@@ -124,7 +124,7 @@ def test_a_pa_with_no_application_is_offered_participation(client, auth_header, 
 
 @pytest.mark.parametrize('status', ['draft', 'denied', 'withdrawn'])
 def test_a_pa_whose_only_application_is_a_draft_denied_or_withdrawn_is_offered_participation(
-    client, auth_header, route_db_session, pa, status
+    client, pa_auth_header, route_db_session, pa, status
 ):
     email, practitioner = pa
     # The fields the database requires of an application in each status.
@@ -141,7 +141,7 @@ def test_a_pa_whose_only_application_is_a_draft_denied_or_withdrawn_is_offered_p
         lambda: make_application(route_db_session, practitioner, status=status, **fields),
     )
 
-    assert _read_dashboard(client, auth_header, email)['primary_action'] == {
+    assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_participation',
         'available': True,
         'reasons': [],
@@ -153,7 +153,7 @@ def test_a_pa_whose_only_application_is_a_draft_denied_or_withdrawn_is_offered_p
     [('submitted', 'application_in_review'), ('info_requested', 'information_requested')],
 )
 def test_applying_for_privileges_is_unavailable_while_the_state_has_not_decided_the_application(
-    client, auth_header, route_db_session, pa, status, reason
+    client, pa_auth_header, route_db_session, pa, status, reason
 ):
     email, practitioner = pa
     _run_on_app_event_loop(
@@ -163,7 +163,7 @@ def test_applying_for_privileges_is_unavailable_while_the_state_has_not_decided_
         ),
     )
 
-    assert _read_dashboard(client, auth_header, email)['primary_action'] == {
+    assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_privileges',
         'available': False,
         'reasons': ['not_yet_eligible', reason],
@@ -171,7 +171,7 @@ def test_applying_for_privileges_is_unavailable_while_the_state_has_not_decided_
 
 
 def test_a_pa_whose_eligibility_was_withdrawn_may_apply_again(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     _run_on_app_event_loop(
@@ -185,20 +185,20 @@ def test_a_pa_whose_eligibility_was_withdrawn_may_apply_again(
         ),
     )
 
-    assert _read_dashboard(client, auth_header, email)['primary_action'] == {
+    assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_participation',
         'available': True,
         'reasons': [],
     }
 
 
-def test_an_eligible_pa_may_apply_for_privileges(client, auth_header, route_db_session, pa):
+def test_an_eligible_pa_may_apply_for_privileges(client, pa_auth_header, route_db_session, pa):
     email, practitioner = pa
     _run_on_app_event_loop(
         client, lambda: make_eligible_application(route_db_session, practitioner)
     )
 
-    assert _read_dashboard(client, auth_header, email)['primary_action'] == {
+    assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_privileges',
         'available': True,
         'reasons': [],
@@ -206,7 +206,7 @@ def test_an_eligible_pa_may_apply_for_privileges(client, auth_header, route_db_s
 
 
 def test_an_eligible_pa_with_a_submitted_application_to_change_state_may_apply_for_privileges(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     """The PA stays eligible through their current state until the new state decides (Rule 3 §3.6)."""
     email, practitioner = pa
@@ -223,7 +223,7 @@ def test_an_eligible_pa_with_a_submitted_application_to_change_state_may_apply_f
 
     _run_on_app_event_loop(client, _insert_eligible_application_and_submitted_change_of_state)
 
-    assert _read_dashboard(client, auth_header, email)['primary_action'] == {
+    assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_privileges',
         'available': True,
         'reasons': [],
@@ -231,7 +231,7 @@ def test_an_eligible_pa_with_a_submitted_application_to_change_state_may_apply_f
 
 
 def test_an_adverse_action_against_the_license_makes_applying_for_privileges_unavailable(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     """A PA cannot be eligible within two years of a restriction on their license (ML §4.A(8)); the dashboard calls this the two-year bar."""
     email, practitioner = pa
@@ -253,7 +253,7 @@ def test_an_adverse_action_against_the_license_makes_applying_for_privileges_una
 
     _run_on_app_event_loop(client, _insert_eligible_pa_with_adverse_action_against_license)
 
-    assert _read_dashboard(client, auth_header, email)['primary_action'] == {
+    assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_privileges',
         'available': False,
         'reasons': ['two_year_bar'],
@@ -261,7 +261,7 @@ def test_an_adverse_action_against_the_license_makes_applying_for_privileges_una
 
 
 def test_an_adverse_action_against_the_license_makes_applying_to_participate_unavailable(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     """The two-year bar (ML §4.A(8)) also stops a PA who has no application from starting one."""
     email, practitioner = pa
@@ -280,7 +280,7 @@ def test_an_adverse_action_against_the_license_makes_applying_to_participate_una
 
     _run_on_app_event_loop(client, _insert_license_with_adverse_action)
 
-    assert _read_dashboard(client, auth_header, email)['primary_action'] == {
+    assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_participation',
         'available': False,
         'reasons': ['two_year_bar'],
@@ -288,7 +288,7 @@ def test_an_adverse_action_against_the_license_makes_applying_to_participate_una
 
 
 def test_the_timeline_has_a_step_for_each_status_change_and_none_for_other_changes(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -303,7 +303,7 @@ def test_the_timeline_has_a_step_for_each_status_change_and_none_for_other_chang
 
     _run_on_app_event_loop(client, _submit_request_information_then_change_license_number)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [(step['kind'], step['status'], step['note']) for step in application['timeline']] == [
         ('applied', 'submitted', None),
         ('info_requested', 'info_requested', _INFORMATION_REQUEST_NOTE),
@@ -311,7 +311,7 @@ def test_the_timeline_has_a_step_for_each_status_change_and_none_for_other_chang
 
 
 def test_an_application_waiting_on_information_shows_the_last_day_to_resubmit(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -321,14 +321,14 @@ def test_an_application_waiting_on_information_shows_the_last_day_to_resubmit(
 
     _run_on_app_event_loop(client, _submit_then_request_information)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     # The application was opened at _OPENED_AT: midnight UTC on Oct 1, which is Sep 30 in the
     # compact's time zone. The last day is 60 days later (Rule 3 §3.7(a)(1)).
     assert application['resubmit_by'] == '2026-11-29'
 
 
 def test_the_timeline_names_a_resubmission_and_a_withdrawal_by_the_pa(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -353,7 +353,7 @@ def test_the_timeline_names_a_resubmission_and_a_withdrawal_by_the_pa(
 
     _run_on_app_event_loop(client, _submit_request_information_resubmit_then_withdraw_as_the_pa)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [step['kind'] for step in application['timeline']] == [
         'applied',
         'info_requested',
@@ -363,7 +363,7 @@ def test_the_timeline_names_a_resubmission_and_a_withdrawal_by_the_pa(
 
 
 def test_an_application_withdrawn_while_waiting_on_information_has_no_last_day_to_resubmit(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -381,12 +381,12 @@ def test_an_application_withdrawn_while_waiting_on_information_has_no_last_day_t
 
     _run_on_app_event_loop(client, _submit_request_information_then_withdraw)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert application['resubmit_by'] is None
 
 
 def test_each_information_request_in_the_timeline_keeps_its_own_note_even_when_two_are_worded_alike(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     notes = [_INFORMATION_REQUEST_NOTE, _INFORMATION_REQUEST_NOTE, 'Sign page 2.']
@@ -406,7 +406,7 @@ def test_each_information_request_in_the_timeline_keeps_its_own_note_even_when_t
 
     _run_on_app_event_loop(client, _submit_then_request_information_three_times)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [(step['kind'], step['note']) for step in application['timeline']] == [
         ('applied', None),
         ('info_requested', notes[0]),
@@ -418,7 +418,7 @@ def test_each_information_request_in_the_timeline_keeps_its_own_note_even_when_t
 
 
 def test_the_first_step_of_a_second_application_is_named_applied_again(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -436,7 +436,7 @@ def test_the_first_step_of_a_second_application_is_named_applied_again(
 
     _run_on_app_event_loop(client, _submit_and_withdraw_one_application_then_submit_another)
 
-    second, first = _read_dashboard(client, auth_header, email)['applications']
+    second, first = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [step['kind'] for step in second['timeline']] == ['applied_again']
     assert [step['kind'] for step in first['timeline']] == ['applied', 'withdrawn_by_pa']
 
@@ -468,7 +468,7 @@ async def _withdraw_application(
 
 
 def test_the_state_s_withdrawal_of_an_unanswered_request_shows_the_missed_last_day(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -480,7 +480,7 @@ def test_the_state_s_withdrawal_of_an_unanswered_request_shows_the_missed_last_d
 
     _run_on_app_event_loop(client, _submit_request_information_then_withdraw_as_state_staff)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert (
         [step['kind'] for step in application['timeline']],
         application['resubmit_by'],
@@ -488,7 +488,7 @@ def test_the_state_s_withdrawal_of_an_unanswered_request_shows_the_missed_last_d
 
 
 def test_the_state_s_withdrawal_after_the_pa_resubmitted_shows_no_last_day(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -509,7 +509,7 @@ def test_the_state_s_withdrawal_after_the_pa_resubmitted_shows_no_last_day(
         client, _submit_request_information_resubmit_then_withdraw_as_state_staff
     )
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert (
         [step['kind'] for step in application['timeline']],
         application['resubmit_by'],
@@ -517,7 +517,7 @@ def test_the_state_s_withdrawal_after_the_pa_resubmitted_shows_no_last_day(
 
 
 def test_a_withdrawal_by_the_system_user_is_named_withdrawn_and_shows_no_last_day(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -530,7 +530,7 @@ def test_a_withdrawal_by_the_system_user_is_named_withdrawn_and_shows_no_last_da
 
     _run_on_app_event_loop(client, _submit_request_information_then_withdraw_as_the_system_user)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert (
         [step['kind'] for step in application['timeline']],
         application['resubmit_by'],
@@ -538,7 +538,7 @@ def test_a_withdrawal_by_the_system_user_is_named_withdrawn_and_shows_no_last_da
 
 
 def test_a_timeline_step_is_dated_when_the_change_took_effect_not_when_it_was_recorded(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     took_effect_at = datetime(2026, 10, 5, 15, tzinfo=timezone.utc)
@@ -556,12 +556,12 @@ def test_a_timeline_step_is_dated_when_the_change_took_effect_not_when_it_was_re
 
     _run_on_app_event_loop(client, _record_a_withdrawal_now_that_took_effect_earlier)
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert application['timeline'][-1]['at'] == '2026-10-05T15:00:00Z'
 
 
 def test_a_denied_application_shows_its_reason_in_words_and_the_state_s_detail(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     _run_on_app_event_loop(
@@ -578,7 +578,7 @@ def test_a_denied_application_shows_its_reason_in_words_and_the_state_s_detail(
         ),
     )
 
-    [application] = _read_dashboard(client, auth_header, email)['applications']
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert (application['denial_reason'], application['denial_reason_detail']) == (
         'Does not hold current NCCPA certification',
         'Lapsed in 2025.',
@@ -586,7 +586,7 @@ def test_a_denied_application_shows_its_reason_in_words_and_the_state_s_detail(
 
 
 def test_the_qualifying_license_of_an_eligible_pa_shows_when_its_state_verified_it(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -600,7 +600,7 @@ def test_the_qualifying_license_of_an_eligible_pa_shows_when_its_state_verified_
 
     license = _run_on_app_event_loop(client, _insert_eligible_application_with_a_kansas_license)
 
-    shown = _read_dashboard(client, auth_header, email)['qualifying_license']
+    shown = _read_dashboard(client, pa_auth_header, email)['qualifying_license']
 
     # Active until the license expires on 2027-12-31, make_qualifying_license's default.
     assert shown.pop('status') in {'active', 'expired'}
@@ -613,7 +613,7 @@ def test_the_qualifying_license_of_an_eligible_pa_shows_when_its_state_verified_
 
 
 def test_a_license_its_new_state_has_not_verified_has_no_verified_date(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     """A PA changing their state of qualifying license: the new state's application is linked to the license and has not verified it yet."""
     email, practitioner = pa
@@ -633,7 +633,9 @@ def test_a_license_its_new_state_has_not_verified_has_no_verified_date(
 
     _run_on_app_event_loop(client, _insert_superseded_application_and_submitted_change_of_state)
 
-    assert _read_dashboard(client, auth_header, email)['qualifying_license']['verified_at'] is None
+    assert (
+        _read_dashboard(client, pa_auth_header, email)['qualifying_license']['verified_at'] is None
+    )
 
 
 async def _insert_issued_privilege(
@@ -654,7 +656,7 @@ async def _insert_issued_privilege(
 
 
 def test_an_active_privilege_shows_its_number_and_the_days_until_it_expires(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -662,25 +664,25 @@ def test_an_active_privilege_shows_its_number_and_the_days_until_it_expires(
         client, lambda: _insert_issued_privilege(route_db_session, practitioner)
     )
 
-    [shown] = _read_dashboard(client, auth_header, email)['privileges']
+    [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
     assert (shown['privilege_number'], shown['status']) == (privilege.privilege_number, 'active')
     # Counted from today, so not a fixed number: the privilege expires with the license, on 2027-12-31.
     assert shown['expires_in_days'] > 0
 
 
 def test_a_privilege_s_history_starts_active_on_the_day_it_was_issued(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     _run_on_app_event_loop(client, lambda: _insert_issued_privilege(route_db_session, practitioner))
 
-    [shown] = _read_dashboard(client, auth_header, email)['privileges']
+    [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
 
     assert shown['history'] == [{'status': 'active', 'on': _ISSUED_ON, 'reason': None}]
 
 
 def test_a_deactivated_privilege_is_inactive_from_the_day_the_deactivation_took_effect(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -701,7 +703,7 @@ def test_a_deactivated_privilege_is_inactive_from_the_day_the_deactivation_took_
 
     _run_on_app_event_loop(client, _deactivate_a_privilege_then_add_a_note)
 
-    [shown] = _read_dashboard(client, auth_header, email)['privileges']
+    [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
     assert (shown['status'], shown['expires_in_days']) == ('inactive', None)
     assert shown['history'] == [
         {'status': 'active', 'on': _ISSUED_ON, 'reason': None},
@@ -710,7 +712,7 @@ def test_a_deactivated_privilege_is_inactive_from_the_day_the_deactivation_took_
 
 
 def test_a_privilege_is_encumbered_on_the_days_an_adverse_action_against_it_is_in_force(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
@@ -726,7 +728,7 @@ def test_a_privilege_is_encumbered_on_the_days_an_adverse_action_against_it_is_i
 
     _run_on_app_event_loop(client, _insert_privilege_with_an_ended_and_an_open_adverse_action)
 
-    [shown] = _read_dashboard(client, auth_header, email)['privileges']
+    [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
     assert shown['status'] == 'encumbered'
     # Counted from today, so not a fixed number: the privilege expires with the license, on 2027-12-31.
     assert shown['expires_in_days'] > 0
@@ -739,7 +741,7 @@ def test_a_privilege_is_encumbered_on_the_days_an_adverse_action_against_it_is_i
 
 
 def test_a_privilege_is_expired_from_the_day_after_its_expiry_date(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     _run_on_app_event_loop(
@@ -749,7 +751,7 @@ def test_a_privilege_is_expired_from_the_day_after_its_expiry_date(
         ),
     )
 
-    [shown] = _read_dashboard(client, auth_header, email)['privileges']
+    [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
     assert (shown['status'], shown['expires_in_days']) == ('expired', None)
     assert shown['history'] == [
         {'status': 'active', 'on': _ISSUED_ON, 'reason': None},
@@ -758,13 +760,15 @@ def test_a_privilege_is_expired_from_the_day_after_its_expiry_date(
 
 
 def test_reading_the_dashboard_without_a_practitioner_record_returns_404(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     user_without_practitioner = _run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='licensee')
     )
 
-    response = client.get(_DASHBOARD_ENDPOINT, headers=auth_header(user_without_practitioner.email))
+    response = client.get(
+        _DASHBOARD_ENDPOINT, headers=pa_auth_header(user_without_practitioner.email)
+    )
 
     assert (response.status_code, response.json()) == (
         404,
@@ -773,16 +777,16 @@ def test_reading_the_dashboard_without_a_practitioner_record_returns_404(
 
 
 def test_an_application_submitted_after_one_read_shows_on_the_next_read(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     """The dashboard is not cached: each request reads the PA's records again."""
     email, practitioner = pa
-    assert _read_dashboard(client, auth_header, email)['applications'] == []
+    assert _read_dashboard(client, pa_auth_header, email)['applications'] == []
 
     _run_on_app_event_loop(
         client, lambda: _insert_submitted_application(route_db_session, practitioner)
     )
 
-    assert [a['status'] for a in _read_dashboard(client, auth_header, email)['applications']] == [
-        'submitted'
-    ]
+    assert [
+        a['status'] for a in _read_dashboard(client, pa_auth_header, email)['applications']
+    ] == ['submitted']

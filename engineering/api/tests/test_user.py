@@ -5,7 +5,7 @@ import pytest
 from licensing_api.__main__ import app
 from licensing_api.errors import ErrorCode
 from licensing_api.repo.user import get_user_by_email
-from tests.factories import make_user
+from tests.factories import make_user, pool_for_role
 
 
 def _unique_email() -> str:
@@ -161,7 +161,7 @@ def test_me_returns_permissions_held_in_own_state(
     email = _unique_email()
     client.portal.call(lambda: make_user(route_db_session, email=email, **user_fields))
 
-    response = client.get('/api/me', headers=auth_header(email))
+    response = client.get('/api/me', headers=auth_header(email, pool_for_role(user_fields['role'])))
 
     assert response.status_code == 200
     assert response.json()['data']['permissions'] == expected_permissions

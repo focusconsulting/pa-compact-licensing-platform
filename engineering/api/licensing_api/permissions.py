@@ -16,23 +16,7 @@ from fastapi.routing import RouteContext
 
 from licensing_api.context import get_current_user
 from licensing_api.errors import AppError, ErrorCode
-from licensing_api.repo.user import User
-
-
-class Role(StrEnum):
-    """A user's role, stored in ``users.role``. Routes check the permissions a role grants, not the role itself."""
-
-    # A PA. Manages their own profile, applications, payments, and privileges.
-    LICENSEE = 'licensee'
-    # A state licensing board employee, tied to one state. What they may do there comes from
-    # their per-state grants.
-    STATE_STAFF = 'state_staff'
-    # State staff who also manage their own state's users and settings (fees, proofs, contacts).
-    STATE_ADMIN = 'state_admin'
-    # Commission staff. Read every state, configure the compact, and override a privilege.
-    COMPACT_ADMIN = 'compact_admin'
-    # System operator: whoever runs the system for the Commission.
-    ADMIN = 'admin'
+from licensing_api.repo.user import Role, User
 
 
 class Permission(StrEnum):

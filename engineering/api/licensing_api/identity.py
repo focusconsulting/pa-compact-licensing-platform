@@ -1,7 +1,7 @@
-"""Staff sign-in accounts in the Cognito user pool: the Cognito mock locally, Cognito in AWS.
+"""Sign-in accounts in a Cognito user pool, for staff or for PAs: the Cognito mock locally, Cognito in AWS.
 
-The Worker calls these when a staff member is created or their authenticator is reset; a request
-never does. ``boto3`` blocks, so each call runs in a thread.
+The Worker calls these when a staff member is created or anyone's authenticator is reset; a
+request never does. ``boto3`` blocks, so each call runs in a thread.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from licensing_api.config import Settings
+from licensing_api.config import Settings, UserPool
 
 if TYPE_CHECKING:
     from mypy_boto3_cognito_idp import CognitoIdentityProviderClient
@@ -123,8 +123,8 @@ def _milliseconds_since(started: float) -> int:
     return round((time.monotonic() - started) * 1000)
 
 
-def create_identity_provider(settings: Settings) -> IdentityProvider:
-    """Build the ``IdentityProvider`` for the user pool these settings name.
+def create_identity_provider(settings: Settings, pool: UserPool) -> IdentityProvider:
+    """Build the ``IdentityProvider`` for the staff or PA user pool these settings name.
 
     Credentials come from boto3's own chain, never from settings: the task role in AWS, the
     standard ``AWS_*`` variables locally, which the Cognito mock accepts whatever their value.
@@ -135,4 +135,4 @@ def create_identity_provider(settings: Settings) -> IdentityProvider:
         region_name=settings.cognito_region,
         config=Config(connect_timeout=5, read_timeout=10, retries={'mode': 'standard'}),
     )
-    return IdentityProvider(client, settings.cognito_user_pool_id)
+    return IdentityProvider(client, settings.cognito_pool(pool).pool_id)

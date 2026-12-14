@@ -274,10 +274,10 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Reset Any Staff User'S Authenticator
-     * @description Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this. Any state or Commission staff member, but not the system operator.
+     * Reset Any User'S Authenticator
+     * @description Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this. Any PA, or any state or Commission staff member, but not the system operator. A PA has no state and no grants.
      */
-    post: operations["Reset_any_staff_user_s_authenticator_api_commission_users_reset_mfa_post"];
+    post: operations["Reset_any_user_s_authenticator_api_commission_users_reset_mfa_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2498,7 +2498,7 @@ export interface operations {
       };
     };
   };
-  Reset_any_staff_user_s_authenticator_api_commission_users_reset_mfa_post: {
+  Reset_any_user_s_authenticator_api_commission_users_reset_mfa_post: {
     parameters: {
       query?: never;
       header?: never;

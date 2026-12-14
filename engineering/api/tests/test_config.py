@@ -7,36 +7,55 @@ from pydantic import ValidationError
 from sqlalchemy.engine import make_url
 from yoyo.connections import parse_uri
 
-from licensing_api.config import Settings, get_settings, settings
+from licensing_api.config import CognitoPool, Settings, UserPool, get_settings, settings
 from licensing_api.serve import write_self_signed_certificate
 
 
-def test_jwks_url_defaults_to_the_cognito_service_for_the_region():
+def test_each_pool_is_issued_by_the_cognito_service_for_the_region_when_no_endpoint_is_set():
     settings = Settings(
-        cognito_endpoint_url=None, cognito_region='us-west-2', cognito_user_pool_id='us-west-2_pool'
+        cognito_endpoint_url=None,
+        cognito_region='us-west-2',
+        cognito_user_pool_id='us-west-2_staff',
+        cognito_client_id='staff-client',
+        cognito_pa_user_pool_id='us-west-2_pa',
+        cognito_pa_client_id='pa-client',
     )
 
-    assert settings.cognito_jwks_url == (
-        'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_pool/.well-known/jwks.json'
+    assert settings.cognito_pools == (
+        CognitoPool(
+            UserPool.STAFF,
+            'us-west-2_staff',
+            'staff-client',
+            'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_staff',
+        ),
+        CognitoPool(
+            UserPool.PA,
+            'us-west-2_pa',
+            'pa-client',
+            'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_pa',
+        ),
     )
 
 
-def test_jwks_url_uses_the_configured_endpoint():
+def test_each_pool_is_issued_under_the_configured_endpoint():
     settings = Settings(
-        cognito_endpoint_url='http://localhost:9229/', cognito_user_pool_id='local_licensing'
+        cognito_endpoint_url='http://localhost:9229/',
+        cognito_user_pool_id='local_licensing',
+        cognito_pa_user_pool_id='local_licensing_pa',
     )
 
-    assert (
-        settings.cognito_jwks_url == 'http://localhost:9229/local_licensing/.well-known/jwks.json'
+    assert [pool.issuer for pool in settings.cognito_pools] == [
+        'http://localhost:9229/local_licensing',
+        'http://localhost:9229/local_licensing_pa',
+    ]
+
+
+def test_a_pools_signing_keys_are_served_under_its_issuer():
+    settings = Settings(cognito_endpoint_url=None, cognito_pa_user_pool_id='us-east-1_pa')
+
+    assert settings.cognito_pool(UserPool.PA).jwks_url == (
+        'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_pa/.well-known/jwks.json'
     )
-
-
-def test_issuer_is_the_pool_under_the_cognito_service_for_the_region():
-    settings = Settings(
-        cognito_endpoint_url='', cognito_region='us-west-2', cognito_user_pool_id='us-west-2_pool'
-    )
-
-    assert settings.cognito_issuer == 'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_pool'
 
 
 def test_the_amr_check_is_on_by_default():

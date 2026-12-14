@@ -8,7 +8,7 @@ date: 2026-10-14
 
 ## Status
 
-Proposed
+Proposed. Amended by [ADR-0029](0029-a-user-pool-for-pas.md): the pool that issued a token limits the role, and a PA's first request creates their user and practitioner records.
 
 ## Date
 

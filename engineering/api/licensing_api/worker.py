@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import col, select
 
-from licensing_api.config import Settings, settings
+from licensing_api.config import Settings, UserPool, settings
 from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
 from licensing_api.handlers import worker_handlers
@@ -62,7 +62,12 @@ async def main() -> None:
     try:
         await run_worker(
             async_sessionmaker(engine, expire_on_commit=False),
-            HandlerRegistry(worker_handlers(create_identity_provider(settings))),
+            HandlerRegistry(
+                worker_handlers(
+                    create_identity_provider(settings, UserPool.STAFF),
+                    create_identity_provider(settings, UserPool.PA),
+                )
+            ),
             settings,
             create_storage(settings),
             stop,

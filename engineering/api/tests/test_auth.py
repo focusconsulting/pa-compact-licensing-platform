@@ -10,35 +10,37 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from licensing_api.auth import _get_jwks, _verify_token
+from licensing_api.auth import AuthClaims, _get_jwks, _verify_token
+from licensing_api.config import Settings, UserPool
 from licensing_api.errors import AppError, ErrorCode
+from tests.conftest import TEST_SETTINGS
 
-_TEST_CLIENT_ID = 'test-client-id'
 _TEST_KID = 'test-key-1'
-_TEST_ISSUER = 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_testpool'
+_STAFF_POOL = TEST_SETTINGS.cognito_pool(UserPool.STAFF)
+_PA_POOL = TEST_SETTINGS.cognito_pool(UserPool.PA)
 
 
-def _cognito_settings(*, require_amr_mfa: bool = True) -> MagicMock:
-    """Stand in for ``Settings`` with the Cognito values ``_verify_token`` reads."""
-    settings = MagicMock()
-    settings.cognito_client_id = _TEST_CLIENT_ID
-    settings.cognito_issuer = _TEST_ISSUER
-    settings.cognito_require_amr_mfa = require_amr_mfa
-    return settings
+def _cognito_settings(*, require_amr_mfa: bool = True) -> Settings:
+    """The test settings, with the check that a token shows a TOTP sign-in on or off."""
+    return TEST_SETTINGS.model_copy(update={'cognito_require_amr_mfa': require_amr_mfa})
 
 
 def _id_token_claims(**changes: object) -> dict[str, object]:
-    """Return the claims of an ID token from a password and TOTP sign-in, with ``changes`` applied; a ``None`` value drops the claim."""
+    """Return the claims of a staff-pool ID token from a password and TOTP sign-in, with ``changes`` applied; a ``None`` value drops the claim."""
     claims = {
         'sub': str(uuid.uuid4()),
         'email': 'x@x.com',
         'email_verified': True,
         'token_use': 'id',
         'amr': ['pwd', 'otp', 'mfa'],
-        'aud': _TEST_CLIENT_ID,
-        'iss': _TEST_ISSUER,
+        'aud': _STAFF_POOL.client_id,
+        'iss': _STAFF_POOL.issuer,
     } | changes
     return {name: value for name, value in claims.items() if value is not None}
+
+
+def _expected_auth_claims(claims: dict[str, object], pool: UserPool) -> AuthClaims:
+    return AuthClaims(sub=uuid.UUID(str(claims['sub'])), email=str(claims['email']), pool=pool)
 
 
 def _sign_token(claims: dict[str, object], key: rsa.RSAPrivateKey, kid: str = _TEST_KID) -> str:
@@ -46,7 +48,7 @@ def _sign_token(claims: dict[str, object], key: rsa.RSAPrivateKey, kid: str = _T
 
 
 def _verify_token_error(
-    token: str, jwks: dict, settings: MagicMock
+    token: str, jwks: dict, settings: Settings
 ) -> tuple[int, ErrorCode, list[str]]:
     """Verify ``token`` against the test signing keys and return the status, code, and details of the ``AppError`` it raises."""
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
@@ -96,9 +98,27 @@ def test_verify_token_wrong_signature_raises_401(jwks):
     ['https://cognito-idp.us-east-1.amazonaws.com/us-east-1_otherpool', None],
     ids=['another pool', 'no issuer'],
 )
-def test_verify_token_not_issued_by_this_pool_raises_401(jwks, _private_key, issuer):
-    """The signature is valid, so only the issuer claim separates this token from one the pool issued."""
+def test_verify_token_issued_by_neither_pool_raises_401(jwks, _private_key, issuer):
+    """The signature is valid, so only the issuer claim separates this token from one a pool issued."""
     token = _sign_token(_id_token_claims(iss=issuer), _private_key)
+
+    error = _verify_token_error(token, jwks, _cognito_settings())
+
+    assert error == (401, ErrorCode.InvalidToken, ['Unknown token issuer'])
+
+
+@pytest.mark.parametrize(
+    ('issuer', 'audience'),
+    [
+        (_PA_POOL.issuer, _STAFF_POOL.client_id),
+        (_STAFF_POOL.issuer, _PA_POOL.client_id),
+    ],
+    ids=['pa_pool_issuer_with_the_staff_client', 'staff_pool_issuer_with_the_pa_client'],
+)
+def test_verify_token_from_one_pool_for_the_other_pools_client_raises_401(
+    jwks, _private_key, issuer, audience
+):
+    token = _sign_token(_id_token_claims(iss=issuer, aud=audience), _private_key)
 
     error = _verify_token_error(token, jwks, _cognito_settings())
 
@@ -130,11 +150,25 @@ def test_verify_token_with_email_verified_as_the_string_true_raises_401(jwks, _p
     assert error == (401, ErrorCode.InvalidToken, ['Email is not verified'])
 
 
-def test_verify_token_returns_the_claims_of_a_password_and_totp_sign_in(jwks, _private_key):
+def test_verify_token_returns_the_staff_pool_claims_of_a_password_and_totp_sign_in(
+    jwks, _private_key
+):
     claims = _id_token_claims(amr=['pwd', 'otp', 'mfa'])
 
     with patch('licensing_api.auth._get_jwks', return_value=jwks):
-        assert _verify_token(_sign_token(claims, _private_key), _cognito_settings()) == claims
+        verified = _verify_token(_sign_token(claims, _private_key), _cognito_settings())
+
+    assert verified == _expected_auth_claims(claims, UserPool.STAFF)
+
+
+def test_verify_token_returns_the_pa_pool_claims_of_a_token_the_pa_pool_issued(jwks, _private_key):
+    claims = _id_token_claims(iss=_PA_POOL.issuer, aud=_PA_POOL.client_id)
+
+    with patch('licensing_api.auth._get_jwks', return_value=jwks) as get_jwks:
+        verified = _verify_token(_sign_token(claims, _private_key), _cognito_settings())
+
+    assert verified == _expected_auth_claims(claims, UserPool.PA)
+    get_jwks.assert_called_once_with(_PA_POOL.jwks_url)
 
 
 @pytest.mark.parametrize('amr', [['pwd'], None], ids=['password only', 'no sign-in methods'])
@@ -158,7 +192,7 @@ def test_verify_token_accepts_a_token_without_amr_when_the_amr_check_is_off(jwks
             _sign_token(claims, _private_key), _cognito_settings(require_amr_mfa=False)
         )
 
-    assert verified == claims
+    assert verified == _expected_auth_claims(claims, UserPool.STAFF)
 
 
 def test_verify_token_signed_with_hmac_using_the_public_key_raises_401(jwks, _private_key):

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.__main__ import app
 from licensing_api.dependencies import get_db_engine
-from tests.factories import make_user
+from tests.factories import make_user, pool_for_role
 
 _STATUS_ENDPOINT = '/api/admin/status'
 _MIGRATIONS_DIRECTORY = Path(__file__).parents[1] / 'db-migrations'
@@ -67,7 +67,7 @@ def test_reading_the_status_without_the_system_admin_role_returns_403(
 ):
     email = _insert_user_with_role(client, route_db_session, role, state_code)
 
-    response = client.get(_STATUS_ENDPOINT, headers=auth_header(email))
+    response = client.get(_STATUS_ENDPOINT, headers=auth_header(email, pool_for_role(role)))
 
     assert (response.status_code, response.json()) == (
         403,

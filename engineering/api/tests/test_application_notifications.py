@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from licensing_api.config import settings
+from licensing_api.config import UserPool, settings
 from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
 from licensing_api.handlers import worker_handlers
@@ -93,7 +93,12 @@ def _withdraw_eligibility(application: ParticipationApplication) -> None:
 
 
 def test_every_application_handler_is_registered_with_the_worker():
-    registry = HandlerRegistry(worker_handlers(create_identity_provider(TEST_SETTINGS)))
+    registry = HandlerRegistry(
+        worker_handlers(
+            create_identity_provider(TEST_SETTINGS, UserPool.STAFF),
+            create_identity_provider(TEST_SETTINGS, UserPool.PA),
+        )
+    )
 
     assert all(registry.get_handler_by_name(h.name) is h for h in applications.APPLICATION_HANDLERS)
 

@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import NullPool
 
 from licensing_api.__main__ import app
-from licensing_api.config import Settings, get_settings
+from licensing_api.config import Settings, UserPool, get_settings
 from licensing_api.dependencies import get_db_session
 from licensing_api.storage import Storage, create_storage
 from tests.record_guard import RecordGuard
@@ -28,10 +28,11 @@ from tests.record_guard import RecordGuard
 TEST_SETTINGS = Settings(
     cognito_client_id='test-client-id',
     cognito_user_pool_id='us-east-1_testpool',
+    cognito_pa_client_id='test-pa-client-id',
+    cognito_pa_user_pool_id='us-east-1_testpapool',
     cognito_require_amr_mfa=True,
 )
 
-_TEST_CLIENT_ID = 'test-client-id'
 _MAILDEV_URL = f'http://localhost:{os.environ.get("MAILDEV_UI_PORT", "1080")}'
 _TEST_SIGNING_KEY_ID = 'test-key-1'
 
@@ -190,11 +191,13 @@ def route_db_session(client) -> Generator[AsyncSession]:
 def auth_header(_private_key) -> Callable[..., dict]:
     """Return a function that builds an ``Authorization: Bearer`` header holding a signed ID token for the given email.
 
-    The token's claims are those of a user who signed in with a password and a TOTP code.
-    Keyword arguments to the function replace or add claims.
+    The token's claims are those of a user who signed in to ``pool``, the staff pool unless
+    given, with a password and a TOTP code. Keyword arguments to the function replace or add
+    claims.
     """
 
-    def _build_auth_header(email: str, **claims: object) -> dict:
+    def _build_auth_header(email: str, pool: UserPool = UserPool.STAFF, **claims: object) -> dict:
+        issuing_pool = TEST_SETTINGS.cognito_pool(pool)
         token = jwt.encode(
             {
                 'sub': str(uuid.uuid5(uuid.NAMESPACE_URL, email)),
@@ -202,8 +205,8 @@ def auth_header(_private_key) -> Callable[..., dict]:
                 'token_use': 'id',
                 'email_verified': True,
                 'amr': ['pwd', 'otp', 'mfa'],
-                'aud': _TEST_CLIENT_ID,
-                'iss': TEST_SETTINGS.cognito_issuer,
+                'aud': issuing_pool.client_id,
+                'iss': issuing_pool.issuer,
                 **claims,
             },
             _private_key,
@@ -213,6 +216,16 @@ def auth_header(_private_key) -> Callable[..., dict]:
         return {'Authorization': f'Bearer {token}'}
 
     return _build_auth_header
+
+
+@pytest.fixture(scope='module')
+def pa_auth_header(auth_header) -> Callable[..., dict]:
+    """``auth_header`` for a PA: the token comes from the PA pool."""
+
+    def _build_pa_auth_header(email: str, **claims: object) -> dict:
+        return auth_header(email, UserPool.PA, **claims)
+
+    return _build_pa_auth_header
 
 
 @pytest.fixture(scope='session')

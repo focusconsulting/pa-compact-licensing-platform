@@ -27,6 +27,16 @@ Routes never check a role. To change what a role may do, change `ROLE_PERMISSION
 | `compact_admin` | Commission staff. Read every state, configure the compact, override a privilege | NULL | `read_general`, `read_private`, `compact_admin` |
 | `admin` | The system operator: whoever runs the system for the Commission | NULL | `read_general`, `read_private`, `compact_admin`, `system_admin` |
 
+## Signing in
+
+Staff and PAs sign in on separate Cognito user pools, and the pool limits the role. A token from the PA pool belongs only to a `licensee`, and a token from the staff pool never does. A token whose pool does not match the user's role gets `403 USER_NOT_FOUND`, the same answer as an email with no account, so it does not say the email has an account in the other pool.
+
+The API finds the user by the token's `sub`, the ID Cognito gives the account. On a user's first request there is no row with that `sub`:
+
+- A row with the token's email and no `sub`, in a role that matches the pool, is linked: the `sub` is saved on it. Staff are created this way before they first sign in.
+- With no such row, a PA-pool token creates the PA: a `licensee` user, an empty practitioner record with its history row, and the `practitioner.registered` event, which sends the welcome email. All are written in one transaction, recorded as made by the system user.
+- With no such row, a staff-pool token gets `403 USER_NOT_FOUND`. Staff accounts are only ever created by an administrator.
+
 A user has exactly one role. A person who acts in two capacities, such as a PA who also works for a state board, has a separate account with a separate email address for each, so that every action is recorded against one capacity.
 
 `state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state but change none (constitution Principle VII).
@@ -66,7 +76,7 @@ Staff accounts are created and changed through the API; there is no screen for i
 |---|---|---|
 | `/states/{st}/staff` | A holder of the `admin` grant in `st` | `state_staff` and `state_admin` whose `state_code` is `st` |
 | `/commission/states/{st}/staff` | `compact_admin`, `admin` | The same, in any state |
-| `/commission/users/reset-mfa` | `compact_admin`, `admin` | Any `state_staff`, `state_admin`, or `compact_admin` |
+| `/commission/users/reset-mfa` | `compact_admin`, `admin` | Any `licensee`, `state_staff`, `state_admin`, or `compact_admin` |
 | `/admin/staff` | `admin` | `compact_admin`, with grants under `*` |
 
 Under each prefix, `POST ''` creates an account, `PUT /permissions` replaces its grants there, `POST /deactivate` refuses its requests from then on, `POST /resend-invite` emails a new invitation to someone who has not yet signed in, for example because their temporary password expired, and `POST /reset-mfa` (not under `/admin/staff`) makes the person set up a new authenticator app at their next sign-in. A new account's grants, and any change to them, must be ones its role may hold (`GRANTABLE_PERMISSIONS`).
@@ -122,7 +132,7 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | `/commission/...`: every state's records, reports, member contacts, audit log | `compact_admin` | Every state | — | — | — | ✓ | ✓ |
 | `/commission/practitioners/{id}/ssn`: reveal, audited | `compact_admin`, then `read_ssn` | Every state | — | — | — | grant | — |
 | `/commission/settings`, `/commission/states/{st}`, `/commission/privileges/{id}/deactivate` | `compact_admin` | Every state | — | — | — | ✓ | ✓ |
-| `/commission/states/{st}/staff`, `/commission/users/reset-mfa` | `compact_admin` | Every state's staff | — | — | — | ✓ | ✓ |
+| `/commission/states/{st}/staff`, `/commission/users/reset-mfa` | `compact_admin` | Every state's staff, and a PA's authenticator | — | — | — | ✓ | ✓ |
 | `/admin/staff`: Commission accounts | `system_admin` | `compact_admin` users | — | — | — | — | ✓ |
 | `/admin/...` | `system_admin` | | — | — | — | — | ✓ |
 

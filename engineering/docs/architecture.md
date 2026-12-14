@@ -70,7 +70,7 @@ flowchart LR
     files@{shape: cyl, label: "<b>Document storage</b><br/><i>[Amazon S3]</i><br/>Uploaded proofs, orders, and verification documents"}
   end
 
-  cognito["<b>Amazon Cognito</b><br/>User pool"]
+  cognito["<b>Amazon Cognito</b><br/>A user pool for staff and one for PAs"]
   ses["<b>Amazon SES</b><br/>Email"]
   payments["<b>Payment Provider</b><br/>Collect payments"]
   nccpa["<b>NCCPA</b><br/>Certification"]
@@ -94,7 +94,7 @@ flowchart LR
   worker -- "<b>Reads physician reports</b><br/><i>[OAuth2 / HTTPS]</i>" --> fsmb
   worker -- "<b>Reads PA certification</b><br/><i>[OAuth2 / HTTPS]</i>" --> nccpa
   worker -- "<b>Creates staff and resets authenticators</b><br/><i>[HTTPS]</i>" --> cognito
-  cognito -- "<b>Sends staff invitations</b><br/><i>[Amazon SES]</i>" --> ses
+  cognito -- "<b>Sends staff invitations and PA confirmation codes</b><br/><i>[Amazon SES]</i>" --> ses
   worker -- "<b>Logs</b><br/><i>[awslogs]</i>" --> observability
   scheduler -- "<b>Runs</b><br/><i>[ECS RunTask]</i>" --> jobs
   jobs -- "<b>Reads and writes</b><br/><i>[SQL / TLS]</i>" --> db

@@ -9,9 +9,9 @@ import httpx
 import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
-from licensing_api.config import Settings, get_settings
+from licensing_api.config import CognitoPool, Settings, UserPool, get_settings
 from licensing_api.errors import AppError, ErrorCode
 
 logger = logging.getLogger(__name__)
@@ -20,12 +20,11 @@ _bearer_scheme = HTTPBearer()
 
 
 class AuthClaims(BaseModel):
-    """The claims of a validated Cognito ID token that the API uses: the user's ``sub`` and email."""
-
-    model_config = ConfigDict(from_attributes=True)
+    """What the API uses from a validated Cognito ID token: the user's ``sub`` and email, and the pool that issued it."""
 
     sub: UUID
     email: str
+    pool: UserPool
 
 
 @lru_cache
@@ -37,42 +36,54 @@ def _get_jwks(jwks_url: str) -> dict:
     return response.json()
 
 
-def _find_signing_key(token: str, settings: Settings) -> dict:
-    """Return the user pool's public key that the token's header names, for checking the token's signature.
+def _issuing_pool(token: str, settings: Settings) -> CognitoPool:
+    """Return the pool the token says issued it, before its signature is checked against that pool's keys.
 
-    Raises a 401 ``AppError`` when the token cannot be read or names a key the pool does not have.
+    Raises a 401 ``AppError`` when the token cannot be read or names neither pool.
     """
     try:
-        unverified_header = jwt.get_unverified_header(token)
+        unverified_claims = jwt.decode(token, options={'verify_signature': False})
     except jwt.PyJWTError as e:
         raise AppError(401, ErrorCode.InvalidToken, ['Invalid token format']) from e
+    issuer = unverified_claims.get('iss')
+    pool = next((p for p in settings.cognito_pools if p.issuer == issuer), None)
+    if pool is None:
+        raise AppError(401, ErrorCode.InvalidToken, ['Unknown token issuer'])
+    return pool
 
-    jwks = _get_jwks(settings.cognito_jwks_url)
-    kid = unverified_header.get('kid')
-    key = next((k for k in jwks['keys'] if k['kid'] == kid), None)
+
+def _find_signing_key(token: str, pool: CognitoPool) -> dict:
+    """Return the pool's public key that the token's header names, for checking the token's signature.
+
+    Raises a 401 ``AppError`` when the token names a key the pool does not have.
+    """
+    kid = jwt.get_unverified_header(token).get('kid')
+    key = next((k for k in _get_jwks(pool.jwks_url)['keys'] if k['kid'] == kid), None)
     if key is None:
         raise AppError(401, ErrorCode.InvalidToken, ['Unknown signing key'])
     return key
 
 
-def _verify_token(token: str, settings: Settings) -> dict:
-    """Check a Cognito ID token's signature, audience, issuer, and sign-in, and return its claims.
+def _verify_token(token: str, settings: Settings) -> AuthClaims:
+    """Check a Cognito ID token's signature, audience, issuer, and sign-in, and return what the API uses from it.
 
+    The token is checked against the pool that issued it, with that pool's keys and web client.
     Raises a 401 ``AppError`` when any check fails.
     """
+    pool = _issuing_pool(token, settings)
     try:
         claims = jwt.decode(
             token,
-            jwt.PyJWK(_find_signing_key(token, settings), algorithm='RS256'),
+            jwt.PyJWK(_find_signing_key(token, pool), algorithm='RS256'),
             algorithms=['RS256'],
-            audience=settings.cognito_client_id,
-            issuer=settings.cognito_issuer,
+            audience=pool.client_id,
+            issuer=pool.issuer,
         )
     except jwt.PyJWTError as e:
         raise AppError(401, ErrorCode.InvalidToken, ['Token validation failed']) from e
 
     _check_sign_in(claims, settings)
-    return claims
+    return AuthClaims.model_validate({**claims, 'pool': pool.kind})
 
 
 def _check_sign_in(claims: dict, settings: Settings) -> None:
@@ -93,9 +104,8 @@ async def get_auth_claims(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer_scheme)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthClaims:
-    """Validate the request's bearer token and return the user's ``sub`` and email from it.
+    """Validate the request's bearer token and return the user's ``sub``, email, and pool from it.
 
     A FastAPI dependency. Raises a 401 ``AppError`` for a missing or invalid token.
     """
-    claims = _verify_token(credentials.credentials, settings)
-    return AuthClaims.model_validate(claims)
+    return _verify_token(credentials.credentials, settings)

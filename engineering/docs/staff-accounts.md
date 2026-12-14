@@ -156,11 +156,14 @@ When someone has lost the phone with their authenticator app, removing it lets t
    just user reset-mfa sam.lee@ks.example.gov --state KS
    ```
 
-A Commission administrator can reset any state or Commission staff member without naming a state:
+A Commission administrator can reset any state or Commission staff member, or any PA, without naming a state:
 
 ```bash
 just user reset-mfa sam.lee@ks.example.gov
+just user reset-mfa pat.morgan@example.com
 ```
+
+The PA sets up a new authenticator app the next time they sign in.
 
 The local Cognito cannot remove an authenticator app, so locally the Worker logs the refusal and tries again. Try a reset against a deployed environment.
 
