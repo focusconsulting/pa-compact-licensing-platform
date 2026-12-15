@@ -1,0 +1,41 @@
+{
+  "title": "Your profile",
+  "signIn": {
+    "heading": "Signing in",
+    "email": "Email address",
+    "password": "Password",
+    "passwordValue": "••••••••",
+    "code": "Sign-in code",
+    "codeValue": "From your authenticator app"
+  },
+  "contact": {
+    "heading": "Contact details",
+    "address": "Primary residence address",
+    "phone": "Phone number",
+    "notEntered": "Not entered",
+    "moving": "If you move, change your address here within 30 days."
+  },
+  "verified": {
+    "heading": "Verified by {{state}}",
+    "on": "Verified on {{date}}",
+    "changeWithState": "To change any of these, update them with {{state}}."
+  },
+  "fields": {
+    "legalName": "Legal name",
+    "dateOfBirth": "Date of birth",
+    "otherNames": "Other names",
+    "paProgram": "PA program",
+    "graduationYear": "Graduation year",
+    "nccpaNumber": "NCCPA certification number",
+    "nccpaStatus": "NCCPA certification status",
+    "nccpaExpires": "NCCPA certification expiration date"
+  },
+  "sql": {
+    "heading": "Your state of qualifying license",
+    "change": "To change your state of qualifying license, apply again with the new state. Any compact privileges you hold end when the new state becomes your state of qualifying license."
+  },
+  "errors": {
+    "heading": "There is a problem",
+    "load": "We couldn't load your profile. Try again later."
+  }
+}

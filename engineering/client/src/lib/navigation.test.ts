@@ -17,10 +17,11 @@ describe("portalFor", () => {
 });
 
 describe("navItemsFor", () => {
-  it("gives a PA the dashboard and the application", () => {
+  it("gives a PA the dashboard, the application, and their profile", () => {
     expect(navItemKeysFor(["manage_own_record"])).toEqual([
       "dashboard",
       "application",
+      "profile",
     ]);
   });
 

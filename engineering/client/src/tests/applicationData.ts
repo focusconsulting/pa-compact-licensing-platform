@@ -1,10 +1,6 @@
 /** Application fixtures with no test-runner imports, so stories can use them too. */
-import type {
-  Application,
-  Attestation,
-  Profile,
-  State,
-} from "src/lib/application";
+import type { Application, Attestation, State } from "src/lib/application";
+import type { Profile } from "src/lib/profile";
 
 export const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
 
@@ -67,6 +63,43 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     verified: {},
     ...overrides,
   };
+}
+
+/** Jordan Sample, with every detail entered and every group verified by Kansas on Oct 20, 2026. */
+export function makeVerifiedProfile(overrides: Partial<Profile> = {}): Profile {
+  return makeProfile({
+    legal_middle_name: "Lee",
+    name_suffix: "Jr.",
+    date_of_birth: "1988-03-14",
+    residence: {
+      line1: "100 Sample Street",
+      line2: "Apt 2",
+      city: "Sample City",
+      region: "KS",
+      postal_code: "66601",
+      country_code: "US",
+    },
+    phone: "7855550100",
+    pa_program_name: "Sample University PA Program",
+    pa_program_graduation_year: 2014,
+    nccpa_certification_number: "1234567",
+    nccpa_certification_status: "Certified",
+    nccpa_certification_expires_on: "2027-12-31",
+    other_names: [{ first_name: "Jordan", last_name: "Smith" }],
+    verified: verifiedByKansas(
+      "legal_last_name",
+      "date_of_birth",
+      "other_names",
+      "pa_program_name",
+      "pa_program_graduation_year",
+      "nccpa_certification_number",
+      "nccpa_certification_status",
+      "nccpa_certification_expires_on",
+      "residence",
+      "phone",
+    ),
+    ...overrides,
+  });
 }
 
 function makeState(
