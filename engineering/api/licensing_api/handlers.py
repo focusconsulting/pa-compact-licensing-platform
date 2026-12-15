@@ -11,6 +11,7 @@ from licensing_api.events import Handler
 from licensing_api.fsmb import FsmbClient
 from licensing_api.identity import IdentityProvider
 from licensing_api.nccpa import NccpaClient
+from licensing_api.notifications.accounts import ACCOUNT_EMAIL_HANDLERS
 from licensing_api.notifications.applications import APPLICATION_HANDLERS
 from licensing_api.notifications.discipline import DISCIPLINE_HANDLERS
 from licensing_api.notifications.privileges import PRIVILEGE_HANDLERS
@@ -32,6 +33,7 @@ def worker_handlers(
         *APPLICATION_HANDLERS,
         *PRIVILEGE_HANDLERS,
         *DISCIPLINE_HANDLERS,
+        *ACCOUNT_EMAIL_HANDLERS,
         *account_handlers(staff_identity, pa_identity),
         *credential_check_handlers(nccpa, fsmb),
     )

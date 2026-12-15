@@ -10,6 +10,8 @@ routes are in
 |---|---|---|
 | `GET /me/profile` | `manage_own_record` | Returns the caller's profile |
 | `PATCH /me/profile` | `manage_own_record` | Changes the fields sent and leaves the rest alone |
+| `POST /me/email-change` | `manage_own_record` | Asks to change the email, and a code is sent to the new address |
+| `POST /me/email-change/confirm` | `manage_own_record` | Changes the email, given the code |
 
 ## The fields
 
@@ -56,3 +58,33 @@ one for each other name added or removed), records the PA as who entered each
 group that changed, and emits `practitioner.profile_changed`. Saving the values
 the profile already has records nothing. The history keeps every earlier value,
 including each earlier address.
+
+## Changing the email
+
+A PA has one email. It is where the Commission and states write to them and what they
+sign in with, so a change sets both `practitioners.correspondence_email` and
+`users.email`. `PATCH /me/profile` does not change it.
+
+1. `POST /me/email-change` records a request in `email_change_requests` and emits
+   `practitioner.email_change_requested`. A newer request cancels one still open. A PA
+   may ask five times an hour, then gets `429 RATE_LIMITED`.
+2. The Worker's `notifications.send_email_change_code` makes a six-digit code, stores
+   its hash, and emails the code to the new address and a notice to the current one.
+   When another account already has the new address, it cancels the request and emails
+   only that address, saying so. The PA's reply is the same either way, so the request
+   route never tells anyone whether an address has an account.
+3. `POST /me/email-change/confirm` takes the code within 15 minutes of its sending. A
+   wrong or expired code gets `422 CODE_INVALID`, and the fifth cancels the request.
+   The right code changes both emails, writes the practitioner's history and a
+   `user.email_changed` audit entry, and emits `practitioner.profile_changed` and
+   `practitioner.email_changed`.
+4. The Worker's `accounts.change_email` changes the email of the PA's Cognito account,
+   marked verified. The PA signs in with the new email from then on. The API finds a
+   user by their Cognito ID, not their email, so their session goes on working.
+
+If Cognito refuses the change, for example because an account that never finished
+signing up holds the new address, the delivery is retried and then set aside as
+failed, and the `EventsDeadLettered` alarm fires. Until it is resolved the database
+has the new email and Cognito the old one, so the PA still signs in with the old one.
+Remove what holds the address in the PA pool, then replay the delivery
+([platform contract](platform-contract.md)).

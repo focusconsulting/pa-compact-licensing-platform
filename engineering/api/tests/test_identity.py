@@ -156,3 +156,66 @@ async def test_a_pa_pool_provider_removes_the_authenticator_in_the_pa_pool():
         stubber.add_response('admin_delete_software_token', {}, pa_user_params)
         await identity.remove_authenticator(_STAFF_EMAIL)
         stubber.assert_no_pending_responses()
+
+
+_PA_EMAIL_PARAMS = {
+    'UserPoolId': TEST_SETTINGS.cognito_pa_user_pool_id,
+    'Username': 'pat@pa.example',
+}
+_CHANGE_EMAIL_PARAMS = {
+    **_PA_EMAIL_PARAMS,
+    'UserAttributes': [
+        {'Name': 'email', 'Value': 'pat.new@pa.example'},
+        {'Name': 'email_verified', 'Value': 'true'},
+    ],
+}
+_NEW_EMAIL_USER_PARAMS = {
+    'UserPoolId': TEST_SETTINGS.cognito_pa_user_pool_id,
+    'Username': 'pat.new@pa.example',
+}
+
+
+async def test_change_email_sets_the_new_email_as_verified_on_the_user_found_by_the_old_one():
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.PA)
+
+    with Stubber(identity._client) as stubber:
+        stubber.add_response('admin_update_user_attributes', {}, _CHANGE_EMAIL_PARAMS)
+        await identity.change_email('pat@pa.example', 'pat.new@pa.example')
+        stubber.assert_no_pending_responses()
+
+
+async def test_change_email_does_nothing_more_when_the_user_already_has_the_new_email():
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.PA)
+
+    with Stubber(identity._client) as stubber:
+        stubber.add_client_error(
+            'admin_update_user_attributes',
+            'UserNotFoundException',
+            expected_params=_CHANGE_EMAIL_PARAMS,
+        )
+        stubber.add_response(
+            'admin_get_user', {'Username': 'pat.new@pa.example'}, _NEW_EMAIL_USER_PARAMS
+        )
+        await identity.change_email('pat@pa.example', 'pat.new@pa.example')
+        stubber.assert_no_pending_responses()
+
+
+async def test_change_email_raises_when_no_user_has_the_old_email_or_the_new_one():
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.PA)
+
+    with Stubber(identity._client) as stubber, pytest.raises(ClientError) as raised:
+        stubber.add_client_error('admin_update_user_attributes', 'UserNotFoundException')
+        stubber.add_client_error('admin_get_user', 'UserNotFoundException')
+        await identity.change_email('pat@pa.example', 'pat.new@pa.example')
+
+    assert raised.value.response.get('Error', {}).get('Code') == 'UserNotFoundException'
+
+
+async def test_change_email_raises_when_cognito_refuses_because_the_new_email_is_in_use():
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.PA)
+
+    with Stubber(identity._client) as stubber, pytest.raises(ClientError) as raised:
+        stubber.add_client_error('admin_update_user_attributes', 'AliasExistsException')
+        await identity.change_email('pat@pa.example', 'pat.new@pa.example')
+
+    assert raised.value.response.get('Error', {}).get('Code') == 'AliasExistsException'

@@ -24,6 +24,7 @@ class EventType(StrEnum):
     PRACTITIONER_REGISTERED = 'practitioner.registered'
     PRACTITIONER_PROFILE_CHANGED = 'practitioner.profile_changed'
     PRACTITIONER_EMAIL_CHANGE_REQUESTED = 'practitioner.email_change_requested'
+    PRACTITIONER_EMAIL_CHANGED = 'practitioner.email_changed'
     APPLICATION_SUBMITTED = 'application.submitted'
     APPLICATION_INFO_REQUESTED = 'application.info_requested'
     APPLICATION_RESUBMITTED = 'application.resubmitted'

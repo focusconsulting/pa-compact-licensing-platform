@@ -33,6 +33,9 @@ _ADVERSE_ACTION_CONTEXT: dict[str, object] = {
 }
 SAMPLE_CONTEXTS: dict[str, dict[str, object]] = {
     'welcome': {'first_name': 'Avery'},
+    'email_change_code': {'first_name': 'Avery', 'code': '042917'},
+    'email_change_requested_notice': {'first_name': 'Avery'},
+    'email_change_address_in_use': {'first_name': None},
     'application_submitted': _PA_CONTEXT,
     'application_submitted_state': {
         'state_name': 'Kansas',

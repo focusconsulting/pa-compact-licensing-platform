@@ -1,7 +1,7 @@
 """Sign-in accounts in a Cognito user pool, for staff or for PAs: the Cognito mock locally, Cognito in AWS.
 
-The Worker calls these when a staff member is created or anyone's authenticator is reset; a
-request never does. ``boto3`` blocks, so each call runs in a thread.
+The Worker calls these when a staff member is created, anyone's authenticator is reset, or a PA
+changes their email; a request never does. ``boto3`` blocks, so each call runs in a thread.
 """
 
 from __future__ import annotations
@@ -69,6 +69,34 @@ class IdentityProvider:
         except ClientError as error:
             if _error_code(error) != 'ResourceNotFoundException':
                 raise
+
+    async def change_email(self, current_email: str, new_email: str) -> None:
+        """Change the user's email, which is also what they sign in with, and mark it verified.
+
+        Safe to repeat: when no user has ``current_email`` but one has ``new_email``, the change
+        was already made. When neither exists, Cognito's ``UserNotFoundException`` is raised.
+        """
+        try:
+            await self._call_cognito(
+                'admin_update_user_attributes',
+                lambda: self._client.admin_update_user_attributes(
+                    UserPoolId=self._user_pool_id,
+                    Username=current_email,
+                    UserAttributes=[
+                        {'Name': 'email', 'Value': new_email},
+                        {'Name': 'email_verified', 'Value': 'true'},
+                    ],
+                ),
+            )
+        except ClientError as error:
+            if _error_code(error) != 'UserNotFoundException':
+                raise
+            await self._call_cognito(
+                'admin_get_user',
+                lambda: self._client.admin_get_user(
+                    UserPoolId=self._user_pool_id, Username=new_email
+                ),
+            )
 
     def _create_user(self, email: str, *, resend: bool = False) -> object:
         """Create the user in Cognito, or with ``resend`` email an existing user a new temporary password."""
