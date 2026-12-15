@@ -1,6 +1,6 @@
 # Wireframe kit
 
-The page templates every screen starts from, and one exemplar screen per portal. Each template is drawn in the [PA Compact Parts Library](https://www.figma.com/design/k1W9PxXhtQ3fopcKUePpH9/PA-Compact-Parts-Library) on the "Demo: happy path" page; the frame IDs below open it there. [`claude-design-prompt.md`](claude-design-prompt.md) turns a wireframe into a screen.
+The page templates every screen starts from, and one exemplar screen per portal. Each template is drawn in the [PA Compact Parts Library](https://www.figma.com/design/k1W9PxXhtQ3fopcKUePpH9/PA-Compact-Parts-Library) on the "Board: screens to build from" page; the frame IDs below open it there. [`claude-design-prompt.md`](claude-design-prompt.md) turns a wireframe into a screen.
 
 Every frame is the same three parts: Header, the content in the grid's main column, and Footer and identifier. There is no federal government banner. Regions are listed in page order; anything in `{braces}` is a placeholder.
 
@@ -41,7 +41,7 @@ One record, read top to bottom, ending in the reviewer's decision. C4 · Jordan 
 
 Where each user starts.
 
-- PA, before applying: `h1`, an `h2` with the steps as a Process list, the list of what to have ready, and the Button to start (B1 · Dashboard, [`3504:33283`](https://www.figma.com/design/k1W9PxXhtQ3fopcKUePpH9/PA-Compact-Parts-Library?node-id=3504-33283)).
+- PA, before applying: `h1`, an `h2` with the steps as a Process list, the list of what to have ready, and the Button to start (B1j · How joining works, [`4291:4639`](https://www.figma.com/design/k1W9PxXhtQ3fopcKUePpH9/PA-Compact-Parts-Library?node-id=4291-4639)).
 - PA, once eligible: `h1`, then one `h2` section per record. The qualifying license is a summary line, who verified it, and its StatusTag. Privileges show an empty state and the Button to apply until there are some (C8 · Dashboard: eligible, [`3539:37625`](https://www.figma.com/design/k1W9PxXhtQ3fopcKUePpH9/PA-Compact-Parts-Library?node-id=3539-37625)).
 - Staff: `h1` (the state's name), then a Collection with one item per task: its link with a count where it has one, and one line saying what it's for (C2 · Sample State home, [`3538:36309`](https://www.figma.com/design/k1W9PxXhtQ3fopcKUePpH9/PA-Compact-Parts-Library?node-id=3538-36309)).
 
