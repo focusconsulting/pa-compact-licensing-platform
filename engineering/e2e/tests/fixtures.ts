@@ -91,6 +91,11 @@ export function demoPa(name: string): LocalUser {
   return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "pa" };
 }
 
+/** A state staff member from `just seed demo`, signed in as `<state>.<role>@demo.example`. */
+export function demoStaff(name: string): LocalUser {
+  return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "staff" };
+}
+
 /**
  * Runs the local Cognito's `totp.py` and returns what it prints. The local
  * Cognito holds each user's authenticator key, and `totp.py` is the one place

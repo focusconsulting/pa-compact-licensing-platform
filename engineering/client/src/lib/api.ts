@@ -2,6 +2,7 @@ import createClient, { type Middleware } from "openapi-fetch";
 
 import type { paths } from "src/api/schema";
 import { isIdle } from "src/lib/activity";
+import { ApiError } from "src/lib/apiError";
 import { getCurrentSession } from "src/lib/auth";
 
 // When `NEXT_PUBLIC_API_BASE_URL` is unset, requests go to the page's own origin.
@@ -55,6 +56,24 @@ export const publicApi = createClient<paths>({
   baseUrl: API_BASE_URL,
   fetch: (request) => globalThis.fetch(request),
 });
+
+/** What the API client resolves a call to: the response body on success, or the error body. */
+interface ApiCallResult<T> {
+  data?: { data: T };
+  error?: { code?: string; details?: string[] };
+  response: Response;
+}
+
+/** Returns the `data` of a successful call, and throws an `ApiError` when the call failed. */
+export async function responseDataOrThrow<T>(
+  apiCall: Promise<ApiCallResult<T>>,
+): Promise<T> {
+  const { data, error, response } = await apiCall;
+  if (!data) {
+    throw new ApiError(error?.code ?? String(response.status), error?.details);
+  }
+  return data.data;
+}
 
 /** Calls `fetch` on an API path with the signed-in user's ID token, for calls the typed client cannot make, such as non-JSON bodies. */
 export async function authFetch(

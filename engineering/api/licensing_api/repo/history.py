@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, SQLModel
 
 from licensing_api.repo.adverse_action import AdverseAction
-from licensing_api.repo.base import TimestampTZ, get_entity_ref, utc_now
+from licensing_api.repo.base import AuditColumns, TimestampTZ, get_entity_ref, utc_now
 from licensing_api.repo.document import Document
 from licensing_api.repo.fee import Fee
 from licensing_api.repo.participation_application import ParticipationApplication
@@ -182,6 +182,24 @@ _HISTORY_TABLES: Mapping[type[SQLModel], type[HistoryRecord]] = {
     StateContact: StateContactHistory,
     Document: DocumentHistory,
 }
+
+
+async def set_fields_with_history(
+    session: AsyncSession, ctx: ChangeContext, entity: AuditColumns, values: Mapping[str, Any]
+) -> None:
+    """Set ``values`` on ``entity`` and record the change in its history table, in the caller's transaction.
+
+    Fields that already hold their value are left out. When none differ, nothing is written and
+    the row's ``updated_by`` stays as it was.
+    """
+    differing = {name: value for name, value in values.items() if getattr(entity, name) != value}
+    if not differing:
+        return
+    before = snapshot_entity(entity)
+    for name, value in differing.items():
+        setattr(entity, name, value)
+    entity.updated_by = ctx.user_id
+    await write_history(session, ctx, entity, before=before)
 
 
 def snapshot_entity(entity: SQLModel) -> dict[str, Any]:

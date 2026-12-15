@@ -20,6 +20,11 @@ export interface DateFieldsProps {
   optionalYear?: boolean;
   /** Marks each part in error; the fieldset around it shows the message. */
   error?: boolean;
+  /**
+   * Called with how many of month, day, and year are filled in, since the stored value is empty
+   * until all three are. A form uses it to tell a date left partly filled from one left empty.
+   */
+  onPartsChange?: (filledParts: number) => void;
 }
 
 interface DatePartProps {
@@ -75,6 +80,7 @@ export function DateFields({
   optionalMonth = false,
   optionalYear = false,
   error = false,
+  onPartsChange,
 }: DateFieldsProps) {
   const { t } = useTranslation("date");
   const options = t("options", { returnObjects: true });
@@ -104,17 +110,17 @@ export function DateFields({
     day = null,
     year = null,
   }: DateParts = {}): void {
-    if (month) setMonthState(month);
-    if (day) setDayState(day);
-    if (year) setYearState(year);
-    form?.setValue(
-      id,
-      toIsoDate({
-        month: month ?? monthState,
-        day: day ?? dayState,
-        year: year ?? yearState,
-      }),
-    );
+    // A part cleared to "" is kept too, so a later change to another part doesn't bring it back.
+    if (month !== null) setMonthState(month);
+    if (day !== null) setDayState(day);
+    if (year !== null) setYearState(year);
+    const parts = {
+      month: month ?? monthState,
+      day: day ?? dayState,
+      year: year ?? yearState,
+    };
+    form?.setValue(id, toIsoDate(parts));
+    onPartsChange?.(Object.values(parts).filter(Boolean).length);
   }
 
   useEffect(() => {
