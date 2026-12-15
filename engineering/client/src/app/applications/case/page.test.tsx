@@ -53,6 +53,10 @@ function rowsOfTable(name: string | RegExp) {
     .map((row) => Array.from(row.children).map((cell) => cell.textContent));
 }
 
+/** The notice above the application's sections. The review form's upload field also announces its status, so the notice is found by where it is. */
+const notice = () =>
+  document.querySelector<HTMLElement>(".usa-alert--warning, .usa-alert--info")!;
+
 const section = (heading: string | RegExp) =>
   screen.getByRole("heading", { level: 2, name: heading }).closest("section")!;
 
@@ -68,7 +72,7 @@ describe("the application page", () => {
     expect(
       screen.getByRole("link", { name: "Applications to review" }),
     ).toHaveAttribute("href", "/applications");
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(document.querySelector(".usa-alert")).toBeNull();
     await expectNoAxeViolations(container);
   });
 
@@ -111,7 +115,7 @@ describe("the application page", () => {
   it("warns that the license is not in the state's records, with a link to ask the PA", async () => {
     await renderCase(applicationCase({ license: licenseNotOnRecord() }));
 
-    const warning = screen.getByRole("status");
+    const warning = notice();
     expect(warning).toHaveTextContent(
       "License not in Kansas' recordsPA-000123 isn’t in Kansas' records. If the number looks wrong, ask Jordan Sample for more information.",
     );
@@ -139,7 +143,7 @@ describe("the application page", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(notice()).toHaveTextContent(
       "Jordan Sample gave no license number. Ask them for it before you decide.",
     );
     expect(rowsOfTable(/compared with Kansas' record/).slice(1)).toEqual([
@@ -170,7 +174,7 @@ describe("the application page", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(notice()).toHaveTextContent(
       "License linked to another PAPA-000123 is in Kansas' records as another PA’s license. If the number looks wrong, ask Jordan Sample for more information.Ask Jordan Sample for more information",
     );
     expect(rowsOfTable(/compared with Kansas' record/).slice(1)).toEqual([
@@ -194,7 +198,7 @@ describe("the application page", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(notice()).toHaveTextContent(
       "License expiration date doesn’t matchIf you need more from the PA, ask for it through the dashboard or directly, if needed, instead of recording a decision.Ask Jordan Sample for more information",
     );
     expect(rowsOfTable(/compared with Kansas' record/)[2]).toEqual([
@@ -216,7 +220,7 @@ describe("the application page", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(notice()).toHaveTextContent(
       "Jordan Sample first applied for PA Compact eligibility on Jan 5, 2026. On Jan 9, 2026, Kansas determined that Jordan Sample was not eligible.",
     );
     expect(
@@ -423,7 +427,7 @@ describe("FSMB's licenses on the application page", () => {
     expect(
       screen.queryByRole("table", { name: /Licenses FSMB reports/ }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(notice()).not.toBeInTheDocument();
   });
 
   it("shows FSMB's licenses and warns when the state's record matches but FSMB lists another number for the PA", async () => {
@@ -441,7 +445,7 @@ describe("FSMB's licenses on the application page", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(notice()).toHaveTextContent(
       "FSMB doesn’t list this license for the PAPA-000123 is in Kansas' records, but FSMB’s report on Jordan Sample lists no license from Kansas with that number. Check that the license is Jordan Sample’s before you decide.Ask Jordan Sample for more information",
     );
     expect(
@@ -459,7 +463,7 @@ describe("FSMB's licenses on the application page", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(notice()).toHaveTextContent(
       "FSMB doesn’t list this license for the PA",
     );
     expect(section("License details")).toHaveTextContent(
@@ -477,7 +481,7 @@ describe("FSMB's licenses on the application page", () => {
       }),
     );
 
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(notice()).not.toBeInTheDocument();
     expect(section("License details")).not.toHaveTextContent("FSMB");
   });
 
@@ -488,9 +492,7 @@ describe("FSMB's licenses on the application page", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "License not in Kansas' records",
-    );
+    expect(notice()).toHaveTextContent("License not in Kansas' records");
   });
 
   it.each([

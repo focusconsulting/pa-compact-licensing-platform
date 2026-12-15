@@ -114,3 +114,24 @@ export const requestInformation = (
       },
     ),
   );
+
+export type DecisionBody = components["schemas"]["EligibilityDecisionCreate"];
+export type Decision = DecisionBody["decision"];
+
+/** Records a state's decision on an application. Returns the application as the lists now show it. Throws an `ApiError` with the API's code when the decision is refused. */
+export const recordDecision = (
+  stateCode: string,
+  applicationId: string,
+  body: DecisionBody,
+) =>
+  responseDataOrThrow(
+    api.POST(
+      "/api/states/{state_code}/applications/{application_id}/decision",
+      {
+        params: {
+          path: { state_code: stateCode, application_id: applicationId },
+        },
+        body,
+      },
+    ),
+  );

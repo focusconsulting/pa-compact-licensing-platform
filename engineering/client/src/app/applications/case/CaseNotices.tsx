@@ -15,11 +15,12 @@ function AskForMore({ application }: { application: ApplicationCase }) {
   const { t } = useTranslation("review");
   if (!application.may_review) return null;
   return (
-    <p className="margin-bottom-0">
+    // A span, not a paragraph: the alert already puts its text in one, and a paragraph cannot hold another.
+    <span className="display-block">
       <Link className="usa-link" href={requestHref(application.id)}>
         {t("case.askForMore", { name: application.name })}
       </Link>
-    </p>
+    </span>
   );
 }
 
@@ -75,14 +76,14 @@ export default function CaseNotices({
             applied: formatDate(earlier.opened_at),
             decided: formatDate(earlier.decided_at),
           })}
-          <p className="margin-bottom-0">
+          <span className="display-block">
             <Link
               className="usa-link"
               href={recordHref(earlier.practitioner_id)}
             >
               {t("case.earlierDenial.link", { name })}
             </Link>
-          </p>
+          </span>
         </AlertBanner>
       )}
     </>

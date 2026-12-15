@@ -180,6 +180,40 @@ describe("the applications to review page", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it.each([
+    [
+      "eligible",
+      "Decision recorded: Jordan Sample is eligiblePA Compact Commission emailed Jordan Sample the decision and that Jordan Sample can apply for Compact Privileges.",
+    ],
+    [
+      "notEligible",
+      "Decision recorded: Jordan Sample is not eligiblePA Compact Commission emailed Jordan Sample the decision and that Jordan Sample can appeal to Kansas.",
+    ],
+  ] as const)(
+    "says a decision of %s was recorded, with a link to the PA's record",
+    async (kind, text) => {
+      leaveReviewNotice({
+        kind,
+        name: "Jordan Sample",
+        practitionerId: "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+        stateName: "Kansas",
+      });
+      routeQueue(listResponse([]));
+      renderSignedIn(<Page />);
+
+      const notice = await screen.findByRole("status");
+      expect(notice).toHaveTextContent(text);
+      expect(
+        within(notice).getByRole("link", {
+          name: "View Jordan Sample's record",
+        }),
+      ).toHaveAttribute(
+        "href",
+        "/practitioners/record?id=5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+      );
+    },
+  );
+
   it("tells Commission staff that only state staff review applications", async () => {
     routeFetch({ "GET /api/me": meResponse(null) });
     renderSignedIn(<Page />);

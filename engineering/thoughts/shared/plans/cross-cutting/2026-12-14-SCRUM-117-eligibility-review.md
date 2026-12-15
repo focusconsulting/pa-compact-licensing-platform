@@ -21,8 +21,10 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 9a: the case page, read-only (license, requirements, personal information) | `feature/SCRUM-117-case-page` | #331, on #330 | Open |
 | Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | #332, on #331 | Open |
 | Phase 12: ask for more information (built before 10 and 11, which wait on a decision) | `feature/SCRUM-117-request-page` | #334, on #332 | Open |
-| Phase 13: the PA's record page | `feature/SCRUM-117-record-page` | on #334 | Open |
-| Phases 10, 11, 14 | — | — | Not started |
+| Phase 13: the PA's record page | `feature/SCRUM-117-record-page` | #336, on #334 | Open |
+| Phase 11: the review form | `feature/SCRUM-117-review-form` | on #336 | Open |
+| Phase 10: enter the license | — | — | Waits on the question below |
+| Phase 14: end to end, and docs | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -350,8 +352,10 @@ On C4nf, under the warning: license number (filled with the PA's), status, issue
 
 ### Success Criteria
 
-- [ ] Automated: as Phase 8.
-- [ ] Manual: C4x, C5, C5n, and C6 match; a removed file is not attached after the decision.
+- [x] Automated: as Phase 8.
+- [ ] Manual: C4x, C5, C5n, and C6 match; a removed file is not attached after the decision. Seen in a browser: the form (C4), the errors (C4x), the confirmation (C5), an eligible decision recorded, and the notice (C6). Not eligible and the upload are covered by tests.
+
+As built: the future-date refusal comes from the API, since the client does not know today's date in the reference time zone. C5n's dialog words were not readable from the frame and follow C5's and C6n's. Until Phase 10 exists, an application with no license to link has Eligible disabled with a line saying why.
 
 ---
 
