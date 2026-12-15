@@ -186,5 +186,61 @@
       "heading": "Request sent: {{name}}",
       "text": "PA Compact Commission emailed {{name}}. The application waits for {{name}} to submit additional requested information, until {{date}}."
     }
+  },
+  "record": {
+    "breadcrumb": "PA records",
+    "notFound": "We couldn’t find this PA’s record. Your state may have no record of them.",
+    "loadFailed": "We couldn’t load this record. Try again.",
+    "noApplication": "{{name}} has not applied for PA Compact eligibility.",
+    "summary": {
+      "heading": {
+        "draft": "Application not submitted",
+        "submitted": "Application under review",
+        "info_requested": "Waiting for more information from the PA",
+        "eligible": "Eligible to participate in the compact",
+        "denied": "Not eligible to participate in the compact",
+        "withdrawn": "Application withdrawn",
+        "eligibility_withdrawn": "Eligibility withdrawn",
+        "superseded": "Application replaced by a newer one"
+      },
+      "stateOfLicense": "{{state}} is {{name, possessive}} State of Qualifying License.",
+      "license": "License {{number}}, expires {{date}}.",
+      "verified": "Verified by {{by}} on {{date}}.",
+      "backgroundCheck": "Background check completed {{date}}.",
+      "decided": "Decision recorded by {{by}} on {{date}}.",
+      "reason": "Reason: {{reason}}.",
+      "appeal": "{{name}} can appeal to {{state}} under its law and rules.",
+      "applied": "Applied to {{state}} on {{date}}."
+    },
+    "eligibility": {
+      "checked": "{{state}} checked every requirement on {{date}}.",
+      "reviewed": "{{state}} reviewed these requirements on {{date}}."
+    },
+    "documents": {
+      "heading": "Documents attached to the decision"
+    },
+    "privileges": {
+      "heading": "Compact Privileges",
+      "noneYet": "None yet.",
+      "none": "None."
+    },
+    "history": {
+      "heading": "History",
+      "date": "Date",
+      "what": "What happened",
+      "by": "By",
+      "kind": {
+        "application_submitted": "Application submitted",
+        "information_requested": "More information requested",
+        "application_resubmitted": "Application resubmitted",
+        "requirements_and_license_checked": "The requirements and the license checked",
+        "background_check_recorded": "Background check review recorded",
+        "decided_eligible": "Decision recorded: Eligible",
+        "decided_not_eligible": "Decision recorded: Not eligible",
+        "application_withdrawn": "Application withdrawn",
+        "eligibility_withdrawn": "Eligibility withdrawn",
+        "email_sent": "Email sent to the PA"
+      }
+    }
   }
 }

@@ -9,7 +9,8 @@ import {
 
 export interface Crumb {
   label: string;
-  href: string;
+  /** Left out for a page that does not exist yet, which is then shown as plain text. */
+  href?: string;
 }
 
 export interface CaseLayoutProps {
@@ -39,10 +40,14 @@ export default function CaseLayout({
       <BreadcrumbBar navProps={{ "aria-label": t("breadcrumbs") }}>
         {[
           ...breadcrumbs.map((crumb) => (
-            <Breadcrumb key={crumb.href}>
-              <BreadcrumbLink<LinkProps> asCustom={Link} href={crumb.href}>
-                {crumb.label}
-              </BreadcrumbLink>
+            <Breadcrumb key={crumb.label}>
+              {crumb.href ? (
+                <BreadcrumbLink<LinkProps> asCustom={Link} href={crumb.href}>
+                  {crumb.label}
+                </BreadcrumbLink>
+              ) : (
+                crumb.label
+              )}
             </Breadcrumb>
           )),
           <Breadcrumb key="current" current>

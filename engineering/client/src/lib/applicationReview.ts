@@ -66,7 +66,7 @@ export const loadApplicationCase = (stateCode: string, applicationId: string) =>
   );
 
 /** A link the browser can open to download one of a state's documents. It works for a few minutes. */
-export const loadDocumentLink = async (stateCode: string, documentId: string) =>
+const loadDocumentLink = async (stateCode: string, documentId: string) =>
   (
     await responseDataOrThrow(
       api.GET("/api/states/{state_code}/documents/{document_id}/download", {

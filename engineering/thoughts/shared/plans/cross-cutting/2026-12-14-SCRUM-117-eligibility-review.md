@@ -20,8 +20,9 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 8: the queue page | `feature/SCRUM-117-queue-page` | #330, on #327 | Open |
 | Phase 9a: the case page, read-only (license, requirements, personal information) | `feature/SCRUM-117-case-page` | #331, on #330 | Open |
 | Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | #332, on #331 | Open |
-| Phase 12: ask for more information (built before 10 and 11, which wait on a decision) | `feature/SCRUM-117-request-page` | on #332 | Open |
-| Phases 10, 11, 13, 14 | — | — | Not started |
+| Phase 12: ask for more information (built before 10 and 11, which wait on a decision) | `feature/SCRUM-117-request-page` | #334, on #332 | Open |
+| Phase 13: the PA's record page | `feature/SCRUM-117-record-page` | on #334 | Open |
+| Phases 10, 11, 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -379,8 +380,10 @@ C6b and C6bn: the summary box, eligibility, personal information, attestations, 
 
 ### Success Criteria
 
-- [ ] Automated: as Phase 8.
-- [ ] Manual: reached from the success alert and the decided list; matches C6b and C6bn.
+- [x] Automated: as Phase 8.
+- [ ] Manual: reached from the success alert and the decided list; matches C6b and C6bn. Seen in a browser: C6b, reached from the decided list. C6bn's history rows match what Phase 7 assumed.
+
+As built: `src/lib/useRecordFromAddress.ts` loads the record named in the address for the case page, the request page, and this one. The not-eligible summary adds the reason, which C6bn predates. The summary box also words the statuses C6b and C6bn do not draw (under review, waiting on the PA, withdrawn).
 
 ---
 
