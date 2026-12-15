@@ -12,8 +12,9 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 1: the two lists | `feature/SCRUM-117-review-queue` | #320, on #319 | Open |
 | Phase 2: the case | `feature/SCRUM-117-review-case` | #321, on #320 | Open |
 | Phase 3: request information | `feature/SCRUM-117-request-information` | #322, on #321 | Open |
-| Phase 4: the NCCPA lookup | `feature/SCRUM-117-nccpa-lookup` | on #322 | Open |
-| Phases 5 to 14 | — | — | Not started |
+| Phase 4: the NCCPA lookup | `feature/SCRUM-117-nccpa-lookup` | #323, on #322 | Open |
+| Phase 5: the FSMB lookup | `feature/SCRUM-117-fsmb-lookup` | on #323 | Open |
+| Phases 6 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -216,14 +217,14 @@ The case response gains `certification`, null until NCCPA has been asked: the la
 
 `look_up_fsmb_licenses`, a handler of the same two events: uses the saved `fsmb_fid`, or searches by legal name and date of birth and saves the ID when exactly one person matches (`no_match` or `several_matches` otherwise); reads the current report (`None` and `REPORT_NOT_READY` are `no_report`); stores each license's issuer, type, status, number, issue date, expiration date, and report date, with the report's `as_of`, in `result`, and the whole report in `raw_response`. `FsmbError` is `failed`.
 
-The case response's `license` gains `fsmb`: the lookup's outcome and `fetched_at`, and the licenses whose issuer is the application's state, each with `number_matches` and `expiry_matches`. `issuer_name` may be a code or a state's name (`docs/fsmb.md`), so both are compared.
+The case response's `license` gains `fsmb`, null until FSMB has been asked: the lookup's `outcome`, `fetched_at`, and `as_of`, and the licenses whose issuer is the application's state, each with `number_matches` and `expiry_matches`. `issuer_name` may be a code or a state's name (`docs/fsmb.md`), so both are compared.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `just test-coverage`, `just lint`, `just openapi`
-- [ ] Tests against `fsmb-mock`: one match with a license in the state, a license only in another state, no match, several matches, a member with no report, a provider error, a replayed event, that no board order reaches `credential_lookups.result`, and that the case response carries nothing from `raw_response`.
+- [x] `just test-coverage`, `just lint`, `just openapi`
+- [x] Tests against `fsmb-mock`: one match with a license in the state, a license only in another state, no match, several matches, a member with no report, a provider error, a replayed event, that no board order reaches `credential_lookups.result`, and that the case response carries nothing from `raw_response`.
 
 ---
 

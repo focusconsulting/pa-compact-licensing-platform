@@ -37,6 +37,11 @@ is written to the audit log as `participation_application.read`.
   the state has no such license. When the state's license with that number is
   already linked to a different PA, `on_record_belongs_to_another_pa` is true
   and neither the number nor the date counts as a match.
+- **FSMB's licenses.** Under `license.fsmb`, the licenses this state's board
+  reported to FSMB for the PA, each compared with the license the PA gave in
+  the same way. Licenses other states issued are left out. `outcome` says
+  whether FSMB had a report ([FSMB](fsmb.md#what-calls-fsmb)), and `fsmb` is
+  null for a moment after the PA submits, until FSMB has been asked.
 - **Personal information.** What the PA entered: legal name, date of birth,
   email, residence, other names, NCCPA certification number, and PA program.
 - **Certification.** What NCCPA last answered about the certification number

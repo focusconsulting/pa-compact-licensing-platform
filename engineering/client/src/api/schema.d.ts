@@ -1196,6 +1196,23 @@ export interface components {
      *         "claimed_expires_on": "2027-06-30",
      *         "claimed_number": "PA-000123",
      *         "expiry_matches": true,
+     *         "fsmb": {
+     *           "as_of": "2026-10-01T12:00:00Z",
+     *           "fetched_at": "2026-10-14T15:04:09Z",
+     *           "licenses": [
+     *             {
+     *               "expires_on": "2027-06-30",
+     *               "expiry_matches": true,
+     *               "issued_on": "2021-07-01",
+     *               "license_number": "PA-000123",
+     *               "license_type": "Full",
+     *               "number_matches": true,
+     *               "reported_on": "2026-09-15",
+     *               "status": "Active"
+     *             }
+     *           ],
+     *           "outcome": "found"
+     *         },
      *         "number_matches": true,
      *         "on_record": {
      *           "as_of": "2026-10-12T09:00:00Z",
@@ -2059,6 +2076,53 @@ export interface components {
       | "eligibility_withdrawn"
       | "superseded";
     /**
+     * FsmbLicenseOut
+     * @description A license this state's board reported to FSMB for the PA, compared with the one the PA gave.
+     *
+     *     ``status`` and ``license_type`` are the board's own words. ``reported_on`` is the day the
+     *     board last reported the license.
+     */
+    FsmbLicenseOut: {
+      /** Expires On */
+      expires_on: string | null;
+      /** Expiry Matches */
+      expiry_matches: boolean;
+      /** Issued On */
+      issued_on: string | null;
+      /** License Number */
+      license_number: string | null;
+      /** License Type */
+      license_type: string | null;
+      /** Number Matches */
+      number_matches: boolean;
+      /** Reported On */
+      reported_on: string | null;
+      /** Status */
+      status: string | null;
+    };
+    /**
+     * FsmbLookupOut
+     * @description What FSMB last answered about the PA.
+     *
+     *     ``outcome`` is ``found``; ``no_match`` when FSMB has no such person; ``several_matches``
+     *     when its search found more than one person, so none was taken; ``no_report`` when FSMB
+     *     has no report to give on the PA; or ``failed`` when FSMB could not be asked. ``as_of`` is
+     *     when FSMB made the report. ``licenses`` holds only the licenses issued by this state, and
+     *     is empty unless the outcome is ``found``.
+     */
+    FsmbLookupOut: {
+      /** As Of */
+      as_of: string | null;
+      /**
+       * Fetched At
+       * Format: date-time
+       */
+      fetched_at: string;
+      /** Licenses */
+      licenses: components["schemas"]["FsmbLicenseOut"][];
+      outcome: components["schemas"]["LookupOutcome"];
+    };
+    /**
      * Grants
      * @description The grants that replace the user's current ones in this state (or under ``*``).
      * @example {
@@ -2112,11 +2176,12 @@ export interface components {
     LicenseChange: "renewal" | "deactivation" | "reinstatement" | "other";
     /**
      * LicenseComparisonOut
-     * @description The license the PA gave beside the state's record of it.
+     * @description The license the PA gave beside the state's record of it and FSMB's.
      *
      *     ``on_record`` is null when the state has no license with that number.
      *     ``on_record_belongs_to_another_pa`` is true when the state's license with that number is
      *     already linked to a different PA. Such a license matches on neither the number nor the date.
+     *     ``fsmb`` is null until FSMB has been asked, which happens shortly after the PA submits.
      */
     LicenseComparisonOut: {
       /** Claimed Expires On */
@@ -2125,6 +2190,7 @@ export interface components {
       claimed_number: string | null;
       /** Expiry Matches */
       expiry_matches: boolean;
+      fsmb: components["schemas"]["FsmbLookupOut"] | null;
       /** Number Matches */
       number_matches: boolean;
       on_record: components["schemas"]["LicenseOnRecordOut"] | null;

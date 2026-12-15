@@ -336,6 +336,7 @@ _LICENSE_NOT_ON_RECORD = {
     'number_matches': False,
     'expiry_matches': False,
     'on_record_belongs_to_another_pa': False,
+    'fsmb': None,
 }
 
 
@@ -491,6 +492,7 @@ def test_a_license_in_the_state_s_records_with_the_same_number_and_date_matches_
         'number_matches': True,
         'expiry_matches': True,
         'on_record_belongs_to_another_pa': False,
+        'fsmb': None,
     }
 
 
@@ -513,6 +515,7 @@ def test_a_license_number_typed_in_small_letters_with_spaces_still_finds_the_sta
         'number_matches': True,
         'expiry_matches': True,
         'on_record_belongs_to_another_pa': False,
+        'fsmb': None,
     }
 
 
@@ -533,6 +536,7 @@ def test_a_license_expiring_on_a_different_date_than_the_pa_gave_matches_on_numb
         'number_matches': True,
         'expiry_matches': False,
         'on_record_belongs_to_another_pa': False,
+        'fsmb': None,
     }
 
 
@@ -553,6 +557,7 @@ def test_a_license_in_the_state_s_records_linked_to_no_pa_matches_the_license_th
         'number_matches': True,
         'expiry_matches': True,
         'on_record_belongs_to_another_pa': False,
+        'fsmb': None,
     }
 
 
@@ -574,6 +579,7 @@ def test_a_license_in_the_state_s_records_linked_to_another_pa_matches_on_neithe
         'number_matches': False,
         'expiry_matches': False,
         'on_record_belongs_to_another_pa': True,
+        'fsmb': None,
     }
 
 
@@ -1170,14 +1176,15 @@ def test_a_request_made_through_the_route_is_shown_with_the_pa_s_reply_once_they
     )
 
 
-def _store_nccpa_lookup(
+def _store_lookup(
     client,
     session,
     application: ParticipationApplication,
+    provider: LookupProvider,
     outcome: LookupOutcome,
     result: dict[str, Any] | None = None,
 ) -> str:
-    """Store an answer from NCCPA about ``application`` as the Worker does after a submission, and return when it was fetched."""
+    """Store an answer from ``provider`` about ``application`` as the Worker does after a submission, and return when it was fetched."""
 
     async def _record_as_system_user() -> str:
         ctx = ChangeContext(await get_system_user_id(session), 'req-review-test')
@@ -1187,10 +1194,10 @@ def _store_nccpa_lookup(
             ctx,
             application,
             event,
-            LookupProvider.NCCPA,
+            provider,
             outcome,
             result=result,
-            raw_response={'lastName': 'Kept and never returned'} if result else None,
+            raw_response={'kept': 'and never returned'} if result else None,
         )
         return _to_json_time(lookup.fetched_at)
 
@@ -1225,10 +1232,11 @@ def test_reading_an_application_returns_nccpa_s_answer_and_whether_its_last_name
     last_name_differs,
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
-    fetched_at = _store_nccpa_lookup(
+    fetched_at = _store_lookup(
         client,
         route_db_session,
         application,
+        LookupProvider.NCCPA,
         LookupOutcome.FOUND,
         _build_nccpa_result(nccpa_last_name),
     )
@@ -1254,7 +1262,7 @@ def test_reading_an_application_nccpa_gave_no_answer_for_returns_the_outcome_alo
     client, auth_header, route_db_session, ks_staff_who_may_review, outcome
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
-    fetched_at = _store_nccpa_lookup(client, route_db_session, application, outcome)
+    fetched_at = _store_lookup(client, route_db_session, application, LookupProvider.NCCPA, outcome)
 
     case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
@@ -1276,11 +1284,178 @@ def test_reading_an_application_returns_nccpa_s_newest_answer(
     client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
-    _store_nccpa_lookup(client, route_db_session, application, LookupOutcome.FAILED)
-    _store_nccpa_lookup(
-        client, route_db_session, application, LookupOutcome.FOUND, _build_nccpa_result('Sample')
+    _store_lookup(client, route_db_session, application, LookupProvider.NCCPA, LookupOutcome.FAILED)
+    _store_lookup(
+        client,
+        route_db_session,
+        application,
+        LookupProvider.NCCPA,
+        LookupOutcome.FOUND,
+        _build_nccpa_result('Sample'),
     )
 
     case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['certification']['outcome'] == 'found'
+
+
+_FSMB_REPORT_MADE_AT = '2026-10-01T12:00:00+00:00'
+
+
+def _build_fsmb_license(issuer_name: str, license_number: str, expiration_date: str) -> dict:
+    """Build one license as the Worker stores it from an FSMB report."""
+    return {
+        'issuer_name': issuer_name,
+        'license_type': 'Full',
+        'status': 'Active',
+        'license_number': license_number,
+        'issue_date': '2021-07-01',
+        'expiration_date': expiration_date,
+        'report_date': '2026-09-15',
+    }
+
+
+def _read_fsmb_licenses_on_case(
+    client, auth_header, session, email: str, fsmb_licenses: list[dict], **application_fields: Any
+) -> dict:
+    """Store an FSMB report holding ``fsmb_licenses`` for a new Kansas application, and return what the case shows of it.
+
+    The application gives license PA-000123, expiring 2027-06-30, unless ``application_fields`` says otherwise.
+    """
+    _, application = _make_application_with_full_profile(client, session, **application_fields)
+    fetched_at = _store_lookup(
+        client,
+        session,
+        application,
+        LookupProvider.FSMB,
+        LookupOutcome.FOUND,
+        {'as_of': _FSMB_REPORT_MADE_AT, 'licenses': fsmb_licenses},
+    )
+    fsmb = _read_application_case(client, auth_header, email, application)['license']['fsmb']
+    assert (fsmb['outcome'], fsmb['fetched_at'], fsmb['as_of']) == (
+        'found',
+        fetched_at,
+        '2026-10-01T12:00:00Z',
+    )
+    return fsmb
+
+
+@pytest.mark.parametrize(
+    ('fsmb_number', 'fsmb_expiration_date', 'number_matches', 'expiry_matches'),
+    [
+        pytest.param('PA-000123', '2027-06-30', True, True, id='the_same_number_and_date'),
+        pytest.param(' pa-000123 ', '2027-06-30', True, True, id='the_number_in_small_letters'),
+        pytest.param('PA-000123', '2028-06-30', True, False, id='another_date'),
+        pytest.param('PA-999999', '2027-06-30', False, True, id='another_number'),
+    ],
+)
+def test_reading_an_application_compares_the_state_s_license_in_fsmb_s_report_with_the_pa_s(
+    client,
+    auth_header,
+    route_db_session,
+    ks_staff_who_may_review,
+    fsmb_number,
+    fsmb_expiration_date,
+    number_matches,
+    expiry_matches,
+):
+    fsmb = _read_fsmb_licenses_on_case(
+        client,
+        auth_header,
+        route_db_session,
+        ks_staff_who_may_review,
+        [_build_fsmb_license('KS', fsmb_number, fsmb_expiration_date)],
+    )
+
+    assert fsmb['licenses'] == [
+        {
+            'license_number': fsmb_number,
+            'license_type': 'Full',
+            'status': 'Active',
+            'issued_on': '2021-07-01',
+            'expires_on': fsmb_expiration_date,
+            'reported_on': '2026-09-15',
+            'number_matches': number_matches,
+            'expiry_matches': expiry_matches,
+        }
+    ]
+
+
+def test_an_fsmb_license_matches_nothing_when_the_pa_gave_no_number_or_date(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    fsmb = _read_fsmb_licenses_on_case(
+        client,
+        auth_header,
+        route_db_session,
+        ks_staff_who_may_review,
+        [_build_fsmb_license('KS', 'PA-000123', '2027-06-30')],
+        claimed_license_number=None,
+        claimed_license_expires_on=None,
+    )
+
+    (license,) = fsmb['licenses']
+    assert (license['number_matches'], license['expiry_matches']) == (False, False)
+
+
+def test_an_fsmb_license_with_no_number_does_not_match_a_pa_who_gave_none(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    fsmb = _read_fsmb_licenses_on_case(
+        client,
+        auth_header,
+        route_db_session,
+        ks_staff_who_may_review,
+        [{**_build_fsmb_license('KS', 'PA-000123', '2027-06-30'), 'license_number': None}],
+        claimed_license_number=None,
+    )
+
+    (license,) = fsmb['licenses']
+    assert license['number_matches'] is False
+
+
+def test_reading_an_application_shows_only_the_fsmb_licenses_its_own_state_issued(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    """FSMB names the issuer by the state's code in some reports and by its name in others, and leaves it out of some."""
+    fsmb = _read_fsmb_licenses_on_case(
+        client,
+        auth_header,
+        route_db_session,
+        ks_staff_who_may_review,
+        [
+            _build_fsmb_license('KS', 'BY-CODE', '2027-06-30'),
+            _build_fsmb_license('OK', 'OKLAHOMA-S', '2027-06-30'),
+            _build_fsmb_license('Kansas', 'BY-NAME', '2027-06-30'),
+            {**_build_fsmb_license('KS', 'NO-ISSUER', '2027-06-30'), 'issuer_name': None},
+        ],
+    )
+
+    assert [license['license_number'] for license in fsmb['licenses']] == ['BY-CODE', 'BY-NAME']
+
+
+@pytest.mark.parametrize(
+    'outcome',
+    [
+        LookupOutcome.NO_MATCH,
+        LookupOutcome.SEVERAL_MATCHES,
+        LookupOutcome.NO_REPORT,
+        LookupOutcome.FAILED,
+    ],
+)
+def test_reading_an_application_fsmb_gave_no_report_for_returns_the_outcome_and_no_licenses(
+    client, auth_header, route_db_session, ks_staff_who_may_review, outcome
+):
+    practitioner, application = _make_application_with_full_profile(client, route_db_session)
+    fetched_at = _store_lookup(client, route_db_session, application, LookupProvider.FSMB, outcome)
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert case == _build_expected_case(
+        practitioner,
+        application,
+        license={
+            **_LICENSE_NOT_ON_RECORD,
+            'fsmb': {'outcome': outcome, 'fetched_at': fetched_at, 'as_of': None, 'licenses': []},
+        },
+    )
