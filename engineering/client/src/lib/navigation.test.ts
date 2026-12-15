@@ -31,6 +31,16 @@ describe("navItemsFor", () => {
       "upload",
       "uploads",
       "practitioners",
+      "contacts",
+    ]);
+  });
+
+  it("gives a state's administrator its settings", () => {
+    expect(navItemKeysFor(["read_general", "admin"])).toEqual([
+      "home",
+      "practitioners",
+      "settings",
+      "contacts",
     ]);
   });
 
@@ -38,13 +48,14 @@ describe("navItemsFor", () => {
     expect(navItemKeysFor(["read_general", "read_private"])).toEqual([
       "home",
       "practitioners",
+      "contacts",
     ]);
   });
 
   it("gives the Commission its items", () => {
     expect(
       navItemKeysFor(["read_general", "read_private", "compact_admin"]),
-    ).toEqual(["home", "practitioners", "settings"]);
+    ).toEqual(["home", "practitioners", "settings", "contacts"]);
   });
 
   it("gives a user with no permissions no items", () => {

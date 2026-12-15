@@ -39,7 +39,7 @@ The API finds the user by the token's `sub`, the ID Cognito gives the account. O
 
 A user has exactly one role. A person who acts in two capacities, such as a PA who also works for a state board, has a separate account with a separate email address for each, so that every action is recorded against one capacity.
 
-`state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state but change none (constitution Principle VII).
+`state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state's records but change none (constitution Principle VII). They configure any state's membership and settings through `compact_admin`.
 
 ## Permissions
 
@@ -47,7 +47,7 @@ A user has exactly one role. A person who acts in two capacities, such as a PA w
 |---|---|---|
 | `manage_own_record` | Act on their own practitioner record | Role |
 | `read_general` | See the non-private fields of practitioners, licenses, and privileges | Role |
-| `compact_admin` | Configure the compact: fees, which states are live, report lists, privilege overrides | Role |
+| `compact_admin` | Configure the compact: fees, each state's membership, settings, and going live, report lists, privilege overrides | Role |
 | `system_admin` | Operate the system: the `/admin` routes | Role |
 | `read_private` | See private fields: date of birth, address, the SSN's last four digits | Grant, or a Commission role |
 | `read_ssn` | Reveal a full SSN; every reveal is audited (ADR-0007) | Grant |
@@ -131,7 +131,7 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | `/states/{st}/member-contacts`, `/reports`, `/dashboard` | `read_general` | The state's own figures; every member state's contacts | — | ✓ | ✓ | — | — |
 | `/commission/...`: every state's records, reports, member contacts, audit log | `compact_admin` | Every state | — | — | — | ✓ | ✓ |
 | `/commission/practitioners/{id}/ssn`: reveal, audited | `compact_admin`, then `read_ssn` | Every state | — | — | — | grant | — |
-| `/commission/settings`, `/commission/states/{st}`, `/commission/privileges/{id}/deactivate` | `compact_admin` | Every state | — | — | — | ✓ | ✓ |
+| `/commission/settings`, `/commission/fee`, `/commission/states/{st}`, `/commission/privileges/{id}/deactivate` | `compact_admin` | Every state | — | — | — | ✓ | ✓ |
 | `/commission/states/{st}/staff`, `/commission/users/reset-mfa` | `compact_admin` | Every state's staff, and a PA's authenticator | — | — | — | ✓ | ✓ |
 | `/admin/staff`: Commission accounts | `system_admin` | `compact_admin` users | — | — | — | — | ✓ |
 | `/admin/...` | `system_admin` | | — | — | — | — | ✓ |

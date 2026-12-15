@@ -154,6 +154,13 @@ resource "aws_cognito_user_pool" "pa" {
   username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
 
+  # A PA signs in with their email however they capitalise it. The API stores it in lowercase and
+  # looks the PA up in this pool with that, so a case-sensitive pool would not find them.
+  # Changing this setting replaces the pool.
+  username_configuration {
+    case_sensitive = false
+  }
+
   # Off, Cognito refuses a sign-up, and only an administrator can create an account.
   admin_create_user_config {
     allow_admin_create_user_only = !var.pa_self_signup_enabled
