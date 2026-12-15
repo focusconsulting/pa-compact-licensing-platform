@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
@@ -103,25 +103,25 @@ function Certification({ lookup }: { lookup: CertificationLookup }) {
   );
 }
 
-/** The requirements staff check before deciding, with NCCPA's answer under the one about certification. */
-export function Eligibility({
-  application,
+/** The seven requirements for eligibility under a line saying where the state is with them. `underCertification` is shown under the one about NCCPA certification. */
+export function Requirements({
+  intro,
   stateName,
+  underCertification,
 }: {
-  application: ApplicationCase;
+  intro: string;
   stateName: string;
+  underCertification?: ReactNode;
 }) {
   const { t } = useTranslation("review");
   return (
     <CaseSection heading={t("case.eligibility.heading")}>
-      <p>{t("case.eligibility.intro")}</p>
+      <p>{intro}</p>
       <ul className="usa-list">
         <li>{t("case.eligibility.program")}</li>
         <li>
           {t("case.eligibility.nccpa")}
-          {application.certification && (
-            <Certification lookup={application.certification} />
-          )}
+          {underCertification}
         </li>
         <li>{t("case.eligibility.conviction")}</li>
         <li>{t("case.eligibility.controlledSubstance")}</li>
@@ -133,6 +133,28 @@ export function Eligibility({
   );
 }
 
+/** The requirements staff check before deciding, with NCCPA's answer under the one about certification. */
+export function Eligibility({
+  application,
+  stateName,
+}: {
+  application: ApplicationCase;
+  stateName: string;
+}) {
+  const { t } = useTranslation("review");
+  return (
+    <Requirements
+      intro={t("case.eligibility.intro")}
+      stateName={stateName}
+      underCertification={
+        application.certification && (
+          <Certification lookup={application.certification} />
+        )
+      }
+    />
+  );
+}
+
 interface PersonalItem {
   label: string;
   details: string;
@@ -140,12 +162,11 @@ interface PersonalItem {
 
 /** What the PA entered about themselves, one row for each item. */
 export function PersonalInformation({
-  application,
+  personal,
 }: {
-  application: ApplicationCase;
+  personal: ApplicationCase["personal"];
 }) {
   const { t } = useTranslation("review");
-  const { personal } = application;
   const none = t("case.personal.none");
   const joined = (parts: (string | number | null)[]) =>
     parts.filter(Boolean).join(", ") || none;
@@ -212,12 +233,15 @@ export function PersonalInformation({
 
 /** The statements the PA agreed to, in their words, and the name they typed to swear to the application. */
 export function Attestations({
-  application,
+  statements,
+  swornName,
+  swornAt,
 }: {
-  application: ApplicationCase;
+  statements: ApplicationCase["statements"];
+  swornName: string | null;
+  swornAt: string | null;
 }) {
   const { t } = useTranslation("review");
-  const { sworn_at: swornAt, sworn_name: swornName, statements } = application;
   const heading = swornAt
     ? t("case.attestations.heading", { date: formatDate(swornAt) })
     : t("case.attestations.headingUndated");

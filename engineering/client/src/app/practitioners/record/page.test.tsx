@@ -1,0 +1,292 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PractitionerRecord } from "src/lib/practitionerRecord";
+import { errorResponse, successResponse } from "src/tests/application";
+import { STATES } from "src/tests/applicationData";
+import { expectNoAxeViolations } from "src/tests/axe";
+import { routeFetch } from "src/tests/fetch";
+import {
+  practitionerRecord,
+  recordApplication,
+} from "src/tests/practitionerRecord";
+import { meResponse, renderSignedIn, signInAsStaff } from "src/tests/staff";
+import Page from "./page";
+
+const PRACTITIONER_ID = "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37";
+const RECORD_ROUTE = `GET /api/states/KS/practitioners/${PRACTITIONER_ID}`;
+
+vi.mock("src/lib/auth");
+vi.mock("src/contexts/AuthContext");
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => ({ get: () => PRACTITIONER_ID }),
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  signInAsStaff();
+});
+
+/** Shows the page to Kansas staff with `record` as the API's answer, and waits for the PA's name. */
+async function renderRecord(record: PractitionerRecord, more = {}) {
+  routeFetch({
+    "GET /api/me": meResponse("KS"),
+    [RECORD_ROUTE]: successResponse(record),
+    "GET /api/public/states": successResponse(STATES),
+    ...more,
+  });
+  const view = renderSignedIn(<Page />);
+  await screen.findByRole("heading", { level: 1, name: record.name });
+  return view;
+}
+
+/** The text of the summary box at the top of the record. */
+const summary = () =>
+  screen.getByRole("heading", {
+    level: 2,
+    name: /compact|Application|Waiting|Eligibility withdrawn/,
+  }).parentElement!.parentElement!;
+
+const section = (heading: string | RegExp) =>
+  screen.getByRole("heading", { level: 2, name: heading }).closest("section")!;
+
+describe("the PA record page", () => {
+  it("summarises an eligible PA's decision: their state, license, who verified it, and the background check", async () => {
+    const { container } = await renderRecord(practitionerRecord());
+
+    expect(summary()).toHaveTextContent(
+      "Eligible to participate in the compactKansas is Jordan Sample's State of Qualifying License.License PA-000123, expires Jun 30, 2027.Verified by Taylor Sample on Oct 20, 2026.Background check completed Oct 19, 2026.",
+    );
+    expect(screen.getByText("PA records")).not.toHaveAttribute("href");
+    await expectNoAxeViolations(container);
+  });
+
+  it("shows the requirements the state checked, the PA's details, their statements, and no privileges yet", async () => {
+    await renderRecord(practitionerRecord());
+
+    expect(section("Eligibility")).toHaveTextContent(
+      "Kansas checked every requirement on Oct 20, 2026.",
+    );
+    expect(
+      screen.getByRole("table", {
+        name: "What the PA entered about themselves",
+      }),
+    ).toBeInTheDocument();
+    expect(section(/^Attestations/)).toHaveTextContent(
+      "Signed by typing their full legal name: Jordan Alex Sample, Oct 14, 2026.",
+    );
+    expect(section("Compact Privileges")).toHaveTextContent("None yet.");
+  });
+
+  it("lists what happened to the application, newest first, with who did each", async () => {
+    await renderRecord(practitionerRecord());
+
+    const rows = within(screen.getByRole("table", { name: "History" }))
+      .getAllByRole("row")
+      .map((row) => Array.from(row.children).map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["Date", "What happened", "By"],
+      ["Oct 20, 2026", "Email sent to the PA", "PA Compact"],
+      ["Oct 20, 2026", "Decision recorded: Eligible", "Taylor Sample"],
+      ["Oct 20, 2026", "Background check review recorded", "Taylor Sample"],
+      [
+        "Oct 20, 2026",
+        "The requirements and the license checked",
+        "Taylor Sample",
+      ],
+      ["Oct 14, 2026", "Application submitted", "Jordan Sample"],
+    ]);
+  });
+
+  it("leaves out of an eligible PA's summary each line the record has nothing for", async () => {
+    await renderRecord(
+      practitionerRecord({
+        application: recordApplication({
+          license_number: null,
+          license_expires_on: null,
+          decided_at: null,
+          decided_by: null,
+          background_check_completed_on: null,
+        }),
+      }),
+    );
+
+    expect(summary()).toHaveTextContent(
+      /^Eligible to participate in the compactKansas is Jordan Sample's State of Qualifying License\.$/,
+    );
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Eligibility" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("summarises a PA found not eligible: who decided, the reason, and how to appeal", async () => {
+    await renderRecord(
+      practitionerRecord({
+        state_of_qualifying_license: null,
+        application: recordApplication({
+          status: "denied",
+          license_number: null,
+          license_expires_on: null,
+          denial_reason: "Does not hold current NCCPA certification",
+        }),
+      }),
+    );
+
+    expect(summary()).toHaveTextContent(
+      "Not eligible to participate in the compactDecision recorded by Taylor Sample on Oct 20, 2026.Reason: Does not hold current NCCPA certification.Jordan Sample can appeal to Kansas under its law and rules.",
+    );
+    expect(section("Eligibility")).toHaveTextContent(
+      "Kansas reviewed these requirements on Oct 20, 2026.",
+    );
+    expect(section("Compact Privileges")).toHaveTextContent("None.");
+  });
+
+  it("gives only the appeal line for a not-eligible decision whose record has no date or reason", async () => {
+    await renderRecord(
+      practitionerRecord({
+        application: recordApplication({
+          status: "denied",
+          decided_at: null,
+          decided_by: null,
+          denial_reason: null,
+        }),
+      }),
+    );
+
+    expect(summary()).toHaveTextContent(
+      /^Not eligible to participate in the compactJordan Sample can appeal to Kansas under its law and rules\.$/,
+    );
+  });
+
+  it("says when and where an undecided application was sent, with no requirements section", async () => {
+    await renderRecord(
+      practitionerRecord({
+        application: recordApplication({
+          status: "submitted",
+          decided_at: null,
+          decided_by: null,
+        }),
+        history: [],
+      }),
+    );
+
+    expect(summary()).toHaveTextContent(
+      "Application under reviewApplied to Kansas on Oct 14, 2026.",
+    );
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Eligibility" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "History" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says a PA has not applied when their record has no application", async () => {
+    await renderRecord(practitionerRecord({ application: null, history: [] }));
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Jordan Sample has not applied for PA Compact eligibility.",
+    );
+    expect(section("Compact Privileges")).toHaveTextContent("None.");
+    expect(
+      screen.queryByRole("heading", { level: 2, name: /^Attestations/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("the state's documents on the PA record page", () => {
+  const document = {
+    id: "9a1b2c3d-0000-4000-8000-000000000002",
+    file_name: "license-check.pdf",
+    content_type: "application/pdf",
+    size_bytes: 1000,
+    kind: "proof",
+    scan_status: "clean" as const,
+    created_at: "2026-10-20T16:00:00Z",
+  };
+  const withDocument = practitionerRecord({
+    application: recordApplication({ documents: [document] }),
+  });
+  const DOWNLOAD_ROUTE = `GET /api/states/KS/documents/${document.id}/download`;
+
+  it("saves a document the state attached to its decision by following its link in the same tab", async () => {
+    const followed: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+      function recordLinkFollowed(this: HTMLAnchorElement) {
+        followed.push(`${this.href} ${this.target}`);
+      },
+    );
+    await renderRecord(withDocument, {
+      [DOWNLOAD_ROUTE]: successResponse({
+        url: "https://files.example/license-check.pdf",
+        expires_at: "2026-10-21T17:05:00Z",
+      }),
+    });
+
+    await userEvent.click(
+      within(section("Documents attached to the decision")).getByRole(
+        "button",
+        {
+          name: "license-check.pdf",
+        },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(followed).toEqual(["https://files.example/license-check.pdf "]),
+    );
+  });
+
+  it("says a document couldn't be opened when the API refuses the download", async () => {
+    await renderRecord(withDocument, {
+      [DOWNLOAD_ROUTE]: errorResponse("NOT_FOUND", 404),
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "license-check.pdf" }),
+    );
+
+    expect(
+      await screen.findByText("We couldn’t open license-check.pdf. Try again."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("loading the PA record page", () => {
+  it("says the record couldn't be found when the state has no record of the PA", async () => {
+    routeFetch({
+      "GET /api/me": meResponse("KS"),
+      [RECORD_ROUTE]: errorResponse("NOT_FOUND", 404),
+      "GET /api/public/states": successResponse(STATES),
+    });
+    renderSignedIn(<Page />);
+
+    expect(
+      await screen.findByText(
+        "We couldn’t find this PA’s record. Your state may have no record of them.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says the record couldn't be loaded when the API fails another way", async () => {
+    routeFetch({
+      "GET /api/me": meResponse("KS"),
+      [RECORD_ROUTE]: errorResponse("FORBIDDEN", 403),
+      "GET /api/public/states": successResponse(STATES),
+    });
+    renderSignedIn(<Page />);
+
+    expect(
+      await screen.findByText("We couldn’t load this record. Try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows nothing until someone is signed in", () => {
+    routeFetch({ "GET /api/me": errorResponse("USER_NOT_FOUND", 404) });
+    render(<Page />);
+
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+});

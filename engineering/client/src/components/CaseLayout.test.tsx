@@ -69,4 +69,23 @@ describe("CaseLayout", () => {
     const title = screen.getByRole("heading", { level: 1 });
     expect(title.nextElementSibling).toHaveClass("usa-alert");
   });
+
+  it("shows a breadcrumb for a page that does not exist yet as plain text", () => {
+    render(
+      <CaseLayout
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "PA records" }]}
+        title="Jordan Sample"
+      >
+        <p>The record</p>
+      </CaseLayout>,
+    );
+
+    const breadcrumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
+    expect(
+      within(breadcrumbs)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Home"]);
+    expect(within(breadcrumbs).getByText("PA records")).toBeInTheDocument();
+  });
 });
