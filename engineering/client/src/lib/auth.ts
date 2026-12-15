@@ -74,8 +74,16 @@ function currentUser(): CognitoUser | null {
   );
 }
 
+/**
+ * The Cognito user for an email, in the pool for the entry. The staff pool matches usernames
+ * case-sensitively, and staff accounts are created with the email in lowercase, so the email is
+ * lowercased: one typed with capitals would not be found.
+ */
 function cognitoUser(entry: Entry, email: string): CognitoUser {
-  return new CognitoUser({ Username: email, Pool: getUserPool(entry) });
+  return new CognitoUser({
+    Username: email.toLowerCase(),
+    Pool: getUserPool(entry),
+  });
 }
 
 /** Returns the Cognito error code of a failed call, such as `CodeMismatchException`, or undefined for anything else. */
@@ -151,7 +159,7 @@ export function signIn(
     const user = cognitoUser(entry, email);
     user.setAuthenticationFlowType("USER_SRP_AUTH");
     const authenticationDetails = new AuthenticationDetails({
-      Username: email,
+      Username: user.getUsername(),
       Password: password,
     });
 

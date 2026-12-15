@@ -210,6 +210,20 @@ describe("the application's first step", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("offers only live states in the state field", async () => {
+    routeApplicationPageRequests();
+    render(<Page />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Start your application" }),
+    );
+
+    const select = await screen.findByRole("combobox", { name: "State *" });
+    const offeredStateNames = within(select)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(offeredStateNames).toEqual(["Kansas", "Oklahoma"]);
+  });
+
   it("explains how joining works, with no form yet, to a PA with no application", async () => {
     routeApplicationPageRequests();
     const { container } = render(<Page />);

@@ -67,15 +67,30 @@ Every US jurisdiction: the 50 states, DC, and five territories. Membership and g
 | `name` | TEXT, unique | |
 | `is_member` | BOOLEAN | A participating state |
 | `member_effective_on` | DATE, NULL | When membership took effect |
-| `is_live` | BOOLEAN | Accepting applications; only a member can be live |
+| `is_live` | BOOLEAN | PAs can join the compact with a license from it and pick it for a privilege. Only a member that can be a state of qualifying license can be live, and going live cannot be undone |
+| `can_be_sql` | BOOLEAN | The state is ready to be a state of qualifying license, which it must be before it goes live. Set by the Commission |
+| `can_be_sql_note` | TEXT, NULL | Why the state cannot be one yet, such as "Background check not in place" |
 | `practice_requirements_url` | TEXT, NULL | Shown to PAs choosing states |
+| `practice_requirements_document_id` | FK `documents`, NULL | The state's current practice-requirements document, in place of a URL: at most one of the two is set |
 | `jurisprudence_requirement`, `supervision_agreement_requirement`, `prescriptive_authority_requirement`, `other_compliance_requirement` | TEXT, CHECK | `none`, `attestation`, or `proof_upload`: what the state requires before issuing (Rule 3 §3.4(c)(3)–(6)) |
 
 Configuration changes are kept in `states_history`, keyed by `state_code` (states have no numeric id), and events and audit rows about a state use `aggregate_key` / `entity_key`. A state's practice-requirements document is a `documents` row with `owner_type = 'state'` and `owner_key` set to the code.
 
+When a state requires an attestation, the PA accepts that state's own statement for it: an [`attestations`](#attestations) row with the state's `state_code` and a code naming the requirement and the state, such as `jurisprudence_ks`. Each state needs its own code because a statement is identified by its code and version.
+
 ### `state_contacts`
 
-The mailboxes a state wants notifications sent to: `state_code`, `purpose`, `email`, unique per state, purpose, and address. `purpose` is `applications` (as state of qualifying license), `privileges` (as remote state), or `discipline` (adverse actions and SII). A state with no contact for a purpose gets no email for it. Changes are kept in `state_contacts_history`. Tier: internal.
+The mailboxes a state wants notifications sent to, and its contact for other member states. Changes are kept in `state_contacts_history`. Tier: internal; the `administrator` contact is also shown to staff in every member state and the Commission.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `state_code` | FK `states` | |
+| `purpose` | TEXT CHECK | `applications` (as state of qualifying license), `privileges` (as remote state), `discipline` (adverse actions and SII), or `administrator` (the contact for other states, who gets no notifications) |
+| `email` | TEXT | Unique per state, purpose, and address |
+| `name`, `phone` | TEXT, NULL | The administrator contact's name and phone; an administrator must have a name |
+| `retired_at` | TIMESTAMPTZ, NULL | When the state removed the contact. A removed contact is retired rather than deleted, since its history refers to it |
+
+A state has at most one current `administrator`. A state with no current contact for a purpose gets no email for it.
 
 ### Lookup tables
 
@@ -219,14 +234,14 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 | Column | Type | Meaning |
 |---|---|---|
 | `practitioner_id` | FK, NULL | NULL until linked; an uploaded license may arrive first |
-| `state_code`, `license_number` | FK `states`, TEXT | Unique together |
+| `state_code`, `license_number` | FK `states`, TEXT | Unique together. This assumes one PA licensing board per state issues the numbers. Some states have two boards, which could issue the same number; supporting them would add the board to this key |
 | `state_reported_status` | TEXT CHECK | `active`, `expired`, `lapsed`, `inactive`, `terminated`; reinstatement returns to `active` |
 | `status_effective_on` | DATE | When the reported status took effect |
 | `issued_on`, `expires_on` | DATE | `issued_on` ≤ `expires_on` |
 | `is_unrestricted` | BOOLEAN | Only a full and unrestricted license qualifies (Rule 3 §3.4(a)(2)) |
 | `terminated_on` | DATE, NULL | Voluntary termination by the PA (Rule 3 §3.5(a), §3.6(a)) |
-| `source` | TEXT CHECK | `manual`, `upload`, `api` |
-| `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together |
+| `source` | TEXT CHECK | `manual`, `upload`, `api`: how the latest change arrived (entered by state staff, uploaded in a file, or sent through the API). History keeps each one |
+| `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together, only when the state of qualifying license verifies the license; a later update to the license keeps them |
 
 Whether a license is in effect on a given day is computed, not stored.
 
@@ -300,7 +315,7 @@ The versioned fee schedule. Tier: public.
 | `amount_cents` | INTEGER | Zero or more |
 | `effective_from` | DATE | A new amount is a new row; the amount in force on a day is the latest on or before it. One row per state (or the Commission), type, and date |
 
-Changes are kept in `fees_history`.
+`fee_cents_in_force` (`repo/fee.py`) reads the amount in force on a day. With no row the Commission's fee is $0, since Rule 6 has set none; a state has no default, and its missing fee is an error. Saving a fee adds a row effective today, or updates today's row if it was already changed today. Changes are kept in `fees_history`.
 
 ### `privilege_requests`
 
