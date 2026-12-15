@@ -16,3 +16,11 @@ export function formatDate(
     timeZone: DATE_WITHOUT_TIME.test(isoDateOrTimestamp) ? "UTC" : undefined,
   }).format(new Date(isoDateOrTimestamp));
 }
+
+/** Whether a YYYY-MM-DD value is a day that exists, so not February 31 or a two-digit year. */
+export function isRealDate(value: string): boolean {
+  if (!DATE_WITHOUT_TIME.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  // An impossible day such as 99 gives no date at all; one such as February 31 moves into March.
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}

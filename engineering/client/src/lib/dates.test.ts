@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate } from "./dates";
+import { formatDate, isRealDate } from "./dates";
 
 describe("formatDate", () => {
   it("formats 2026-10-20 as Oct 20, 2026", () => {
@@ -14,5 +14,23 @@ describe("formatDate", () => {
 
   it("formats a timestamp as its date, leaving out the time", () => {
     expect(formatDate("2026-10-20T12:00:00Z")).toBe("Oct 20, 2026");
+  });
+});
+
+describe("isRealDate", () => {
+  it("accepts 2026-10-20", () => {
+    expect(isRealDate("2026-10-20")).toBe(true);
+  });
+
+  it("rejects February 31, a day that doesn't exist", () => {
+    expect(isRealDate("2026-02-31")).toBe(false);
+  });
+
+  it("rejects day 99, which gives no date at all", () => {
+    expect(isRealDate("2026-10-99")).toBe(false);
+  });
+
+  it("rejects a year of two digits", () => {
+    expect(isRealDate("26-10-20")).toBe(false);
   });
 });

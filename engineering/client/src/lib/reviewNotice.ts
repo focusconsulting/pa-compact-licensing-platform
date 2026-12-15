@@ -3,14 +3,24 @@
  * it once. It is kept in the browser tab's session storage, so it survives the move to the list
  * and is gone when the tab closes.
  */
-export interface ReviewNotice {
-  /** The PA was asked for more information. */
-  kind: "requested";
-  /** The PA's name. */
-  name: string;
-  /** The last day the state must have the PA's answer (`YYYY-MM-DD`). */
-  answerBy: string;
-}
+export type ReviewNotice =
+  | {
+      /** The PA was asked for more information. */
+      kind: "requested";
+      /** The PA's name. */
+      name: string;
+      /** The last day the state must have the PA's answer (`YYYY-MM-DD`). */
+      answerBy: string;
+    }
+  | {
+      /** The state recorded its decision. */
+      kind: "eligible" | "notEligible";
+      name: string;
+      /** The PA's ID, for the link to their record. */
+      practitionerId: string;
+      /** The name of the state that decided, which a PA found not eligible appeals to. */
+      stateName: string;
+    };
 
 const STORAGE_KEY = "pa-compact.review-notice";
 

@@ -6,6 +6,7 @@ import {
   caseHref,
   loadApplicationsToReview,
   loadDecidedApplications,
+  recordDecision,
   requestInformation,
 } from "src/lib/applicationReview";
 import { getCurrentSession } from "src/lib/auth";
@@ -91,6 +92,27 @@ describe("asking a PA for more information", () => {
     expect(await request.json()).toEqual({
       note: "Please send your transcript.",
     });
+  });
+});
+
+describe("recording a decision", () => {
+  it("sends the decision and returns the application as the lists now show it", async () => {
+    const eligible = applicationRow({ status: "eligible" });
+    const body = {
+      decision: "eligible" as const,
+      background_check_completed_on: "2026-10-20",
+      checked_license_and_requirements: true as const,
+      denial_reason_code: null,
+      document_ids: [],
+    };
+    const fetchSpy = routeFetch({
+      "POST /api/states/KS/applications/3d7e2a91/decision":
+        successResponse(eligible),
+    });
+
+    expect(await recordDecision("KS", "3d7e2a91", body)).toEqual(eligible);
+    const request = fetchSpy.mock.calls[0][0] as Request;
+    expect(await request.json()).toEqual(body);
   });
 });
 

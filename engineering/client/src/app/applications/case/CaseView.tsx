@@ -19,7 +19,11 @@ import { formatDate } from "src/lib/dates";
 export interface CaseViewProps {
   outcome: CaseOutcome | null;
   /** Draws what follows the application's sections, such as a form, once the application has loaded. */
-  children?: (application: ApplicationCase, stateCode: string) => ReactNode;
+  children?: (
+    application: ApplicationCase,
+    stateCode: string,
+    stateName: string,
+  ) => ReactNode;
 }
 
 /** One application as its reviewer reads it: its notices, then each section, then `children`. When there is no application to show, it says why. */
@@ -80,7 +84,7 @@ export default function CaseView({ outcome, children }: CaseViewProps) {
             swornName={application.sworn_name}
             swornAt={application.sworn_at}
           />
-          {children?.(application, stateCode)}
+          {children?.(application, stateCode, stateName)}
         </CaseLayout>
       </div>
     </div>

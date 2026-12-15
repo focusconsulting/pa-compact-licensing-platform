@@ -19,6 +19,7 @@ import {
   type ApplicationRow,
   caseHref,
   loadApplicationsToReview,
+  recordHref,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 import { type ReviewNotice, takeReviewNotice } from "src/lib/reviewNotice";
@@ -192,15 +193,33 @@ function Notice() {
   }, []);
 
   if (!notice) return null;
+  if (notice.kind === "requested") {
+    return (
+      <AlertBanner
+        type="success"
+        heading={t("notice.requested.heading", { name: notice.name })}
+      >
+        {t("notice.requested.text", {
+          name: notice.name,
+          date: formatDate(notice.answerBy),
+        })}
+      </AlertBanner>
+    );
+  }
   return (
     <AlertBanner
       type="success"
-      heading={t("notice.requested.heading", { name: notice.name })}
+      heading={t(`notice.${notice.kind}.heading`, { name: notice.name })}
     >
-      {t("notice.requested.text", {
+      {t(`notice.${notice.kind}.text`, {
         name: notice.name,
-        date: formatDate(notice.answerBy),
+        state: notice.stateName,
       })}
+      <span className="display-block">
+        <Link className="usa-link" href={recordHref(notice.practitionerId)}>
+          {t("notice.viewRecord", { name: notice.name })}
+        </Link>
+      </span>
     </AlertBanner>
   );
 }

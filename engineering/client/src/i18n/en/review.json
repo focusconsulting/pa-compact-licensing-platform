@@ -185,7 +185,16 @@
     "requested": {
       "heading": "Request sent: {{name}}",
       "text": "PA Compact Commission emailed {{name}}. The application waits for {{name}} to submit additional requested information, until {{date}}."
-    }
+    },
+    "eligible": {
+      "heading": "Decision recorded: {{name}} is eligible",
+      "text": "PA Compact Commission emailed {{name}} the decision and that {{name}} can apply for Compact Privileges."
+    },
+    "notEligible": {
+      "heading": "Decision recorded: {{name}} is not eligible",
+      "text": "PA Compact Commission emailed {{name}} the decision and that {{name}} can appeal to {{state}}."
+    },
+    "viewRecord": "View {{name, possessive}} record"
   },
   "record": {
     "breadcrumb": "PA records",
@@ -241,6 +250,69 @@
         "eligibility_withdrawn": "Eligibility withdrawn",
         "email_sent": "Email sent to the PA"
       }
+    }
+  },
+  "review": {
+    "heading": "Your review",
+    "intro": "If you need more from the PA, ask for it through the dashboard or directly, if needed, instead of recording a decision.",
+    "backgroundCheck": {
+      "heading": "Background check",
+      "label": "Date the background check was completed",
+      "hint": "PA Compact told the PA to submit to an FBI criminal background check to the State of Qualifying License, including fingerprints, through that state’s process within 60 days of applying. Don’t enter or upload the results or share the results with any other entity outside the State of Qualifying License."
+    },
+    "checked": "I checked the license details and the requirements",
+    "decision": {
+      "label": "Decision",
+      "eligible": "Eligible",
+      "notEligible": "Not eligible",
+      "noLicense": "{{state}} has no record of this license, and neither does FSMB. Enter the license in your records first, or ask the PA for more information."
+    },
+    "reason": {
+      "label": "Reason",
+      "placeholder": "- Select -"
+    },
+    "documents": {
+      "label": "Documents that support your decision",
+      "hint": "Don’t include background check results.",
+      "remove": "Remove {{fileName}}"
+    },
+    "record": "Record decision",
+    "missing": {
+      "heading": "Complete these items to record your decision:",
+      "date": {
+        "summary": "Enter the date the background check was completed.",
+        "inline": "Enter the date the background check was completed."
+      },
+      "dateNotReal": {
+        "summary": "Enter a real date for the background check, with a four-digit year.",
+        "inline": "Enter a real date, with a four-digit year."
+      },
+      "checked": {
+        "summary": "Check the box to confirm you checked the license details and the requirements.",
+        "inline": "Check the box to confirm you checked the license details and all of the requirements."
+      },
+      "decision": {
+        "summary": "Choose Eligible or Not eligible.",
+        "inline": "Choose Eligible or Not eligible."
+      },
+      "reason": {
+        "summary": "Choose a reason.",
+        "inline": "Choose a reason."
+      }
+    },
+    "confirm": {
+      "heading": "Record your decision",
+      "eligible": "{{name}} is eligible to participate in the compact, and {{state}} will serve as their state of qualifying license. PA Compact Commission will email {{name}} the decision and that {{name}} can apply for Compact Privileges.",
+      "notEligible": "{{name}} is not eligible to participate in the compact. PA Compact Commission will email {{name}} the decision and that {{name}} can appeal to {{state}}."
+    },
+    "refused": {
+      "heading": "Your decision was not recorded",
+      "LICENSE_NOT_ON_RECORD": "Neither your state’s records nor FSMB has a license under the number the PA gave. Enter the license in your records, then record the decision again.",
+      "LINKED_TO_ANOTHER_PA": "This license belongs to another PA in your state’s records. Check who it belongs to before you decide.",
+      "INVALID_TRANSITION": "This application is no longer waiting on your state. It may be waiting on the PA, or already decided. Go back to the list of applications.",
+      "DOCUMENT_NOT_CLEAN": "One of your documents is still being checked for malware, or did not pass. Remove it or wait a moment, then record the decision again.",
+      "futureDate": "The date the background check was completed can’t be in the future.",
+      "other": "Something went wrong. Try again."
     }
   }
 }

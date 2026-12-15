@@ -15,6 +15,7 @@ import ErrorSummary from "src/components/ErrorSummary";
 import FeeField from "src/components/FeeField";
 import PageHeading from "src/components/PageHeading";
 import { TextField } from "src/components/TextField";
+import { isRealDate } from "src/lib/dates";
 import {
   EMAIL_LISTS,
   PROOF_ANSWERS,
@@ -61,14 +62,6 @@ const FIELD_OF: Partial<Record<Fixable, string>> = {
 };
 
 const HTTPS = /^https:\/\/\S+$/;
-
-/** Whether a YYYY-MM-DD value is a day that exists, so not February 31 or a two-digit year. */
-function isRealDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  // An impossible day such as 99 gives no date at all; one such as February 31 moves into March.
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-}
 
 /**
  * Whether the Commission left the membership date partly filled or impossible. A partly filled
