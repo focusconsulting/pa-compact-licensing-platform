@@ -1,4 +1,8 @@
-"""Routes for a state's staff to review the applications naming it as the state of qualifying license."""
+"""Routes for a state's staff to review the applications naming it as the state of qualifying license.
+
+Reading one application shows the PA's private fields, so it needs ``read_private`` and is
+written to the audit log.
+"""
 
 from __future__ import annotations
 
@@ -7,12 +11,13 @@ from typing import Annotated, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from licensing_api.consts import StateCodeInPath
+from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.days import (
     compact_date_at,
     days_between,
@@ -20,21 +25,37 @@ from licensing_api.days import (
     get_reference_time_zone,
 )
 from licensing_api.dependencies import get_db_session
+from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.information_request import get_latest_information_request, get_resubmit_by_date
-from licensing_api.permissions import Permission, require
-from licensing_api.repo.application_review import is_received_by_state
+from licensing_api.permissions import Permission, get_held_permissions, require
+from licensing_api.repo import audit_log
+from licensing_api.repo.application_review import (
+    InformationRequest,
+    find_earlier_denial,
+    find_license_on_record,
+    is_received_by_state,
+    list_information_requests,
+)
+from licensing_api.repo.attestation import Attestation, ParticipationApplicationAttestation
 from licensing_api.repo.pagination import paginate
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
 )
-from licensing_api.repo.practitioner import Practitioner
+from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
+from licensing_api.repo.qualifying_license import LicenseSource, QualifyingLicense
+from licensing_api.repo.status import LicenseComputedStatus, QualifyingLicenseStatus
 from licensing_api.repo.user import User
-from licensing_api.responses import Paged, PageQuery, example, page_query
+from licensing_api.responses import Data, Paged, PageQuery, example, page_query
+from licensing_api.routes.document import DocumentOut
 
 states = APIRouter(prefix='/applications')
 
 Session = Annotated[AsyncSession, Depends(get_db_session)]
+ApplicationId = Annotated[UUID, Path(description="The application's ID")]
+_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {'model': ErrorResponse, 'description': 'No such application in this state'}
+}
 
 _UNDECIDED_STATUSES = (ApplicationStatus.SUBMITTED, ApplicationStatus.INFO_REQUESTED)
 _DECIDED_STATUSES = (
@@ -54,6 +75,52 @@ _EXAMPLE_ROW: dict[str, Any] = {
     'resubmit_by': None,
     'days_left': None,
     'decided_at': None,
+}
+
+_EXAMPLE_CASE: dict[str, Any] = {
+    **_EXAMPLE_ROW,
+    'license': {
+        'claimed_number': 'PA-000123',
+        'claimed_expires_on': '2027-06-30',
+        'on_record': {
+            'license_number': 'PA-000123',
+            'expires_on': '2027-06-30',
+            'issued_on': '2021-07-01',
+            'status': 'active',
+            'is_unrestricted': True,
+            'source': 'manual',
+            'as_of': '2026-10-12T09:00:00Z',
+        },
+        'number_matches': True,
+        'expiry_matches': True,
+        'on_record_belongs_to_another_pa': False,
+    },
+    'personal': {
+        'legal_name': 'Jordan Alex Sample',
+        'date_of_birth': '1988-03-14',
+        'correspondence_email': 'jordan@sample-pa.example',
+        'residence_line1': '100 Sample Street',
+        'residence_line2': None,
+        'residence_city': 'Sample City',
+        'residence_region': 'KS',
+        'residence_postal_code': '66002',
+        'other_names': [],
+        'nccpa_certification_number': '1234567',
+        'pa_program_name': 'Sample University PA program',
+        'pa_program_graduation_year': 2015,
+    },
+    'statements': [
+        {
+            'code': 'truthfulness',
+            'text': 'I attest that the information in this application is true and accurate.',
+            'accepted_at': '2026-10-14T15:04:05Z',
+        }
+    ],
+    'sworn_name': 'Jordan Alex Sample',
+    'sworn_at': '2026-10-14T15:04:05Z',
+    'information_requests': [],
+    'earlier_denial': None,
+    'may_review': True,
 }
 
 
@@ -77,6 +144,96 @@ class ApplicationRowOut(BaseModel):
     resubmit_by: date | None
     days_left: int | None
     decided_at: datetime | None
+
+
+class LicenseOnRecordOut(BaseModel):
+    """The state's own record of a license. ``as_of`` is when the record was last written."""
+
+    license_number: str
+    expires_on: date | None
+    issued_on: date | None
+    status: LicenseComputedStatus
+    is_unrestricted: bool
+    source: LicenseSource
+    as_of: datetime
+
+
+class LicenseComparisonOut(BaseModel):
+    """The license the PA gave beside the state's record of it.
+
+    ``on_record`` is null when the state has no license with that number.
+    ``on_record_belongs_to_another_pa`` is true when the state's license with that number is
+    already linked to a different PA. Such a license matches on neither the number nor the date.
+    """
+
+    claimed_number: str | None
+    claimed_expires_on: date | None
+    on_record: LicenseOnRecordOut | None
+    number_matches: bool
+    expiry_matches: bool
+    on_record_belongs_to_another_pa: bool
+
+
+class PersonalInformationOut(BaseModel):
+    """What the PA entered about themselves. Reading it needs the ``read_private`` permission."""
+
+    legal_name: str
+    date_of_birth: date | None
+    correspondence_email: str | None
+    residence_line1: str | None
+    residence_line2: str | None
+    residence_city: str | None
+    residence_region: str | None
+    residence_postal_code: str | None
+    other_names: list[str]
+    nccpa_certification_number: str | None
+    pa_program_name: str | None
+    pa_program_graduation_year: int | None
+
+
+class AcceptedStatementOut(BaseModel):
+    """A statement the PA agreed to, with the words they agreed to."""
+
+    code: str
+    text: str
+    accepted_at: datetime
+
+
+class InformationRequestOut(BaseModel):
+    """A request the state made, and the PA's reply with the files sent with it. ``replied_at`` is null until the PA resubmits."""
+
+    requested_at: datetime
+    note: str | None
+    replied_at: datetime | None
+    reply: str | None
+    documents: list[DocumentOut]
+
+
+class EarlierDenialOut(BaseModel):
+    """An earlier application from the same PA that this state found not eligible."""
+
+    practitioner_id: UUID
+    opened_at: datetime
+    decided_at: datetime
+
+
+class ApplicationCaseOut(ApplicationRowOut):
+    """One application as the staff reviewing it see it.
+
+    ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
+    for information or record a decision now: they hold ``write`` and the application is submitted.
+    """
+
+    model_config = ConfigDict(json_schema_extra=example(**_EXAMPLE_CASE))
+
+    license: LicenseComparisonOut
+    personal: PersonalInformationOut
+    statements: list[AcceptedStatementOut]
+    sworn_name: str | None
+    sworn_at: datetime | None
+    information_requests: list[InformationRequestOut]
+    earlier_denial: EarlierDenialOut | None
+    may_review: bool
 
 
 @states.get(
@@ -114,6 +271,44 @@ async def list_decided_applications(
 ) -> Paged[ApplicationRowOut]:
     """Return one page of the applications this state has decided."""
     return await _list_applications_in_statuses(session, state_code, _DECIDED_STATUSES, query)
+
+
+@states.get(
+    '/{application_id}',
+    name="Get one of a state's applications",
+    description=(
+        "One application with the PA's details, the license they gave beside the state's "
+        'record, the statements they agreed to, and each request for information with its '
+        'reply. Each read is written to the audit log.'
+    ),
+    responses=_NOT_FOUND,
+)
+async def get_application_case(
+    state_code: StateCodeInPath,
+    application_id: ApplicationId,
+    caller: Annotated[User, require(Permission.READ_PRIVATE, state_param='state_code')],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
+    session: Session,
+) -> Data[ApplicationCaseOut]:
+    """Return one application for review, and record that the caller read it."""
+    application = await _find_application_in_state(session, state_code, application_id)
+    await audit_log.write_audit_entry(session, ctx, 'participation_application.read', application)
+    await session.commit()
+    may_write = Permission.WRITE in get_held_permissions(caller, state_code)
+    return Data(data=await _build_case_response(session, application, may_write=may_write))
+
+
+async def _find_application_in_state(
+    session: AsyncSession, state_code: str, application_id: UUID
+) -> ParticipationApplication:
+    """Return the state's application with this public ID. Raises ``404 NOT_FOUND`` when there is none, it is a draft, or it names another state."""
+    statement = select(ParticipationApplication).where(
+        col(ParticipationApplication.public_id) == application_id, is_received_by_state(state_code)
+    )
+    application = (await session.scalars(statement)).one_or_none()
+    if application is None:
+        raise AppError(404, ErrorCode.NotFound, ['No such application in this state'])
+    return application
 
 
 async def _list_applications_in_statuses(
@@ -195,3 +390,158 @@ async def _build_application_row_fields(
 
 def _join_names(*parts: str | None) -> str:
     return ' '.join(part for part in parts if part)
+
+
+async def _build_case_response(
+    session: AsyncSession, application: ParticipationApplication, *, may_write: bool
+) -> ApplicationCaseOut:
+    practitioner = (await _get_practitioners_by_id(session, {application.practitioner_id}))[
+        application.practitioner_id
+    ]
+    row = await _build_application_row_fields(
+        session,
+        application,
+        practitioner,
+        await get_compact_today(session),
+        await get_reference_time_zone(session),
+    )
+    application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
+    requests = await list_information_requests(session, application_id)
+    earlier = await find_earlier_denial(session, application)
+    return ApplicationCaseOut(
+        **row,
+        license=await _compare_claimed_license_with_record(session, application),
+        personal=await _build_personal_information(session, practitioner),
+        statements=await _get_accepted_statements(session, application_id),
+        sworn_name=application.sworn_name,
+        sworn_at=application.sworn_at,
+        information_requests=[_build_information_request_response(r) for r in reversed(requests)],
+        earlier_denial=_build_earlier_denial_response(practitioner, earlier),
+        may_review=may_write and application.status == ApplicationStatus.SUBMITTED,
+    )
+
+
+def _build_earlier_denial_response(
+    practitioner: Practitioner, earlier: ParticipationApplication | None
+) -> EarlierDenialOut | None:
+    if earlier is None:
+        return None
+    return EarlierDenialOut(
+        practitioner_id=practitioner.public_id,
+        opened_at=earlier.opened_at,  # type: ignore[arg-type]  # the database requires a received date on every application that is not a draft
+        decided_at=earlier.decided_at,  # type: ignore[arg-type]  # the database requires a decision date on every decided application
+    )
+
+
+def _build_information_request_response(request: InformationRequest) -> InformationRequestOut:
+    return InformationRequestOut(
+        requested_at=request.requested_at,
+        note=request.note,
+        replied_at=request.replied_at,
+        reply=request.reply,
+        documents=[DocumentOut.model_validate(document) for document in request.documents],
+    )
+
+
+async def _compare_claimed_license_with_record(
+    session: AsyncSession, application: ParticipationApplication
+) -> LicenseComparisonOut:
+    """The API decides whether the license matches the record, so every client shows the same answer."""
+    license = await find_license_on_record(
+        session, application.sql_state_code, application.claimed_license_number
+    )
+    on_record = await _build_license_on_record(session, license) if license else None
+    belongs_to_another_pa = license is not None and license.practitioner_id not in (
+        None,
+        application.practitioner_id,
+    )
+    license_to_match = None if belongs_to_another_pa else license
+    return LicenseComparisonOut(
+        claimed_number=application.claimed_license_number,
+        claimed_expires_on=application.claimed_license_expires_on,
+        on_record=on_record,
+        number_matches=license_to_match is not None,
+        expiry_matches=(
+            license_to_match is not None
+            and license_to_match.expires_on == application.claimed_license_expires_on
+        ),
+        on_record_belongs_to_another_pa=belongs_to_another_pa,
+    )
+
+
+async def _build_license_on_record(
+    session: AsyncSession, license: QualifyingLicense
+) -> LicenseOnRecordOut:
+    status = await session.scalar(
+        select(QualifyingLicenseStatus.status).where(
+            col(QualifyingLicenseStatus.qualifying_license_id) == license.id
+        )
+    )
+    return LicenseOnRecordOut(
+        license_number=license.license_number,
+        expires_on=license.expires_on,
+        issued_on=license.issued_on,
+        status=LicenseComputedStatus(status),
+        is_unrestricted=license.is_unrestricted,
+        source=LicenseSource(license.source),
+        as_of=license.updated_at or license.created_at,
+    )
+
+
+async def _build_personal_information(
+    session: AsyncSession, practitioner: Practitioner
+) -> PersonalInformationOut:
+    return PersonalInformationOut.model_validate(
+        {
+            **practitioner.model_dump(),
+            'legal_name': _join_names(
+                practitioner.legal_first_name,
+                practitioner.legal_middle_name,
+                practitioner.legal_last_name,
+                practitioner.name_suffix,
+            ),
+            'other_names': await _get_other_names(session, practitioner),
+        }
+    )
+
+
+async def _get_other_names(session: AsyncSession, practitioner: Practitioner) -> list[str]:
+    """Return the other names the PA lists now, each as one string, in the order they were added."""
+    statement = (
+        select(PractitionerOtherName)
+        .where(
+            col(PractitionerOtherName.practitioner_id) == practitioner.id,
+            col(PractitionerOtherName.removed_at).is_(None),
+        )
+        .order_by(col(PractitionerOtherName.id))
+    )
+    return [
+        _join_names(name.first_name, name.middle_name, name.last_name, name.name_suffix)
+        for name in (await session.scalars(statement)).all()
+    ]
+
+
+async def _get_accepted_statements(
+    session: AsyncSession, application_id: int
+) -> list[AcceptedStatementOut]:
+    """Return the statements the PA last agreed to on this application, one per code, in the order the PA saw them."""
+    accepted = ParticipationApplicationAttestation
+    rows = (
+        await session.execute(
+            select(accepted, Attestation)
+            .join(
+                Attestation,
+                (col(Attestation.code) == col(accepted.attestation_code))
+                & (col(Attestation.version) == col(accepted.attestation_version)),
+            )
+            .where(col(accepted.participation_application_id) == application_id)
+            .order_by(col(Attestation.sort_order), col(accepted.accepted_at))
+        )
+    ).all()
+    latest = {attestation.code: (acceptance, attestation) for acceptance, attestation in rows}
+    return [
+        AcceptedStatementOut(
+            code=attestation.code, text=attestation.text, accepted_at=acceptance.accepted_at
+        )
+        for acceptance, attestation in latest.values()
+    ]

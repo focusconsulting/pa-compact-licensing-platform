@@ -25,7 +25,7 @@ from licensing_api.days import (
     get_reference_time_zone,
 )
 from licensing_api.dependencies import get_db_session
-from licensing_api.information_request import get_resubmit_by_date
+from licensing_api.information_request import get_request_note_after, get_resubmit_by_date
 from licensing_api.permissions import Permission, Role, require
 from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
@@ -366,7 +366,7 @@ async def _build_application_summary(
                 ),
                 status=status,
                 at=row.took_effect_at,
-                note=_get_request_note_after_step(row)
+                note=get_request_note_after(row)
                 if status == ApplicationStatus.INFO_REQUESTED
                 else None,
             )
@@ -392,16 +392,6 @@ async def _build_application_summary(
         else None,
         timeline=timeline,
     )
-
-
-def _get_request_note_after_step(row: ParticipationApplicationHistory) -> str | None:
-    """Return the state's request note as it was after this history row's change, so each request in the timeline shows its own note.
-
-    A history row's ``updated`` holds only the fields that changed. A request that repeats
-    the words of the last note therefore has the note in ``previous``, not in ``updated``.
-    """
-    after = {**(row.previous or {}), **(row.updated or {})}
-    return None if 'request_note' in (row.removed or {}) else after.get('request_note')
 
 
 async def _get_state_staff_user_ids(session: AsyncSession, user_ids: set[int]) -> set[int]:

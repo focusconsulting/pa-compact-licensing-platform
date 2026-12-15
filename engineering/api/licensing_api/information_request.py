@@ -51,3 +51,13 @@ async def get_latest_information_request(
         .limit(1)
     )
     return (await session.scalars(statement)).one_or_none()
+
+
+def get_request_note_after(row: ParticipationApplicationHistory) -> str | None:
+    """Return the state's request note as it was after this history row's change, so each request shows its own note.
+
+    A history row's ``updated`` holds only the fields that changed. A request that repeats
+    the words of the last note therefore has the note in ``previous``, not in ``updated``.
+    """
+    after = {**(row.previous or {}), **(row.updated or {})}
+    return None if 'request_note' in (row.removed or {}) else after.get('request_note')

@@ -33,6 +33,31 @@
         "title": "AcceptedAttestation",
         "type": "object"
       },
+      "AcceptedStatementOut": {
+        "description": "A statement the PA agreed to, with the words they agreed to.",
+        "properties": {
+          "accepted_at": {
+            "format": "date-time",
+            "title": "Accepted At",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "accepted_at"
+        ],
+        "title": "AcceptedStatementOut",
+        "type": "object"
+      },
       "Action": {
         "description": "The primary action, and when it is unavailable, every reason why.",
         "properties": {
@@ -140,6 +165,218 @@
           "phone"
         ],
         "title": "AdministratorOut",
+        "type": "object"
+      },
+      "ApplicationCaseOut": {
+        "description": "One application as the staff reviewing it see it.\n\n``information_requests`` is newest first. ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.",
+        "examples": [
+          {
+            "age_days": 6,
+            "days_left": null,
+            "decided_at": null,
+            "earlier_denial": null,
+            "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+            "information_requests": [],
+            "license": {
+              "claimed_expires_on": "2027-06-30",
+              "claimed_number": "PA-000123",
+              "expiry_matches": true,
+              "number_matches": true,
+              "on_record": {
+                "as_of": "2026-10-12T09:00:00Z",
+                "expires_on": "2027-06-30",
+                "is_unrestricted": true,
+                "issued_on": "2021-07-01",
+                "license_number": "PA-000123",
+                "source": "manual",
+                "status": "active"
+              },
+              "on_record_belongs_to_another_pa": false
+            },
+            "may_review": true,
+            "name": "Jordan Sample",
+            "opened_at": "2026-10-14T15:04:05Z",
+            "personal": {
+              "correspondence_email": "jordan@sample-pa.example",
+              "date_of_birth": "1988-03-14",
+              "legal_name": "Jordan Alex Sample",
+              "nccpa_certification_number": "1234567",
+              "other_names": [],
+              "pa_program_graduation_year": 2015,
+              "pa_program_name": "Sample University PA program",
+              "residence_city": "Sample City",
+              "residence_line1": "100 Sample Street",
+              "residence_postal_code": "66002",
+              "residence_region": "KS"
+            },
+            "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+            "requested_at": null,
+            "resubmit_by": null,
+            "statements": [
+              {
+                "accepted_at": "2026-10-14T15:04:05Z",
+                "code": "truthfulness",
+                "text": "I attest that the information in this application is true and accurate."
+              }
+            ],
+            "status": "submitted",
+            "sworn_at": "2026-10-14T15:04:05Z",
+            "sworn_name": "Jordan Alex Sample"
+          }
+        ],
+        "properties": {
+          "age_days": {
+            "title": "Age Days",
+            "type": "integer"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "earlier_denial": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EarlierDenialOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "information_requests": {
+            "items": {
+              "$ref": "#/components/schemas/InformationRequestOut"
+            },
+            "title": "Information Requests",
+            "type": "array"
+          },
+          "license": {
+            "$ref": "#/components/schemas/LicenseComparisonOut"
+          },
+          "may_review": {
+            "title": "May Review",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "personal": {
+            "$ref": "#/components/schemas/PersonalInformationOut"
+          },
+          "practitioner_id": {
+            "format": "uuid",
+            "title": "Practitioner Id",
+            "type": "string"
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          },
+          "resubmit_by": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resubmit By"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptedStatementOut"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "sworn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sworn At"
+          },
+          "sworn_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sworn Name"
+          }
+        },
+        "required": [
+          "id",
+          "practitioner_id",
+          "name",
+          "status",
+          "opened_at",
+          "age_days",
+          "requested_at",
+          "resubmit_by",
+          "days_left",
+          "decided_at",
+          "license",
+          "personal",
+          "statements",
+          "sworn_name",
+          "sworn_at",
+          "information_requests",
+          "earlier_denial",
+          "may_review"
+        ],
+        "title": "ApplicationCaseOut",
         "type": "object"
       },
       "ApplicationCreate": {
@@ -1275,6 +1512,18 @@
         "title": "Dashboard",
         "type": "object"
       },
+      "Data_ApplicationCaseOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ApplicationCaseOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[ApplicationCaseOut]",
+        "type": "object"
+      },
       "Data_ApplicationOut_": {
         "properties": {
           "data": {
@@ -1736,6 +1985,33 @@
         "title": "DocumentUploadIn",
         "type": "object"
       },
+      "EarlierDenialOut": {
+        "description": "An earlier application from the same PA that this state found not eligible.",
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "practitioner_id": {
+            "format": "uuid",
+            "title": "Practitioner Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "practitioner_id",
+          "opened_at",
+          "decided_at"
+        ],
+        "title": "EarlierDenialOut",
+        "type": "object"
+      },
       "ErrorCode": {
         "description": "The machine-readable ``code`` in every error response.",
         "enum": [
@@ -1834,6 +2110,66 @@
         "title": "Grants",
         "type": "object"
       },
+      "InformationRequestOut": {
+        "description": "A request the state made, and the PA's reply with the files sent with it. ``replied_at`` is null until the PA resubmits.",
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "replied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replied At"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested_at",
+          "note",
+          "replied_at",
+          "reply",
+          "documents"
+        ],
+        "title": "InformationRequestOut",
+        "type": "object"
+      },
       "LicenseChange": {
         "description": "The kind of change one history row records, so code that reacts can tell a renewal from a deactivation.",
         "enum": [
@@ -1844,6 +2180,66 @@
         ],
         "title": "LicenseChange",
         "type": "string"
+      },
+      "LicenseComparisonOut": {
+        "description": "The license the PA gave beside the state's record of it.\n\n``on_record`` is null when the state has no license with that number.\n``on_record_belongs_to_another_pa`` is true when the state's license with that number is\nalready linked to a different PA. Such a license matches on neither the number nor the date.",
+        "properties": {
+          "claimed_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed Expires On"
+          },
+          "claimed_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed Number"
+          },
+          "expiry_matches": {
+            "title": "Expiry Matches",
+            "type": "boolean"
+          },
+          "number_matches": {
+            "title": "Number Matches",
+            "type": "boolean"
+          },
+          "on_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LicenseOnRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_record_belongs_to_another_pa": {
+            "title": "On Record Belongs To Another Pa",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "claimed_number",
+          "claimed_expires_on",
+          "on_record",
+          "number_matches",
+          "expiry_matches",
+          "on_record_belongs_to_another_pa"
+        ],
+        "title": "LicenseComparisonOut",
+        "type": "object"
       },
       "LicenseComputedStatus": {
         "description": "The statuses ``QualifyingLicenseStatus`` reports: the state's reported statuses, plus ``encumbered``.",
@@ -2103,6 +2499,65 @@
           "is_unrestricted"
         ],
         "title": "LicenseIn",
+        "type": "object"
+      },
+      "LicenseOnRecordOut": {
+        "description": "The state's own record of a license. ``as_of`` is when the record was last written.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "is_unrestricted": {
+            "title": "Is Unrestricted",
+            "type": "boolean"
+          },
+          "issued_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued On"
+          },
+          "license_number": {
+            "title": "License Number",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LicenseSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LicenseComputedStatus"
+          }
+        },
+        "required": [
+          "license_number",
+          "expires_on",
+          "issued_on",
+          "status",
+          "is_unrestricted",
+          "source",
+          "as_of"
+        ],
+        "title": "LicenseOnRecordOut",
         "type": "object"
       },
       "LicenseOut": {
@@ -2623,6 +3078,149 @@
         ],
         "title": "Permission",
         "type": "string"
+      },
+      "PersonalInformationOut": {
+        "description": "What the PA entered about themselves. Reading it needs the ``read_private`` permission.",
+        "properties": {
+          "correspondence_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correspondence Email"
+          },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
+          "legal_name": {
+            "title": "Legal Name",
+            "type": "string"
+          },
+          "nccpa_certification_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Number"
+          },
+          "other_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Other Names",
+            "type": "array"
+          },
+          "pa_program_graduation_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Graduation Year"
+          },
+          "pa_program_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Name"
+          },
+          "residence_city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residence City"
+          },
+          "residence_line1": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residence Line1"
+          },
+          "residence_line2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residence Line2"
+          },
+          "residence_postal_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residence Postal Code"
+          },
+          "residence_region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residence Region"
+          }
+        },
+        "required": [
+          "legal_name",
+          "date_of_birth",
+          "correspondence_email",
+          "residence_line1",
+          "residence_line2",
+          "residence_city",
+          "residence_region",
+          "residence_postal_code",
+          "other_names",
+          "nccpa_certification_number",
+          "pa_program_name",
+          "pa_program_graduation_year"
+        ],
+        "title": "PersonalInformationOut",
+        "type": "object"
       },
       "PrivilegeComputedStatus": {
         "description": "What a privilege's holder and the public see, in order of precedence.",
@@ -6368,6 +6966,79 @@
           }
         ],
         "summary": "List A State'S Decided Applications",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/applications/{application_id}": {
+      "get": {
+        "description": "One application with the PA's details, the license they gave beside the state's record, the statements they agreed to, and each request for information with its reply. Each read is written to the audit log.",
+        "operationId": "Get_one_of_a_state_s_applications_api_states__state_code__applications__application_id__get",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The application's ID",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "description": "The application's ID",
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_ApplicationCaseOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such application in this state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get One Of A State'S Applications",
         "tags": [
           "states"
         ]
