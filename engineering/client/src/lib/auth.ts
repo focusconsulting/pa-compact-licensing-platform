@@ -78,11 +78,14 @@ function challengeCallbacks(
  * enrolling an authenticator app, or a code from it.
  */
 export function signIn(email: string, password: string): Promise<SignInResult> {
+  // The staff pool matches usernames case-sensitively, and staff accounts are created with the
+  // email in lowercase, so an email typed with capitals would not be found.
+  const username = email.toLowerCase();
   return new Promise((resolve, reject) => {
-    const user = new CognitoUser({ Username: email, Pool: getUserPool() });
+    const user = new CognitoUser({ Username: username, Pool: getUserPool() });
     user.setAuthenticationFlowType("USER_SRP_AUTH");
     const authenticationDetails = new AuthenticationDetails({
-      Username: email,
+      Username: username,
       Password: password,
     });
 
