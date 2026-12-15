@@ -119,7 +119,7 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | `/states/{st}/practitioners/...`: search, profile, history, documents | `read_general` | [`related_to(st)`](platform-contract.md#relationships) | — | ✓ | ✓ | — | — |
 | The private fields in those responses | `read_private` in `st` | Same | — | grant | grant | — | — |
 | `/states/{st}/practitioners/{id}/ssn`: reveal, audited | `read_ssn` | `related_to(st)` | — | grant | grant | — | — |
-| `/states/{st}/applications`: SQL queue and case view | `read_general` | `sql_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
+| `/states/{st}/applications`, `/applications/decided`: the lists of applications to review and of decided ones | `read_general` | `sql_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
 | `/states/{st}/applications/{id}/...`: verify, request information, decide, withdraw eligibility | `write` | Same | — | grant | grant | — | — |
 | `/states/{st}/qualifying-licenses`, `/license-ingestions`: enter, update, upload | `write` | `state_code = st` | — | grant | grant | — | — |
 | `/states/{st}/privilege-requests`: remote-state queue and case view | `read_general` | `remote_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |

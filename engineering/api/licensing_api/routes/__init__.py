@@ -13,6 +13,7 @@ from fastapi import APIRouter
 from licensing_api.errors import ErrorResponse
 from licensing_api.routes import (
     application,
+    application_review,
     audit,
     catalogue,
     commission_settings,
@@ -35,6 +36,7 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     '/public': [catalogue.router, public_verification.router],
     # One state's staff, acting in the state named by the path.
     '/states/{state_code}': [
+        application_review.states,
         qualifying_license.states,
         document.states,
         staff.states,

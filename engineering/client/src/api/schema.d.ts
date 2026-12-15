@@ -760,6 +760,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/applications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List A State'S Applications To Review
+     * @description The applications naming this state as the state of qualifying license that it has not decided: submitted, or waiting on the PA. Oldest first by default.
+     */
+    get: operations["List_a_state_s_applications_to_review_api_states__state_code__applications_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/applications/decided": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List A State'S Decided Applications
+     * @description The applications this state found eligible or not eligible, including those whose eligibility later ended. Newest decision first by default. It is a list of its own, not a filter on the list to review, because the two are ordered differently.
+     */
+    get: operations["List_a_state_s_decided_applications_api_states__state_code__applications_decided_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/states/{state_code}/documents": {
     parameters: {
       query?: never;
@@ -1168,6 +1208,56 @@ export interface components {
       sworn_at: string | null;
       /** Withdrawn At */
       withdrawn_at: string | null;
+    };
+    /**
+     * ApplicationRowOut
+     * @description One application in a state's list.
+     *
+     *     ``age_days`` counts from the day the state received it. While the application waits on the
+     *     PA, ``requested_at`` is when the state asked, ``resubmit_by`` the last day it must have the
+     *     answer (Rule 3 §3.7(a)(1)), and ``days_left`` the days until then; all three are null otherwise.
+     * @example {
+     *       "age_days": 6,
+     *       "days_left": null,
+     *       "decided_at": null,
+     *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+     *       "name": "Jordan Sample",
+     *       "opened_at": "2026-10-14T15:04:05Z",
+     *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+     *       "requested_at": null,
+     *       "resubmit_by": null,
+     *       "status": "submitted"
+     *     }
+     */
+    ApplicationRowOut: {
+      /** Age Days */
+      age_days: number;
+      /** Days Left */
+      days_left: number | null;
+      /** Decided At */
+      decided_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      /**
+       * Practitioner Id
+       * Format: uuid
+       */
+      practitioner_id: string;
+      /** Requested At */
+      requested_at: string | null;
+      /** Resubmit By */
+      resubmit_by: string | null;
+      status: components["schemas"]["ApplicationStatus"];
     };
     /**
      * ApplicationStatus
@@ -2051,6 +2141,12 @@ export interface components {
       size: number;
       /** Total */
       total: number;
+    };
+    /** Paged[ApplicationRowOut] */
+    Paged_ApplicationRowOut_: {
+      /** Data */
+      data: components["schemas"]["ApplicationRowOut"][];
+      page: components["schemas"]["Page"];
     };
     /** Paged[AuditEntryOut] */
     Paged_AuditEntryOut_: {
@@ -4086,6 +4182,78 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_list_StateOut__"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  List_a_state_s_applications_to_review_api_states__state_code__applications_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+        sort?: string | null;
+      };
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Paged_ApplicationRowOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  List_a_state_s_decided_applications_api_states__state_code__applications_decided_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+        sort?: string | null;
+      };
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Paged_ApplicationRowOut_"];
         };
       };
       /** @description Unprocessable Content */
