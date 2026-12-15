@@ -1,0 +1,52 @@
+{
+  "queue": {
+    "title": "Applications to review",
+    "eligibility": {
+      "heading": "Applications for PA Compact eligibility",
+      "empty": "There are no applications to review. When a PA chooses {{state}} as their State of Qualifying License, their application appears in this list.",
+      "how": {
+        "summary": "How reviewing works for PA Compact eligibility",
+        "step1": "Open an application.",
+        "step2": "Check the license details and all requirements.",
+        "step3": "Wait for your state’s background check, then enter the date it was completed.",
+        "step4": "If you need more from the PA, ask in the application. You can also contact them directly.",
+        "step5": "Record your decision. PA Compact Commission emails the PA."
+      }
+    },
+    "privileges": {
+      "heading": "Compact Privilege applications",
+      "empty": "There are no applications to review. When a PA applies for a Compact Privilege in {{state}}, their application appears in this list.",
+      "how": {
+        "summary": "How reviewing works for Compact Privilege applications",
+        "step1": "Open an application.",
+        "step2": "Check {{state, possessive}} requirements.",
+        "step3": "If you need more from the PA, contact them directly.",
+        "step4": "Record your decision. PA Compact emails it to the PA and to their state of qualifying license."
+      }
+    },
+    "viewDecided": "View decided applications",
+    "moreThanShown": "Showing the first {{shown}} of {{total}} applications.",
+    "loadFailed": "We couldn’t load the applications. Try again."
+  },
+  "decided": {
+    "title": "Decided applications",
+    "heading": "Applications for PA Compact eligibility",
+    "empty": "{{state}} has not decided any applications yet.",
+    "back": "Back to applications to review"
+  },
+  "columns": {
+    "name": "Name",
+    "submitted": "Date submitted",
+    "status": "Status",
+    "daysLeft": "Days left",
+    "decision": "Decision",
+    "decided": "Date decided"
+  },
+  "status": {
+    "submitted": "Submitted",
+    "askedOn": "You asked on {{date}}",
+    "daysLeft": "{{count}} (to {{date}})"
+  },
+  "noAccess": "Only state staff review applications.",
+  "errorHeading": "Something went wrong"
+}

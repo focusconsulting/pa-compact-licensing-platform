@@ -1,0 +1,75 @@
+import type { CognitoUserSession } from "amazon-cognito-identity-js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "src/lib/apiError";
+import {
+  caseHref,
+  loadApplicationsToReview,
+  loadDecidedApplications,
+} from "src/lib/applicationReview";
+import { getCurrentSession } from "src/lib/auth";
+import { errorResponse } from "src/tests/application";
+import { applicationRow, listResponse } from "src/tests/applicationReview";
+import { routeFetch } from "src/tests/fetch";
+
+vi.mock("src/lib/auth");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getCurrentSession).mockResolvedValue({
+    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
+  } as CognitoUserSession);
+});
+
+describe("loading a state's applications", () => {
+  it("returns the applications to review and how many the state has in all", async () => {
+    const fetchSpy = routeFetch({
+      "GET /api/states/KS/applications": listResponse([applicationRow()], 3),
+    });
+
+    expect(await loadApplicationsToReview("KS")).toEqual({
+      rows: [applicationRow()],
+      total: 3,
+    });
+    const request = fetchSpy.mock.calls[0][0] as Request;
+    expect(new URL(request.url).search).toBe("?page_size=100");
+  });
+
+  it("returns the decided applications", async () => {
+    const eligible = applicationRow({ status: "eligible" });
+    routeFetch({
+      "GET /api/states/KS/applications/decided": listResponse([eligible]),
+    });
+
+    expect(await loadDecidedApplications("KS")).toEqual({
+      rows: [eligible],
+      total: 1,
+    });
+  });
+
+  it("throws the API's error code when the API refuses", async () => {
+    routeFetch({
+      "GET /api/states/KS/applications": errorResponse("FORBIDDEN", 403),
+    });
+
+    await expect(loadApplicationsToReview("KS")).rejects.toEqual(
+      new ApiError("FORBIDDEN", []),
+    );
+  });
+
+  it("throws the HTTP status when the answer carries no error code", async () => {
+    routeFetch({
+      "GET /api/states/KS/applications": Response.json({}, { status: 502 }),
+    });
+
+    await expect(loadApplicationsToReview("KS")).rejects.toEqual(
+      new ApiError("502", undefined),
+    );
+  });
+});
+
+describe("the address of an application's review page", () => {
+  it("carries the application's ID as a query parameter", () => {
+    expect(caseHref("3d7e2a91")).toBe("/applications/case?id=3d7e2a91");
+  });
+});

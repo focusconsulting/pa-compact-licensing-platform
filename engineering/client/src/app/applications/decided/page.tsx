@@ -1,0 +1,91 @@
+"use client";
+
+import type { TFunction } from "i18next";
+import Link from "next/link";
+import { useTranslation } from "react-i18next";
+
+import ListPage from "src/app/applications/ListPage";
+import { useStateApplications } from "src/app/applications/useStateApplications";
+import type { Column } from "src/components/DataTable";
+import ProtectedRoute from "src/components/ProtectedRoute";
+import QueueList from "src/components/QueueList";
+import StatusTag from "src/components/StatusTag";
+import {
+  type ApplicationRow,
+  loadDecidedApplications,
+} from "src/lib/applicationReview";
+import { formatDate } from "src/lib/dates";
+
+/** The address of a PA's record. */
+const recordHref = (practitionerId: string) =>
+  `/practitioners/record?id=${practitionerId}`;
+
+function columnsFor(t: TFunction<"review">): Column<ApplicationRow>[] {
+  return [
+    {
+      key: "name",
+      header: t("columns.name"),
+      cell: (row) => (
+        <Link className="usa-link" href={recordHref(row.practitioner_id)}>
+          {row.name}
+        </Link>
+      ),
+    },
+    {
+      key: "submitted",
+      header: t("columns.submitted"),
+      cell: (row) => formatDate(row.opened_at),
+    },
+    {
+      key: "decision",
+      header: t("columns.decision"),
+      cell: (row) => (
+        <StatusTag kind="application" status={row.status} view="staff" />
+      ),
+    },
+    {
+      key: "decided",
+      header: t("columns.decided"),
+      cell: (row) => row.decided_at && formatDate(row.decided_at),
+    },
+  ];
+}
+
+/** The applications the signed-in user's state has decided, newest decision first. */
+function DecidedApplications() {
+  const { t } = useTranslation("review");
+  const applications = useStateApplications(loadDecidedApplications);
+  const columns = columnsFor(t);
+  return (
+    <ListPage title={t("decided.title")} applications={applications}>
+      {({ rows, total }, stateName) => (
+        <>
+          <QueueList
+            heading={t("decided.heading")}
+            columns={columns}
+            rows={rows}
+            rowKey={(row) => row.id}
+            empty={t("decided.empty", { state: stateName })}
+          />
+          {total > rows.length && (
+            <p>{t("queue.moreThanShown", { shown: rows.length, total })}</p>
+          )}
+          <p>
+            <Link className="usa-link" href="/applications">
+              {t("decided.back")}
+            </Link>
+          </p>
+        </>
+      )}
+    </ListPage>
+  );
+}
+
+/** The list of decided applications. */
+export default function Page() {
+  return (
+    <ProtectedRoute>
+      <DecidedApplications />
+    </ProtectedRoute>
+  );
+}
