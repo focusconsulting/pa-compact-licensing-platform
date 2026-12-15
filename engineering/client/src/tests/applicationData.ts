@@ -32,12 +32,16 @@ export function makeApplication(
   };
 }
 
-/** ``fields`` as Kansas verified them on Oct 20, 2026. */
+/** ``fields`` as Kansas verified them on Oct 20, 2026, fixed so that only Kansas changes them. */
 export function verifiedByKansas(...fields: string[]): Profile["verified"] {
   return Object.fromEntries(
     fields.map((field) => [
       field,
-      { state_code: "KS", verified_at: "2026-10-20T15:00:00Z" },
+      {
+        state_code: "KS",
+        verified_at: "2026-10-20T15:00:00Z",
+        pa_can_change: false,
+      },
     ]),
   );
 }
@@ -46,10 +50,19 @@ export function verifiedByKansas(...fields: string[]): Profile["verified"] {
 export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
     legal_first_name: "Jordan",
+    legal_middle_name: null,
     legal_last_name: "Sample",
+    name_suffix: null,
     date_of_birth: null,
     residence: null,
+    phone: null,
+    email: "jordan.sample@example.com",
+    npi: null,
+    pa_program_name: null,
+    pa_program_graduation_year: null,
     nccpa_certification_number: null,
+    nccpa_certification_status: null,
+    nccpa_certification_expires_on: null,
     other_names: [],
     verified: {},
     ...overrides,

@@ -755,7 +755,7 @@ export interface paths {
     head?: never;
     /**
      * Save My Profile
-     * @description Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.
+     * @description Changes the fields sent; omitted fields keep their value. Once your state has verified a field it is listed in `verified`. Your names, date of birth, education, and NCCPA certification are then changed only by the state: `409 VERIFIED_BY_STATE`, though one that is still empty can be filled in. Your address and phone stay yours to change; the address is in the US only.
      */
     patch: operations["Save_my_profile_api_me_profile_patch"];
     trace?: never;
@@ -3305,13 +3305,25 @@ export interface components {
     };
     /**
      * ProfileOut
-     * @description The profile fields the application's first step shows. ``residence`` is null until the PA enters one.
+     * @description The PA's uniform data set fields. ``residence`` is null until the PA enters one.
+     *
+     *     ``email`` is where the Commission and states write to the PA: their correspondence email, or
+     *     their sign-in email when they have not set one.
      * @example {
      *       "date_of_birth": "1988-03-14",
+     *       "email": "jordan.sample@example.com",
      *       "legal_first_name": "Jordan",
      *       "legal_last_name": "Sample",
+     *       "legal_middle_name": null,
+     *       "name_suffix": null,
+     *       "nccpa_certification_expires_on": "2027-12-31",
      *       "nccpa_certification_number": "1234567",
+     *       "nccpa_certification_status": "Certified",
+     *       "npi": "1234567893",
      *       "other_names": [],
+     *       "pa_program_graduation_year": 2014,
+     *       "pa_program_name": "Sample University PA Program",
+     *       "phone": "7855550100",
      *       "residence": {
      *         "city": "Sample City",
      *         "country_code": "US",
@@ -3321,6 +3333,7 @@ export interface components {
      *       },
      *       "verified": {
      *         "nccpa_certification_number": {
+     *           "pa_can_change": false,
      *           "state_code": "KS",
      *           "verified_at": "2026-10-20T15:00:00Z"
      *         }
@@ -3330,14 +3343,32 @@ export interface components {
     ProfileOut: {
       /** Date Of Birth */
       date_of_birth: string | null;
+      /** Email */
+      email: string;
       /** Legal First Name */
       legal_first_name: string | null;
       /** Legal Last Name */
       legal_last_name: string | null;
+      /** Legal Middle Name */
+      legal_middle_name: string | null;
+      /** Name Suffix */
+      name_suffix: string | null;
+      /** Nccpa Certification Expires On */
+      nccpa_certification_expires_on: string | null;
       /** Nccpa Certification Number */
       nccpa_certification_number: string | null;
+      /** Nccpa Certification Status */
+      nccpa_certification_status: string | null;
+      /** Npi */
+      npi: string | null;
       /** Other Names */
       other_names: components["schemas"]["OtherName"][];
+      /** Pa Program Graduation Year */
+      pa_program_graduation_year: number | null;
+      /** Pa Program Name */
+      pa_program_name: string | null;
+      /** Phone */
+      phone: string | null;
       residence: components["schemas"]["Residence"] | null;
       /** Verified */
       verified: {
@@ -3349,12 +3380,15 @@ export interface components {
      * @description Fields to change. Omitted fields keep their value; ``other_names`` replaces the whole list.
      * @example {
      *       "date_of_birth": "1988-03-14",
+     *       "legal_first_name": "Jordan",
+     *       "legal_last_name": "Sample",
      *       "nccpa_certification_number": "1234567",
      *       "other_names": [
      *         {
      *           "last_name": "Smith"
      *         }
      *       ],
+     *       "phone": "7855550100",
      *       "residence": {
      *         "city": "Sample City",
      *         "country_code": "US",
@@ -3367,10 +3401,30 @@ export interface components {
     ProfileUpdate: {
       /** Date Of Birth */
       date_of_birth?: string | null;
+      /** Legal First Name */
+      legal_first_name?: string | null;
+      /** Legal Last Name */
+      legal_last_name?: string | null;
+      /** Legal Middle Name */
+      legal_middle_name?: string | null;
+      /** Name Suffix */
+      name_suffix?: string | null;
+      /** Nccpa Certification Expires On */
+      nccpa_certification_expires_on?: string | null;
       /** Nccpa Certification Number */
       nccpa_certification_number?: string | null;
+      nccpa_certification_status?:
+        components["schemas"]["CertificationStatus"] | null;
+      /** Npi */
+      npi?: string | null;
       /** Other Names */
       other_names?: components["schemas"]["OtherName"][] | null;
+      /** Pa Program Graduation Year */
+      pa_program_graduation_year?: number | null;
+      /** Pa Program Name */
+      pa_program_name?: string | null;
+      /** Phone */
+      phone?: string | null;
       residence?: components["schemas"]["Residence"] | null;
     };
     /**
@@ -3914,9 +3968,11 @@ export interface components {
     };
     /**
      * Verification
-     * @description The state that verified a field, and when.
+     * @description The state that verified a field, and when. ``pa_can_change`` is false once only the state may change it.
      */
     Verification: {
+      /** Pa Can Change */
+      pa_can_change: boolean;
       /** State Code */
       state_code: string;
       /**

@@ -247,10 +247,10 @@ of them belongs to the application work, not here.
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just infra`
-- [ ] `cd engineering/api && just test-coverage`
-- [ ] `cd engineering/api && just lint`
-- [ ] OpenAPI document regenerated; `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
+- [x] `cd engineering/api && just infra`
+- [x] `cd engineering/api && just test-coverage`
+- [x] `cd engineering/api && just lint`
+- [x] OpenAPI document regenerated; `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
 
 #### Manual Verification
 
