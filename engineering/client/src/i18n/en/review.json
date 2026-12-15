@@ -68,6 +68,10 @@
       "heading": "License linked to another PA",
       "text": "{{number}} is in {{state, possessive}} records as another PA’s license. If the number looks wrong, ask {{name}} for more information."
     },
+    "notWithFsmb": {
+      "heading": "FSMB doesn’t list this license for the PA",
+      "text": "{{number}} is in {{state, possessive}} records, but FSMB’s report on {{name}} lists no license from {{state}} with that number. Check that the license is {{name}}’s before you decide."
+    },
     "expiryDiffers": {
       "heading": "License expiration date doesn’t match",
       "text": "If you need more from the PA, ask for it through the dashboard or directly, if needed, instead of recording a decision."
@@ -75,6 +79,14 @@
     "earlierDenial": {
       "text": "{{name}} first applied for PA Compact eligibility on {{applied}}. On {{decided}}, {{state}} determined that {{name}} was not eligible.",
       "link": "View {{name, possessive}} record"
+    },
+    "thread": {
+      "heading": "Information requested",
+      "asked": "You asked on {{date}}",
+      "replied": "{{name}} replied on {{date}}",
+      "waiting": "{{name}} has not replied yet.",
+      "file": "{{fileName}} ({{type}}, {{size}} KB)",
+      "downloadFailed": "We couldn’t open {{fileName}}. Try again."
     },
     "license": {
       "heading": "License details",
@@ -102,6 +114,22 @@
         "fsmb": "Reported by FSMB and recorded when {{state}} found the PA eligible."
       }
     },
+    "fsmb": {
+      "heading": "Licenses FSMB reports from {{state}}",
+      "asOf": "FSMB’s report as of {{date}}",
+      "caption": "Licenses FSMB reports from {{state}}, compared with the license the PA provided",
+      "number": "License number",
+      "expires": "Expiration date",
+      "status": "Status",
+      "numberMatches": "Number matches",
+      "expiryMatches": "Date matches",
+      "notGiven": "Not given",
+      "none": "FSMB’s report lists no license from {{state}}.",
+      "no_match": "FSMB found no one with this PA’s name and date of birth.",
+      "several_matches": "FSMB found more than one person with this PA’s name and date of birth, so none was used.",
+      "no_report": "FSMB has no report on this PA.",
+      "failed": "FSMB couldn’t be reached. It is asked again when the PA resubmits."
+    },
     "eligibility": {
       "heading": "Eligibility",
       "intro": "Check all requirements before you decide.",
@@ -112,6 +140,14 @@
       "ssn": "Has a Social Security number",
       "license": "Holds a full and unrestricted PA license in {{state}}",
       "adverseAction": "No PA license ever revoked. No PA license or Compact Privilege limited or restricted by an adverse action, now or in the last 2 years."
+    },
+    "certification": {
+      "found": "NCCPA reports: {{status}}.",
+      "dates": "Certified {{certified}}, expires {{expires}}.",
+      "checked": "Checked {{date}}.",
+      "lastNameDiffers": "NCCPA has a different last name for this certification number.",
+      "no_match": "NCCPA has no PA with this certification number.",
+      "failed": "NCCPA couldn’t be reached. It is asked again when the PA resubmits."
     },
     "personal": {
       "heading": "Personal information",
@@ -126,6 +162,11 @@
       "nccpaNumber": "Current NCCPA certification number",
       "program": "PA program and year",
       "none": "None"
+    },
+    "attestations": {
+      "heading": "Attestations, attested to on {{date}}",
+      "headingUndated": "Attestations",
+      "signed": "Signed by typing their full legal name: {{name}}, {{date}}."
     }
   }
 }

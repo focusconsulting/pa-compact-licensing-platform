@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import AlertBanner from "src/components/AlertBanner";
 import {
   type ApplicationCase,
+  fsmbReportLacksClaimedNumber,
   recordHref,
   requestHref,
 } from "src/lib/applicationReview";
@@ -22,7 +23,7 @@ function AskForMore({ application }: { application: ApplicationCase }) {
   );
 }
 
-/** What staff should know before reading the application: a license the state has no record of or holds as another PA's, a date that differs, or an earlier decision of not eligible. */
+/** What staff should know before reading the application: a license the state has no record of or holds as another PA's, a date that differs, a license FSMB does not list for the PA, or an earlier decision of not eligible. */
 export default function CaseNotices({
   application,
   stateName,
@@ -60,6 +61,12 @@ export default function CaseNotices({
             <AskForMore application={application} />
           </AlertBanner>
         )}
+      {license.number_matches && fsmbReportLacksClaimedNumber(license) && (
+        <AlertBanner type="warning" heading={t("case.notWithFsmb.heading")}>
+          {t("case.notWithFsmb.text", { number, state: stateName, name })}
+          <AskForMore application={application} />
+        </AlertBanner>
+      )}
       {earlier && (
         <AlertBanner type="info">
           {t("case.earlierDenial.text", {

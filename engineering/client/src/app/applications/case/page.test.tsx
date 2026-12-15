@@ -1,10 +1,12 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApplicationCase } from "src/lib/applicationReview";
 import { errorResponse, successResponse } from "src/tests/application";
 import { STATES } from "src/tests/applicationData";
 import {
+  FSMB_LICENSE,
   LICENSE_ON_RECORD,
   applicationCase,
   licenseNotOnRecord,
@@ -225,7 +227,7 @@ describe("the application page", () => {
     );
   });
 
-  it("lists the requirements and the PA's details", async () => {
+  it("lists the requirements, the PA's details, and the statements they swore to", async () => {
     await renderCase(applicationCase());
 
     expect(
@@ -249,10 +251,15 @@ describe("the application page", () => {
       ["Current NCCPA certification number", "1234567"],
       ["PA program and year", "Sample University PA program, 2015"],
     ]);
+    expect(
+      section("Attestations, attested to on Oct 14, 2026"),
+    ).toHaveTextContent(
+      "“I swear that the information in this application is true and accurate.”Signed by typing their full legal name: Jordan Alex Sample, Oct 14, 2026.",
+    );
   });
 
-  it("shows None for each detail the PA left out", async () => {
-    const application = applicationCase();
+  it("shows None for each detail the PA left out, and no signature line for an unsworn application", async () => {
+    const application = applicationCase({ sworn_at: null, sworn_name: null });
     await renderCase({
       ...application,
       personal: {
@@ -275,6 +282,323 @@ describe("the application page", () => {
         .slice(2)
         .map(([, details]) => details),
     ).toEqual(["None", "None", "None", "Jordan Example", "None", "None"]);
+    expect(section("Attestations")).not.toHaveTextContent("Signed by");
+  });
+});
+
+describe("NCCPA's answer on the application page", () => {
+  const found = {
+    outcome: "found" as const,
+    fetched_at: "2026-10-14T17:00:05Z",
+    status: "Certified" as const,
+    certified_on: "2015-09-01",
+    expires_on: "2027-12-31",
+    last_name_differs: false,
+  };
+
+  it("shows the certification's status and dates under its requirement", async () => {
+    await renderCase(applicationCase({ certification: found }));
+
+    expect(section("Eligibility")).toHaveTextContent(
+      "Holds a current NCCPA certificationNCCPA reports: Certified. Certified Sep 1, 2015, expires Dec 31, 2027. Checked Oct 14, 2026.",
+    );
+    expect(section("Eligibility")).not.toHaveTextContent("different last name");
+  });
+
+  it("flags a last name that differs, and shows no dates when NCCPA gave none", async () => {
+    await renderCase(
+      applicationCase({
+        certification: {
+          ...found,
+          status: "Not Certified",
+          certified_on: null,
+          expires_on: null,
+          last_name_differs: true,
+        },
+      }),
+    );
+
+    expect(section("Eligibility")).toHaveTextContent(
+      "NCCPA reports: Not Certified. Checked Oct 14, 2026.NCCPA has a different last name for this certification number.",
+    );
+  });
+
+  it.each([
+    ["no_match", "NCCPA has no PA with this certification number."],
+    [
+      "failed",
+      "NCCPA couldn’t be reached. It is asked again when the PA resubmits.",
+    ],
+  ] as const)("says so when the lookup ended as %s", async (outcome, line) => {
+    await renderCase(
+      applicationCase({
+        certification: {
+          ...found,
+          outcome,
+          status: null,
+          certified_on: null,
+          expires_on: null,
+        },
+      }),
+    );
+
+    expect(section("Eligibility")).toHaveTextContent(line);
+  });
+});
+
+describe("FSMB's licenses on the application page", () => {
+  const fsmb = {
+    outcome: "found" as const,
+    fetched_at: "2026-10-14T17:00:05Z",
+    as_of: "2026-10-01T12:00:00Z",
+    licenses: [FSMB_LICENSE],
+  };
+
+  it("shows FSMB's licenses from the state when the state has no record", async () => {
+    await renderCase(
+      applicationCase({ license: licenseNotOnRecord({ fsmb }) }),
+    );
+
+    expect(section("License details")).toHaveTextContent(
+      "FSMB’s report as of Oct 1, 2026",
+    );
+    expect(rowsOfTable(/Licenses FSMB reports from Kansas/)).toEqual([
+      [
+        "License number",
+        "Expiration date",
+        "Status",
+        "Number matches",
+        "Date matches",
+      ],
+      ["PA-000123", "Jun 30, 2027", "Active", "Yes", "Yes"],
+    ]);
+  });
+
+  it("shows what FSMB left out as not given, and a license that matches nothing", async () => {
+    const unknown = {
+      ...FSMB_LICENSE,
+      license_number: null,
+      expires_on: null,
+      status: null,
+      number_matches: false,
+      expiry_matches: false,
+    };
+    await renderCase(
+      applicationCase({
+        license: licenseNotOnRecord({
+          fsmb: { ...fsmb, as_of: null, licenses: [unknown] },
+        }),
+      }),
+    );
+
+    expect(rowsOfTable(/Licenses FSMB reports from Kansas/)[1]).toEqual([
+      "Not given",
+      "Not given",
+      "Not given",
+      "No",
+      "No",
+    ]);
+    expect(section("License details")).not.toHaveTextContent(
+      "FSMB’s report as of",
+    );
+  });
+
+  it("shows FSMB's licenses when the state's record has another expiration date", async () => {
+    await renderCase(
+      applicationCase({
+        license: { ...applicationCase().license, expiry_matches: false, fsmb },
+      }),
+    );
+
+    expect(
+      screen.getByRole("table", { name: /Licenses FSMB reports from Kansas/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves FSMB's licenses out when the state's record matches what the PA gave", async () => {
+    await renderCase(
+      applicationCase({ license: { ...applicationCase().license, fsmb } }),
+    );
+
+    expect(
+      screen.queryByRole("table", { name: /Licenses FSMB reports/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows FSMB's licenses and warns when the state's record matches but FSMB lists another number for the PA", async () => {
+    const another = {
+      ...FSMB_LICENSE,
+      license_number: "PA-000999",
+      number_matches: false,
+    };
+    await renderCase(
+      applicationCase({
+        license: {
+          ...applicationCase().license,
+          fsmb: { ...fsmb, licenses: [another] },
+        },
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "FSMB doesn’t list this license for the PAPA-000123 is in Kansas' records, but FSMB’s report on Jordan Sample lists no license from Kansas with that number. Check that the license is Jordan Sample’s before you decide.Ask Jordan Sample for more information",
+    );
+    expect(
+      screen.getByRole("table", { name: /Licenses FSMB reports from Kansas/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("warns when the state's record matches but FSMB's report on the PA lists no license from the state", async () => {
+    await renderCase(
+      applicationCase({
+        license: {
+          ...applicationCase().license,
+          fsmb: { ...fsmb, licenses: [] },
+        },
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "FSMB doesn’t list this license for the PA",
+    );
+    expect(section("License details")).toHaveTextContent(
+      "FSMB’s report lists no license from Kansas.",
+    );
+  });
+
+  it("gives no warning about FSMB when the state's record matches and FSMB has no report on the PA", async () => {
+    await renderCase(
+      applicationCase({
+        license: {
+          ...applicationCase().license,
+          fsmb: { ...fsmb, outcome: "no_report", licenses: [] },
+        },
+      }),
+    );
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(section("License details")).not.toHaveTextContent("FSMB");
+  });
+
+  it("gives only the warning that the license is not in the state's records when FSMB doesn't list it either", async () => {
+    await renderCase(
+      applicationCase({
+        license: licenseNotOnRecord({ fsmb: { ...fsmb, licenses: [] } }),
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "License not in Kansas' records",
+    );
+  });
+
+  it.each([
+    ["found", "FSMB’s report lists no license from Kansas."],
+    ["no_match", "FSMB found no one with this PA’s name and date of birth."],
+    [
+      "several_matches",
+      "FSMB found more than one person with this PA’s name and date of birth, so none was used.",
+    ],
+    ["no_report", "FSMB has no report on this PA."],
+    [
+      "failed",
+      "FSMB couldn’t be reached. It is asked again when the PA resubmits.",
+    ],
+  ] as const)(
+    "says why there is no FSMB license to show when the lookup ended as %s with none from the state",
+    async (outcome, line) => {
+      await renderCase(
+        applicationCase({
+          license: licenseNotOnRecord({
+            fsmb: { ...fsmb, outcome, licenses: [] },
+          }),
+        }),
+      );
+
+      expect(section("License details")).toHaveTextContent(line);
+    },
+  );
+});
+
+describe("requests for information on the application page", () => {
+  const transcript = {
+    id: "9a1b2c3d-0000-4000-8000-000000000001",
+    file_name: "transcript.pdf",
+    content_type: "application/pdf",
+    size_bytes: 184_000,
+    kind: "proof",
+    scan_status: "clean" as const,
+    created_at: "2026-10-21T16:00:00Z",
+  };
+  const answered = {
+    requested_at: "2026-10-19T17:00:00Z",
+    note: "Please send your PA program transcript.",
+    replied_at: "2026-10-21T17:00:00Z",
+    reply: "My transcript is attached.",
+    documents: [transcript],
+  };
+  const DOWNLOAD_ROUTE = `GET /api/states/KS/documents/${transcript.id}/download`;
+
+  it("shows each request with the PA's reply and the file they sent", async () => {
+    await renderCase(applicationCase({ information_requests: [answered] }));
+
+    expect(section("Information requested")).toHaveTextContent(
+      "You asked on Oct 19, 2026Please send your PA program transcript.Jordan Sample replied on Oct 21, 2026My transcript is attached.transcript.pdf (PDF, 180 KB)",
+    );
+  });
+
+  it("says the PA has not replied to a request still waiting on them", async () => {
+    await renderCase(
+      applicationCase({
+        information_requests: [
+          { ...answered, replied_at: null, reply: null, documents: [] },
+        ],
+      }),
+    );
+
+    expect(section("Information requested")).toHaveTextContent(
+      "Jordan Sample has not replied yet.",
+    );
+  });
+
+  it("saves a file the PA sent by following its link in the same tab", async () => {
+    const followed: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+      function recordLinkFollowed(this: HTMLAnchorElement) {
+        followed.push(`${this.href} ${this.target}`);
+      },
+    );
+    await renderCase(applicationCase({ information_requests: [answered] }), {
+      [DOWNLOAD_ROUTE]: successResponse({
+        url: "https://files.example/transcript.pdf",
+        expires_at: "2026-10-21T17:05:00Z",
+      }),
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /transcript.pdf/ }),
+    );
+
+    await waitFor(() =>
+      expect(followed).toEqual(["https://files.example/transcript.pdf "]),
+    );
+  });
+
+  it("says a file couldn't be opened when the API refuses the download", async () => {
+    await renderCase(applicationCase({ information_requests: [answered] }), {
+      [DOWNLOAD_ROUTE]: errorResponse("NOT_FOUND", 404),
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /transcript.pdf/ }),
+    );
+
+    expect(
+      await screen.findByText(
+        "We couldn’t open transcript.pdf (PDF, 180 KB). Try again.",
+      ),
+    ).toBeInTheDocument();
   });
 });
 
