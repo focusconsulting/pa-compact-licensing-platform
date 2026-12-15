@@ -4,6 +4,23 @@
 
 Staff in a PA's state of qualifying license see the applications waiting on them, open one, ask the PA for more information, and record whether the PA is eligible. Nothing on the staff side exists yet: the statuses, events, and emails are built, but no route moves an application to `info_requested`, `eligible`, or `denied`, and the client has no staff application pages. On submission the Worker also looks the PA up with NCCPA and FSMB, and the case shows what each returned beside what the PA entered. The work ships as fourteen stacked pull requests on top of #302, above one small pull request that declares the state code path parameter once.
 
+## Status (2026-12-14)
+
+| Part | Branch | Pull request | State |
+|---|---|---|---|
+| The state code path parameter, declared once | `feature/SCRUM-117-state-code-in-path` | #319, on #302 | Open |
+| Phase 1: the two lists | `feature/SCRUM-117-review-queue` | #320, on #319 | Open |
+| Phase 2: the case | `feature/SCRUM-117-review-case` | #321, on #320 | Open |
+| Phases 3 to 14 | — | — | Not started |
+
+Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
+
+What the first two parts settled for the rest:
+
+- The staff routes are in `routes/application_review.py` and their queries in `repo/application_review.py`. The module is 533 lines, so Phases 3 and 6 each check whether their route belongs in a second module.
+- Names, tests, and comments follow the `/csg-review` findings on Phase 1: a helper's name says what it does and to what, a test compares the whole response, a refusal asserts its body, and a function stays under 25 lines.
+- `denial_reasons` on the case moved to Phase 6, with the form that uses it.
+
 ## Related
 
 - **Spec**: L-05 in [`mvp-ticket-breakdown.md`](../../../../../product/backlog/mvp-ticket-breakdown.md); epic 7 in [`mvp-jira-tickets.md`](../../../../../product/backlog/mvp-jira-tickets.md)
@@ -109,9 +126,9 @@ API first, read before write, so each client part builds against a merged contra
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just infra && just test-coverage`
-- [ ] `cd engineering/api && just lint`
-- [ ] `cd engineering/api && just openapi` leaves no diff after commit; `cd engineering/client && pnpm generate`
+- [x] `cd engineering/api && just infra && just test-coverage`
+- [x] `cd engineering/api && just lint`
+- [x] `cd engineering/api && just openapi` leaves no diff after commit; `cd engineering/client && pnpm generate`
 
 #### Manual Verification
 
@@ -137,14 +154,13 @@ Split from Phase 1, which came to about 670 lines of production code with it (Pr
   - `attestations` with their text and accepted date, `sworn_name`, `sworn_at`.
   - `information_requests`, newest first.
   - `earlier_denial` (`decided_at`, `practitioner_id`) or null.
-  - `denial_reasons` (code, label) for the select.
   - `may_review`: the caller holds `write` and the status is `submitted`.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `just test-coverage`, `just lint`, `just openapi`, `pnpm generate`
+- [x] `just test-coverage`, `just lint`, `just openapi`, `pnpm generate`
 
 #### Manual Verification
 
@@ -218,6 +234,8 @@ The case response's `license` gains `fsmb`: the lookup's outcome and `fetched_at
 - Both attach the state's documents with `attach_document_to_owner`.
 
 **File**: `engineering/api/licensing_api/routes/application.py`
+
+The case response gains `denial_reasons` (code, label): the active `eligibility` reasons without `eligibility_other`, for the form's select.
 
 `POST '/{application_id}/decision'` (`write`). Body `EligibilityDecisionCreate`:
 

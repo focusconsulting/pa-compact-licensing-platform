@@ -800,6 +800,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/applications/{application_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get One Of A State'S Applications
+     * @description One application with the PA's details, the license they gave beside the state's record, the statements they agreed to, and each request for information with its reply. Each read is written to the audit log.
+     */
+    get: operations["Get_one_of_a_state_s_applications_api_states__state_code__applications__application_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/states/{state_code}/documents": {
     parameters: {
       query?: never;
@@ -1069,6 +1089,21 @@ export interface components {
       version: number;
     };
     /**
+     * AcceptedStatementOut
+     * @description A statement the PA agreed to, with the words they agreed to.
+     */
+    AcceptedStatementOut: {
+      /**
+       * Accepted At
+       * Format: date-time
+       */
+      accepted_at: string;
+      /** Code */
+      code: string;
+      /** Text */
+      text: string;
+    };
+    /**
      * Action
      * @description The primary action, and when it is unavailable, every reason why.
      */
@@ -1113,6 +1148,109 @@ export interface components {
       name: string;
       /** Phone */
       phone: string | null;
+    };
+    /**
+     * ApplicationCaseOut
+     * @description One application as the staff reviewing it see it.
+     *
+     *     ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
+     *     for information or record a decision now: they hold ``write`` and the application is submitted.
+     * @example {
+     *       "age_days": 6,
+     *       "days_left": null,
+     *       "decided_at": null,
+     *       "earlier_denial": null,
+     *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+     *       "information_requests": [],
+     *       "license": {
+     *         "claimed_expires_on": "2027-06-30",
+     *         "claimed_number": "PA-000123",
+     *         "expiry_matches": true,
+     *         "number_matches": true,
+     *         "on_record": {
+     *           "as_of": "2026-10-12T09:00:00Z",
+     *           "expires_on": "2027-06-30",
+     *           "is_unrestricted": true,
+     *           "issued_on": "2021-07-01",
+     *           "license_number": "PA-000123",
+     *           "source": "manual",
+     *           "status": "active"
+     *         },
+     *         "on_record_belongs_to_another_pa": false
+     *       },
+     *       "may_review": true,
+     *       "name": "Jordan Sample",
+     *       "opened_at": "2026-10-14T15:04:05Z",
+     *       "personal": {
+     *         "correspondence_email": "jordan@sample-pa.example",
+     *         "date_of_birth": "1988-03-14",
+     *         "legal_name": "Jordan Alex Sample",
+     *         "nccpa_certification_number": "1234567",
+     *         "other_names": [],
+     *         "pa_program_graduation_year": 2015,
+     *         "pa_program_name": "Sample University PA program",
+     *         "residence_city": "Sample City",
+     *         "residence_line1": "100 Sample Street",
+     *         "residence_postal_code": "66002",
+     *         "residence_region": "KS"
+     *       },
+     *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+     *       "requested_at": null,
+     *       "resubmit_by": null,
+     *       "statements": [
+     *         {
+     *           "accepted_at": "2026-10-14T15:04:05Z",
+     *           "code": "truthfulness",
+     *           "text": "I attest that the information in this application is true and accurate."
+     *         }
+     *       ],
+     *       "status": "submitted",
+     *       "sworn_at": "2026-10-14T15:04:05Z",
+     *       "sworn_name": "Jordan Alex Sample"
+     *     }
+     */
+    ApplicationCaseOut: {
+      /** Age Days */
+      age_days: number;
+      /** Days Left */
+      days_left: number | null;
+      /** Decided At */
+      decided_at: string | null;
+      earlier_denial: components["schemas"]["EarlierDenialOut"] | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Information Requests */
+      information_requests: components["schemas"]["InformationRequestOut"][];
+      license: components["schemas"]["LicenseComparisonOut"];
+      /** May Review */
+      may_review: boolean;
+      /** Name */
+      name: string;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      personal: components["schemas"]["PersonalInformationOut"];
+      /**
+       * Practitioner Id
+       * Format: uuid
+       */
+      practitioner_id: string;
+      /** Requested At */
+      requested_at: string | null;
+      /** Resubmit By */
+      resubmit_by: string | null;
+      /** Statements */
+      statements: components["schemas"]["AcceptedStatementOut"][];
+      status: components["schemas"]["ApplicationStatus"];
+      /** Sworn At */
+      sworn_at: string | null;
+      /** Sworn Name */
+      sworn_name: string | null;
     };
     /**
      * ApplicationCreate
@@ -1577,6 +1715,10 @@ export interface components {
       qualifying_license:
         components["schemas"]["QualifyingLicenseSummary"] | null;
     };
+    /** Data[ApplicationCaseOut] */
+    Data_ApplicationCaseOut_: {
+      data: components["schemas"]["ApplicationCaseOut"];
+    };
     /** Data[ApplicationOut] */
     Data_ApplicationOut_: {
       data: components["schemas"]["ApplicationOut"];
@@ -1779,6 +1921,27 @@ export interface components {
       size_bytes: number;
     };
     /**
+     * EarlierDenialOut
+     * @description An earlier application from the same PA that this state found not eligible.
+     */
+    EarlierDenialOut: {
+      /**
+       * Decided At
+       * Format: date-time
+       */
+      decided_at: string;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      /**
+       * Practitioner Id
+       * Format: uuid
+       */
+      practitioner_id: string;
+    };
+    /**
      * ErrorCode
      * @description The machine-readable ``code`` in every error response.
      * @enum {string}
@@ -1846,11 +2009,51 @@ export interface components {
       grants: components["schemas"]["Permission"][];
     };
     /**
+     * InformationRequestOut
+     * @description A request the state made, and the PA's reply with the files sent with it. ``replied_at`` is null until the PA resubmits.
+     */
+    InformationRequestOut: {
+      /** Documents */
+      documents: components["schemas"]["DocumentOut"][];
+      /** Note */
+      note: string | null;
+      /** Replied At */
+      replied_at: string | null;
+      /** Reply */
+      reply: string | null;
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string;
+    };
+    /**
      * LicenseChange
      * @description The kind of change one history row records, so code that reacts can tell a renewal from a deactivation.
      * @enum {string}
      */
     LicenseChange: "renewal" | "deactivation" | "reinstatement" | "other";
+    /**
+     * LicenseComparisonOut
+     * @description The license the PA gave beside the state's record of it.
+     *
+     *     ``on_record`` is null when the state has no license with that number.
+     *     ``on_record_belongs_to_another_pa`` is true when the state's license with that number is
+     *     already linked to a different PA. Such a license matches on neither the number nor the date.
+     */
+    LicenseComparisonOut: {
+      /** Claimed Expires On */
+      claimed_expires_on: string | null;
+      /** Claimed Number */
+      claimed_number: string | null;
+      /** Expiry Matches */
+      expiry_matches: boolean;
+      /** Number Matches */
+      number_matches: boolean;
+      on_record: components["schemas"]["LicenseOnRecordOut"] | null;
+      /** On Record Belongs To Another Pa */
+      on_record_belongs_to_another_pa: boolean;
+    };
     /**
      * LicenseComputedStatus
      * @description The statuses ``QualifyingLicenseStatus`` reports: the state's reported statuses, plus ``encumbered``.
@@ -1969,6 +2172,27 @@ export interface components {
        * Format: date
        */
       status_effective_on: string;
+    };
+    /**
+     * LicenseOnRecordOut
+     * @description The state's own record of a license. ``as_of`` is when the record was last written.
+     */
+    LicenseOnRecordOut: {
+      /**
+       * As Of
+       * Format: date-time
+       */
+      as_of: string;
+      /** Expires On */
+      expires_on: string | null;
+      /** Is Unrestricted */
+      is_unrestricted: boolean;
+      /** Issued On */
+      issued_on: string | null;
+      /** License Number */
+      license_number: string;
+      source: components["schemas"]["LicenseSource"];
+      status: components["schemas"]["LicenseComputedStatus"];
     };
     /**
      * LicenseOut
@@ -2174,6 +2398,36 @@ export interface components {
       | "read_ssn"
       | "write"
       | "admin";
+    /**
+     * PersonalInformationOut
+     * @description What the PA entered about themselves. Reading it needs the ``read_private`` permission.
+     */
+    PersonalInformationOut: {
+      /** Correspondence Email */
+      correspondence_email: string | null;
+      /** Date Of Birth */
+      date_of_birth: string | null;
+      /** Legal Name */
+      legal_name: string;
+      /** Nccpa Certification Number */
+      nccpa_certification_number: string | null;
+      /** Other Names */
+      other_names: string[];
+      /** Pa Program Graduation Year */
+      pa_program_graduation_year: number | null;
+      /** Pa Program Name */
+      pa_program_name: string | null;
+      /** Residence City */
+      residence_city: string | null;
+      /** Residence Line1 */
+      residence_line1: string | null;
+      /** Residence Line2 */
+      residence_line2: string | null;
+      /** Residence Postal Code */
+      residence_postal_code: string | null;
+      /** Residence Region */
+      residence_region: string | null;
+    };
     /**
      * PrivilegeComputedStatus
      * @description What a privilege's holder and the public see, in order of precedence.
@@ -4254,6 +4508,49 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Paged_ApplicationRowOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Get_one_of_a_state_s_applications_api_states__state_code__applications__application_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        /** @description The application's ID */
+        application_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_ApplicationCaseOut_"];
+        };
+      };
+      /** @description No such application in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Unprocessable Content */

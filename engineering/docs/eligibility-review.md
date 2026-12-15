@@ -14,9 +14,36 @@ submitted them (Rule 4 §4.6(a)).
 |---|---|---|
 | `GET /states/{state_code}/applications` | `read_general` | The applications the state has not decided: submitted, or waiting on the PA. Oldest first |
 | `GET /states/{state_code}/applications/decided` | `read_general` | The applications the state found eligible or not eligible. Newest decision first |
+| `GET /states/{state_code}/applications/{id}` | `read_private` | One application for review. A draft, or another state's application, is `404` |
 
 Both lists are paged. Each row carries the application's age in days, counted
 from the day the state received it. A row waiting on the PA also carries the
 last day the state must have the answer and the days left until then
 (Rule 3 §3.7(a)(1)). The API works these out, in the system's reference time
 zone, so every user sees the same numbers.
+
+Reading one application shows the PA's date of birth and address, so each read
+is written to the audit log as `participation_application.read`.
+
+## One application
+
+- **The license.** The number and expiration date the PA gave, beside the
+  state's own record of a license with that number. `number_matches` and
+  `expiry_matches` say whether they agree. The number is compared without
+  surrounding spaces and in capitals, as
+  [license records](qualifying-licenses.md) store it. `on_record` is null when
+  the state has no such license. When the state's license with that number is
+  already linked to a different PA, `on_record_belongs_to_another_pa` is true
+  and neither the number nor the date counts as a match.
+- **Personal information.** What the PA entered: legal name, date of birth,
+  email, residence, other names, NCCPA certification number, and PA program.
+- **Statements.** Each statement the PA last agreed to, with the words they
+  agreed to, and the name they typed to swear to the application.
+- **Requests for information.** Each request the state made, newest first, with
+  the PA's reply and the files the PA uploaded between the request and the
+  reply. A request has no table: it is read from the application's history.
+- **An earlier decision.** When the same state found an earlier application
+  from this PA not eligible, the dates of that application.
+- **`may_review`.** Whether the caller may act on the application now: they
+  hold `write` in the state and the application is submitted, not waiting on
+  the PA.
