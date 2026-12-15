@@ -168,10 +168,11 @@
         "type": "object"
       },
       "ApplicationCaseOut": {
-        "description": "One application as the staff reviewing it see it.\n\n``certification`` is null until NCCPA has been asked, which happens shortly after the PA\nsubmits, and stays null for a PA who gave no certification number.\n``information_requests`` is newest first. ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.\n``may_find_eligible`` says whether that decision may be eligible, which also needs a license\nto link to the PA: the state's record, or one FSMB reported, under the number the PA gave.\n``denial_reasons`` are the reasons to choose from for a decision of not eligible.",
+        "description": "One application as the staff reviewing it see it.\n\n``certification`` is null until NCCPA has been asked, which happens shortly after the PA\nsubmits, and stays null for a PA who gave no certification number.\n``information_requests`` is newest first. ``answer_by_if_asked`` is the last day the state\nmust have the PA's answer if it asks for information: 60 days from the day the state received\nthe application, however often it asks (Rule 3 \u00a73.7(a)(1)). ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.\n``may_find_eligible`` says whether that decision may be eligible, which also needs a license\nto link to the PA: the state's record, or one FSMB reported, under the number the PA gave.\n``denial_reasons`` are the reasons to choose from for a decision of not eligible.",
         "examples": [
           {
             "age_days": 6,
+            "answer_by_if_asked": "2026-12-13",
             "certification": {
               "certified_on": "2015-09-01",
               "expires_on": "2027-12-31",
@@ -260,6 +261,11 @@
           "age_days": {
             "title": "Age Days",
             "type": "integer"
+          },
+          "answer_by_if_asked": {
+            "format": "date",
+            "title": "Answer By If Asked",
+            "type": "string"
           },
           "certification": {
             "anyOf": [
@@ -428,6 +434,7 @@
           "sworn_at",
           "information_requests",
           "earlier_denial",
+          "answer_by_if_asked",
           "may_review",
           "may_find_eligible",
           "denial_reasons"

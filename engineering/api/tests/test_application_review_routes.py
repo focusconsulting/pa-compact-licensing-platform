@@ -442,6 +442,9 @@ def _build_expected_case(
         'sworn_at': _to_json_time(application.sworn_at),
         'information_requests': [],
         'earlier_denial': None,
+        'answer_by_if_asked': (
+            application.opened_at.date() + timedelta(days=_RESUBMIT_WITHIN_DAYS)
+        ).isoformat(),
         'may_review': True,
         'may_find_eligible': False,
         'denial_reasons': _DENIAL_REASONS_TO_CHOOSE_FROM,

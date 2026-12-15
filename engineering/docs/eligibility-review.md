@@ -57,6 +57,10 @@ is written to the audit log as `participation_application.read`.
   reply. A request has no table: it is read from the application's history.
 - **An earlier decision.** When the same state found an earlier application
   from this PA not eligible, the dates of that application.
+- **`answer_by_if_asked`.** The last day the state must have the PA's answer if
+  it asks for information: 60 days from the day the state received the
+  application, however often it asks (Rule 3 §3.7(a)(1)). The page where staff
+  write a request shows it before they send.
 - **`may_review`.** Whether the caller may act on the application now: they
   hold `write` in the state and the application is submitted, not waiting on
   the PA.

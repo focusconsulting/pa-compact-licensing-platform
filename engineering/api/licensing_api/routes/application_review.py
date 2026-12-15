@@ -7,7 +7,7 @@ written to the audit log.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -154,6 +154,7 @@ _EXAMPLE_CASE: dict[str, Any] = {
     'sworn_at': '2026-10-14T15:04:05Z',
     'information_requests': [],
     'earlier_denial': None,
+    'answer_by_if_asked': '2026-12-13',
     'may_review': True,
     'may_find_eligible': True,
     'denial_reasons': [
@@ -319,7 +320,9 @@ class ApplicationCaseOut(ApplicationRowOut):
 
     ``certification`` is null until NCCPA has been asked, which happens shortly after the PA
     submits, and stays null for a PA who gave no certification number.
-    ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
+    ``information_requests`` is newest first. ``answer_by_if_asked`` is the last day the state
+    must have the PA's answer if it asks for information: 60 days from the day the state received
+    the application, however often it asks (Rule 3 §3.7(a)(1)). ``may_review`` says whether the caller may ask
     for information or record a decision now: they hold ``write`` and the application is submitted.
     ``may_find_eligible`` says whether that decision may be eligible, which also needs a license
     to link to the PA: the state's record, or one FSMB reported, under the number the PA gave.
@@ -336,6 +339,7 @@ class ApplicationCaseOut(ApplicationRowOut):
     sworn_at: datetime | None
     information_requests: list[InformationRequestOut]
     earlier_denial: EarlierDenialOut | None
+    answer_by_if_asked: date
     may_review: bool
     may_find_eligible: bool
     denial_reasons: list[DenialReasonOut]
@@ -524,6 +528,8 @@ async def _build_case_response(
         sworn_at=application.sworn_at,
         information_requests=[_build_information_request_response(r) for r in reversed(requests)],
         earlier_denial=_build_earlier_denial_response(practitioner, earlier),
+        # The database requires a received date on every application that is not a draft.
+        answer_by_if_asked=get_resubmit_by_date(cast(datetime, application.opened_at), time_zone),
         may_review=may_review,
         may_find_eligible=may_review and _has_license_to_link(license),
         denial_reasons=await _list_denial_reasons_to_choose_from(session),

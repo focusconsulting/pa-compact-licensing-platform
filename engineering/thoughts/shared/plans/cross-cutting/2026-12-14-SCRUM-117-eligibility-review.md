@@ -19,8 +19,9 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 7: the PA's record | `feature/SCRUM-117-practitioner-record` | #327, on #326 | Open |
 | Phase 8: the queue page | `feature/SCRUM-117-queue-page` | #330, on #327 | Open |
 | Phase 9a: the case page, read-only (license, requirements, personal information) | `feature/SCRUM-117-case-page` | #331, on #330 | Open |
-| Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | on #331 | Open |
-| Phases 10 to 14 | — | — | Not started |
+| Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | #332, on #331 | Open |
+| Phase 12: ask for more information (built before 10 and 11, which wait on a decision) | `feature/SCRUM-117-request-page` | on #332 | Open |
+| Phases 10, 11, 13, 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -361,8 +362,12 @@ C4r2: the case above a required note with the frame's hint and the resubmit date
 
 ### Success Criteria
 
-- [ ] Automated: as Phase 8.
-- [ ] Manual: after the PA replies in another session, the case shows the thread as C4s.
+- [x] Automated: as Phase 8.
+- [ ] Manual: after the PA replies in another session, the case shows the thread as C4s. Seen in a browser: the form (C4r2), sending a request, and the notice on the list (C6r2).
+
+As built: the case gains `answer_by_if_asked`, because the form's hint names the day before any request exists. The notice is kept in the tab's session storage by `src/lib/reviewNotice.ts`. `CaseView.tsx` and `useApplicationCase.ts` are shared by the case page and this one.
+
+**Open for Phase 10**: `PUT /states/{st}/qualifying-licenses` requires `status_effective_on`, which the planned form (number, status, issue date, expiration date, unrestricted) does not ask for. Either the form gains a "status as of" date, or the API takes the issue date for it.
 
 ---
 

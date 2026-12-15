@@ -3,10 +3,12 @@
 import { Accordion } from "@trussworks/react-uswds";
 import type { TFunction } from "i18next";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import ListPage from "src/app/applications/ListPage";
 import { useStateApplications } from "src/app/applications/useStateApplications";
+import AlertBanner from "src/components/AlertBanner";
 import type { Column } from "src/components/DataTable";
 import EmptyState from "src/components/EmptyState";
 import ProtectedRoute from "src/components/ProtectedRoute";
@@ -19,6 +21,7 @@ import {
   loadApplicationsToReview,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
+import { type ReviewNotice, takeReviewNotice } from "src/lib/reviewNotice";
 
 /** The steps of a review, in a closed or open accordion under the list they explain. */
 function HowReviewingWorks({
@@ -176,12 +179,42 @@ function PrivilegeApplications({ stateName }: { stateName: string }) {
   );
 }
 
+/** What staff just did to an application, said once at the top of the list they return to. */
+function Notice() {
+  const { t } = useTranslation("review");
+  const [notice, setNotice] = useState<ReviewNotice | null>(null);
+
+  useEffect(() => {
+    // React runs an effect twice in development. The second run finds nothing, and must not
+    // clear what the first one took.
+    const left = takeReviewNotice();
+    if (left) setNotice(left);
+  }, []);
+
+  if (!notice) return null;
+  return (
+    <AlertBanner
+      type="success"
+      heading={t("notice.requested.heading", { name: notice.name })}
+    >
+      {t("notice.requested.text", {
+        name: notice.name,
+        date: formatDate(notice.answerBy),
+      })}
+    </AlertBanner>
+  );
+}
+
 /** The applications waiting on the signed-in user's state, for its staff. */
 function ApplicationsToReview() {
   const { t } = useTranslation("review");
   const applications = useStateApplications(loadApplicationsToReview);
   return (
-    <ListPage title={t("queue.title")} applications={applications}>
+    <ListPage
+      title={t("queue.title")}
+      notice={<Notice />}
+      applications={applications}
+    >
       {(list, stateName) => (
         <>
           <EligibilityApplications list={list} stateName={stateName} />
