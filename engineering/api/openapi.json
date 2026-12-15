@@ -1759,6 +1759,18 @@
         "title": "Data[LicenseDetailOut]",
         "type": "object"
       },
+      "Data_PractitionerRecordOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PractitionerRecordOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[PractitionerRecordOut]",
+        "type": "object"
+      },
       "Data_PrivilegeHolder_": {
         "properties": {
           "data": {
@@ -3620,6 +3632,114 @@
         "title": "PersonalInformationOut",
         "type": "object"
       },
+      "PractitionerRecordOut": {
+        "description": "A PA's record as a state's staff see it.\n\n``state_of_qualifying_license`` is null until a state finds the PA eligible.\n``application`` is null for a PA who has sent no application. ``history`` is newest first.",
+        "examples": [
+          {
+            "application": {
+              "background_check_completed_on": "2026-10-19",
+              "decided_at": "2026-10-20T16:00:00Z",
+              "decided_by": "Taylor Sample",
+              "documents": [],
+              "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+              "license_expires_on": "2027-06-30",
+              "license_number": "PA-000123",
+              "opened_at": "2026-10-14T15:04:05Z",
+              "state_code": "KS",
+              "statements": [
+                {
+                  "accepted_at": "2026-10-14T15:04:05Z",
+                  "code": "truthfulness",
+                  "text": "I attest that the information in this application is true and accurate."
+                }
+              ],
+              "status": "eligible",
+              "sworn_at": "2026-10-14T15:04:05Z",
+              "sworn_name": "Jordan Alex Sample"
+            },
+            "history": [
+              {
+                "at": "2026-10-20T16:00:00Z",
+                "by": "Taylor Sample",
+                "what": "decided_eligible"
+              },
+              {
+                "at": "2026-10-14T15:04:05Z",
+                "by": "Jordan Sample",
+                "what": "application_submitted"
+              }
+            ],
+            "id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+            "name": "Jordan Sample",
+            "personal": {
+              "correspondence_email": "jordan@sample-pa.example",
+              "date_of_birth": "1988-03-14",
+              "legal_name": "Jordan Alex Sample",
+              "nccpa_certification_number": "1234567",
+              "other_names": [],
+              "pa_program_graduation_year": 2015,
+              "pa_program_name": "Sample University PA program",
+              "residence_city": "Sample City",
+              "residence_line1": "100 Sample Street",
+              "residence_postal_code": "66002",
+              "residence_region": "KS"
+            },
+            "state_of_qualifying_license": "KS"
+          }
+        ],
+        "properties": {
+          "application": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordApplicationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RecordEventOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "personal": {
+            "$ref": "#/components/schemas/PersonalInformationOut"
+          },
+          "state_of_qualifying_license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Of Qualifying License"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state_of_qualifying_license",
+          "application",
+          "personal",
+          "history"
+        ],
+        "title": "PractitionerRecordOut",
+        "type": "object"
+      },
       "PrivilegeComputedStatus": {
         "description": "What a privilege's holder and the public see, in order of precedence.",
         "enum": [
@@ -4200,6 +4320,193 @@
           "db"
         ],
         "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "RecordApplicationOut": {
+        "description": "The application a PA sent most recently, and the decision on it.\n\nThe decision fields are null until the state decides. ``license_number`` and\n``license_expires_on`` are the license the state linked to the PA when it found them\neligible, and ``denial_reason`` the reason it gave for finding them not eligible.\n``documents`` are the files the state attached to its decision, which only that state sees.",
+        "properties": {
+          "background_check_completed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Check Completed On"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "denial_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denial Reason"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "license_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Expires On"
+          },
+          "license_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Number"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptedStatementOut"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "sworn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sworn At"
+          },
+          "sworn_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sworn Name"
+          }
+        },
+        "required": [
+          "id",
+          "state_code",
+          "status",
+          "opened_at",
+          "decided_at",
+          "decided_by",
+          "background_check_completed_on",
+          "license_number",
+          "license_expires_on",
+          "denial_reason",
+          "statements",
+          "sworn_name",
+          "sworn_at",
+          "documents"
+        ],
+        "title": "RecordApplicationOut",
+        "type": "object"
+      },
+      "RecordEventKind": {
+        "description": "What one row of a PA's history says happened.",
+        "enum": [
+          "application_submitted",
+          "information_requested",
+          "application_resubmitted",
+          "requirements_and_license_checked",
+          "background_check_recorded",
+          "decided_eligible",
+          "decided_not_eligible",
+          "application_withdrawn",
+          "eligibility_withdrawn",
+          "email_sent"
+        ],
+        "title": "RecordEventKind",
+        "type": "string"
+      },
+      "RecordEventOut": {
+        "description": "One row of a PA's history: when, what happened, and the name of who did it.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "what": {
+            "$ref": "#/components/schemas/RecordEventKind"
+          }
+        },
+        "required": [
+          "at",
+          "what",
+          "by"
+        ],
+        "title": "RecordEventOut",
         "type": "object"
       },
       "RecordedLicenseOut": {
@@ -7851,6 +8158,79 @@
           }
         ],
         "summary": "List Member State Contacts",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/practitioners/{practitioner_id}": {
+      "get": {
+        "description": "A PA's details, the application they sent most recently with the decision on it, and what has happened to it. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.",
+        "operationId": "Get_a_PA_s_record_api_states__state_code__practitioners__practitioner_id__get",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The PA's ID",
+            "in": "path",
+            "name": "practitioner_id",
+            "required": true,
+            "schema": {
+              "description": "The PA's ID",
+              "format": "uuid",
+              "title": "Practitioner Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_PractitionerRecordOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such PA with a record in this state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get A Pa'S Record",
         "tags": [
           "states"
         ]
