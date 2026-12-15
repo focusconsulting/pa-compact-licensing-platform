@@ -15,6 +15,7 @@ import {
   getCurrentSession,
   signIn as cognitoSignIn,
   signOut as cognitoSignOut,
+  type Entry,
   SignInResult,
   verifyTotpSetup as cognitoVerifyTotpSetup,
 } from "src/lib/auth";
@@ -26,7 +27,11 @@ interface AuthState {
 }
 
 interface AuthContextValue extends AuthState {
-  signIn: (email: string, password: string) => Promise<SignInResult>;
+  signIn: (
+    entry: Entry,
+    email: string,
+    password: string,
+  ) => Promise<SignInResult>;
   completeNewPassword: (
     user: CognitoUser,
     newPassword: string,
@@ -34,7 +39,7 @@ interface AuthContextValue extends AuthState {
   ) => Promise<SignInResult>;
   verifyTotpSetup: (user: CognitoUser, code: string) => Promise<void>;
   answerTotp: (user: CognitoUser, code: string) => Promise<void>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -74,8 +79,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signIn = useCallback(
-    async (email: string, password: string): Promise<SignInResult> => {
-      const result = await cognitoSignIn(email, password);
+    async (
+      entry: Entry,
+      email: string,
+      password: string,
+    ): Promise<SignInResult> => {
+      const result = await cognitoSignIn(entry, email, password);
       if (result.type === "success") storeSession(result.session);
       return result;
     },
@@ -113,8 +122,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [storeSession],
   );
 
-  const signOut = useCallback((): void => {
-    cognitoSignOut();
+  const signOut = useCallback(async (): Promise<void> => {
+    await cognitoSignOut();
     setState({ isLoading: false, idToken: null, email: null });
   }, []);
 

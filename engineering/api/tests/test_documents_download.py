@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.config import UserPool
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus, build_storage_key
 from licensing_api.repo.participation_application import ParticipationApplication
@@ -50,10 +51,11 @@ type AuthHeaderBuilder = Callable[..., dict]
 
 @dataclass
 class Caller:
-    """A user, and the documents endpoint their role calls."""
+    """A user, the documents endpoint their role calls, and the Cognito pool they sign in to."""
 
     email: str
     documents_endpoint: str
+    pool: UserPool = UserPool.STAFF
 
 
 @dataclass
@@ -180,8 +182,8 @@ async def _make_visibility_scenario(session: AsyncSession) -> VisibilityScenario
         'unattached_uploaded_by_pa': await _make_document(session, pa.id),  # type: ignore[arg-type]  # flushed rows have ids
     }
     callers = {
-        'pa': Caller(pa.email, '/api/me/documents'),
-        'another_pa': Caller(another_pa.email, '/api/me/documents'),
+        'pa': Caller(pa.email, '/api/me/documents', UserPool.PA),
+        'another_pa': Caller(another_pa.email, '/api/me/documents', UserPool.PA),
         'compact_admin': Caller(compact_admin.email, '/api/commission/documents'),
         **{
             f'{code.lower()}_state_staff': Caller(user.email, f'/api/states/{code}/documents')
@@ -200,7 +202,7 @@ def test_a_documents_details_return_200_to_the_callers_who_may_see_it_and_404_to
         document_name: {
             caller_name: client.get(
                 f'{caller.documents_endpoint}/{document.public_id}',
-                headers=auth_header(caller.email),
+                headers=auth_header(caller.email, caller.pool),
             ).status_code
             for caller_name, caller in scenario.callers.items()
         }
@@ -304,7 +306,7 @@ def _fetch_document_audit_entries(
 
 
 def test_a_download_link_serves_the_version_that_was_scanned_not_a_later_one(
-    client, auth_header, route_db_session, storage
+    client, pa_auth_header, route_db_session, storage
 ):
     pa = client.portal.call(lambda: make_user(route_db_session, role='licensee'))
     document = client.portal.call(
@@ -312,21 +314,23 @@ def test_a_download_link_serves_the_version_that_was_scanned_not_a_later_one(
     )
 
     response = client.get(
-        f'/api/me/documents/{document.public_id}/download', headers=auth_header(pa.email)
+        f'/api/me/documents/{document.public_id}/download', headers=pa_auth_header(pa.email)
     )
 
     assert response.status_code == 200
     assert httpx.get(response.json()['data']['url']).content == b'%PDF-1.7 scanned'
 
 
-def test_a_download_by_a_pa_writes_no_audit_entry(client, auth_header, route_db_session, storage):
+def test_a_download_by_a_pa_writes_no_audit_entry(
+    client, pa_auth_header, route_db_session, storage
+):
     pa = client.portal.call(lambda: make_user(route_db_session, role='licensee'))
     document = client.portal.call(
         _make_scanned_document_with_a_later_unscanned_version, route_db_session, storage, pa.id
     )
 
     response = client.get(
-        f'/api/me/documents/{document.public_id}/download', headers=auth_header(pa.email)
+        f'/api/me/documents/{document.public_id}/download', headers=pa_auth_header(pa.email)
     )
 
     assert response.status_code == 200
@@ -365,7 +369,7 @@ def test_a_download_by_state_staff_or_a_compact_admin_writes_an_audit_entry(
 
 def _download_as_its_uploader(
     client: TestClient,
-    auth_header: AuthHeaderBuilder,
+    pa_auth_header: AuthHeaderBuilder,
     session: AsyncSession,
     scan_status: ScanStatus,
     scanned_version_id: str | None,
@@ -384,7 +388,7 @@ def _download_as_its_uploader(
 
     pa, document = _run_on_app_event_loop(client, _make_pa_and_document)
     return client.get(
-        f'/api/me/documents/{document.public_id}/download', headers=auth_header(pa.email)
+        f'/api/me/documents/{document.public_id}/download', headers=pa_auth_header(pa.email)
     )
 
 
@@ -394,10 +398,10 @@ def _download_as_its_uploader(
     ids=['scan_not_finished', 'infected', 'scan_failed'],
 )
 def test_downloading_a_document_whose_scan_did_not_find_it_clean_returns_409(
-    client, auth_header, route_db_session, scan_status, scanned_version_id
+    client, pa_auth_header, route_db_session, scan_status, scanned_version_id
 ):
     response = _download_as_its_uploader(
-        client, auth_header, route_db_session, scan_status, scanned_version_id
+        client, pa_auth_header, route_db_session, scan_status, scanned_version_id
     )
 
     assert response.status_code == 409
@@ -408,12 +412,12 @@ def test_downloading_a_document_whose_scan_did_not_find_it_clean_returns_409(
 
 
 def test_downloading_a_clean_document_with_no_record_of_which_version_was_scanned_returns_409(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     # A download link serves only the version of the file that was scanned. With no record of
     # which version that was, the link could serve a version nobody scanned, so there is no link.
     response = _download_as_its_uploader(
-        client, auth_header, route_db_session, ScanStatus.CLEAN, scanned_version_id=None
+        client, pa_auth_header, route_db_session, ScanStatus.CLEAN, scanned_version_id=None
     )
 
     assert response.status_code == 409
@@ -426,10 +430,10 @@ def test_downloading_a_clean_document_with_no_record_of_which_version_was_scanne
 
 
 def test_a_clean_document_with_its_scanned_version_recorded_returns_a_download_link(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     response = _download_as_its_uploader(
-        client, auth_header, route_db_session, ScanStatus.CLEAN, scanned_version_id='v1'
+        client, pa_auth_header, route_db_session, ScanStatus.CLEAN, scanned_version_id='v1'
     )
 
     assert response.status_code == 200

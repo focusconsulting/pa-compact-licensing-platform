@@ -1,5 +1,5 @@
 """Staff accounts: create them, change what they may do in a state, deactivate them, send their
-invitation again, and reset their authenticator app.
+invitation again, and reset their authenticator app. The Commission also resets a PA's.
 
 A state's administrators manage their own state's staff, under ``/states/{state_code}/staff``
 (Rule 4 §4.6(a): a state's access is to its own records). The Commission manages any state's
@@ -51,8 +51,9 @@ Email = Annotated[
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 _STATE_ROLES = (Role.STATE_STAFF, Role.STATE_ADMIN)
-# Whose authenticator the Commission may reset: every staff account below the system operator.
-_RESETTABLE_ROLES = (*_STATE_ROLES, Role.COMPACT_ADMIN)
+# Whose authenticator the Commission may reset: every PA, and every staff account below the
+# system operator.
+_RESETTABLE_ROLES = (*_STATE_ROLES, Role.COMPACT_ADMIN, Role.LICENSEE)
 
 _EMAIL = 'jo.smith@ks.example.gov'
 
@@ -262,13 +263,16 @@ async def reset_any_state_staff_mfa(
 
 @commission_users.post(
     '/reset-mfa',
-    name="Reset any staff user's authenticator",
-    description=f'{_RESET} Any state or Commission staff member, but not the system operator.',
+    name="Reset any user's authenticator",
+    description=(
+        f'{_RESET} Any PA, or any state or Commission staff member, but not the system operator. '
+        'A PA has no state and no grants.'
+    ),
 )
 async def reset_any_staff_mfa(
     body: StaffRef, _caller: CompactAdmin, ctx: Context, session: Session
 ) -> Data[StaffOut]:
-    """Let any staff member set up a new authenticator app, when their state is not known."""
+    """Let any PA or staff member set up a new authenticator app, when their state is not known."""
     user = _found(await users.find_staff(session, body.email, roles=_RESETTABLE_ROLES))
     key = user.state_code or COMMISSION_KEY
     return Data(data=await _reset_mfa(session, ctx, user, key))

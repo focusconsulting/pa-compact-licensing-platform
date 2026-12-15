@@ -29,9 +29,9 @@ test.describe("Signing in", () => {
     });
 
     await test.step("Enter the code from their authenticator app", async () => {
-      await expect(page.getByRole("heading", { name: "Enter your authentication code" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
       await expectAccessible(page);
-      await page.getByLabel("Authentication code").fill(authenticatorCode(ADMIN_USER.email));
+      await page.getByLabel("6-digit code").fill(authenticatorCode(ADMIN_USER.email));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 
@@ -81,13 +81,12 @@ test.describe("Signing in", () => {
     await page.getByLabel("Password").fill("Not-the-passw0rd");
     await page.getByRole("button", { name: "Sign in" }).click();
 
-    // The message is the identity provider's own wording.
-    await expect(page.getByRole("heading", { name: "Error" })).toBeVisible();
+    await expect(page.getByText("The email address or password is incorrect.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expectAccessible(page);
   });
 
-  test("A wrong authentication code is refused, and the user can start over", async ({
+  test("A wrong sign-in code is refused, and the user can start over", async ({
     page,
     expectAccessible,
   }) => {
@@ -99,10 +98,10 @@ test.describe("Signing in", () => {
     });
 
     await test.step("Enter a code their authenticator app did not show", async () => {
-      await page.getByLabel("Authentication code").fill("000000");
+      await page.getByLabel("6-digit code").fill("000000");
       await page.getByRole("button", { name: "Continue" }).click();
-      await expect(page.getByRole("heading", { name: "Error" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Enter your authentication code" })).toBeVisible();
+      await expect(page.getByText("That code is incorrect.")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
       await expectAccessible(page);
     });
 
@@ -112,7 +111,7 @@ test.describe("Signing in", () => {
     });
   });
 
-  test("A staff member invited by an administrator sets a password and an authenticator app, then sees their dashboard", async ({
+  test("A staff member invited by an administrator sets a password and a sign-in code, then sees their dashboard", async ({
     page,
     expectAccessible,
   }) => {
@@ -132,10 +131,10 @@ test.describe("Signing in", () => {
     });
 
     await test.step("Add the setup key to their authenticator app and enter the code it shows", async () => {
-      await expect(page.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
       await expectAccessible(page);
       const setupKey = (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
-      await page.getByLabel("Authentication code").fill(authenticatorCodeForKey(setupKey));
+      await page.getByLabel("6-digit code").fill(authenticatorCodeForKey(setupKey));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 

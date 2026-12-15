@@ -1,4 +1,4 @@
-"""Cognito calls for staff accounts, against botocore's stubbed client: what each answer leads to.
+"""Cognito calls for sign-in accounts, against botocore's stubbed client: what each answer leads to.
 
 The stubber fails a call that is not the next one it was told to expect, or that is not made
 with the parameters given for it.
@@ -10,6 +10,7 @@ import pytest
 from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 
+from licensing_api.config import UserPool
 from licensing_api.identity import create_identity_provider
 from tests.conftest import TEST_SETTINGS
 
@@ -39,7 +40,7 @@ def _get_user_response(user_status: str) -> dict[str, str]:
 
 
 async def test_invite_user_creates_the_user_with_a_verified_email_and_an_emailed_invitation():
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber:
         stubber.add_response('admin_create_user', {}, _CREATE_USER_PARAMS)
@@ -48,7 +49,7 @@ async def test_invite_user_creates_the_user_with_a_verified_email_and_an_emailed
 
 
 async def test_a_cognito_call_is_logged_with_its_operation_outcome_and_duration(caplog):
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber, caplog.at_level(logging.INFO, 'licensing_api'):
         stubber.add_response('admin_create_user', {}, _CREATE_USER_PARAMS)
@@ -60,7 +61,7 @@ async def test_a_cognito_call_is_logged_with_its_operation_outcome_and_duration(
 
 
 async def test_invite_user_resends_the_invitation_to_an_existing_user_who_has_never_signed_in():
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber:
         stubber.add_client_error(
@@ -75,7 +76,7 @@ async def test_invite_user_resends_the_invitation_to_an_existing_user_who_has_ne
 
 
 async def test_invite_user_makes_no_further_call_for_an_existing_user_who_has_signed_in():
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber:
         stubber.add_client_error(
@@ -88,7 +89,7 @@ async def test_invite_user_makes_no_further_call_for_an_existing_user_who_has_si
 
 
 async def test_invite_user_raises_when_cognito_refuses_for_any_reason_but_an_existing_user():
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber, pytest.raises(ClientError) as raised:
         stubber.add_client_error('admin_create_user', 'AccessDeniedException')
@@ -98,7 +99,7 @@ async def test_invite_user_raises_when_cognito_refuses_for_any_reason_but_an_exi
 
 
 async def test_a_cognito_call_that_is_refused_is_logged_with_cognitos_error_code(caplog):
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with (
         Stubber(identity._client) as stubber,
@@ -117,7 +118,7 @@ async def test_a_cognito_call_that_is_refused_is_logged_with_cognitos_error_code
 
 
 async def test_remove_authenticator_deletes_the_users_totp_device_in_cognito():
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber:
         stubber.add_response('admin_delete_software_token', {}, _USER_PARAMS)
@@ -126,7 +127,7 @@ async def test_remove_authenticator_deletes_the_users_totp_device_in_cognito():
 
 
 async def test_remove_authenticator_does_not_raise_for_a_user_who_has_no_authenticator():
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber:
         # Cognito's answer when the user has no authenticator to delete.
@@ -138,10 +139,20 @@ async def test_remove_authenticator_does_not_raise_for_a_user_who_has_no_authent
 
 
 async def test_remove_authenticator_raises_when_cognito_refuses_for_any_other_reason():
-    identity = create_identity_provider(TEST_SETTINGS)
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.STAFF)
 
     with Stubber(identity._client) as stubber, pytest.raises(ClientError) as raised:
         stubber.add_client_error('admin_delete_software_token', 'UserNotFoundException')
         await identity.remove_authenticator(_STAFF_EMAIL)
 
     assert raised.value.response.get('Error', {}).get('Code') == 'UserNotFoundException'
+
+
+async def test_a_pa_pool_provider_removes_the_authenticator_in_the_pa_pool():
+    identity = create_identity_provider(TEST_SETTINGS, UserPool.PA)
+    pa_user_params = {'UserPoolId': TEST_SETTINGS.cognito_pa_user_pool_id, 'Username': _STAFF_EMAIL}
+
+    with Stubber(identity._client) as stubber:
+        stubber.add_response('admin_delete_software_token', {}, pa_user_params)
+        await identity.remove_authenticator(_STAFF_EMAIL)
+        stubber.assert_no_pending_responses()

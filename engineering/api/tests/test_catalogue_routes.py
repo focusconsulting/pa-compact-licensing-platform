@@ -110,7 +110,7 @@ def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member
     assert len(states_by_code) == 56
 
 
-def test_a_pa_lists_only_their_own_unattached_uploads(client, auth_header, route_db_session):
+def test_a_pa_lists_only_their_own_unattached_uploads(client, pa_auth_header, route_db_session):
     practitioner = client.portal.call(lambda: make_practitioner(route_db_session))
     email = client.portal.call(lambda: route_db_session.get(User, practitioner.user_id)).email
     mine_and_unattached = _insert_document_uploaded_by(client, route_db_session, practitioner)
@@ -127,6 +127,6 @@ def test_a_pa_lists_only_their_own_unattached_uploads(client, auth_header, route
     another_pa = client.portal.call(lambda: make_practitioner(route_db_session))
     _insert_document_uploaded_by(client, route_db_session, another_pa)
 
-    response = client.get('/api/me/documents/unattached', headers=auth_header(email))
+    response = client.get('/api/me/documents/unattached', headers=pa_auth_header(email))
 
     assert [document['id'] for document in response.json()['data']] == [mine_and_unattached]

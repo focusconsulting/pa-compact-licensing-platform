@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import update
 from sqlmodel import col, select
 
+from licensing_api.config import UserPool
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.fee import Fee, FeeType
 from licensing_api.repo.history import FeeHistory, StateContactHistory, StateHistory
@@ -573,7 +574,7 @@ def test_a_pa_reading_the_contacts_directory_returns_403(
     practitioner = _run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
     user = _run_on_app_event_loop(client, lambda: route_db_session.get(User, practitioner.user_id))
 
-    response = client.get(path, headers=auth_header(user.email))
+    response = client.get(path, headers=auth_header(user.email, UserPool.PA))
 
     assert (response.status_code, response.json()) == (
         403,

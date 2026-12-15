@@ -34,4 +34,19 @@ export const totpUri: typeof auth.totpUri = (email, secret) =>
 
 export const isSessionExpired: typeof auth.isSessionExpired = () => false;
 
-export const signOut: typeof auth.signOut = () => {};
+export const signOut: typeof auth.signOut = () => Promise.resolve();
+
+export const SIGN_IN_PATHS: typeof auth.SIGN_IN_PATHS = {
+  pa: "/pa/login",
+  staff: "/login",
+};
+
+export const lastSignInEntry: typeof auth.lastSignInEntry = () => "staff";
+
+export const startPasswordReset: typeof auth.startPasswordReset = () =>
+  Promise.resolve();
+
+export const confirmPasswordReset: typeof auth.confirmPasswordReset = () =>
+  Promise.resolve();
+
+export const cognitoErrorCode: typeof auth.cognitoErrorCode = () => undefined;

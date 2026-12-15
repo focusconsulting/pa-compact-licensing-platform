@@ -73,7 +73,7 @@ describe("AuthProvider", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await act(async () => {
-      await result.current.signIn("user@example.com", "password");
+      await result.current.signIn("staff", "user@example.com", "password");
     });
 
     expect(result.current.idToken).toBe("new-token");
@@ -92,7 +92,7 @@ describe("AuthProvider", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await act(async () => {
-      await result.current.signIn("user@example.com", "password");
+      await result.current.signIn("staff", "user@example.com", "password");
     });
 
     expect(result.current.idToken).toBeNull();
@@ -165,16 +165,17 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBe("mfa-token");
   });
 
-  it("holds no token or email after signOut", async () => {
+  it("holds no token or email once signOut has finished", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(
       makeSession("active-token", "user@example.com"),
     );
+    vi.mocked(authLib.signOut).mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
     await waitFor(() => expect(result.current.idToken).toBe("active-token"));
 
-    act(() => {
-      result.current.signOut();
+    await act(async () => {
+      await result.current.signOut();
     });
 
     expect(result.current.idToken).toBeNull();

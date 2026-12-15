@@ -13,14 +13,17 @@ from licensing_api.notifications.discipline import DISCIPLINE_HANDLERS
 from licensing_api.notifications.privileges import PRIVILEGE_HANDLERS
 
 
-def worker_handlers(identity: IdentityProvider) -> tuple[Handler, ...]:
+def worker_handlers(
+    staff_identity: IdentityProvider, pa_identity: IdentityProvider
+) -> tuple[Handler, ...]:
     """Return every handler the Worker runs.
 
-    ``identity`` is the Cognito user pool that the staff account handlers make their changes in.
+    The account handlers make their changes in the staff user pool, ``staff_identity``, and the
+    PA user pool, ``pa_identity``.
     """
     return (
         *APPLICATION_HANDLERS,
         *PRIVILEGE_HANDLERS,
         *DISCIPLINE_HANDLERS,
-        *account_handlers(identity),
+        *account_handlers(staff_identity, pa_identity),
     )

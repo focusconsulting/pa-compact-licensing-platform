@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from licensing_api.config import UserPool
 from licensing_api.repo.adverse_action import AdverseAction, AdverseActionTarget
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -21,13 +22,18 @@ from licensing_api.repo.privilege import Privilege
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.state_contact import ContactPurpose, StateContact
-from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
+from licensing_api.repo.user import SYSTEM_USER_EMAIL, Role, User
 
 
 async def get_system_user_id(session: AsyncSession) -> int:
     """Return the ID of the system user, which the Worker and jobs write as."""
     result = await session.execute(select(User.id).where(User.email == SYSTEM_USER_EMAIL))
     return result.scalar_one()
+
+
+def pool_for_role(role: str) -> UserPool:
+    """The Cognito pool a user in this role signs in to."""
+    return UserPool.PA if role == Role.LICENSEE else UserPool.STAFF
 
 
 async def make_user(session: AsyncSession, **overrides: Any) -> User:

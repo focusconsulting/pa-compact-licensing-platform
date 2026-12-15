@@ -111,7 +111,7 @@ def _fetch_practitioner_event_types(
 
 
 def test_a_new_pa_s_profile_has_only_their_registered_name_and_date_of_birth(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     email, _ = _insert_pa(
         client,
@@ -121,7 +121,7 @@ def test_a_new_pa_s_profile_has_only_their_registered_name_and_date_of_birth(
         date_of_birth=date(1990, 1, 1),
     )
 
-    response = client.get(_PROFILE_ENDPOINT, headers=auth_header(email))
+    response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
 
     assert response.json()['data'] == {
         'legal_first_name': 'Jordan',
@@ -135,7 +135,7 @@ def test_a_new_pa_s_profile_has_only_their_registered_name_and_date_of_birth(
 
 
 def test_saving_the_profile_returns_and_stores_the_fields_sent(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     email, practitioner = _insert_pa(
         client, route_db_session, legal_first_name='Jordan', legal_last_name='Sample'
@@ -149,7 +149,7 @@ def test_saving_the_profile_returns_and_stores_the_fields_sent(
             'nccpa_certification_number': '1234567',
             'other_names': [{'first_name': 'Jordan', 'last_name': 'Smith'}],
         },
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     saved = {
@@ -164,25 +164,25 @@ def test_saving_the_profile_returns_and_stores_the_fields_sent(
         'verified': {},
     }
     assert (response.status_code, response.json()) == (200, {'data': saved})
-    assert client.get(_PROFILE_ENDPOINT, headers=auth_header(email)).json() == {'data': saved}
+    assert client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email)).json() == {'data': saved}
     stored = _fetch_practitioner(client, route_db_session, practitioner.id)
     assert stored.date_of_birth == date(1988, 3, 14)
 
 
-def test_saving_an_nccpa_number_removes_the_spaces_around_it(client, auth_header, pa):
+def test_saving_an_nccpa_number_removes_the_spaces_around_it(client, pa_auth_header, pa):
     email, _ = pa
 
     response = client.patch(
         _PROFILE_ENDPOINT,
         json={'nccpa_certification_number': ' 1234567 '},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert response.json()['data']['nccpa_certification_number'] == '1234567'
 
 
 def test_saving_every_group_of_fields_records_the_pa_as_who_entered_each(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     """The practitioner record keeps its fields in three groups: identity, residence, and certification. Each has a column for the user who entered it."""
     email, practitioner = pa
@@ -194,7 +194,7 @@ def test_saving_every_group_of_fields_records_the_pa_as_who_entered_each(
             'residence': _KANSAS_RESIDENCE,
             'nccpa_certification_number': '1234567',
         },
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     stored = _fetch_practitioner(client, route_db_session, practitioner.id)
@@ -206,14 +206,14 @@ def test_saving_every_group_of_fields_records_the_pa_as_who_entered_each(
 
 
 def test_saving_only_the_nccpa_number_records_the_pa_as_who_entered_only_the_certification_group(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
     client.patch(
         _PROFILE_ENDPOINT,
         json={'nccpa_certification_number': '1234567'},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     stored = _fetch_practitioner(client, route_db_session, practitioner.id)
@@ -225,7 +225,7 @@ def test_saving_only_the_nccpa_number_records_the_pa_as_who_entered_only_the_cer
 
 
 def test_changing_an_address_a_state_verified_succeeds_and_keeps_the_verification(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     """The address stays the PA's to change after a state verifies it, because the PA reports address changes (Rule 4 §4.3(e))."""
     email, practitioner = _insert_pa(
@@ -236,7 +236,7 @@ def test_changing_an_address_a_state_verified_succeeds_and_keeps_the_verificatio
     )
 
     response = client.patch(
-        _PROFILE_ENDPOINT, json={'residence': _KANSAS_RESIDENCE}, headers=auth_header(email)
+        _PROFILE_ENDPOINT, json={'residence': _KANSAS_RESIDENCE}, headers=pa_auth_header(email)
     )
 
     assert (response.status_code, response.json()['data']['residence']) == (
@@ -247,13 +247,15 @@ def test_changing_an_address_a_state_verified_succeeds_and_keeps_the_verificatio
     assert stored.residence_verified_by_state == 'KS'
 
 
-def test_saving_a_change_emits_one_profile_changed_event(client, auth_header, route_db_session, pa):
+def test_saving_a_change_emits_one_profile_changed_event(
+    client, pa_auth_header, route_db_session, pa
+):
     email, practitioner = pa
 
     client.patch(
         _PROFILE_ENDPOINT,
         json={'residence': _KANSAS_RESIDENCE, 'other_names': [{'last_name': 'Smith'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == [
@@ -262,13 +264,13 @@ def test_saving_a_change_emits_one_profile_changed_event(client, auth_header, ro
 
 
 def test_saving_the_same_values_a_second_time_emits_no_second_event(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     body = {'residence': _KANSAS_RESIDENCE, 'other_names': [{'last_name': 'Smith'}]}
-    client.patch(_PROFILE_ENDPOINT, json=body, headers=auth_header(email))
+    client.patch(_PROFILE_ENDPOINT, json=body, headers=pa_auth_header(email))
 
-    client.patch(_PROFILE_ENDPOINT, json=body, headers=auth_header(email))
+    client.patch(_PROFILE_ENDPOINT, json=body, headers=pa_auth_header(email))
 
     # One event, from the first save.
     assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == [
@@ -276,18 +278,18 @@ def test_saving_the_same_values_a_second_time_emits_no_second_event(
     ]
 
 
-def test_saving_other_names_replaces_the_whole_list(client, auth_header, pa):
+def test_saving_other_names_replaces_the_whole_list(client, pa_auth_header, pa):
     email, _ = pa
     client.patch(
         _PROFILE_ENDPOINT,
         json={'other_names': [{'last_name': 'Smith'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     response = client.patch(
         _PROFILE_ENDPOINT,
         json={'other_names': [{'last_name': 'Jones'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert response.json()['data']['other_names'] == [
@@ -296,19 +298,19 @@ def test_saving_other_names_replaces_the_whole_list(client, auth_header, pa):
 
 
 def test_an_other_name_no_longer_listed_is_marked_removed_and_its_history_kept(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
     client.patch(
         _PROFILE_ENDPOINT,
         json={'other_names': [{'last_name': 'Smith'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     client.patch(
         _PROFILE_ENDPOINT,
         json={'other_names': [{'last_name': 'Jones'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     async def _fetch_other_names_and_their_history() -> tuple[
@@ -340,7 +342,7 @@ def test_an_other_name_no_longer_listed_is_marked_removed_and_its_history_kept(
 
 
 def test_changing_only_other_names_writes_practitioner_history_and_a_profile_changed_event(
-    client, auth_header, route_db_session, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     """Other names are rows of their own table, so a change to them must still be recorded against the practitioner."""
     email, practitioner = pa
@@ -348,7 +350,7 @@ def test_changing_only_other_names_writes_practitioner_history_and_a_profile_cha
     client.patch(
         _PROFILE_ENDPOINT,
         json={'other_names': [{'last_name': 'Smith'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     async def _fetch_practitioner_history() -> list[PractitionerHistory]:
@@ -366,12 +368,12 @@ def test_changing_only_other_names_writes_practitioner_history_and_a_profile_cha
 
 
 def test_reading_a_profile_whose_address_has_only_its_first_line_returns_the_rest_empty(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     """Staff or an import may have entered part of an address, which the route must show and not reject."""
     email, _ = _insert_pa(client, route_db_session, residence_line1='1 Main Street')
 
-    response = client.get(_PROFILE_ENDPOINT, headers=auth_header(email))
+    response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
 
     assert response.json()['data']['residence'] == {
         'line1': '1 Main Street',
@@ -385,14 +387,14 @@ def test_reading_a_profile_whose_address_has_only_its_first_line_returns_the_res
 
 @pytest.mark.parametrize('country_code', ['usa', 'CA'])
 def test_saving_a_residence_whose_country_code_is_not_us_returns_422(
-    client, auth_header, pa, country_code
+    client, pa_auth_header, pa, country_code
 ):
     email, _ = pa
 
     response = client.patch(
         _PROFILE_ENDPOINT,
         json={'residence': {**_KANSAS_RESIDENCE, 'country_code': country_code}},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -404,13 +406,13 @@ def test_saving_a_residence_whose_country_code_is_not_us_returns_422(
     )
 
 
-def test_saving_a_residence_with_a_blank_city_returns_422(client, auth_header, pa):
+def test_saving_a_residence_with_a_blank_city_returns_422(client, pa_auth_header, pa):
     email, _ = pa
 
     response = client.patch(
         _PROFILE_ENDPOINT,
         json={'residence': {**_KANSAS_RESIDENCE, 'city': '  '}},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -422,13 +424,13 @@ def test_saving_a_residence_with_a_blank_city_returns_422(client, auth_header, p
     )
 
 
-def test_saving_an_other_name_without_a_last_name_returns_422(client, auth_header, pa):
+def test_saving_an_other_name_without_a_last_name_returns_422(client, pa_auth_header, pa):
     email, _ = pa
 
     response = client.patch(
         _PROFILE_ENDPOINT,
         json={'other_names': [{'first_name': 'Jordan'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -437,12 +439,12 @@ def test_saving_an_other_name_without_a_last_name_returns_422(client, auth_heade
     )
 
 
-def test_saving_a_legal_name_returns_422(client, auth_header, pa):
+def test_saving_a_legal_name_returns_422(client, pa_auth_header, pa):
     """Legal names come from the PA's registration and cannot be changed through the profile."""
     email, _ = pa
 
     response = client.patch(
-        _PROFILE_ENDPOINT, json={'legal_last_name': 'Changed'}, headers=auth_header(email)
+        _PROFILE_ENDPOINT, json={'legal_last_name': 'Changed'}, headers=pa_auth_header(email)
     )
 
     assert (response.status_code, response.json()) == (
@@ -455,13 +457,15 @@ def test_saving_a_legal_name_returns_422(client, auth_header, pa):
 
 
 def test_reading_the_profile_without_a_practitioner_record_returns_404(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     user_without_practitioner = _run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='licensee')
     )
 
-    response = client.get(_PROFILE_ENDPOINT, headers=auth_header(user_without_practitioner.email))
+    response = client.get(
+        _PROFILE_ENDPOINT, headers=pa_auth_header(user_without_practitioner.email)
+    )
 
     assert (response.status_code, response.json()) == (
         404,
@@ -470,11 +474,11 @@ def test_reading_the_profile_without_a_practitioner_record_returns_404(
 
 
 def test_the_profile_lists_each_field_a_state_verified_with_the_state_and_time(
-    client, auth_header, verified_pa
+    client, pa_auth_header, verified_pa
 ):
     email, _ = verified_pa
 
-    response = client.get(_PROFILE_ENDPOINT, headers=auth_header(email))
+    response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
 
     verified_by_kansas = {'state_code': 'KS', 'verified_at': '2026-10-20T00:00:00Z'}
     assert response.json()['data']['verified'] == {
@@ -485,14 +489,14 @@ def test_the_profile_lists_each_field_a_state_verified_with_the_state_and_time(
 
 
 def test_changing_an_nccpa_number_a_state_verified_returns_409_and_emits_no_event(
-    client, auth_header, route_db_session, verified_pa
+    client, pa_auth_header, route_db_session, verified_pa
 ):
     email, practitioner = verified_pa
 
     response = client.patch(
         _PROFILE_ENDPOINT,
         json={'nccpa_certification_number': '7654321'},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -503,14 +507,14 @@ def test_changing_an_nccpa_number_a_state_verified_returns_409_and_emits_no_even
 
 
 def test_changing_a_date_of_birth_and_other_names_a_state_verified_returns_409_and_emits_no_event(
-    client, auth_header, route_db_session, verified_pa
+    client, pa_auth_header, route_db_session, verified_pa
 ):
     email, practitioner = verified_pa
 
     response = client.patch(
         _PROFILE_ENDPOINT,
         json={'date_of_birth': '1988-03-15', 'other_names': [{'last_name': 'Jones'}]},
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -521,7 +525,7 @@ def test_changing_a_date_of_birth_and_other_names_a_state_verified_returns_409_a
 
 
 def test_filling_in_an_empty_date_of_birth_in_an_identity_a_state_verified_succeeds(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     """A state's import can mark a PA's identity verified before it knows their date of birth, so the PA may fill it in once."""
     email, _ = _insert_pa(
@@ -533,14 +537,14 @@ def test_filling_in_an_empty_date_of_birth_in_an_identity_a_state_verified_succe
     )
 
     response = client.patch(
-        _PROFILE_ENDPOINT, json={'date_of_birth': '1988-03-14'}, headers=auth_header(email)
+        _PROFILE_ENDPOINT, json={'date_of_birth': '1988-03-14'}, headers=pa_auth_header(email)
     )
 
     assert (response.status_code, response.json()['data']['date_of_birth']) == (200, '1988-03-14')
 
 
 def test_saving_verified_fields_with_the_values_they_already_have_succeeds(
-    client, auth_header, route_db_session, verified_pa
+    client, pa_auth_header, route_db_session, verified_pa
 ):
     """The form sends every field on each save, so a verified field sent unchanged must not be refused."""
     email, practitioner = verified_pa
@@ -553,7 +557,7 @@ def test_saving_verified_fields_with_the_values_they_already_have_succeeds(
             'other_names': [{'last_name': 'Smith'}],
             'residence': _KANSAS_RESIDENCE,
         },
-        headers=auth_header(email),
+        headers=pa_auth_header(email),
     )
 
     assert response.status_code == 200

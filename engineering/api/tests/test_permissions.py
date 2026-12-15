@@ -44,7 +44,7 @@ from licensing_api.permissions import (
 )
 from licensing_api.repo.user import User
 from tests.conftest import TEST_SETTINGS
-from tests.factories import make_user
+from tests.factories import make_user, pool_for_role
 from tests.permission_matrix import PERMISSION_MATRIX, MatrixRow
 
 router = APIRouter()
@@ -215,12 +215,12 @@ def _forbidden_body(detail: str) -> dict[str, object]:
 
 
 def test_a_route_requiring_no_permission_returns_200_to_any_active_user(
-    client_and_add_user, auth_header
+    client_and_add_user, pa_auth_header
 ):
     client, add_user = client_and_add_user
     add_user('pa@example.com', role='licensee')
 
-    response = client.get('/signed-in', headers=auth_header('pa@example.com'))
+    response = client.get('/signed-in', headers=pa_auth_header('pa@example.com'))
 
     assert (response.status_code, response.json()) == (200, {'email': 'pa@example.com'})
 
@@ -418,7 +418,9 @@ def test_the_commission_ssn_route_returns_200_only_to_a_compact_admin_holding_th
     client, add_user = client_and_add_user
     add_user('commission@example.com', role=role, permissions=permissions)
 
-    response = client.get('/commission/ssn', headers=auth_header('commission@example.com'))
+    response = client.get(
+        '/commission/ssn', headers=auth_header('commission@example.com', pool_for_role(role))
+    )
 
     assert (response.status_code, response.json()) == (expected_status, expected_body)
 
@@ -498,13 +500,13 @@ def test_a_deactivated_user_gets_403_on_the_next_request(client_and_add_user, au
 
 
 def test_the_own_record_route_returns_200_to_a_licensee_and_403_to_state_staff(
-    client_and_add_user, auth_header
+    client_and_add_user, auth_header, pa_auth_header
 ):
     client, add_user = client_and_add_user
     add_user('pa@example.com', role='licensee')
     _add_ks_state_staff(add_user, 'staff@example.com', {'KS': ['write', 'admin']})
 
-    as_licensee = client.get('/me/record', headers=auth_header('pa@example.com'))
+    as_licensee = client.get('/me/record', headers=pa_auth_header('pa@example.com'))
     as_staff = client.get('/me/record', headers=auth_header('staff@example.com'))
 
     assert (as_licensee.status_code, as_licensee.json()) == (200, {'ok': 'yes'})
@@ -649,7 +651,7 @@ def test_each_role_gets_the_status_its_cell_of_the_permission_matrix_says(
     add_user(
         'caller@example.com', role=case.role, state_code=state_code, permissions=case.permissions
     )
-    headers = auth_header('caller@example.com')
+    headers = auth_header('caller@example.com', pool_for_role(case.role))
 
     assert client.get(_matrix_row_path(case.row), headers=headers).status_code == (
         case.expected_status

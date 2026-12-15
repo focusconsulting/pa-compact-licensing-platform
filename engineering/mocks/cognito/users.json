@@ -28,45 +28,59 @@
     "email": "oklahoma.staff@demo.example"
   },
   {
-    "email": "avery.active@demo.example"
+    "email": "avery.active@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "lex.license-action@demo.example"
+    "email": "lex.license-action@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "dana.draft@demo.example"
+    "email": "dana.draft@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "sam.submitted@demo.example"
+    "email": "sam.submitted@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "ira.info@demo.example"
+    "email": "ira.info@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "dee.denied@demo.example"
+    "email": "dee.denied@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "wren.withdrawn@demo.example"
+    "email": "wren.withdrawn@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "sol.superseded@demo.example"
+    "email": "sol.superseded@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "pia.expired@demo.example"
+    "email": "pia.expired@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "enzo.encumbered@demo.example"
+    "email": "enzo.encumbered@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "eli.withdrawn-eligibility@demo.example"
+    "email": "eli.withdrawn-eligibility@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "bea.barred-until@demo.example"
+    "email": "bea.barred-until@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "ned.bar-ended@demo.example"
+    "email": "ned.bar-ended@demo.example",
+    "pool": "pa"
   },
   {
-    "email": "ari.asked-again@demo.example"
+    "email": "ari.asked-again@demo.example",
+    "pool": "pa"
   }
 ]

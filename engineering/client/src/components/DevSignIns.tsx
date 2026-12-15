@@ -8,9 +8,12 @@ import {
 } from "@trussworks/react-uswds";
 import { useEffect, useState } from "react";
 
+import type { Entry } from "src/lib/auth";
 import { listMockUsers } from "src/lib/devSignIns";
 
 export interface DevSignInsProps {
+  /** Whose pool to list: the PA sign-in page lists PAs, and the staff page staff. */
+  entry: Entry;
   onPick: (email: string) => void;
 }
 
@@ -21,13 +24,13 @@ export interface DevSignInsProps {
  * text is written here, not in the translation files, so that a build for a
  * deployed environment does not contain it.
  */
-export default function DevSignIns({ onPick }: DevSignInsProps) {
+export default function DevSignIns({ entry, onPick }: DevSignInsProps) {
   const [emails, setEmails] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let isLatestRequest = true;
-    listMockUsers()
+    listMockUsers(entry)
       .then((found) => {
         if (isLatestRequest) setEmails(found);
       })
@@ -37,7 +40,7 @@ export default function DevSignIns({ onPick }: DevSignInsProps) {
     return () => {
       isLatestRequest = false;
     };
-  }, []);
+  }, [entry]);
 
   return (
     <SummaryBox className="margin-top-4">

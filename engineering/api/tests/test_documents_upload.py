@@ -71,14 +71,17 @@ def _post_file_to_storage(
 
 
 def _request_upload_as_a_pa(
-    client: TestClient, auth_header: AuthHeaderBuilder, session: AsyncSession, **overrides: object
+    client: TestClient,
+    pa_auth_header: AuthHeaderBuilder,
+    session: AsyncSession,
+    **overrides: object,
 ) -> httpx.Response:
     """POST an upload request as a new PA. The request is valid apart from ``overrides``."""
     pa = _make_pa(client, session)
     return client.post(
         _MY_DOCUMENTS_ENDPOINT,
         json=_upload_request_body(**overrides),
-        headers=auth_header(pa.email),
+        headers=pa_auth_header(pa.email),
     )
 
 
@@ -94,9 +97,9 @@ async def _fetch_document_history(
     return list((await session.scalars(statement)).all())
 
 
-def test_a_pa_uploads_20_mib_straight_to_storage_succeeds(client, auth_header, route_db_session):
+def test_a_pa_uploads_20_mib_straight_to_storage_succeeds(client, pa_auth_header, route_db_session):
     response = _request_upload_as_a_pa(
-        client, auth_header, route_db_session, size_bytes=MAX_DOCUMENT_BYTES
+        client, pa_auth_header, route_db_session, size_bytes=MAX_DOCUMENT_BYTES
     )
 
     assert response.status_code == 201
@@ -119,9 +122,9 @@ def test_a_pa_uploads_20_mib_straight_to_storage_succeeds(client, auth_header, r
 
 
 def test_an_upload_request_saves_a_pending_document_with_no_owner(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
-    response = _request_upload_as_a_pa(client, auth_header, route_db_session)
+    response = _request_upload_as_a_pa(client, pa_auth_header, route_db_session)
     document_id = response.json()['data']['document']['id']
 
     document = client.portal.call(_fetch_document, route_db_session, document_id)
@@ -134,11 +137,11 @@ def test_an_upload_request_saves_a_pending_document_with_no_owner(
 
 
 def test_an_upload_request_writes_one_history_row_by_the_uploader(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     pa = _make_pa(client, route_db_session)
     response = client.post(
-        _MY_DOCUMENTS_ENDPOINT, json=_upload_request_body(), headers=auth_header(pa.email)
+        _MY_DOCUMENTS_ENDPOINT, json=_upload_request_body(), headers=pa_auth_header(pa.email)
     )
     document = client.portal.call(
         _fetch_document, route_db_session, response.json()['data']['document']['id']
@@ -150,8 +153,10 @@ def test_an_upload_request_writes_one_history_row_by_the_uploader(
     assert [(history.changed_by, history.previous) for history in histories] == [(pa.id, None)]
 
 
-def test_an_upload_request_emits_one_document_uploaded_event(client, auth_header, route_db_session):
-    response = _request_upload_as_a_pa(client, auth_header, route_db_session)
+def test_an_upload_request_emits_one_document_uploaded_event(
+    client, pa_auth_header, route_db_session
+):
+    response = _request_upload_as_a_pa(client, pa_auth_header, route_db_session)
     document = client.portal.call(
         _fetch_document, route_db_session, response.json()['data']['document']['id']
     )
@@ -168,9 +173,11 @@ def test_an_upload_request_emits_one_document_uploaded_event(client, auth_header
     assert [event.type for event in events] == [EventType.DOCUMENT_UPLOADED]
 
 
-def test_an_upload_request_for_21_mb_returns_422(client, auth_header, route_db_session):
+def test_an_upload_request_for_21_mb_returns_422(client, pa_auth_header, route_db_session):
     # The limit is 20 MiB, which is 20,971,520 bytes.
-    response = _request_upload_as_a_pa(client, auth_header, route_db_session, size_bytes=21_000_000)
+    response = _request_upload_as_a_pa(
+        client, pa_auth_header, route_db_session, size_bytes=21_000_000
+    )
 
     assert response.status_code == 422
     assert response.json() == {
@@ -193,20 +200,20 @@ def test_an_upload_request_for_21_mb_returns_422(client, auth_header, route_db_s
     ],
 )
 def test_an_upload_request_for_each_allowed_file_type_returns_201(
-    client, auth_header, route_db_session, file_name, content_type
+    client, pa_auth_header, route_db_session, file_name, content_type
 ):
     response = _request_upload_as_a_pa(
-        client, auth_header, route_db_session, file_name=file_name, content_type=content_type
+        client, pa_auth_header, route_db_session, file_name=file_name, content_type=content_type
     )
 
     assert response.status_code == 201
 
 
 def test_an_upload_request_for_a_content_type_that_is_not_allowed_returns_422(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     response = _request_upload_as_a_pa(
-        client, auth_header, route_db_session, content_type='text/html', file_name='page.html'
+        client, pa_auth_header, route_db_session, content_type='text/html', file_name='page.html'
     )
 
     assert response.status_code == 422
@@ -220,11 +227,11 @@ def test_an_upload_request_for_a_content_type_that_is_not_allowed_returns_422(
 
 
 def test_an_upload_request_whose_file_extension_does_not_match_its_content_type_returns_422(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     response = _request_upload_as_a_pa(
         client,
-        auth_header,
+        pa_auth_header,
         route_db_session,
         file_name='certificate.exe',
         content_type='application/pdf',
@@ -238,10 +245,10 @@ def test_an_upload_request_whose_file_extension_does_not_match_its_content_type_
 
 
 def test_an_upload_request_whose_file_name_holds_a_path_returns_422(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     response = _request_upload_as_a_pa(
-        client, auth_header, route_db_session, file_name='../certificate.pdf'
+        client, pa_auth_header, route_db_session, file_name='../certificate.pdf'
     )
 
     assert response.status_code == 422
@@ -251,8 +258,8 @@ def test_an_upload_request_whose_file_name_holds_a_path_returns_422(
     }
 
 
-def test_an_upload_request_for_an_empty_file_returns_422(client, auth_header, route_db_session):
-    response = _request_upload_as_a_pa(client, auth_header, route_db_session, size_bytes=0)
+def test_an_upload_request_for_an_empty_file_returns_422(client, pa_auth_header, route_db_session):
+    response = _request_upload_as_a_pa(client, pa_auth_header, route_db_session, size_bytes=0)
 
     assert response.status_code == 422
     assert response.json() == {
@@ -262,9 +269,9 @@ def test_an_upload_request_for_an_empty_file_returns_422(client, auth_header, ro
 
 
 def test_an_upload_request_whose_kind_is_not_lowercase_letters_digits_and_underscores_returns_422(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
-    response = _request_upload_as_a_pa(client, auth_header, route_db_session, kind='Not A Slug')
+    response = _request_upload_as_a_pa(client, pa_auth_header, route_db_session, kind='Not A Slug')
 
     assert response.status_code == 422
     assert response.json() == {
@@ -273,8 +280,10 @@ def test_an_upload_request_whose_kind_is_not_lowercase_letters_digits_and_unders
     }
 
 
-def test_an_upload_request_with_an_unknown_field_returns_422(client, auth_header, route_db_session):
-    response = _request_upload_as_a_pa(client, auth_header, route_db_session, owner_id=1)
+def test_an_upload_request_with_an_unknown_field_returns_422(
+    client, pa_auth_header, route_db_session
+):
+    response = _request_upload_as_a_pa(client, pa_auth_header, route_db_session, owner_id=1)
 
     assert response.status_code == 422
     assert response.json() == {
@@ -319,17 +328,17 @@ def test_state_staff_uploading_for_a_state_they_do_not_work_in_returns_403(
 
 
 def test_a_document_not_yet_attached_to_a_record_returns_404_to_a_pa_who_did_not_upload_it(
-    client, auth_header, route_db_session
+    client, pa_auth_header, route_db_session
 ):
     uploader = _make_pa(client, route_db_session)
     another_pa = _make_pa(client, route_db_session)
     uploaded_document = client.post(
-        _MY_DOCUMENTS_ENDPOINT, json=_upload_request_body(), headers=auth_header(uploader.email)
+        _MY_DOCUMENTS_ENDPOINT, json=_upload_request_body(), headers=pa_auth_header(uploader.email)
     ).json()['data']['document']
     document_url = f'{_MY_DOCUMENTS_ENDPOINT}/{uploaded_document["id"]}'
 
-    seen_by_uploader = client.get(document_url, headers=auth_header(uploader.email))
-    seen_by_another_pa = client.get(document_url, headers=auth_header(another_pa.email))
+    seen_by_uploader = client.get(document_url, headers=pa_auth_header(uploader.email))
+    seen_by_another_pa = client.get(document_url, headers=pa_auth_header(another_pa.email))
 
     assert seen_by_uploader.status_code == 200
     assert seen_by_uploader.json() == {'data': uploaded_document}
@@ -337,10 +346,12 @@ def test_a_document_not_yet_attached_to_a_record_returns_404_to_a_pa_who_did_not
     assert seen_by_another_pa.json() == {'code': 'NOT_FOUND', 'details': ['No such document']}
 
 
-def test_an_unknown_document_id_returns_404(client, auth_header, route_db_session):
+def test_an_unknown_document_id_returns_404(client, pa_auth_header, route_db_session):
     pa = _make_pa(client, route_db_session)
 
-    response = client.get(f'{_MY_DOCUMENTS_ENDPOINT}/{uuid.uuid4()}', headers=auth_header(pa.email))
+    response = client.get(
+        f'{_MY_DOCUMENTS_ENDPOINT}/{uuid.uuid4()}', headers=pa_auth_header(pa.email)
+    )
 
     assert response.status_code == 404
     assert response.json() == {'code': 'NOT_FOUND', 'details': ['No such document']}

@@ -232,6 +232,46 @@ def test_the_commission_resets_any_staff_members_authenticator(
     assert recorded(state_staff).events == ['user.mfa_reset']
 
 
+def test_the_commission_resets_a_pas_authenticator(client, auth_header, add_user, recorded):
+    headers = auth_header(add_user('compact_admin'))
+    pa = add_user('licensee', given_name=None, family_name=None)
+
+    response = client.post('/api/commission/users/reset-mfa', headers=headers, json={'email': pa})
+
+    assert (response.status_code, response.json()) == (
+        200,
+        {
+            'data': {
+                'email': pa,
+                'given_name': None,
+                'family_name': None,
+                'role': 'licensee',
+                'state_code': None,
+                'is_active': True,
+                'grants': [],
+            }
+        },
+    )
+    pa_record = recorded(pa)
+    assert [entry.action for entry in pa_record.audit] == ['user.mfa_reset']
+    assert pa_record.events == ['user.mfa_reset']
+
+
+def test_a_states_admin_cannot_reset_a_pas_authenticator(
+    client, auth_header, add_user, kansas_admin, recorded
+):
+    pa = add_user('licensee')
+
+    response = client.post(
+        '/api/commission/users/reset-mfa',
+        headers=auth_header(kansas_admin[0]),
+        json={'email': pa},
+    )
+
+    assert response.status_code == 403
+    assert (recorded(pa).audit, recorded(pa).events) == ([], [])
+
+
 def test_only_the_system_operator_manages_commission_accounts(
     client, auth_header, add_user, recorded
 ):

@@ -102,7 +102,7 @@ minutes, and the token that renews them lasts 12 hours and is revoked at sign-ou
 
 The API refuses a token with `401 MFA_REQUIRED` unless Cognito says the user
 gave a code (`amr` includes `mfa`), and with `401 INVALID_TOKEN` unless the
-token was issued by the environment's own pool
+token was issued by one of the environment's two pools
 ([`auth.py`](../../api/licensing_api/auth.py)).
 
 Locally, the Cognito stand-in asks for a code but does not set `amr`, so

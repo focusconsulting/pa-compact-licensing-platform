@@ -1,0 +1,22 @@
+"use client";
+
+import { Suspense } from "react";
+import Link from "next/link";
+import { useTranslation } from "react-i18next";
+
+import SignInForm from "src/components/SignInForm";
+
+/** The PA sign-in page. Staff sign in at `/login`, on their own user pool. */
+export default function PaLoginPage() {
+  const { t } = useTranslation("login");
+  return (
+    // SignInForm reads the query string, so a statically built page must wrap it in <Suspense>.
+    <Suspense>
+      <SignInForm entry="pa" eyebrow={t("signIn.paEyebrow")}>
+        <p className="margin-top-3">
+          <Link href="/forgot-password?entry=pa">{t("forgotPassword")}</Link>
+        </p>
+      </SignInForm>
+    </Suspense>
+  );
+}

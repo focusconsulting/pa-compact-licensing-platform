@@ -11,6 +11,10 @@ import {
   isSessionExpired,
   signOut,
   getCurrentSession,
+  startPasswordReset,
+  confirmPasswordReset,
+  lastSignInEntry,
+  cognitoErrorCode,
 } from "./auth";
 
 const mockGetCurrentUser = vi.hoisted(() => vi.fn());
@@ -18,6 +22,8 @@ const mockAuthenticateUser = vi.hoisted(() => vi.fn());
 const mockCompleteNewPasswordChallenge = vi.hoisted(() => vi.fn());
 const mockSetAuthenticationFlowType = vi.hoisted(() => vi.fn());
 const mockAssociateSoftwareToken = vi.hoisted(() => vi.fn());
+const mockForgotPassword = vi.hoisted(() => vi.fn());
+const mockConfirmPassword = vi.hoisted(() => vi.fn());
 
 vi.mock("amazon-cognito-identity-js", () => ({
   CognitoUserPool: vi.fn(
@@ -27,6 +33,16 @@ vi.mock("amazon-cognito-identity-js", () => ({
   ),
   CognitoUser: vi.fn(
     class {
+      private readonly username: string;
+
+      constructor({ Username }: { Username: string }) {
+        this.username = Username;
+      }
+
+      getUsername() {
+        return this.username;
+      }
+
       authenticateUser = mockAuthenticateUser;
 
       setAuthenticationFlowType = mockSetAuthenticationFlowType;
@@ -34,6 +50,10 @@ vi.mock("amazon-cognito-identity-js", () => ({
       completeNewPasswordChallenge = mockCompleteNewPasswordChallenge;
 
       associateSoftwareToken = mockAssociateSoftwareToken;
+
+      forgotPassword = mockForgotPassword;
+
+      confirmPassword = mockConfirmPassword;
 
       signOut = vi.fn();
     },
@@ -43,32 +63,56 @@ vi.mock("amazon-cognito-identity-js", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  localStorage.clear();
 });
 
-describe("user pool", () => {
-  // The pool is created once per module, so each case loads a fresh copy.
-  async function userPoolConfigFromFreshModule() {
+function cognitoError(code: string): Error {
+  return Object.assign(new Error(code), { code });
+}
+
+describe("user pools", () => {
+  // The pools are created once per module, so each case loads a fresh copy.
+  async function userPoolConfigsFromFreshModule() {
+    vi.stubEnv("NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID", "local_pa");
+    vi.stubEnv("NEXT_PUBLIC_COGNITO_PA_CLIENT_ID", "licensing-local-pa-client");
+    vi.stubEnv("NEXT_PUBLIC_COGNITO_USER_POOL_ID", "local_licensing");
+    vi.stubEnv("NEXT_PUBLIC_COGNITO_CLIENT_ID", "licensing-local-client");
     vi.resetModules();
     const { CognitoUserPool } = await import("amazon-cognito-identity-js");
     const auth = await import("./auth");
-    auth.signOut();
-    return vi.mocked(CognitoUserPool).mock.calls[0][0];
+    mockGetCurrentUser.mockReturnValue(null);
+    await auth.getCurrentSession();
+    vi.unstubAllEnvs();
+    return vi.mocked(CognitoUserPool).mock.calls.map(([config]) => config);
   }
 
-  it("is created with NEXT_PUBLIC_COGNITO_ENDPOINT_URL when it is set", async () => {
+  it("gives PAs and staff each their own pool, under NEXT_PUBLIC_COGNITO_ENDPOINT_URL when it is set", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "http://localhost:9229");
 
-    expect((await userPoolConfigFromFreshModule()).endpoint).toBe(
-      "http://localhost:9229",
-    );
-    vi.unstubAllEnvs();
+    expect(await userPoolConfigsFromFreshModule()).toEqual([
+      {
+        UserPoolId: "local_pa",
+        ClientId: "licensing-local-pa-client",
+        endpoint: "http://localhost:9229",
+      },
+      {
+        UserPoolId: "local_licensing",
+        ClientId: "licensing-local-client",
+        endpoint: "http://localhost:9229",
+      },
+    ]);
   });
 
-  it("is created with no endpoint when the variable is empty", async () => {
+  it("creates the pools with no endpoint, so the SDK calls Cognito itself, when the variable is empty", async () => {
     vi.stubEnv("NEXT_PUBLIC_COGNITO_ENDPOINT_URL", "");
 
-    expect((await userPoolConfigFromFreshModule()).endpoint).toBeUndefined();
-    vi.unstubAllEnvs();
+    const configs = await userPoolConfigsFromFreshModule();
+
+    expect(configs.map((config) => config.endpoint)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 });
 
@@ -80,9 +124,29 @@ describe("signIn", () => {
       },
     );
 
-    await signIn("test@example.com", "password");
+    await signIn("staff", "test@example.com", "password");
 
     expect(mockSetAuthenticationFlowType).toHaveBeenCalledWith("USER_SRP_AUTH");
+  });
+
+  it("signs in with the email in lowercase when it is typed with capitals", async () => {
+    const { CognitoUser, AuthenticationDetails } =
+      await import("amazon-cognito-identity-js");
+    mockAuthenticateUser.mockImplementation(
+      (_: unknown, callbacks: Record<string, Function>) => {
+        callbacks.onSuccess({});
+      },
+    );
+
+    await signIn("staff", "Jo.Smith@KS.gov", "password");
+
+    expect(vi.mocked(CognitoUser).mock.calls[0][0].Username).toBe(
+      "jo.smith@ks.gov",
+    );
+    expect(vi.mocked(AuthenticationDetails).mock.calls[0][0]).toEqual({
+      Username: "jo.smith@ks.gov",
+      Password: "password",
+    });
   });
 
   it("resolves with success on successful authentication", async () => {
@@ -93,7 +157,7 @@ describe("signIn", () => {
       },
     );
 
-    const result = await signIn("test@example.com", "password");
+    const result = await signIn("staff", "test@example.com", "password");
 
     expect(result).toEqual({ type: "success", session: mockSession });
   });
@@ -110,7 +174,7 @@ describe("signIn", () => {
       },
     );
 
-    const result = await signIn("test@example.com", "password");
+    const result = await signIn("staff", "test@example.com", "password");
 
     // Cognito refuses a new password sent with `email` or `email_verified`, which the user cannot change.
     expect(result).toEqual({
@@ -127,7 +191,7 @@ describe("signIn", () => {
       },
     );
 
-    const result = await signIn("test@example.com", "password");
+    const result = await signIn("staff", "test@example.com", "password");
 
     expect(result).toEqual({ type: "totpRequired", user: expect.anything() });
   });
@@ -144,7 +208,7 @@ describe("signIn", () => {
       },
     );
 
-    const result = await signIn("test@example.com", "password");
+    const result = await signIn("staff", "test@example.com", "password");
 
     expect(result).toEqual({
       type: "totpSetupRequired",
@@ -165,9 +229,9 @@ describe("signIn", () => {
       },
     );
 
-    await expect(signIn("test@example.com", "password")).rejects.toThrow(
-      "Invalid session",
-    );
+    await expect(
+      signIn("staff", "test@example.com", "password"),
+    ).rejects.toThrow("Invalid session");
   });
 
   it("rejects when authentication fails", async () => {
@@ -178,9 +242,180 @@ describe("signIn", () => {
       },
     );
 
-    await expect(signIn("test@example.com", "wrong")).rejects.toThrow(
+    await expect(signIn("staff", "test@example.com", "wrong")).rejects.toThrow(
       "Incorrect username or password",
     );
+  });
+});
+
+describe("signIn, and the entry it remembers", () => {
+  it("signs the other entry's stored session out first, and remembers the entry for the next visit", async () => {
+    const otherSessionSignOut = vi.fn();
+    mockGetCurrentUser.mockReturnValue({ signOut: otherSessionSignOut });
+    mockAuthenticateUser.mockImplementation(
+      (_: unknown, callbacks: Record<string, Function>) => {
+        callbacks.onSuccess({});
+      },
+    );
+
+    await signIn("pa", "pat@example.com", "password");
+
+    expect(otherSessionSignOut).toHaveBeenCalledWith();
+    expect(lastSignInEntry()).toBe("pa");
+  });
+
+  it("is staff for a browser that has never signed in", () => {
+    expect(lastSignInEntry()).toBe("staff");
+  });
+
+  it("is staff, and signing in still works, when the browser blocks storage", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    mockGetCurrentUser.mockReturnValue(null);
+    mockAuthenticateUser.mockImplementation(
+      (_: unknown, callbacks: Record<string, Function>) => {
+        callbacks.onSuccess({});
+      },
+    );
+
+    await expect(signIn("pa", "pat@example.com", "password")).resolves.toEqual({
+      type: "success",
+      session: {},
+    });
+    expect(lastSignInEntry()).toBe("staff");
+  });
+});
+
+describe("startPasswordReset", () => {
+  it("resolves once Cognito has sent the code", async () => {
+    mockForgotPassword.mockImplementation(
+      (callbacks: Record<string, Function>) => callbacks.onSuccess({}),
+    );
+
+    await expect(startPasswordReset("pa", "pat@example.com")).resolves.toBe(
+      undefined,
+    );
+  });
+
+  it("resolves the same way for an email with no account", async () => {
+    mockForgotPassword.mockImplementation(
+      (callbacks: Record<string, Function>) =>
+        callbacks.onFailure(cognitoError("UserNotFoundException")),
+    );
+
+    await expect(startPasswordReset("pa", "nobody@example.com")).resolves.toBe(
+      undefined,
+    );
+  });
+
+  it("asks for the code for the email in lowercase when it is typed with capitals", async () => {
+    const { CognitoUser } = await import("amazon-cognito-identity-js");
+    mockForgotPassword.mockImplementation(
+      (callbacks: Record<string, Function>) => callbacks.onSuccess({}),
+    );
+
+    await startPasswordReset("staff", "Jo.Smith@KS.gov");
+
+    expect(vi.mocked(CognitoUser).mock.calls[0][0].Username).toBe(
+      "jo.smith@ks.gov",
+    );
+  });
+
+  it("rejects when Cognito refuses for any other reason", async () => {
+    mockForgotPassword.mockImplementation(
+      (callbacks: Record<string, Function>) =>
+        callbacks.onFailure(cognitoError("LimitExceededException")),
+    );
+
+    await expect(startPasswordReset("staff", "jo@example.com")).rejects.toThrow(
+      "LimitExceededException",
+    );
+  });
+});
+
+describe("confirmPasswordReset", () => {
+  it("sends the code and the new password, and resolves once Cognito accepts them", async () => {
+    mockConfirmPassword.mockImplementation(
+      (_: string, __: string, callbacks: Record<string, Function>) =>
+        callbacks.onSuccess("SUCCESS"),
+    );
+
+    await confirmPasswordReset(
+      "pa",
+      "pat@example.com",
+      "123456",
+      "NewPass123!",
+    );
+
+    expect(mockConfirmPassword).toHaveBeenCalledWith(
+      "123456",
+      "NewPass123!",
+      expect.anything(),
+    );
+  });
+
+  it("sets the new password for the email in lowercase when it is typed with capitals", async () => {
+    const { CognitoUser } = await import("amazon-cognito-identity-js");
+    mockConfirmPassword.mockImplementation(
+      (_: string, __: string, callbacks: Record<string, Function>) =>
+        callbacks.onSuccess("SUCCESS"),
+    );
+
+    await confirmPasswordReset(
+      "staff",
+      "Jo.Smith@KS.gov",
+      "123456",
+      "NewPass123!",
+    );
+
+    expect(vi.mocked(CognitoUser).mock.calls[0][0].Username).toBe(
+      "jo.smith@ks.gov",
+    );
+  });
+
+  it("refuses an email with no account as it refuses a wrong code", async () => {
+    mockConfirmPassword.mockImplementation(
+      (_: string, __: string, callbacks: Record<string, Function>) =>
+        callbacks.onFailure(cognitoError("UserNotFoundException")),
+    );
+
+    const refusal = await confirmPasswordReset(
+      "pa",
+      "nobody@example.com",
+      "123456",
+      "NewPass123!",
+    ).catch((error: unknown) => error);
+
+    expect(cognitoErrorCode(refusal)).toBe("CodeMismatchException");
+  });
+
+  it("passes on any other refusal", async () => {
+    mockConfirmPassword.mockImplementation(
+      (_: string, __: string, callbacks: Record<string, Function>) =>
+        callbacks.onFailure(cognitoError("ExpiredCodeException")),
+    );
+
+    const refusal = await confirmPasswordReset(
+      "staff",
+      "jo@example.com",
+      "123456",
+      "NewPass123!",
+    ).catch((error: unknown) => error);
+
+    expect(cognitoErrorCode(refusal)).toBe("ExpiredCodeException");
+  });
+});
+
+describe("cognitoErrorCode", () => {
+  it("is the code of a Cognito error, and undefined for a value that is not an Error", () => {
+    expect(cognitoErrorCode(cognitoError("CodeMismatchException"))).toBe(
+      "CodeMismatchException",
+    );
+    expect(cognitoErrorCode("network down")).toBeUndefined();
   });
 });
 
@@ -342,19 +577,33 @@ describe("isSessionExpired", () => {
 });
 
 describe("signOut", () => {
-  it("calls signOut on the current user", () => {
-    const mockUserSignOut = vi.fn();
-    mockGetCurrentUser.mockReturnValue({ signOut: mockUserSignOut });
+  it("asks Cognito to revoke the session, and resolves once it has", async () => {
+    const userSignOut = vi.fn((callback: (error?: unknown) => void) =>
+      callback(),
+    );
+    mockGetCurrentUser.mockReturnValue({ signOut: userSignOut });
 
-    signOut();
+    await signOut();
 
-    expect(mockUserSignOut).toHaveBeenCalled();
+    expect(userSignOut).toHaveBeenCalledTimes(1);
+    expect(userSignOut).toHaveBeenCalledWith(expect.any(Function));
   });
 
-  it("does not throw when there is no current user", () => {
+  it("clears the stored session anyway when revoking it fails", async () => {
+    const userSignOut = vi.fn((callback?: (error?: unknown) => void) =>
+      callback?.(new Error("Network error")),
+    );
+    mockGetCurrentUser.mockReturnValue({ signOut: userSignOut });
+
+    await signOut();
+
+    expect(userSignOut.mock.calls).toEqual([[expect.any(Function)], []]);
+  });
+
+  it("resolves when there is no current user", async () => {
     mockGetCurrentUser.mockReturnValue(null);
 
-    expect(() => signOut()).not.toThrow();
+    await expect(signOut()).resolves.toBe(undefined);
   });
 });
 

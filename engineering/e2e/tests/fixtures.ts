@@ -57,24 +57,43 @@ export { expect };
 /** The password every user in the local Cognito shares (engineering/mocks/cognito/README.md). */
 const LOCAL_PASSWORD = "Local-Passw0rd!";
 
+/**
+ * A local user, and where they sign in: PAs at `/pa/login` on the PA user pool, staff at
+ * `/login` on the staff pool.
+ */
+export interface LocalUser {
+  email: string;
+  password: string;
+  entry: "pa" | "staff";
+}
+
+export const SIGN_IN_PATHS = { pa: "/pa/login", staff: "/login" } as const;
+
 /** A user with the admin role, from engineering/mocks/cognito/users.json and engineering/api/seed/users.sql. */
-export const ADMIN_USER = {
+export const ADMIN_USER: LocalUser = {
   email: "alex.admin@example.org",
   password: LOCAL_PASSWORD,
+  entry: "staff",
 };
 
 /**
  * A second admin, for a test that runs alongside one signing in as ADMIN_USER
  * and types the code itself: Cognito accepts each code only once.
  */
-export const SECOND_ADMIN_USER = {
+export const SECOND_ADMIN_USER: LocalUser = {
   email: "blair.admin@example.org",
   password: LOCAL_PASSWORD,
+  entry: "staff",
 };
 
 /** A practitioner from `just seed demo`, signed in as `<first name>.<surname>@demo.example`. */
-export function demoPa(name: string) {
-  return { email: `${name}@demo.example`, password: LOCAL_PASSWORD };
+export function demoPa(name: string): LocalUser {
+  return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "pa" };
+}
+
+/** A state staff member from `just seed demo`, signed in as `<state>.<role>@demo.example`. */
+export function demoStaff(name: string): LocalUser {
+  return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "staff" };
 }
 
 /**
@@ -107,21 +126,23 @@ const NEXT_WINDOW_MARGIN_MS = 1_000;
 /** Extra time a test is given to sign in again: the wait for the next window, and the sign-in itself. */
 const SIGN_IN_AGAIN_ALLOWANCE_MS = CODE_WINDOW_MS + 5_000;
 
-/** Enters the email, password, and current code, and waits to leave the sign-in page or see an error. */
-async function attemptSignIn(page: Page, user: { email: string; password: string }) {
-  await page.goto("/login");
+/** Enters the email, password, and current code on the user's sign-in page, and waits to leave it or see an error. */
+async function attemptSignIn(page: Page, user: LocalUser) {
+  const signInPath = SIGN_IN_PATHS[user.entry];
+  await page.goto(signInPath);
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByLabel("Authentication code").fill(authenticatorCode(user.email));
+  await page.getByLabel("6-digit code").fill(authenticatorCode(user.email));
   await page.getByRole("button", { name: "Continue" }).click();
   // Whichever comes first; the other wait is abandoned, and its timeout is not an error.
   const signedIn = page
-    .waitForURL((url) => url.pathname !== "/login")
+    .waitForURL((url) => url.pathname !== signInPath)
     .then(() => true)
     .catch(() => false);
   const refused = page
-    .getByRole("heading", { name: "Error" })
+    // A code is refused as incorrect, or as expired when another test has just used it.
+    .locator("#totp-code-error")
     .waitFor()
     .then(() => false)
     .catch(() => false);
@@ -129,13 +150,13 @@ async function attemptSignIn(page: Page, user: { email: string; password: string
 }
 
 /**
- * Signs in through the sign-in page, answering the code it asks for, and waits
- * to leave it. Cognito accepts each code only once, so when another test has
+ * Signs in through the user's sign-in page, answering the code it asks for, and
+ * waits to leave it. Cognito accepts each code only once, so when another test has
  * just signed in as the same user in the same 30-second window, the code is
  * refused: the test is given longer, waits for the next window, and signs in
  * again.
  */
-export async function signIn(page: Page, user: { email: string; password: string }) {
+export async function signIn(page: Page, user: LocalUser) {
   if (await attemptSignIn(page, user)) return;
   test.info().setTimeout(test.info().timeout + SIGN_IN_AGAIN_ALLOWANCE_MS);
   await page.waitForTimeout(CODE_WINDOW_MS - (Date.now() % CODE_WINDOW_MS) + NEXT_WINDOW_MARGIN_MS);

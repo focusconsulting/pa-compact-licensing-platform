@@ -1,8 +1,33 @@
 import ssl
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Literal
 from urllib.parse import quote, urlencode
 
 from pydantic_settings import BaseSettings
+
+
+class UserPool(StrEnum):
+    """The Cognito user pool an account is in. Staff accounts are created by an administrator; PAs create their own."""
+
+    STAFF = 'staff'
+    PA = 'pa'
+
+
+@dataclass(frozen=True)
+class CognitoPool:
+    """A Cognito user pool the API accepts tokens from, and the web client people sign in to it with."""
+
+    kind: UserPool
+    pool_id: str
+    client_id: str
+    # The ``iss`` claim of the pool's tokens.
+    issuer: str
+
+    @property
+    def jwks_url(self) -> str:
+        """The URL of the pool's public signing keys, which Cognito serves under the pool's issuer."""
+        return f'{self.issuer}/.well-known/jwks.json'
 
 
 class Settings(BaseSettings):
@@ -28,6 +53,8 @@ class Settings(BaseSettings):
     cognito_user_pool_id: str = 'invalid'
     cognito_region: str = 'us-east-1'
     cognito_client_id: str = 'invalid'
+    cognito_pa_user_pool_id: str = 'invalid'
+    cognito_pa_client_id: str = 'invalid'
     # The Cognito API base URL. Unset in AWS; the local stack points it at the local Cognito.
     cognito_endpoint_url: str | None = None
     # Whether an ID token must show a second factor (TOTP) in its `amr` claim. Turned off only by
@@ -93,17 +120,29 @@ class Settings(BaseSettings):
         return f'{quote(self.db_user, safe="")}:{quote(self.db_password, safe="")}'
 
     @property
-    def cognito_issuer(self) -> str:
-        """The ``iss`` claim of the user pool's tokens, under ``cognito_endpoint_url`` when it is set (the local Cognito mock)."""
+    def cognito_pools(self) -> tuple[CognitoPool, ...]:
+        """The staff pool and the PA pool, each with its issuer under ``cognito_endpoint_url`` when it is set (the local Cognito)."""
         endpoint = (
             self.cognito_endpoint_url or f'https://cognito-idp.{self.cognito_region}.amazonaws.com'
+        ).rstrip('/')
+        return (
+            CognitoPool(
+                UserPool.STAFF,
+                self.cognito_user_pool_id,
+                self.cognito_client_id,
+                f'{endpoint}/{self.cognito_user_pool_id}',
+            ),
+            CognitoPool(
+                UserPool.PA,
+                self.cognito_pa_user_pool_id,
+                self.cognito_pa_client_id,
+                f'{endpoint}/{self.cognito_pa_user_pool_id}',
+            ),
         )
-        return f'{endpoint.rstrip("/")}/{self.cognito_user_pool_id}'
 
-    @property
-    def cognito_jwks_url(self) -> str:
-        """The user pool's JWKS URL, which Cognito serves under the pool's issuer."""
-        return f'{self.cognito_issuer}/.well-known/jwks.json'
+    def cognito_pool(self, kind: UserPool) -> CognitoPool:
+        """The pool of this kind."""
+        return next(pool for pool in self.cognito_pools if pool.kind is kind)
 
 
 settings = Settings()

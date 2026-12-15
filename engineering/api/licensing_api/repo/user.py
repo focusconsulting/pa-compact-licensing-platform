@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -17,6 +18,22 @@ if TYPE_CHECKING:
     from licensing_api.context import ChangeContext
 
 SYSTEM_USER_EMAIL = 'system@pa-compact.invalid'
+
+
+class Role(StrEnum):
+    """A user's role, stored in ``users.role``. Routes check the permissions a role grants, not the role itself."""
+
+    # A PA. Manages their own profile, applications, payments, and privileges.
+    LICENSEE = 'licensee'
+    # A state licensing board employee, tied to one state. What they may do there comes from
+    # their per-state grants.
+    STATE_STAFF = 'state_staff'
+    # State staff who also manage their own state's users and settings (fees, proofs, contacts).
+    STATE_ADMIN = 'state_admin'
+    # Commission staff. Read every state, configure the compact, and override a privilege.
+    COMPACT_ADMIN = 'compact_admin'
+    # System operator: whoever runs the system for the Commission.
+    ADMIN = 'admin'
 
 
 class User(SQLModel, table=True):
@@ -103,17 +120,22 @@ async def create_user(
     ctx: ChangeContext,
     *,
     email: str,
-    given_name: str,
-    family_name: str,
+    given_name: str | None,
+    family_name: str | None,
     role: str,
     state_code: str | None,
     permissions: dict[str, list[str]],
+    public_id: UUID | None = None,
 ) -> User:
-    """A new active user, linked to their Cognito account when they first sign in."""
+    """A new active user.
+
+    ``public_id`` is the ID of their Cognito account. Without it, the user is linked to their
+    account when they first sign in.
+    """
     # users.id comes from the database on flush.
     user = User(  # type: ignore[call-arg]
         email=email,
-        public_id=None,
+        public_id=public_id,
         given_name=given_name,
         family_name=family_name,
         role=role,
