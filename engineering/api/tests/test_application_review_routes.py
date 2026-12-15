@@ -18,7 +18,7 @@ from licensing_api.repo.attestation import (
 )
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.document import Document, DocumentOwnerType, build_storage_key
-from licensing_api.repo.domain_event import EventType
+from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.history import ParticipationApplicationHistory
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -889,3 +889,280 @@ def test_a_pa_applying_again_after_being_found_not_eligible_shows_the_earlier_de
         'opened_at': '2026-01-05T00:00:00Z',
         'decided_at': '2026-01-09T00:00:00Z',
     }
+
+
+_ALREADY_WAITING_ON_THE_PA_REFUSAL = {
+    'code': 'INVALID_TRANSITION',
+    'details': ['An application that is info_requested cannot become info_requested'],
+}
+
+
+def _post_information_request(
+    client, auth_header, email: str, application: ParticipationApplication, body: dict[str, Any]
+):
+    return client.post(
+        f'{_KANSAS_APPLICATIONS_ENDPOINT}/{application.public_id}/information-requests',
+        json=body,
+        headers=auth_header(email),
+    )
+
+
+def _fetch_latest_history_row(
+    client, session, application: ParticipationApplication
+) -> ParticipationApplicationHistory:
+    async def _fetch() -> ParticipationApplicationHistory:
+        statement = (
+            select(ParticipationApplicationHistory)
+            .where(col(ParticipationApplicationHistory.entity_id) == application.id)
+            .order_by(col(ParticipationApplicationHistory.id).desc())
+            .limit(1)
+        )
+        return (await session.scalars(statement)).one()
+
+    return _run_on_app_event_loop(client, _fetch)
+
+
+def _fetch_application_event_types(
+    client, session, application: ParticipationApplication
+) -> list[str]:
+    async def _fetch() -> list[str]:
+        statement = select(DomainEvent.type).where(
+            col(DomainEvent.aggregate_type) == 'participation_applications',
+            col(DomainEvent.aggregate_id) == application.id,
+        )
+        return list((await session.scalars(statement)).all())
+
+    return _run_on_app_event_loop(client, _fetch)
+
+
+def test_asking_for_information_returns_201_and_the_application_waiting_on_the_pa(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_submitted_application(client, route_db_session, days_ago=6)
+    received_on = application.opened_at.date()
+
+    response = _post_information_request(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        {'note': 'Please send your transcript.'},
+    )
+
+    assert response.status_code == 201, response.text
+    request_row = _fetch_latest_history_row(client, route_db_session, application)
+    assert response.json() == {
+        'data': _build_expected_row(
+            practitioner,
+            application,
+            status='info_requested',
+            age_days=6,
+            requested_at=_to_json_time(request_row.took_effect_at),
+            resubmit_by=(received_on + timedelta(days=_RESUBMIT_WITHIN_DAYS)).isoformat(),
+            days_left=_RESUBMIT_WITHIN_DAYS - 6,
+        )
+    }
+
+
+def test_asking_for_information_stores_the_note_without_the_spaces_around_it(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=6)
+
+    response = _post_information_request(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        {'note': '  Please send your transcript. '},
+    )
+
+    assert response.status_code == 201, response.text
+    request_row = _fetch_latest_history_row(client, route_db_session, application)
+    assert request_row.updated == {
+        'status': 'info_requested',
+        'request_note': 'Please send your transcript.',
+    }
+
+
+def test_asking_for_information_emits_the_event_that_emails_the_pa(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=6)
+
+    response = _post_information_request(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        {'note': 'Please send your transcript.'},
+    )
+
+    assert response.status_code == 201, response.text
+    assert _fetch_application_event_types(client, route_db_session, application) == [
+        EventType.APPLICATION_INFO_REQUESTED
+    ]
+
+
+def test_a_pa_reads_the_state_s_note_and_the_day_to_answer_by_on_their_application(
+    client, auth_header, pa_auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_submitted_application(client, route_db_session, days_ago=6)
+    received_on = application.opened_at.date()
+    pa = _run_on_app_event_loop(
+        client, lambda: route_db_session.get_one(User, practitioner.user_id)
+    )
+    _post_information_request(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        {'note': 'Please send your transcript.'},
+    )
+
+    response = client.get(
+        f'/api/me/applications/{application.public_id}', headers=pa_auth_header(pa.email)
+    )
+
+    assert response.status_code == 200, response.text
+    shown = response.json()['data']
+    assert (shown['status'], shown['request_note'], shown['resubmit_by']) == (
+        'info_requested',
+        'Please send your transcript.',
+        (received_on + timedelta(days=_RESUBMIT_WITHIN_DAYS)).isoformat(),
+    )
+
+
+def test_asking_for_information_while_the_application_waits_on_the_pa_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=6)
+    _ask_for_information(client, route_db_session, application)
+
+    response = _post_information_request(
+        client, auth_header, ks_staff_who_may_review, application, {'note': 'One more thing.'}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == _ALREADY_WAITING_ON_THE_PA_REFUSAL
+    request_row = _fetch_latest_history_row(client, route_db_session, application)
+    assert request_row.updated['request_note'] == 'Please send your transcript.'
+
+
+def test_staff_without_the_write_permission_asking_for_information_returns_403(
+    client, auth_header, route_db_session
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=6)
+    ks_staff_with_read_private_only = _make_state_staff_with_grants(
+        client, route_db_session, 'KS', ['read_private']
+    )
+
+    response = _post_information_request(
+        client,
+        auth_header,
+        ks_staff_with_read_private_only,
+        application,
+        {'note': 'Please send your transcript.'},
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {'code': 'FORBIDDEN', 'details': ['You need the write permission']}
+    assert _fetch_application_event_types(client, route_db_session, application) == []
+
+
+def test_asking_for_information_on_another_state_s_application_returns_404(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, oklahoma_application = _make_submitted_application(
+        client, route_db_session, days_ago=6, sql_state_code='OK'
+    )
+
+    response = _post_information_request(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        oklahoma_application,
+        {'note': 'Please send your transcript.'},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == _NO_SUCH_APPLICATION
+    assert _fetch_application_event_types(client, route_db_session, oklahoma_application) == []
+
+
+@pytest.mark.parametrize(
+    ('body', 'problem'),
+    [
+        pytest.param({}, 'body.note: Field required', id='note_left_out'),
+        pytest.param(
+            {'note': '   '}, 'body.note: String should have at least 1 character', id='blank_note'
+        ),
+        pytest.param(
+            {'note': 'x' * 4001},
+            'body.note: String should have at most 4000 characters',
+            id='note_of_4001_characters',
+        ),
+        pytest.param(
+            {'note': 'Please send your transcript.', 'resubmit_by': '2027-01-01'},
+            'body.resubmit_by: Extra inputs are not permitted',
+            id='a_field_the_route_does_not_take',
+        ),
+    ],
+)
+def test_asking_for_information_with_a_body_that_is_not_one_note_of_1_to_4000_characters_returns_422(
+    client, auth_header, route_db_session, ks_staff_who_may_review, body, problem
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=6)
+
+    response = _post_information_request(
+        client, auth_header, ks_staff_who_may_review, application, body
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {'code': 'VALIDATION_ERROR', 'details': [problem]}
+
+
+def test_asking_for_information_with_a_note_of_4000_characters_returns_201(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=6)
+
+    response = _post_information_request(
+        client, auth_header, ks_staff_who_may_review, application, {'note': 'x' * 4000}
+    )
+
+    assert response.status_code == 201, response.text
+
+
+def test_a_request_made_through_the_route_is_shown_with_the_pa_s_reply_once_they_resubmit(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    asked = _post_information_request(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        {'note': 'Please send your transcript.'},
+    )
+    # The route changed the application in its own session, so this one reads it again before changing it.
+    _run_on_app_event_loop(client, lambda: route_db_session.refresh(application))
+    replied_at = _resubmit_with_reply(
+        client, route_db_session, application, 'My transcript is attached.'
+    )
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert (case['status'], case['may_review'], case['information_requests']) == (
+        'submitted',
+        True,
+        [
+            {
+                'requested_at': asked.json()['data']['requested_at'],
+                'note': 'Please send your transcript.',
+                'replied_at': replied_at,
+                'reply': 'My transcript is attached.',
+                'documents': [],
+            }
+        ],
+    )

@@ -2,8 +2,10 @@
 
 A PA applies to join the compact through one state, their state of qualifying
 license. That state's staff review the application and decide whether the PA is
-eligible (Rule 3 §3.4(b)). The routes are in
-[`licensing_api/routes/application_review.py`](../api/licensing_api/routes/application_review.py).
+eligible (Rule 3 §3.4(b)). The routes that read applications are in
+[`licensing_api/routes/application_review.py`](../api/licensing_api/routes/application_review.py),
+and the routes that act on one are in
+[`application_review_actions.py`](../api/licensing_api/routes/application_review_actions.py).
 
 ## What a state sees
 
@@ -47,3 +49,26 @@ is written to the audit log as `participation_application.read`.
 - **`may_review`.** Whether the caller may act on the application now: they
   hold `write` in the state and the application is submitted, not waiting on
   the PA.
+
+## Asking the PA for more information
+
+| Route | Needs | Does |
+|---|---|---|
+| `POST /states/{state_code}/applications/{id}/information-requests` | `write` | Sends the application back to the PA with a note. Returns `201` and the application as the lists show it |
+
+A state may ask a PA for anything else it needs to decide (Rule 3 §3.4(a)(6)).
+The request is a note of up to 4,000 characters.
+
+1. Staff send the note. The application's status becomes `info_requested`, and
+   the change is written to the application's history with the note.
+2. The PA is emailed a link to their application. The email never carries the
+   note, because the note may hold personal details.
+3. The PA reads the note on their application, replies, and resubmits. The
+   status returns to `submitted`, and the request appears with its reply under
+   "Requests for information".
+
+A state may ask as many times as it needs. It may ask only while it has the
+application: one that is waiting on the PA, decided, or withdrawn is refused
+with `409 INVALID_TRANSITION`. Asking does not extend the time the PA has. The
+last day to answer stays 60 days after the state first received the
+application (Rule 3 §3.7(a)(1)).

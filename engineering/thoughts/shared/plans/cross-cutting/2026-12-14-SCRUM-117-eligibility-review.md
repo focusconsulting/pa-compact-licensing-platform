@@ -11,13 +11,14 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | The state code path parameter, declared once | `feature/SCRUM-117-state-code-in-path` | #319, on #302 | Open |
 | Phase 1: the two lists | `feature/SCRUM-117-review-queue` | #320, on #319 | Open |
 | Phase 2: the case | `feature/SCRUM-117-review-case` | #321, on #320 | Open |
-| Phases 3 to 14 | — | — | Not started |
+| Phase 3: request information | `feature/SCRUM-117-request-information` | on #321 | Open |
+| Phases 4 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
 What the first two parts settled for the rest:
 
-- The staff routes are in `routes/application_review.py` and their queries in `repo/application_review.py`. The module is 533 lines, so Phases 3 and 6 each check whether their route belongs in a second module.
+- The staff routes are in `routes/application_review.py` and their queries in `repo/application_review.py`. The routes that change an application are in `routes/application_review_actions.py`, and Phase 6 adds its route there.
 - Names, tests, and comments follow the `/csg-review` findings on Phase 1: a helper's name says what it does and to what, a test compares the whole response, a refusal asserts its body, and a function stays under 25 lines.
 - `denial_reasons` on the case moved to Phase 6, with the form that uses it.
 
@@ -170,16 +171,18 @@ Split from Phase 1, which came to about 670 lines of production code with it (Pr
 
 ## Phase 3: API, request information
 
-**File**: `engineering/api/licensing_api/routes/application.py`
+**File**: `engineering/api/licensing_api/routes/application_review_actions.py` (new; `application_review.py` stays the routes that read)
 
-`POST '/{application_id}/information-requests'` (`write`, 201). Body `InformationRequestCreate`: `note` (1 to 4000 characters, trimmed). Locks the row, calls `move_application_to_status(..., INFO_REQUESTED, EventType.APPLICATION_INFO_REQUESTED, request_note=note)`, commits, returns the case. A status other than `submitted` is `409 INVALID_TRANSITION`.
+`POST '/{application_id}/information-requests'` (`write`, 201). Body `InformationRequestCreate`: `note` (1 to 4000 characters, trimmed). Locks the row, calls `move_application_to_status(..., INFO_REQUESTED, EventType.APPLICATION_INFO_REQUESTED, request_note=note)`, commits, returns the list's row. A status other than `submitted` is `409 INVALID_TRANSITION`.
+
+It returns the row, not the case: `write` does not include `read_private`, and the case shows the PA's private fields.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `just test-coverage`, `just lint`, `just openapi`
-- [ ] Tests: the history row holds the note, the event is emitted, the PA's `/me` application shows the note and `resubmit_by`, a second request while waiting returns 409, a read-only user returns 403, another state returns 404, and after the PA resubmits the thread holds the request and the reply.
+- [x] `just test-coverage`, `just lint`, `just openapi`
+- [x] Tests: the history row holds the note, the event is emitted, the PA's `/me` application shows the note and `resubmit_by`, a second request while waiting returns 409, a read-only user returns 403, another state returns 404, and after the PA resubmits the thread holds the request and the reply.
 
 ---
 
