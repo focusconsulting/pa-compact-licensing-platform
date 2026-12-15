@@ -14,6 +14,7 @@ from licensing_api.errors import ErrorResponse
 from licensing_api.routes import (
     application,
     application_review,
+    application_review_actions,
     audit,
     catalogue,
     commission_settings,
@@ -37,6 +38,7 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     # One state's staff, acting in the state named by the path.
     '/states/{state_code}': [
         application_review.states,
+        application_review_actions.states,
         qualifying_license.states,
         document.states,
         staff.states,

@@ -820,6 +820,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/applications/{application_id}/information-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask A Pa For More Information
+     * @description Sends the application back to the PA with a note saying what the state needs (Rule 3 §3.4(a)(6)). The PA is emailed a link, never the note itself, and answers by resubmitting. The state may ask as many times as it needs, but only while it has the application: one that is waiting on the PA, decided, or withdrawn is `409 INVALID_TRANSITION`.
+     */
+    post: operations["Ask_a_PA_for_more_information_api_states__state_code__applications__application_id__information_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/states/{state_code}/documents": {
     parameters: {
       query?: never;
@@ -1723,6 +1743,10 @@ export interface components {
     Data_ApplicationOut_: {
       data: components["schemas"]["ApplicationOut"];
     };
+    /** Data[ApplicationRowOut] */
+    Data_ApplicationRowOut_: {
+      data: components["schemas"]["ApplicationRowOut"];
+    };
     /** Data[CompactSettingsOut] */
     Data_CompactSettingsOut_: {
       data: components["schemas"]["CompactSettingsOut"];
@@ -2007,6 +2031,17 @@ export interface components {
       email: string;
       /** Grants */
       grants: components["schemas"]["Permission"][];
+    };
+    /**
+     * InformationRequestCreate
+     * @description What the state asks the PA to send or explain. The PA reads it on their application.
+     * @example {
+     *       "note": "Please send your transcript."
+     *     }
+     */
+    InformationRequestCreate: {
+      /** Note */
+      note: string;
     };
     /**
      * InformationRequestOut
@@ -4542,6 +4577,53 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_ApplicationCaseOut_"];
+        };
+      };
+      /** @description No such application in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Ask_a_PA_for_more_information_api_states__state_code__applications__application_id__information_requests_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        /** @description The application's ID */
+        application_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InformationRequestCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_ApplicationRowOut_"];
         };
       };
       /** @description No such application in this state */

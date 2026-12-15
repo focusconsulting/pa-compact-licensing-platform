@@ -53,7 +53,7 @@ states = APIRouter(prefix='/applications')
 
 Session = Annotated[AsyncSession, Depends(get_db_session)]
 ApplicationId = Annotated[UUID, Path(description="The application's ID")]
-_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No such application in this state'}
 }
 
@@ -281,7 +281,7 @@ async def list_decided_applications(
         'record, the statements they agreed to, and each request for information with its '
         'reply. Each read is written to the audit log.'
     ),
-    responses=_NOT_FOUND,
+    responses=NOT_FOUND_RESPONSE,
 )
 async def get_application_case(
     state_code: StateCodeInPath,
@@ -291,20 +291,25 @@ async def get_application_case(
     session: Session,
 ) -> Data[ApplicationCaseOut]:
     """Return one application for review, and record that the caller read it."""
-    application = await _find_application_in_state(session, state_code, application_id)
+    application = await find_application_in_state(session, state_code, application_id)
     await audit_log.write_audit_entry(session, ctx, 'participation_application.read', application)
     await session.commit()
     may_write = Permission.WRITE in get_held_permissions(caller, state_code)
     return Data(data=await _build_case_response(session, application, may_write=may_write))
 
 
-async def _find_application_in_state(
-    session: AsyncSession, state_code: str, application_id: UUID
+async def find_application_in_state(
+    session: AsyncSession, state_code: str, application_id: UUID, *, for_update: bool = False
 ) -> ParticipationApplication:
-    """Return the state's application with this public ID. Raises ``404 NOT_FOUND`` when there is none, it is a draft, or it names another state."""
+    """Return the state's application with this public ID. Raises ``404 NOT_FOUND`` when there is none, it is a draft, or it names another state.
+
+    ``for_update`` locks the row until the transaction ends, for a caller that is about to change it.
+    """
     statement = select(ParticipationApplication).where(
         col(ParticipationApplication.public_id) == application_id, is_received_by_state(state_code)
     )
+    if for_update:
+        statement = statement.with_for_update()
     application = (await session.scalars(statement)).one_or_none()
     if application is None:
         raise AppError(404, ErrorCode.NotFound, ['No such application in this state'])
@@ -330,13 +335,14 @@ async def _list_applications_in_statuses(
         },
         tiebreaker=col(ParticipationApplication.id),
     )
-    rows = await _build_application_rows(session, applications)
+    rows = await build_application_rows(session, applications)
     return Paged(data=rows, page=query.build_page(total))
 
 
-async def _build_application_rows(
+async def build_application_rows(
     session: AsyncSession, applications: list[ParticipationApplication]
 ) -> list[ApplicationRowOut]:
+    """Return each application as a state's list shows it, in the order given."""
     practitioners = await _get_practitioners_by_id(
         session, {application.practitioner_id for application in applications}
     )

@@ -1536,6 +1536,18 @@
         "title": "Data[ApplicationOut]",
         "type": "object"
       },
+      "Data_ApplicationRowOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ApplicationRowOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[ApplicationRowOut]",
+        "type": "object"
+      },
       "Data_CompactSettingsOut_": {
         "properties": {
           "data": {
@@ -2108,6 +2120,28 @@
           "grants"
         ],
         "title": "Grants",
+        "type": "object"
+      },
+      "InformationRequestCreate": {
+        "additionalProperties": false,
+        "description": "What the state asks the PA to send or explain. The PA reads it on their application.",
+        "examples": [
+          {
+            "note": "Please send your transcript."
+          }
+        ],
+        "properties": {
+          "note": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "InformationRequestCreate",
         "type": "object"
       },
       "InformationRequestOut": {
@@ -7039,6 +7073,89 @@
           }
         ],
         "summary": "Get One Of A State'S Applications",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/applications/{application_id}/information-requests": {
+      "post": {
+        "description": "Sends the application back to the PA with a note saying what the state needs (Rule 3 \u00a73.4(a)(6)). The PA is emailed a link, never the note itself, and answers by resubmitting. The state may ask as many times as it needs, but only while it has the application: one that is waiting on the PA, decided, or withdrawn is `409 INVALID_TRANSITION`.",
+        "operationId": "Ask_a_PA_for_more_information_api_states__state_code__applications__application_id__information_requests_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The application's ID",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "description": "The application's ID",
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InformationRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_ApplicationRowOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such application in this state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask A Pa For More Information",
         "tags": [
           "states"
         ]
