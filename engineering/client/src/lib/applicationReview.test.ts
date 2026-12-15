@@ -8,6 +8,7 @@ import {
   loadDecidedApplications,
   recordDecision,
   requestInformation,
+  saveLicense,
 } from "src/lib/applicationReview";
 import { getCurrentSession } from "src/lib/auth";
 import { errorResponse, successResponse } from "src/tests/application";
@@ -111,6 +112,28 @@ describe("recording a decision", () => {
     });
 
     expect(await recordDecision("KS", "3d7e2a91", body)).toEqual(eligible);
+    const request = fetchSpy.mock.calls[0][0] as Request;
+    expect(await request.json()).toEqual(body);
+  });
+});
+
+describe("saving a license a state's staff entered", () => {
+  it("sends the license to the state's records", async () => {
+    const body = {
+      license_number: "PA-000123",
+      state_reported_status: "active" as const,
+      status_effective_on: "2021-07-01",
+      issued_on: null,
+      expires_on: null,
+      is_unrestricted: true,
+    };
+    const fetchSpy = routeFetch({
+      "PUT /api/states/KS/qualifying-licenses": successResponse({
+        created: true,
+      }),
+    });
+
+    expect(await saveLicense("KS", body)).toEqual({ created: true });
     const request = fetchSpy.mock.calls[0][0] as Request;
     expect(await request.json()).toEqual(body);
   });

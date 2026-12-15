@@ -135,3 +135,15 @@ export const recordDecision = (
       },
     ),
   );
+
+export type LicenseBody = components["schemas"]["LicenseIn"];
+export type LicenseStatus = LicenseBody["state_reported_status"];
+
+/** Records a license a state's staff entered from their own system as the state's record of it. Throws an `ApiError` whose code is `LINKED_TO_ANOTHER_PA` when the license already belongs to another PA. */
+export const saveLicense = (stateCode: string, body: LicenseBody) =>
+  responseDataOrThrow(
+    api.PUT("/api/states/{state_code}/qualifying-licenses", {
+      params: { path: { state_code: stateCode } },
+      body,
+    }),
+  );

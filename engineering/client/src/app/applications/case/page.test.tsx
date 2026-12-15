@@ -604,6 +604,96 @@ describe("requests for information on the application page", () => {
   });
 });
 
+describe("entering a license on the application page", () => {
+  const withoutRecord = applicationCase({ license: licenseNotOnRecord() });
+
+  it("offers the form to staff who may review an application whose license is not on record, and to nobody else", async () => {
+    const first = await renderCase(withoutRecord);
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Enter the license from your records",
+      }),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    await renderCase({ ...withoutRecord, may_review: false });
+    expect(
+      screen.queryByRole("heading", {
+        name: "Enter the license from your records",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves the form out when the PA gave no license number, since there is none to save a license under", async () => {
+    await renderCase(
+      applicationCase({
+        license: licenseNotOnRecord({ claimed_number: null }),
+      }),
+    );
+
+    expect(
+      screen.queryByRole("heading", {
+        name: "Enter the license from your records",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves the form out when the license is on record", async () => {
+    await renderCase(applicationCase());
+
+    expect(
+      screen.queryByRole("heading", {
+        name: "Enter the license from your records",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("loads the application again once the license is saved, shows the state's new record, and keeps what was entered in the review form", async () => {
+    const { container } = await renderCase(withoutRecord, {
+      [CASE_ROUTE]: [
+        successResponse(withoutRecord),
+        successResponse(applicationCase()),
+      ],
+      "PUT /api/states/KS/qualifying-licenses": successResponse({
+        created: true,
+      }),
+    });
+    await userEvent.selectOptions(
+      container.querySelector("#licenseStatusEffectiveOnMonth")!,
+      "07",
+    );
+    await userEvent.type(
+      container.querySelector("#licenseStatusEffectiveOnDay")!,
+      "1",
+    );
+    await userEvent.type(
+      container.querySelector("#licenseStatusEffectiveOnYear")!,
+      "2021",
+    );
+
+    const checkedBox = screen.getByRole("checkbox", {
+      name: /I checked the license details and the requirements/,
+    });
+    await userEvent.click(checkedBox);
+
+    await userEvent.click(screen.getByRole("button", { name: "Save license" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", {
+          name: "Enter the license from your records",
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByText("Kansas' record as of Oct 12, 2026"),
+    ).toBeInTheDocument();
+    expect(checkedBox).toBeInTheDocument();
+    expect(checkedBox).toBeChecked();
+  });
+});
+
 describe("loading the application page", () => {
   it("says the application couldn't be found when the API answers 404", async () => {
     routeFetch({

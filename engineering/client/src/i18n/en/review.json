@@ -314,5 +314,34 @@
       "futureDate": "The date the background check was completed can’t be in the future.",
       "other": "Something went wrong. Try again."
     }
+  },
+  "licenseEntry": {
+    "heading": "Enter the license from your records",
+    "intro": "If {{state}} issued this license, enter it as your own system shows it. It becomes {{state, possessive}} record, and you can then find the PA eligible.",
+    "number": "License number",
+    "numberHint": "The number the PA gave. If it looks wrong, ask the PA for more information.",
+    "status": "Status",
+    "statusDate": {
+      "label": "Status as of",
+      "name": "Status as of",
+      "hint": "The day the license got this status. For an active license, this is usually the day it was issued."
+    },
+    "issued": "Issue date (optional)",
+    "issuedName": "Issue date",
+    "expires": "Expiration date (optional)",
+    "expiresName": "Expiration date",
+    "unrestricted": "The license is full and unrestricted",
+    "save": "Save license",
+    "missing": {
+      "heading": "Complete these items to save the license:",
+      "statusDate": "Enter the day the license got its status.",
+      "statusDateNotReal": "Enter a real date for the day the license got its status, with a four-digit year.",
+      "issued": "Enter the issue date as a real month, day, and four-digit year, or leave all three empty.",
+      "expires": "Enter the expiration date as a real month, day, and four-digit year, or leave all three empty."
+    },
+    "refused": {
+      "heading": "The license was not saved",
+      "text": "Something went wrong. Check the dates and try again."
+    }
   }
 }
