@@ -16,7 +16,7 @@ Outside PROD, every email's subject starts with the environment, such as `[DEV]`
 - **A state**: the addresses in `state_contacts` for that state and a purpose: `applications` (as state of qualifying license), `privileges` (as remote state), or `discipline`. A state with no contact for a purpose gets no email for it. Its `administrator` contact gets none.
 - **The Commission**: `COMMISSION_OPS_EMAIL`. The Commission has not yet chosen the mailbox; while the setting is empty, the Commission gets no email.
 
-Email to states and the Commission never names the practitioner: it says what happened and links to sign-in, where the reader sees only the records their permissions allow. Email to the PA never carries a state's information-request note or anything about SII (ML §8.C).
+Email to states and the Commission does not name the practitioner: it says what happened and links to sign-in, where the reader sees only the records their permissions allow. The one exception is the email telling a state of a new application, which names the PA and links to the application so staff open the right one. It goes only to the addresses that state named for applications. Email to the PA never carries a state's information-request note or anything about SII (ML §8.C).
 
 ## Catalogue
 
@@ -25,10 +25,10 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | Event | Handler | PA | State | Commission |
 |---|---|---|---|---|
 | `practitioner.registered` | `send_welcome` | `welcome` | | |
-| `application.submitted` | `send_application_submitted` | `application_submitted` | SQL `applications`: `application_submitted_state` | |
+| `application.submitted` | `send_application_submitted` | `application_submitted` | SQL `applications`: `application_submitted_state` (names the PA and links to the application) | |
 | `application.info_requested` | `send_application_info_requested` | `application_info_requested` (a link, never the note) | | |
 | `application.resubmitted` | `send_application_resubmitted` | | SQL `applications`: `application_resubmitted_state` | |
-| `application.eligible` / `.denied` | `send_application_decided` | `application_eligible` / `application_denied` (reason and appeal route) | | `application_decided_commission` |
+| `application.eligible` / `.denied` | `send_application_decided` | `application_eligible` (how applying for privileges works) / `application_denied` (reason and appeal route) | | `application_decided_commission` |
 | `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` | SQL `applications`: `application_withdrawn_state` | |
 | `application.eligibility_withdrawn` | `send_eligibility_withdrawn` | `application_eligibility_withdrawn` | `privileges` of each remote state where the PA's privilege is active or was deactivated for this: `application_eligibility_withdrawn_state` | |
 | `privilege.requested` | `send_privilege_requested` | `privilege_requested` (receipt) | RS `privileges`: `privilege_requested_state` | |

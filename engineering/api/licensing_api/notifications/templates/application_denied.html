@@ -1,3 +1,3 @@
 {% extends 'pa.html' %}
-{% block message %}<p>{{ state_name }} denied your application for compact eligibility.{% if denial_reason %} The reason it gave: {{ denial_reason }}.{% endif %}</p>
-<p>{# A denial is appealed with the state of qualifying license, under its law. #}You may appeal this decision with {{ state_name }} under its law.</p>{% endblock %}
+{% block message %}<p>{{ state_name }} found on {{ decided_on | long_date }} that you're not eligible to apply for Compact Privileges.{% if denial_reason %} The reason it gave: {{ denial_reason }}.{% endif %}</p>
+<p>{# A decision of not eligible is appealed to the state that made it, under that state's law (Rule 3 §3.9). #}You can appeal to {{ state_name }}, under {{ state_name }}'s law. To find out how and by when, contact {{ state_name }}.</p>{% endblock %}

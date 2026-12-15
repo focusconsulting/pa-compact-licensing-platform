@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, or_, select
 
 from licensing_api.context import ChangeContext
-from licensing_api.days import get_reference_time_zone
+from licensing_api.days import compact_date_at, get_reference_time_zone
 from licensing_api.events import handler
 from licensing_api.information_request import get_resubmit_by_date
 from licensing_api.notifications.recipients import (
@@ -26,6 +26,7 @@ from licensing_api.notifications.recipients import (
 )
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.participation_application import ParticipationApplication
+from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.state_contact import ContactPurpose
@@ -66,8 +67,14 @@ async def send_application_submitted(
     licensing_state_contacts = await get_state_contact_recipients(
         session, application.sql_state_code, ContactPurpose.APPLICATIONS
     )
+    # The state's email names the PA and links to the application, so staff open the right one.
+    state_context = context | {
+        'pa_name': await _get_legal_first_and_last_name(session, application),
+        'applied_on': await _get_compact_date(session, application.opened_at),
+        'application_id': str(application.public_id),
+    }
     await queue_email_to_recipients(
-        session, ctx, event, 'application_submitted_state', licensing_state_contacts, context
+        session, ctx, event, 'application_submitted_state', licensing_state_contacts, state_context
     )
 
 
@@ -120,8 +127,14 @@ async def send_application_decided(
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
     licensing_state_name = await get_state_name(session, application.sql_state_code)
     eligible = event.type == EventType.APPLICATION_ELIGIBLE
-    context: dict[str, object] = {'first_name': pa.first_name, 'state_name': licensing_state_name}
-    if not eligible:
+    context: dict[str, object] = {
+        'first_name': pa.first_name,
+        'state_name': licensing_state_name,
+        'decided_on': await _get_compact_date(session, application.decided_at),
+    }
+    if eligible:
+        context['applied_on'] = await _get_compact_date(session, application.opened_at)
+    else:
         context['denial_reason'] = await _get_denial_reason_label(session, application)
     template = 'application_eligible' if eligible else 'application_denied'
     await queue_email_to_recipients(session, ctx, event, template, [pa.recipient], context)
@@ -134,6 +147,24 @@ async def send_application_decided(
         get_commission_ops_recipients(),
         commission,
     )
+
+
+async def _get_compact_date(session: AsyncSession, instant: datetime | None) -> str:
+    """Return the calendar day of ``instant`` in the system's reference time zone, as ``YYYY-MM-DD``.
+
+    ``instant`` is when an application was received or decided, which the database requires
+    of every application these emails are about.
+    """
+    time_zone = await get_reference_time_zone(session)
+    return compact_date_at(cast(datetime, instant), time_zone).isoformat()
+
+
+async def _get_legal_first_and_last_name(
+    session: AsyncSession, application: ParticipationApplication
+) -> str:
+    practitioner = await session.get_one(Practitioner, application.practitioner_id)
+    names = (practitioner.legal_first_name, practitioner.legal_last_name)
+    return ' '.join(name for name in names if name)
 
 
 async def _get_denial_reason_label(

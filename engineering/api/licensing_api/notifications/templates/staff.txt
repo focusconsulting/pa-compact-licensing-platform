@@ -1,5 +1,5 @@
 {% extends 'base.txt' %}
 {% block body %}{% block message %}{% endblock %}
 
-Sign in to see the details: {{ client_base_url }}
+{% block action %}Sign in to see the details: {{ client_base_url }}{% endblock %}
 {% endblock %}

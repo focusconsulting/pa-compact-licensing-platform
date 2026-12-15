@@ -1,3 +1,14 @@
 {% extends 'pa.txt' %}
-{% block subject %}You are eligible for compact privileges{% endblock %}
-{% block message %}{{ state_name }} verified your qualifying license. You are now eligible to apply for privileges to practice in other compact states.{% endblock %}
+{% block subject %}You're eligible to apply for Compact Privileges{% endblock %}
+{% block message %}You applied on {{ applied_on | long_date }}. {{ state_name }} verified on {{ decided_on | long_date }} that you're eligible to apply for Compact Privileges.
+
+A Compact Privilege lets you practice as a PA in another Participating State, under that state's laws.
+
+How applying works
+
+1. Choose the states where you want to practice.
+2. Meet any requirements those states have.
+3. Pay the states' fees and any PA Compact fee. Fees are non-refundable.
+
+The states you chose review your application. If you meet a state's requirements, that state authorizes issuance of your Compact Privilege to practice there.{% endblock %}
+{% block action %}Sign in to apply for Compact Privileges: {{ client_base_url }}{% endblock %}

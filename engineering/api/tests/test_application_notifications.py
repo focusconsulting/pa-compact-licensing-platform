@@ -45,6 +45,9 @@ _OPENED_AT = datetime(2026, 7, 1, tzinfo=timezone.utc)
 # Midnight UTC on July 1 is June 30 in the compact's time zone, and the PA has 60 days from the
 # day the application was opened (Rule 3 §3.7(a)(1)).
 _RESUBMIT_BY = '2026-08-29'
+_OPENED_ON = '2026-06-30'
+# Midnight UTC on July 10 is July 9 in the compact's time zone.
+_DECIDED_ON = '2026-07-09'
 _DECIDED_AT = datetime(2026, 7, 10, tzinfo=timezone.utc)
 _WITHDRAWN_AT = datetime(2026, 7, 15, tzinfo=timezone.utc)
 _PRIVILEGE_DEACTIVATED_AT = datetime(2026, 7, 15, tzinfo=timezone.utc)
@@ -169,7 +172,16 @@ async def test_a_submitted_application_emails_the_pa_and_the_state_of_qualifying
             'pat@demo.example',
             {'first_name': 'Pat', 'state_name': 'Kansas'},
         ),
-        ('application_submitted_state', 'ks-applications@demo.example', {'state_name': 'Kansas'}),
+        (
+            'application_submitted_state',
+            'ks-applications@demo.example',
+            {
+                'state_name': 'Kansas',
+                'pa_name': 'Pat Assistant',
+                'applied_on': _OPENED_ON,
+                'application_id': str(application.public_id),
+            },
+        ),
     ]
 
 
@@ -230,7 +242,18 @@ async def test_an_eligible_decision_emails_the_pa_and_the_commission(db_session,
     )
 
     assert queued == [
-        ('application_eligible', 'pat@demo.example', {'first_name': 'Pat', 'state_name': 'Kansas'}),
+        (
+            'application_eligible',
+            'pat@demo.example',
+            {
+                'first_name': 'Pat',
+                'state_name': 'Kansas',
+                # The factory's eligible application was received and decided at midnight UTC
+                # on June 1, which is May 31 in the compact's time zone.
+                'applied_on': '2026-05-31',
+                'decided_on': '2026-05-31',
+            },
+        ),
         (
             'application_decided_commission',
             OPS_TEST_EMAIL,
@@ -265,6 +288,7 @@ async def test_a_denial_emails_the_pa_the_reason_and_tells_the_commission(db_ses
             {
                 'first_name': 'Pat',
                 'state_name': 'Kansas',
+                'decided_on': _DECIDED_ON,
                 'denial_reason': 'Does not hold current NCCPA certification',
             },
         ),

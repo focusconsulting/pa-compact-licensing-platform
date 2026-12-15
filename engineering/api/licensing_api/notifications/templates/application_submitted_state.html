@@ -1,2 +1,4 @@
 {% extends 'staff.html' %}
-{% block message %}<p>A PA applied for compact eligibility with {{ state_name }} as their state of qualifying license. The application is waiting for your review.</p>{% endblock %}
+{% block message %}<p>{{ pa_name }} applied for PA Compact eligibility on {{ applied_on | long_date }}, with {{ state_name }} as their state of qualifying license. The application is waiting for your timely review in accordance with PA Compact law and rules.</p>
+<p>Please timely review the application in PA Compact data system.</p>{% endblock %}
+{% block action %}<p><a href="{{ client_base_url }}/applications/case?id={{ application_id }}" style="color: #005ea2;">Open the application</a></p>{% endblock %}

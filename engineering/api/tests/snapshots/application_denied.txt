@@ -2,9 +2,9 @@ This email comes from the PA Compact LOCAL_DEV test system. It is not about a re
 
 Hello Avery,
 
-Kansas denied your application for compact eligibility. The reason it gave: Does not hold current NCCPA certification.
+Kansas found on October 20, 2026 that you're not eligible to apply for Compact Privileges. The reason it gave: Does not hold current NCCPA certification.
 
-You may appeal this decision with Kansas under its law.
+You can appeal to Kansas, under Kansas's law. To find out how and by when, contact Kansas.
 
 Sign in to see the details: http://localhost:3000
 

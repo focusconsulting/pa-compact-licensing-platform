@@ -34,12 +34,17 @@ _ADVERSE_ACTION_CONTEXT: dict[str, object] = {
 SAMPLE_CONTEXTS: dict[str, dict[str, object]] = {
     'welcome': {'first_name': 'Avery'},
     'application_submitted': _PA_CONTEXT,
-    'application_submitted_state': {'state_name': 'Kansas'},
+    'application_submitted_state': {
+        'state_name': 'Kansas',
+        'pa_name': 'Avery Sample',
+        'applied_on': '2026-10-14',
+        'application_id': '3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36',
+    },
     'application_info_requested': _PA_CONTEXT | {'resubmit_by': '2026-12-13'},
     'application_resubmitted_state': {'state_name': 'Kansas'},
-    'application_eligible': _PA_CONTEXT,
+    'application_eligible': _PA_CONTEXT | {'applied_on': '2026-10-14', 'decided_on': '2026-10-20'},
     'application_denied': _PA_CONTEXT
-    | {'denial_reason': 'Does not hold current NCCPA certification'},
+    | {'decided_on': '2026-10-20', 'denial_reason': 'Does not hold current NCCPA certification'},
     'application_decided_commission': {'state_name': 'Kansas', 'eligible': False},
     'application_withdrawn': _PA_CONTEXT,
     'application_withdrawn_state': {'state_name': 'Kansas'},
