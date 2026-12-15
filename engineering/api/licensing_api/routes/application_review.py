@@ -488,7 +488,7 @@ async def _build_application_row_fields(
     return {
         'id': application.public_id,
         'practitioner_id': practitioner.public_id,
-        'name': _join_names(practitioner.legal_first_name, practitioner.legal_last_name),
+        'name': join_names(practitioner.legal_first_name, practitioner.legal_last_name),
         'status': application.status,
         'opened_at': opened_at,
         'age_days': days_between(compact_date_at(opened_at, time_zone), today),
@@ -499,7 +499,8 @@ async def _build_application_row_fields(
     }
 
 
-def _join_names(*parts: str | None) -> str:
+def join_names(*parts: str | None) -> str:
+    """Join the parts of a name that are given, with a space between each."""
     return ' '.join(part for part in parts if part)
 
 
@@ -516,9 +517,9 @@ async def _build_case_response(
     return ApplicationCaseOut(
         **await _build_application_row_fields(session, application, practitioner, today, time_zone),
         license=license,
-        personal=await _build_personal_information(session, practitioner),
+        personal=await build_personal_information(session, practitioner),
         certification=await _build_certification_lookup(session, application_id, practitioner),
-        statements=await _get_accepted_statements(session, application_id),
+        statements=await get_accepted_statements(session, application_id),
         sworn_name=application.sworn_name,
         sworn_at=application.sworn_at,
         information_requests=[_build_information_request_response(r) for r in reversed(requests)],
@@ -655,13 +656,14 @@ async def _build_license_on_record(
     )
 
 
-async def _build_personal_information(
+async def build_personal_information(
     session: AsyncSession, practitioner: Practitioner
 ) -> PersonalInformationOut:
+    """Return what the PA entered about themselves, with the other names they list now."""
     return PersonalInformationOut.model_validate(
         {
             **practitioner.model_dump(),
-            'legal_name': _join_names(
+            'legal_name': join_names(
                 practitioner.legal_first_name,
                 practitioner.legal_middle_name,
                 practitioner.legal_last_name,
@@ -707,12 +709,12 @@ async def _get_other_names(session: AsyncSession, practitioner: Practitioner) ->
         .order_by(col(PractitionerOtherName.id))
     )
     return [
-        _join_names(name.first_name, name.middle_name, name.last_name, name.name_suffix)
+        join_names(name.first_name, name.middle_name, name.last_name, name.name_suffix)
         for name in (await session.scalars(statement)).all()
     ]
 
 
-async def _get_accepted_statements(
+async def get_accepted_statements(
     session: AsyncSession, application_id: int
 ) -> list[AcceptedStatementOut]:
     """Return the statements the PA last agreed to on this application, one per code, in the order the PA saw them."""

@@ -15,8 +15,9 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 4: the NCCPA lookup | `feature/SCRUM-117-nccpa-lookup` | #323, on #322 | Open |
 | Phase 5: the FSMB lookup | `feature/SCRUM-117-fsmb-lookup` | #324, on #323 | Open |
 | Phase 6: record a decision | `feature/SCRUM-117-record-decision` | #325, on #324 | Open |
-| Phase 6b: the emails' wording (C7, C7n, C1) | `feature/SCRUM-117-decision-emails` | on #325 | Open |
-| Phases 7 to 14 | — | — | Not started |
+| Phase 6b: the emails' wording (C7, C7n, C1) | `feature/SCRUM-117-decision-emails` | #326, on #325 | Open |
+| Phase 7: the PA's record | `feature/SCRUM-117-practitioner-record` | on #326 | Open |
+| Phases 8 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -283,8 +284,8 @@ As built: the service is `repo/eligibility_decision.py` and the route is in `rou
 
 #### Automated Verification
 
-- [ ] `just test-coverage`, `just lint`, `just openapi`
-- [ ] Tests: the history after an eligible decision equals C6b's five rows in order; a PA unrelated to the state returns 404; a remote state related by a privilege request sees no verification documents.
+- [x] `just test-coverage`, `just lint`, `just openapi`
+- [x] Tests: the history after an eligible decision equals C6b's five rows in order; a PA unrelated to the state returns 404; a remote state related by a privilege request sees no verification documents.
 
 ---
 

@@ -21,6 +21,7 @@ from licensing_api.routes import (
     dashboard,
     document,
     health,
+    practitioner,
     profile,
     public_verification,
     qualifying_license,
@@ -39,6 +40,7 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     '/states/{state_code}': [
         application_review.states,
         application_review_actions.states,
+        practitioner.states,
         qualifying_license.states,
         document.states,
         staff.states,

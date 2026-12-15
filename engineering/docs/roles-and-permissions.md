@@ -118,6 +118,7 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | `/public/...`: verification, live states, fees | `public()` | Public tier only | Anyone, signed in or not | | | | |
 | `/states/{st}/practitioners/...`: search, profile, history, documents | `read_general` | [`related_to(st)`](platform-contract.md#relationships) | — | ✓ | ✓ | — | — |
 | The private fields in those responses | `read_private` in `st` | Same | — | grant | grant | — | — |
+| `/states/{st}/practitioners/{id}`: one PA's record with their private fields, audited | `read_private` | Same | — | grant | grant | — | — |
 | `/states/{st}/practitioners/{id}/ssn`: reveal, audited | `read_ssn` | `related_to(st)` | — | grant | grant | — | — |
 | `/states/{st}/applications`, `/applications/decided`: the lists of applications to review and of decided ones | `read_general` | `sql_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
 | `/states/{st}/applications/{id}`: one application with the PA's private fields, audited | `read_private` | Same | — | grant | grant | — | — |

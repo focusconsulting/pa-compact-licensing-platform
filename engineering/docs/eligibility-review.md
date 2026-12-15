@@ -130,3 +130,32 @@ state of qualifying license sees them; the PA does not.
 | `409 DOCUMENT_NOT_CLEAN` | A document's malware scan is not finished or did not find it clean |
 
 A refused decision saves nothing.
+
+## A PA's record
+
+| Route | Needs | Returns |
+|---|---|---|
+| `GET /states/{state_code}/practitioners/{id}` | `read_private` | One PA's record. A PA with no tie to the state is `404` |
+
+The record is where staff see a PA after the decision. A state reaches a PA
+who applied through it, sent it a privilege request, or holds a license there.
+Each read is written to the audit log as `practitioner.read`.
+
+- **The application.** The one the PA sent most recently, with the decision on
+  it: who decided and when, the day the background check was completed, the
+  license linked to the PA, or the reason they were found not eligible. It
+  also carries the statements the PA agreed to.
+- **The state's documents.** The files the state attached to its decision.
+  Only the state that decided sees them; a state the PA asked for a privilege
+  sees none.
+- **Personal information.** As on the application.
+- **History.** What happened to the application, newest first, each row with
+  the name of who did it:
+
+  | `what` | When |
+  |---|---|
+  | `application_submitted`, `application_resubmitted` | The PA sent the application, or answered a request for information |
+  | `information_requested` | The state asked the PA for more |
+  | `requirements_and_license_checked`, `background_check_recorded`, `decided_eligible` or `decided_not_eligible` | The state recorded its decision. The three are recorded together, so they share a time |
+  | `application_withdrawn`, `eligibility_withdrawn` | The application, or the PA's eligibility, was withdrawn |
+  | `email_sent` | An email about the application was sent to the PA. Its `by` is "PA Compact" |

@@ -942,6 +942,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/practitioners/{practitioner_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get A Pa'S Record
+     * @description A PA's details, the application they sent most recently with the decision on it, and what has happened to it. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.
+     */
+    get: operations["Get_a_PA_s_record_api_states__state_code__practitioners__practitioner_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/states/{state_code}/qualifying-licenses": {
     parameters: {
       query?: never;
@@ -1870,6 +1890,10 @@ export interface components {
     Data_LicenseDetailOut_: {
       data: components["schemas"]["LicenseDetailOut"];
     };
+    /** Data[PractitionerRecordOut] */
+    Data_PractitionerRecordOut_: {
+      data: components["schemas"]["PractitionerRecordOut"];
+    };
     /** Data[PrivilegeHolder] */
     Data_PrivilegeHolder_: {
       data: components["schemas"]["PrivilegeHolder"];
@@ -2662,6 +2686,79 @@ export interface components {
       residence_region: string | null;
     };
     /**
+     * PractitionerRecordOut
+     * @description A PA's record as a state's staff see it.
+     *
+     *     ``state_of_qualifying_license`` is null until a state finds the PA eligible.
+     *     ``application`` is null for a PA who has sent no application. ``history`` is newest first.
+     * @example {
+     *       "application": {
+     *         "background_check_completed_on": "2026-10-19",
+     *         "decided_at": "2026-10-20T16:00:00Z",
+     *         "decided_by": "Taylor Sample",
+     *         "documents": [],
+     *         "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+     *         "license_expires_on": "2027-06-30",
+     *         "license_number": "PA-000123",
+     *         "opened_at": "2026-10-14T15:04:05Z",
+     *         "state_code": "KS",
+     *         "statements": [
+     *           {
+     *             "accepted_at": "2026-10-14T15:04:05Z",
+     *             "code": "truthfulness",
+     *             "text": "I attest that the information in this application is true and accurate."
+     *           }
+     *         ],
+     *         "status": "eligible",
+     *         "sworn_at": "2026-10-14T15:04:05Z",
+     *         "sworn_name": "Jordan Alex Sample"
+     *       },
+     *       "history": [
+     *         {
+     *           "at": "2026-10-20T16:00:00Z",
+     *           "by": "Taylor Sample",
+     *           "what": "decided_eligible"
+     *         },
+     *         {
+     *           "at": "2026-10-14T15:04:05Z",
+     *           "by": "Jordan Sample",
+     *           "what": "application_submitted"
+     *         }
+     *       ],
+     *       "id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+     *       "name": "Jordan Sample",
+     *       "personal": {
+     *         "correspondence_email": "jordan@sample-pa.example",
+     *         "date_of_birth": "1988-03-14",
+     *         "legal_name": "Jordan Alex Sample",
+     *         "nccpa_certification_number": "1234567",
+     *         "other_names": [],
+     *         "pa_program_graduation_year": 2015,
+     *         "pa_program_name": "Sample University PA program",
+     *         "residence_city": "Sample City",
+     *         "residence_line1": "100 Sample Street",
+     *         "residence_postal_code": "66002",
+     *         "residence_region": "KS"
+     *       },
+     *       "state_of_qualifying_license": "KS"
+     *     }
+     */
+    PractitionerRecordOut: {
+      application: components["schemas"]["RecordApplicationOut"] | null;
+      /** History */
+      history: components["schemas"]["RecordEventOut"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      personal: components["schemas"]["PersonalInformationOut"];
+      /** State Of Qualifying License */
+      state_of_qualifying_license: string | null;
+    };
+    /**
      * PrivilegeComputedStatus
      * @description What a privilege's holder and the public see, in order of precedence.
      * @enum {string}
@@ -2943,6 +3040,80 @@ export interface components {
     ReadinessResponse: {
       /** Db */
       db: boolean;
+    };
+    /**
+     * RecordApplicationOut
+     * @description The application a PA sent most recently, and the decision on it.
+     *
+     *     The decision fields are null until the state decides. ``license_number`` and
+     *     ``license_expires_on`` are the license the state linked to the PA when it found them
+     *     eligible, and ``denial_reason`` the reason it gave for finding them not eligible.
+     *     ``documents`` are the files the state attached to its decision, which only that state sees.
+     */
+    RecordApplicationOut: {
+      /** Background Check Completed On */
+      background_check_completed_on: string | null;
+      /** Decided At */
+      decided_at: string | null;
+      /** Decided By */
+      decided_by: string | null;
+      /** Denial Reason */
+      denial_reason: string | null;
+      /** Documents */
+      documents: components["schemas"]["DocumentOut"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** License Expires On */
+      license_expires_on: string | null;
+      /** License Number */
+      license_number: string | null;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      /** State Code */
+      state_code: string;
+      /** Statements */
+      statements: components["schemas"]["AcceptedStatementOut"][];
+      status: components["schemas"]["ApplicationStatus"];
+      /** Sworn At */
+      sworn_at: string | null;
+      /** Sworn Name */
+      sworn_name: string | null;
+    };
+    /**
+     * RecordEventKind
+     * @description What one row of a PA's history says happened.
+     * @enum {string}
+     */
+    RecordEventKind:
+      | "application_submitted"
+      | "information_requested"
+      | "application_resubmitted"
+      | "requirements_and_license_checked"
+      | "background_check_recorded"
+      | "decided_eligible"
+      | "decided_not_eligible"
+      | "application_withdrawn"
+      | "eligibility_withdrawn"
+      | "email_sent";
+    /**
+     * RecordEventOut
+     * @description One row of a PA's history: when, what happened, and the name of who did it.
+     */
+    RecordEventOut: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** By */
+      by: string;
+      what: components["schemas"]["RecordEventKind"];
     };
     /**
      * RecordedLicenseOut
@@ -5023,6 +5194,49 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_list_MemberContactOut__"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Get_a_PA_s_record_api_states__state_code__practitioners__practitioner_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        /** @description The PA's ID */
+        practitioner_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_PractitionerRecordOut_"];
+        };
+      };
+      /** @description No such PA with a record in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Unprocessable Content */
