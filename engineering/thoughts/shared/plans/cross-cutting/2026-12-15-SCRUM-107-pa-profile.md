@@ -44,9 +44,10 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
 - **The API issues the code, not Cognito.** Cognito's attribute codes
   last 24 hours and come from Cognito's sender; the spec asks for 15
   minutes, a notice to the old address, and our templates.
-- **SSN is a separate ticket** (ADR-0007's encryption is not built).
-- **Sex is not collected** until the Commission sets `ref_sex`'s values.
-  Follow-up ticket.
+- **SSN is a separate ticket**, SCRUM-253 (ADR-0007's encryption is
+  not built).
+- **Sex is not collected** until the Commission sets `ref_sex`'s values
+  (SCRUM-254).
 - **Password change happens in the browser** through Cognito's
   `changePassword`, for PAs and staff. No API change.
 - **What a PA may change after verification**: the residence and
@@ -655,11 +656,12 @@ rewritten or locked.
 None of note. The profile history read filters one practitioner's
 history rows, already indexed by `entity_id`.
 
-## Follow-up tickets to create
+## Follow-up tickets
 
-- Collect the PA's SSN (ADR-0007), linked to SCRUM-107.
-- Collect sex once the Commission sets `ref_sex`, linked to SCRUM-107.
-- Close SCRUM-208 if `context.py:_first_sign_in` meets its criteria.
+- SCRUM-253: collect the PA's SSN (ADR-0007).
+- SCRUM-254: collect sex once the Commission sets `ref_sex`.
+- SCRUM-208: commented that `context.py:_first_sign_in` meets most of
+  it; close or trim once the client's redirect is checked.
 
 ## References
 
