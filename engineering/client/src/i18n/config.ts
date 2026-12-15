@@ -13,6 +13,7 @@ import home from "./en/home.json";
 import login from "./en/login.json";
 import dashboard from "./en/dashboard.json";
 import settings from "./en/settings.json";
+import review from "./en/review.json";
 
 /** The translation file a key is looked up in when it names no file. */
 export const defaultNS = "common";
@@ -35,6 +36,7 @@ void i18next.use(initReactI18next).init({
       login,
       dashboard,
       settings,
+      review,
     },
   },
   defaultNS,

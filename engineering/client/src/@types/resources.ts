@@ -13,6 +13,7 @@ import home from "../i18n/en/home.json";
 import login from "../i18n/en/login.json";
 import dashboard from "../i18n/en/dashboard.json";
 import settings from "../i18n/en/settings.json";
+import review from "../i18n/en/review.json";
 
 const resources = {
   common,
@@ -29,6 +30,7 @@ const resources = {
   login,
   dashboard,
   settings,
+  review,
 } as const;
 
 export default resources;

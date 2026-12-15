@@ -16,8 +16,9 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 5: the FSMB lookup | `feature/SCRUM-117-fsmb-lookup` | #324, on #323 | Open |
 | Phase 6: record a decision | `feature/SCRUM-117-record-decision` | #325, on #324 | Open |
 | Phase 6b: the emails' wording (C7, C7n, C1) | `feature/SCRUM-117-decision-emails` | #326, on #325 | Open |
-| Phase 7: the PA's record | `feature/SCRUM-117-practitioner-record` | on #326 | Open |
-| Phases 8 to 14 | — | — | Not started |
+| Phase 7: the PA's record | `feature/SCRUM-117-practitioner-record` | #327, on #326 | Open |
+| Phase 8: the queue page | `feature/SCRUM-117-queue-page` | on #327 | Open |
+| Phases 9 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -293,13 +294,15 @@ As built: the service is `repo/eligibility_decision.py` and the route is in `rou
 
 **Files**: `engineering/client/src/app/applications/page.tsx`, `src/lib/applicationReview.ts`, `src/i18n/en/review.json`, stories and tests.
 
-C3, C3e, C6r2: two sections, the eligibility table through `QueueList` (Name, Date submitted, Status, Days left when any row waits on the PA, Age), the "How reviewing works" `Accordion`, the Compact Privilege section's empty state, and "View decided applications". A success alert is read from `remembered` after a request or decision (C6, C6n, C6r2). `/applications/decided` is the decided table (decision 9).
+C3, C3e, C6r2: two sections, the eligibility table through `QueueList` (Name, Date submitted, Status, Days left when any row waits on the PA, Age), the "How reviewing works" `Accordion`, the Compact Privilege section's empty state, and "View decided applications". `/applications/decided` is the decided table (decision 9).
+
+As built: the success alert (C6, C6n, C6r2) is not here. It is added with the page that sets it, Phase 11 for a decision and Phase 12 for a request. `src/lib/remembered.ts` is an uncommitted file from other work, so the alert needs its own small store. The lists load up to 100 rows and say so when a state has more.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage && pnpm build`
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit && pnpm test:coverage && pnpm build` (locally the build and the coverage total fail only on the untracked `Receipt.tsx`)
 
 #### Manual Verification
 
