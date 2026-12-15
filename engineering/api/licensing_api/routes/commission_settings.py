@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.days import get_compact_today
 from licensing_api.dependencies import get_db_session
@@ -35,7 +36,6 @@ from licensing_api.routes.state_settings import (
     DIRECTORY_DESCRIPTION,
     FeeCents,
     MemberContactOut,
-    StateCode,
     StateSettingsIn,
     StateSettingsOut,
     StateStatusOut,
@@ -131,7 +131,7 @@ async def save_compact_fee(
     description="Any state's settings and its standing in the compact.",
 )
 async def get_any_state_settings(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
@@ -150,7 +150,7 @@ async def get_any_state_settings(
     ),
 )
 async def save_any_state_settings(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     body: CommissionStateSettingsIn,
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
@@ -192,7 +192,7 @@ async def save_any_state_settings(
     ),
 )
 async def make_state_live(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
