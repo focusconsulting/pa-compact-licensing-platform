@@ -575,6 +575,13 @@ async def _seed_applications(demo: _DemoBuilder) -> None:
         sam, ApplicationStatus.SUBMITTED, await demo.add_license(sam, active)
     )
 
+    # Rae's application is the one the end-to-end test of a state's review decides
+    # (engineering/e2e/tests/eligibility-review.spec.ts), so no other test reads it.
+    rae = await demo.add_practitioner('Rae', 'Review')
+    await demo.add_application(
+        rae, ApplicationStatus.SUBMITTED, await demo.add_license(rae, active)
+    )
+
     ira = await demo.add_practitioner('Ira', 'Info')
     await demo.add_license(ira, LicenseComputedStatus.TERMINATED, 'CO')
     await demo.add_application(
