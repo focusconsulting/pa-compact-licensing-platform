@@ -4,6 +4,7 @@ import { Metadata } from "next";
 import { AuthProvider } from "src/contexts/AuthContext";
 import I18nProvider from "src/components/I18nProvider";
 import AppShell from "src/components/AppShell";
+import IdleSignOut from "src/components/IdleSignOut";
 import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import shell from "src/i18n/en/shell.json";
 
@@ -18,7 +19,7 @@ interface LayoutProps {
   children: React.ReactNode;
 }
 
-/** The layout around every page: it gives each page the translations and the signed-in user, and draws the header and footer around it. */
+/** The layout around every page: it gives each page the translations and the signed-in user, signs an idle user out, and draws the header and footer around it. */
 export default function RootLayout({ children }: LayoutProps) {
   return (
     <html lang="en">
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: LayoutProps) {
         <I18nProvider>
           <AuthProvider>
             <CurrentUserProvider>
+              <IdleSignOut />
               <AppShell>{children}</AppShell>
             </CurrentUserProvider>
           </AuthProvider>

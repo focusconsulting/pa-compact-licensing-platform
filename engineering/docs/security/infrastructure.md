@@ -97,8 +97,7 @@ without one is asked to add one at their next sign-in, and has 15 minutes
 between sign-in steps to do it.
 
 Signing in, resetting a password, and confirming a code answer an email with
-no account the way they answer a wrong password or code. Tokens last 10
-minutes, and the token that renews them lasts 12 hours and is revoked at sign-out.
+no account the way they answer a wrong password or code.
 
 The API refuses a token with `401 MFA_REQUIRED` unless Cognito says the user
 gave a code (`amr` includes `mfa`), and with `401 INVALID_TOKEN` unless the
@@ -109,6 +108,16 @@ Locally, the Cognito stand-in asks for a code but does not set `amr`, so
 [`engineering/api/.env.example`](../../api/.env.example) turns the API's code
 check off with `COGNITO_REQUIRE_AMR_MFA='false'`. `just up <env>` signs in
 against that environment's pool and turns it back on.
+
+## Idle sign-out
+
+A signed-in person is signed out after 10 minutes without input, with a
+warning at 9 minutes 30 seconds that lets them stay signed in. Tokens last 10
+minutes, and the client renews them only while the person is active
+([`IdleSignOut.tsx`](../../client/src/components/IdleSignOut.tsx),
+[`activity.ts`](../../client/src/lib/activity.ts)). A request after 10 idle
+minutes therefore carries an expired token, which the API refuses with `401`.
+The token that renews a session lasts 12 hours and is revoked at sign-out.
 
 ## Rate limits
 
