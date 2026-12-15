@@ -96,3 +96,21 @@ export const recordHref = (practitionerId: string) =>
 /** The address of the page where staff ask the PA for more information on one application. */
 export const requestHref = (applicationId: string) =>
   `/applications/case/request?id=${applicationId}`;
+
+/** Sends the application back to its PA with a note saying what the state needs. Returns the application as the lists now show it. */
+export const requestInformation = (
+  stateCode: string,
+  applicationId: string,
+  note: string,
+) =>
+  responseDataOrThrow(
+    api.POST(
+      "/api/states/{state_code}/applications/{application_id}/information-requests",
+      {
+        params: {
+          path: { state_code: stateCode, application_id: applicationId },
+        },
+        body: { note },
+      },
+    ),
+  );

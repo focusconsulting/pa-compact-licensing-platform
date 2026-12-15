@@ -1217,13 +1217,16 @@ export interface components {
      *
      *     ``certification`` is null until NCCPA has been asked, which happens shortly after the PA
      *     submits, and stays null for a PA who gave no certification number.
-     *     ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
+     *     ``information_requests`` is newest first. ``answer_by_if_asked`` is the last day the state
+     *     must have the PA's answer if it asks for information: 60 days from the day the state received
+     *     the application, however often it asks (Rule 3 §3.7(a)(1)). ``may_review`` says whether the caller may ask
      *     for information or record a decision now: they hold ``write`` and the application is submitted.
      *     ``may_find_eligible`` says whether that decision may be eligible, which also needs a license
      *     to link to the PA: the state's record, or one FSMB reported, under the number the PA gave.
      *     ``denial_reasons`` are the reasons to choose from for a decision of not eligible.
      * @example {
      *       "age_days": 6,
+     *       "answer_by_if_asked": "2026-12-13",
      *       "certification": {
      *         "certified_on": "2015-09-01",
      *         "expires_on": "2027-12-31",
@@ -1311,6 +1314,11 @@ export interface components {
     ApplicationCaseOut: {
       /** Age Days */
       age_days: number;
+      /**
+       * Answer By If Asked
+       * Format: date
+       */
+      answer_by_if_asked: string;
       certification: components["schemas"]["CertificationLookupOut"] | null;
       /** Days Left */
       days_left: number | null;

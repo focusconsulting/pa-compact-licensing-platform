@@ -6,10 +6,15 @@ import {
   caseHref,
   loadApplicationsToReview,
   loadDecidedApplications,
+  requestInformation,
 } from "src/lib/applicationReview";
 import { getCurrentSession } from "src/lib/auth";
-import { errorResponse } from "src/tests/application";
-import { applicationRow, listResponse } from "src/tests/applicationReview";
+import { errorResponse, successResponse } from "src/tests/application";
+import {
+  WAITING_ON_THE_PA,
+  applicationRow,
+  listResponse,
+} from "src/tests/applicationReview";
 import { routeFetch } from "src/tests/fetch";
 
 vi.mock("src/lib/auth");
@@ -65,6 +70,27 @@ describe("loading a state's applications", () => {
     await expect(loadApplicationsToReview("KS")).rejects.toEqual(
       new ApiError("502", undefined),
     );
+  });
+});
+
+describe("asking a PA for more information", () => {
+  it("sends the note and returns the application as the lists now show it", async () => {
+    const fetchSpy = routeFetch({
+      "POST /api/states/KS/applications/3d7e2a91/information-requests":
+        successResponse(WAITING_ON_THE_PA, 201),
+    });
+
+    expect(
+      await requestInformation(
+        "KS",
+        "3d7e2a91",
+        "Please send your transcript.",
+      ),
+    ).toEqual(WAITING_ON_THE_PA);
+    const request = fetchSpy.mock.calls[0][0] as Request;
+    expect(await request.json()).toEqual({
+      note: "Please send your transcript.",
+    });
   });
 });
 

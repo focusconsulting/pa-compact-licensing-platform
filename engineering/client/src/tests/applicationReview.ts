@@ -106,6 +106,7 @@ export function applicationCase(
     sworn_at: "2026-10-14T17:00:00Z",
     information_requests: [],
     earlier_denial: null,
+    answer_by_if_asked: "2026-12-13",
     may_review: true,
     may_find_eligible: true,
     denial_reasons: [

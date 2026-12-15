@@ -168,5 +168,23 @@
       "headingUndated": "Attestations",
       "signed": "Signed by typing their full legal name: {{name}}, {{date}}."
     }
+  },
+  "request": {
+    "heading": "Your review",
+    "requiredNote": "A red asterisk (*) indicates a required field.",
+    "label": "What do you need from {{name}}?",
+    "hint": "The PA Compact Commission emails {{name}} a link to the application. {{name}} sees your note there, not in the email. If {{name}} doesn’t resubmit by {{date}}, the application is withdrawn. Don’t include background check results.",
+    "send": "Send request",
+    "cancel": "Cancel",
+    "errorHeading": "There is a problem",
+    "noteRequired": "Enter what you need from the PA",
+    "sendFailed": "We couldn’t send your request. The application may no longer be waiting on your state. Go back to the application and try again.",
+    "mayNotAsk": "You can’t ask for more information on this application now. It is waiting on the PA, already decided, or you don’t have permission to review it."
+  },
+  "notice": {
+    "requested": {
+      "heading": "Request sent: {{name}}",
+      "text": "PA Compact Commission emailed {{name}}. The application waits for {{name}} to submit additional requested information, until {{date}}."
+    }
   }
 }

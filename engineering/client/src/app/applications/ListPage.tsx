@@ -8,6 +8,8 @@ import type { ApplicationList } from "src/lib/applicationReview";
 
 export interface ListPageProps {
   title: string;
+  /** Shown above the heading, such as the result of what the user just did. */
+  notice?: ReactNode;
   applications: StateApplications | null;
   /** Draws the page once its list has loaded. */
   children: (list: ApplicationList, stateName: string) => ReactNode;
@@ -16,6 +18,7 @@ export interface ListPageProps {
 /** The frame of a page that lists a state's applications: its heading, then the list, or why there is none. */
 export default function ListPage({
   title,
+  notice,
   applications,
   children,
 }: ListPageProps) {
@@ -23,6 +26,7 @@ export default function ListPage({
   return (
     <div className="usa-section">
       <div className="grid-container">
+        {notice}
         <PageHeading title={title} />
         {applications?.kind === "loaded" &&
           children(applications.list, applications.stateName)}

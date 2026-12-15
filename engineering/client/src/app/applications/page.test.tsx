@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { leaveReviewNotice } from "src/lib/reviewNotice";
 import { errorResponse, successResponse } from "src/tests/application";
 import { STATES } from "src/tests/applicationData";
 import {
@@ -21,6 +22,7 @@ vi.mock("next/navigation", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
   signInAsStaff();
 });
 
@@ -153,6 +155,29 @@ describe("the applications to review page", () => {
     expect(
       await screen.findByText("Showing the first 1 of 101 applications."),
     ).toBeInTheDocument();
+  });
+
+  it("says once, above the heading, that a request was sent when the user comes from sending one", async () => {
+    leaveReviewNotice({
+      kind: "requested",
+      name: "Jordan Sample",
+      answerBy: "2026-12-13",
+    });
+    routeQueue(listResponse([WAITING_ON_THE_PA]));
+    const first = renderSignedIn(<Page />);
+
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(
+      "Request sent: Jordan SamplePA Compact Commission emailed Jordan Sample. The application waits for Jordan Sample to submit additional requested information, until Dec 13, 2026.",
+    );
+    expect(
+      notice.compareDocumentPosition(screen.getByRole("heading", { level: 1 })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    first.unmount();
+    renderSignedIn(<Page />);
+    await screen.findByRole("table");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("tells Commission staff that only state staff review applications", async () => {
