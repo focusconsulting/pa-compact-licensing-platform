@@ -1,8 +1,10 @@
 This email comes from the PA Compact LOCAL_DEV test system. It is not about a real practitioner, application, or privilege.
 
-A PA applied for compact eligibility with Kansas as their state of qualifying license. The application is waiting for your review.
+Avery Sample applied for PA Compact eligibility on October 14, 2026, with Kansas as their state of qualifying license. The application is waiting for your timely review in accordance with PA Compact law and rules.
 
-Sign in to see the details: http://localhost:3000
+Please timely review the application in PA Compact data system.
+
+Open the application: http://localhost:3000/applications/case?id=3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36
 
 --
 PA Compact Commission Data System

@@ -1,3 +1,6 @@
 {% extends 'staff.txt' %}
-{% block subject %}New compact eligibility application{% endblock %}
-{% block message %}A PA applied for compact eligibility with {{ state_name }} as their state of qualifying license. The application is waiting for your review.{% endblock %}
+{% block subject %}New application for your review: {{ pa_name }}{% endblock %}
+{% block message %}{{ pa_name }} applied for PA Compact eligibility on {{ applied_on | long_date }}, with {{ state_name }} as their state of qualifying license. The application is waiting for your timely review in accordance with PA Compact law and rules.
+
+Please timely review the application in PA Compact data system.{% endblock %}
+{% block action %}Open the application: {{ client_base_url }}/applications/case?id={{ application_id }}{% endblock %}

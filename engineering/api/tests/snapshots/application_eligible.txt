@@ -2,9 +2,19 @@ This email comes from the PA Compact LOCAL_DEV test system. It is not about a re
 
 Hello Avery,
 
-Kansas verified your qualifying license. You are now eligible to apply for privileges to practice in other compact states.
+You applied on October 14, 2026. Kansas verified on October 20, 2026 that you're eligible to apply for Compact Privileges.
 
-Sign in to see the details: http://localhost:3000
+A Compact Privilege lets you practice as a PA in another Participating State, under that state's laws.
+
+How applying works
+
+1. Choose the states where you want to practice.
+2. Meet any requirements those states have.
+3. Pay the states' fees and any PA Compact fee. Fees are non-refundable.
+
+The states you chose review your application. If you meet a state's requirements, that state authorizes issuance of your Compact Privilege to practice there.
+
+Sign in to apply for Compact Privileges: http://localhost:3000
 
 --
 PA Compact Commission Data System
