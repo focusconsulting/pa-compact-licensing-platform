@@ -40,7 +40,7 @@ from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequ
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.sii_report import SiiReport
 from licensing_api.repo.state import State
-from licensing_api.repo.state_contact import ContactPurpose, StateContact
+from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 from licensing_api.repo.status import LicenseComputedStatus, PrivilegeComputedStatus
 from licensing_api.repo.user import User
 
@@ -517,24 +517,10 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
             demo.day_from_today(-365),
             True,
         )
+        state.can_be_sql = True
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
-        fee = Fee(
-            state_code=code,
-            fee_type=FeeType.PRIVILEGE,
-            amount_cents=10000,
-            effective_from=demo.day_from_today(-365),
-            created_by=demo.ctx.user_id,
-        )
-        await demo.add_with_history(fee)
-        for purpose in ContactPurpose:
-            contact = StateContact(
-                state_code=code,
-                purpose=purpose,
-                email=f'{code.lower()}-{purpose}@demo.example',
-                created_by=demo.ctx.user_id,
-            )
-            await demo.add_with_history(contact)
+        await _seed_fee_and_contacts(demo, state)
     commission_fee = Fee(
         fee_type=FeeType.PARTICIPATION,
         amount_cents=5000,
@@ -546,6 +532,35 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
         user = await demo.add_user(email, given, family, role, state_code, **{state_code: grants})
         if role == 'state_staff':
             demo.state_staff[state_code] = user.id
+
+
+async def _seed_fee_and_contacts(demo: _DemoBuilder, state: State) -> None:
+    """Add a live state's privilege fee, email lists, and administrator contact, which its settings pages and notifications read."""
+    fee = Fee(
+        state_code=state.code,
+        fee_type=FeeType.PRIVILEGE,
+        amount_cents=10000,
+        effective_from=demo.day_from_today(-365),
+        created_by=demo.ctx.user_id,
+    )
+    await demo.add_with_history(fee)
+    for purpose in EMAIL_LIST_PURPOSES:
+        contact = StateContact(
+            state_code=state.code,
+            purpose=purpose,
+            email=f'{state.code.lower()}-{purpose}@demo.example',
+            created_by=demo.ctx.user_id,
+        )
+        await demo.add_with_history(contact)
+    administrator = StateContact(
+        state_code=state.code,
+        purpose=ContactPurpose.ADMINISTRATOR,
+        email=f'{state.code.lower()}-licensing@demo.example',
+        name=f'{state.name} Licensing',
+        phone='555-0100',
+        created_by=demo.ctx.user_id,
+    )
+    await demo.add_with_history(administrator)
 
 
 async def _seed_applications(demo: _DemoBuilder) -> None:

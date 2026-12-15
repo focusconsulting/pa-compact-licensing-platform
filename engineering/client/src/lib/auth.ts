@@ -146,11 +146,14 @@ export function signIn(
 ): Promise<SignInResult> {
   currentUser()?.signOut();
   rememberEntry(entry);
+  // The staff pool matches usernames case-sensitively, and staff accounts are created with the
+  // email in lowercase, so an email typed with capitals would not be found.
+  const username = email.toLowerCase();
   return new Promise((resolve, reject) => {
-    const user = cognitoUser(entry, email);
+    const user = cognitoUser(entry, username);
     user.setAuthenticationFlowType("USER_SRP_AUTH");
     const authenticationDetails = new AuthenticationDetails({
-      Username: email,
+      Username: username,
       Password: password,
     });
 

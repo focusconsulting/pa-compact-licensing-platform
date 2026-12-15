@@ -119,6 +119,26 @@ describe("signIn", () => {
     expect(mockSetAuthenticationFlowType).toHaveBeenCalledWith("USER_SRP_AUTH");
   });
 
+  it("signs in with the email in lowercase when it is typed with capitals", async () => {
+    const { CognitoUser, AuthenticationDetails } =
+      await import("amazon-cognito-identity-js");
+    mockAuthenticateUser.mockImplementation(
+      (_: unknown, callbacks: Record<string, Function>) => {
+        callbacks.onSuccess({});
+      },
+    );
+
+    await signIn("staff", "Jo.Smith@KS.gov", "password");
+
+    expect(vi.mocked(CognitoUser).mock.calls[0][0].Username).toBe(
+      "jo.smith@ks.gov",
+    );
+    expect(vi.mocked(AuthenticationDetails).mock.calls[0][0]).toEqual({
+      Username: "jo.smith@ks.gov",
+      Password: "password",
+    });
+  });
+
   it("resolves with success on successful authentication", async () => {
     const mockSession = {} as CognitoUserSession;
     mockAuthenticateUser.mockImplementation(

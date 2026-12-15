@@ -31,13 +31,18 @@ class LocalPool:
     pool_id: str
     app_client_name: str
     self_signup: bool
+    usernames_case_sensitive: bool
 
 
-STAFF_POOL = LocalPool('local_licensing', 'licensing-local-client', self_signup=False)
+STAFF_POOL = LocalPool(
+    'local_licensing', 'licensing-local-client', self_signup=False, usernames_case_sensitive=True
+)
 # One underscore, as in a Cognito pool ID. The browser's sign-in library proves the password with
 # the text between the first underscore and any second one, so Floci refuses a sign-in to a pool
 # whose ID has two.
-PA_POOL = LocalPool('local_pa', 'licensing-local-pa-client', self_signup=True)
+PA_POOL = LocalPool(
+    'local_pa', 'licensing-local-pa-client', self_signup=True, usernames_case_sensitive=False
+)
 POOLS = (STAFF_POOL, PA_POOL)
 
 # Local-only values, shown in this mock's README. No deployed pool has these users.
@@ -78,6 +83,7 @@ def _create_pool(pool: LocalPool) -> None:
     cognito.create_user_pool(
         PoolName=pool.pool_id,
         UsernameAttributes=['email'],
+        UsernameConfiguration={'CaseSensitive': pool.usernames_case_sensitive},
         AutoVerifiedAttributes=['email'],
         AdminCreateUserConfig={'AllowAdminCreateUserOnly': not pool.self_signup},
         Policies={
