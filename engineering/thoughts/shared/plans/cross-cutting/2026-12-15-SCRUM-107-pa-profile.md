@@ -384,38 +384,66 @@ values.
 
 **File**: `engineering/api/licensing_api/repo/practitioner_record.py`
 
-- `RecordEventKind` gains `address_changed`, `email_changed`,
-  `phone_changed`.
-- `_list_profile_changes(session, practitioner_id)` reads
+- `RecordEventKind` gains `address_changed`, `phone_changed`,
+  `email_changed`.
+- `_list_profile_changes(session, practitioner)` reads
   `practitioners_history` rows whose `updated` or `removed` keys include
-  a `residence_*` field, `correspondence_email`, or `phone` (Rule 4
+  a `residence_*` field, `phone`, or `correspondence_email` (Rule 4
   §4.3(e)(1)–(2)), one event per kind per row. `list_record_events`
   merges them in date order.
+
+*Changed while building*:
+
+- Profile changes are listed for a PA with no application too, so
+  `list_record_events` takes `application: ParticipationApplication |
+  None`.
+- Filling in an empty address or phone is not a change; otherwise every
+  PA's history would open with their first address. Setting the first
+  correspondence email is a change, because until then the PA's email
+  was their sign-in email.
+- The row recording a practitioner's creation is skipped in Python: its
+  `previous` is stored as JSON `null`, which an SQL `IS NOT NULL`
+  does not exclude. The manual check found this against the seeded
+  data, where it showed an `email_changed` row for every PA.
 
 **File**: `engineering/api/licensing_api/routes/application_review.py`
 
 - `PersonalInformationOut` gains `phone`, `npi`,
   `nccpa_certification_status`, `nccpa_certification_expires_on`, and
   `verified: dict[str, GroupVerification]`, keyed by group, with
-  `state_code`, `verified_at`, and `entered_by` (a name).
-  `build_personal_information` fills them.
+  `state_code`, `verified_at`, and `entered_by` (the PA's legal name, a
+  staff member's name, or null for the system).
+  `build_personal_information` fills them from the existing
+  `eligibility_decision.PROFILE_FIELD_GROUPS`. The application case
+  shows the same fields.
+- `PERSONAL_INFORMATION_EXAMPLE` is shared by the case's and the
+  record's OpenAPI examples.
 
 `routes/practitioner.py:_get_names_for_history` already names the PA;
 no change.
+
+*Changed while building*: the client gets labels for the three new
+history kinds in `i18n/en/review.json`, because its type check requires
+a label for each kind; the record page shows them with no other change.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just test-coverage` (a verified PA changes
+- [x] `cd engineering/api && just test-coverage` (a verified PA changes
   their address: the record shows `address_changed` and the stamp is
   unchanged; a state outside the PA's relationships gets `404`)
-- [ ] `cd engineering/api && just lint`
+- [x] `cd engineering/api && just lint`
+- [x] `cd engineering/client && pnpm exec tsc --noEmit && pnpm lint &&
+  pnpm test:coverage`
 
 #### Manual Verification
 
-- [ ] The record JSON for the seeded demo PA shows the change after a
-  PATCH
+- [x] The record JSON for the seeded demo PA shows the change after a
+  PATCH (Kansas staff decided Rae Review eligible, Rae changed their
+  address: `address_changed` by Rae Review, every group stamped by
+  Kansas, `entered_by` Rae for residence and contact; Oklahoma staff got
+  `404`)
 
 ---
 
@@ -628,7 +656,7 @@ freeze time at 14:59 and 15:00 after the code is sent. NCCPA expiry is a
 
 ## Migration Notes
 
-One migration adds `email_change_requests` and its history table. It is
+One migration adds `email_change_requests`. It is
 additive, so the running release ignores it; no populated table is
 rewritten or locked.
 

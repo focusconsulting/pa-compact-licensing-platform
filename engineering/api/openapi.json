@@ -233,14 +233,25 @@
               "correspondence_email": "jordan@sample-pa.example",
               "date_of_birth": "1988-03-14",
               "legal_name": "Jordan Alex Sample",
+              "nccpa_certification_expires_on": "2027-12-31",
               "nccpa_certification_number": "1234567",
+              "nccpa_certification_status": "Certified",
+              "npi": "1234567893",
               "other_names": [],
               "pa_program_graduation_year": 2015,
               "pa_program_name": "Sample University PA program",
+              "phone": "7855550100",
               "residence_city": "Sample City",
               "residence_line1": "100 Sample Street",
               "residence_postal_code": "66002",
-              "residence_region": "KS"
+              "residence_region": "KS",
+              "verified": {
+                "identity": {
+                  "entered_by": "Jordan Sample",
+                  "state_code": "KS",
+                  "verified_at": "2026-10-20T16:00:00Z"
+                }
+              }
             },
             "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
             "requested_at": null,
@@ -2563,6 +2574,38 @@
         "title": "Grants",
         "type": "object"
       },
+      "GroupVerification": {
+        "description": "The state that verified a group of the PA's fields, when, and who last entered them.\n\n``entered_by`` is the PA's legal name or a state staff member's name. It is null when the\nsystem entered the fields, such as when loading a state's records.",
+        "properties": {
+          "entered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered By"
+          },
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "title": "Verified At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state_code",
+          "verified_at",
+          "entered_by"
+        ],
+        "title": "GroupVerification",
+        "type": "object"
+      },
       "InformationRequestCreate": {
         "additionalProperties": false,
         "description": "What the state asks the PA to send or explain. The PA reads it on their application.",
@@ -3608,6 +3651,18 @@
             "title": "Legal Name",
             "type": "string"
           },
+          "nccpa_certification_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Expires On"
+          },
           "nccpa_certification_number": {
             "anyOf": [
               {
@@ -3618,6 +3673,28 @@
               }
             ],
             "title": "Nccpa Certification Number"
+          },
+          "nccpa_certification_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Status"
+          },
+          "npi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npi"
           },
           "other_names": {
             "items": {
@@ -3647,6 +3724,17 @@
               }
             ],
             "title": "Pa Program Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "residence_city": {
             "anyOf": [
@@ -3702,21 +3790,33 @@
               }
             ],
             "title": "Residence Region"
+          },
+          "verified": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GroupVerification"
+            },
+            "title": "Verified",
+            "type": "object"
           }
         },
         "required": [
           "legal_name",
           "date_of_birth",
           "correspondence_email",
+          "phone",
           "residence_line1",
           "residence_line2",
           "residence_city",
           "residence_region",
           "residence_postal_code",
           "other_names",
+          "npi",
           "nccpa_certification_number",
+          "nccpa_certification_status",
+          "nccpa_certification_expires_on",
           "pa_program_name",
-          "pa_program_graduation_year"
+          "pa_program_graduation_year",
+          "verified"
         ],
         "title": "PersonalInformationOut",
         "type": "object"
@@ -3748,6 +3848,11 @@
             },
             "history": [
               {
+                "at": "2026-11-02T09:30:00Z",
+                "by": "Jordan Sample",
+                "what": "address_changed"
+              },
+              {
                 "at": "2026-10-20T16:00:00Z",
                 "by": "Taylor Sample",
                 "what": "decided_eligible"
@@ -3764,14 +3869,25 @@
               "correspondence_email": "jordan@sample-pa.example",
               "date_of_birth": "1988-03-14",
               "legal_name": "Jordan Alex Sample",
+              "nccpa_certification_expires_on": "2027-12-31",
               "nccpa_certification_number": "1234567",
+              "nccpa_certification_status": "Certified",
+              "npi": "1234567893",
               "other_names": [],
               "pa_program_graduation_year": 2015,
               "pa_program_name": "Sample University PA program",
+              "phone": "7855550100",
               "residence_city": "Sample City",
               "residence_line1": "100 Sample Street",
               "residence_postal_code": "66002",
-              "residence_region": "KS"
+              "residence_region": "KS",
+              "verified": {
+                "identity": {
+                  "entered_by": "Jordan Sample",
+                  "state_code": "KS",
+                  "verified_at": "2026-10-20T16:00:00Z"
+                }
+              }
             },
             "state_of_qualifying_license": "KS"
           }
@@ -4809,7 +4925,10 @@
           "decided_not_eligible",
           "application_withdrawn",
           "eligibility_withdrawn",
-          "email_sent"
+          "email_sent",
+          "address_changed",
+          "phone_changed",
+          "email_changed"
         ],
         "title": "RecordEventKind",
         "type": "string"
@@ -8623,7 +8742,7 @@
     },
     "/api/states/{state_code}/practitioners/{practitioner_id}": {
       "get": {
-        "description": "A PA's details, the application they sent most recently with the decision on it, and what has happened to it. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.",
+        "description": "A PA's details, the application they sent most recently with the decision on it, and what has happened to it and to their address, phone, and email. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.",
         "operationId": "Get_a_PA_s_record_api_states__state_code__practitioners__practitioner_id__get",
         "parameters": [
           {

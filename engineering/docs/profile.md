@@ -57,7 +57,9 @@ Each save that changes something writes a history row for the practitioner (and
 one for each other name added or removed), records the PA as who entered each
 group that changed, and emits `practitioner.profile_changed`. Saving the values
 the profile already has records nothing. The history keeps every earlier value,
-including each earlier address.
+including each earlier address. A state's staff see each change to the
+address, phone, or email in the history on the PA's record
+([eligibility-review.md](eligibility-review.md)).
 
 ## Changing the email
 
