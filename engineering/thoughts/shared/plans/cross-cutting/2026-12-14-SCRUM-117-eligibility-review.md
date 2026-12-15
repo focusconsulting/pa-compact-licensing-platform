@@ -22,8 +22,8 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | #332, on #331 | Open |
 | Phase 12: ask for more information (built before 10 and 11, which wait on a decision) | `feature/SCRUM-117-request-page` | #334, on #332 | Open |
 | Phase 13: the PA's record page | `feature/SCRUM-117-record-page` | #336, on #334 | Open |
-| Phase 11: the review form | `feature/SCRUM-117-review-form` | on #336 | Open |
-| Phase 10: enter the license | — | — | Waits on the question below |
+| Phase 11: the review form | `feature/SCRUM-117-review-form` | #339, on #336 | Open |
+| Phase 10: enter the license | `feature/SCRUM-117-license-entry` | on #339 | Open |
 | Phase 14: end to end, and docs | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
@@ -339,8 +339,10 @@ On C4nf, under the warning: license number (filled with the PA's), status, issue
 
 ### Success Criteria
 
-- [ ] Automated: as Phase 8.
-- [ ] Manual: after saving, Eligible is enabled and the table's record column says the state entered it.
+- [x] Automated: as Phase 8.
+- [ ] Manual: after saving, Eligible is enabled and the table's record column says the state entered it. Not seen in a browser: the demo seed has no application without a license on record. Covered by tests.
+
+As built: the form is a section under the warning, with a required "Status as of" date. Saving loads the application again, so the comparison shows the state's new record and Eligible becomes available.
 
 ---
 
@@ -372,7 +374,7 @@ C4r2: the case above a required note with the frame's hint and the resubmit date
 
 As built: the case gains `answer_by_if_asked`, because the form's hint names the day before any request exists. The notice is kept in the tab's session storage by `src/lib/reviewNotice.ts`. `CaseView.tsx` and `useApplicationCase.ts` are shared by the case page and this one.
 
-**Open for Phase 10**: `PUT /states/{st}/qualifying-licenses` requires `status_effective_on`, which the planned form (number, status, issue date, expiration date, unrestricted) does not ask for. Either the form gains a "status as of" date, or the API takes the issue date for it.
+**Settled for Phase 10 (2026-12-14)**: `PUT /states/{st}/qualifying-licenses` requires `status_effective_on`, so the form gains a required "Status as of" date.
 
 ---
 

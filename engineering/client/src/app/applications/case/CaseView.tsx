@@ -18,6 +18,12 @@ import { formatDate } from "src/lib/dates";
 
 export interface CaseViewProps {
   outcome: CaseOutcome | null;
+  /** Draws what follows the application's notices, above its sections, once the application has loaded. */
+  renderUnderNotices?: (
+    application: ApplicationCase,
+    stateCode: string,
+    stateName: string,
+  ) => ReactNode;
   /** Draws what follows the application's sections, such as a form, once the application has loaded. */
   children?: (
     application: ApplicationCase,
@@ -27,7 +33,11 @@ export interface CaseViewProps {
 }
 
 /** One application as its reviewer reads it: its notices, then each section, then `children`. When there is no application to show, it says why. */
-export default function CaseView({ outcome, children }: CaseViewProps) {
+export default function CaseView({
+  outcome,
+  renderUnderNotices,
+  children,
+}: CaseViewProps) {
   const { t } = useTranslation("review");
   if (outcome?.kind !== "loaded") {
     return (
@@ -69,7 +79,10 @@ export default function CaseView({ outcome, children }: CaseViewProps) {
             </>
           }
           banner={
-            <CaseNotices application={application} stateName={stateName} />
+            <>
+              <CaseNotices application={application} stateName={stateName} />
+              {renderUnderNotices?.(application, stateCode, stateName)}
+            </>
           }
         >
           <InformationRequested

@@ -1,5 +1,5 @@
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCurrentUser } from "src/contexts/CurrentUserContext";
 import { ApiError } from "src/lib/apiError";
@@ -14,18 +14,24 @@ export type RecordOutcome<T> =
 /**
  * Loads, with `load`, the record whose ID is in the address, for the signed-in user's state.
  * Returns null until the load ends. The ID is the `id` query parameter because the site is a
- * static export. `load` must be the same function on every render.
+ * static export. `load` must be the same function on every render. The record is loaded again
+ * whenever `version` changes, for a page that has just changed it. The record already shown
+ * stays on screen during that load, so what the reader has entered under it is not lost.
  */
 export function useRecordFromAddress<T>(
   load: (stateCode: string, id: string) => Promise<T>,
+  version = 0,
 ): RecordOutcome<T> | null {
   const { user } = useCurrentUser();
   const id = useSearchParams().get("id");
   const [outcome, setOutcome] = useState<RecordOutcome<T> | null>(null);
   const stateCode = user?.state_code;
+  const shownFor = useRef<string | null>(null);
 
   useEffect(() => {
-    setOutcome(null);
+    const stateAndId = `${stateCode} ${id}`;
+    if (shownFor.current !== stateAndId) setOutcome(null);
+    shownFor.current = stateAndId;
     if (!stateCode || !id) {
       if (user) setOutcome({ kind: "notFound" });
       return undefined;
@@ -46,7 +52,7 @@ export function useRecordFromAddress<T>(
     return () => {
       current = false;
     };
-  }, [user, stateCode, id, load]);
+  }, [user, stateCode, id, load, version]);
 
   return outcome;
 }
