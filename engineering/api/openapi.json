@@ -4005,14 +4005,23 @@
         "type": "object"
       },
       "ProfileOut": {
-        "description": "The profile fields the application's first step shows. ``residence`` is null until the PA enters one.",
+        "description": "The PA's uniform data set fields. ``residence`` is null until the PA enters one.\n\n``email`` is where the Commission and states write to the PA: their correspondence email, or\ntheir sign-in email when they have not set one.",
         "examples": [
           {
             "date_of_birth": "1988-03-14",
+            "email": "jordan.sample@example.com",
             "legal_first_name": "Jordan",
             "legal_last_name": "Sample",
+            "legal_middle_name": null,
+            "name_suffix": null,
+            "nccpa_certification_expires_on": "2027-12-31",
             "nccpa_certification_number": "1234567",
+            "nccpa_certification_status": "Certified",
+            "npi": "1234567893",
             "other_names": [],
+            "pa_program_graduation_year": 2014,
+            "pa_program_name": "Sample University PA Program",
+            "phone": "7855550100",
             "residence": {
               "city": "Sample City",
               "country_code": "US",
@@ -4022,6 +4031,7 @@
             },
             "verified": {
               "nccpa_certification_number": {
+                "pa_can_change": false,
                 "state_code": "KS",
                 "verified_at": "2026-10-20T15:00:00Z"
               }
@@ -4040,6 +4050,10 @@
               }
             ],
             "title": "Date Of Birth"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
           },
           "legal_first_name": {
             "anyOf": [
@@ -4063,6 +4077,40 @@
             ],
             "title": "Legal Last Name"
           },
+          "legal_middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Middle Name"
+          },
+          "name_suffix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Suffix"
+          },
+          "nccpa_certification_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Expires On"
+          },
           "nccpa_certification_number": {
             "anyOf": [
               {
@@ -4074,12 +4122,67 @@
             ],
             "title": "Nccpa Certification Number"
           },
+          "nccpa_certification_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Status"
+          },
+          "npi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npi"
+          },
           "other_names": {
             "items": {
               "$ref": "#/components/schemas/OtherName"
             },
             "title": "Other Names",
             "type": "array"
+          },
+          "pa_program_graduation_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Graduation Year"
+          },
+          "pa_program_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "residence": {
             "anyOf": [
@@ -4101,10 +4204,19 @@
         },
         "required": [
           "legal_first_name",
+          "legal_middle_name",
           "legal_last_name",
+          "name_suffix",
           "date_of_birth",
           "residence",
+          "phone",
+          "email",
+          "npi",
+          "pa_program_name",
+          "pa_program_graduation_year",
           "nccpa_certification_number",
+          "nccpa_certification_status",
+          "nccpa_certification_expires_on",
           "other_names",
           "verified"
         ],
@@ -4117,12 +4229,15 @@
         "examples": [
           {
             "date_of_birth": "1988-03-14",
+            "legal_first_name": "Jordan",
+            "legal_last_name": "Sample",
             "nccpa_certification_number": "1234567",
             "other_names": [
               {
                 "last_name": "Smith"
               }
             ],
+            "phone": "7855550100",
             "residence": {
               "city": "Sample City",
               "country_code": "US",
@@ -4145,6 +4260,70 @@
             ],
             "title": "Date Of Birth"
           },
+          "legal_first_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal First Name"
+          },
+          "legal_last_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Last Name"
+          },
+          "legal_middle_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Middle Name"
+          },
+          "name_suffix": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Suffix"
+          },
+          "nccpa_certification_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Expires On"
+          },
           "nccpa_certification_number": {
             "anyOf": [
               {
@@ -4157,6 +4336,28 @@
               }
             ],
             "title": "Nccpa Certification Number"
+          },
+          "nccpa_certification_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "npi": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npi"
           },
           "other_names": {
             "anyOf": [
@@ -4171,6 +4372,45 @@
               }
             ],
             "title": "Other Names"
+          },
+          "pa_program_graduation_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1950.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Graduation Year"
+          },
+          "pa_program_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "residence": {
             "anyOf": [
@@ -5209,8 +5449,12 @@
         "type": "object"
       },
       "Verification": {
-        "description": "The state that verified a field, and when.",
+        "description": "The state that verified a field, and when. ``pa_can_change`` is false once only the state may change it.",
         "properties": {
+          "pa_can_change": {
+            "title": "Pa Can Change",
+            "type": "boolean"
+          },
           "state_code": {
             "title": "State Code",
             "type": "string"
@@ -5223,7 +5467,8 @@
         },
         "required": [
           "state_code",
-          "verified_at"
+          "verified_at",
+          "pa_can_change"
         ],
         "title": "Verification",
         "type": "object"
@@ -7186,7 +7431,7 @@
         ]
       },
       "patch": {
-        "description": "Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.",
+        "description": "Changes the fields sent; omitted fields keep their value. Once your state has verified a field it is listed in `verified`. Your names, date of birth, education, and NCCPA certification are then changed only by the state: `409 VERIFIED_BY_STATE`, though one that is still empty can be filled in. Your address and phone stay yours to change; the address is in the US only.",
         "operationId": "Save_my_profile_api_me_profile_patch",
         "requestBody": {
           "content": {
