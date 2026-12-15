@@ -64,7 +64,7 @@ flowchart LR
     cdn["<b>CDN</b><br/><i>[AWS CloudFront]</i>"]
     client["<b>Client</b><br/><i>[Next.js]</i><br/>Browser application"]
     api["<b>API</b><br/><i>[FastAPI / ECS Fargate]</i><br/>System services"]
-    worker["<b>Worker</b><br/><i>[Python / ECS Fargate service]</i><br/>Delivers domain events, sends email, records malware scans, creates staff sign-in accounts"]
+    worker["<b>Worker</b><br/><i>[Python / ECS Fargate service]</i><br/>Delivers domain events, sends email, records malware scans, creates staff sign-in accounts, looks PAs up with NCCPA and FSMB"]
     jobs["<b>Scheduled jobs</b><br/><i>[Python / ECS Fargate task]</i><br/>One run per schedule"]
     db@{shape: cyl, label: "<b>Database</b><br/><i>[Aurora PostgreSQL 16]</i><br/>Records, history, domain events, audit log"}
     files@{shape: cyl, label: "<b>Document storage</b><br/><i>[Amazon S3]</i><br/>Uploaded proofs, orders, and verification documents"}

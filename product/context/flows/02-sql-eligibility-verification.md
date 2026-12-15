@@ -97,16 +97,14 @@ Each action is taken by a user with `write` in the application's `sql_state_code
 
 | Action | Allowed while | Requires | Sets | Event |
 |---|---|---|---|---|
-| Verify license and confirm identity | `submitted`, `info_requested` | — | Links the license through the license-record service, as the PA's own (`source=manual` when the SQL enters it here); `qualifying_license_id`, `license_verified_at/by`; the license's `verified_by/at`; `verified_by_state/at` on all five profile groups [R4 §4.3(c)] | None: history only, plus the license-record service's own events |
-| Record background-check completion | `submitted`, `info_requested` | A date not after today | `cbc_completed_on`, never a result [R5 §5.2(g)] | None: history only |
-| Attach a verification document | `submitted`, `info_requested` | The SQL's own upload, scanned clean | Attaches it to the application [R5 §5.3(e)(4)] | None: document history |
-| Request information | `submitted` | A note | `info_requested`, `request_note` | `application.info_requested` |
-| Decide eligible | `submitted` | License verified, background check completed | `eligible`, `decided_at/by`, the PA's `current_sql_state_code` | `application.eligible` |
-| Deny | `submitted` | An `eligibility` reason, never criminal history [ML §8.B.4] | `denied`, the reason, `decided_at/by` | `application.denied` |
+| Request information | `submitted` | A note | `info_requested`, `request_note`. The PA's reply returns it to `submitted`; no limit on rounds, and the 60 days run from first submission | `application.info_requested` |
+| Enter the license | `submitted` | The SQL's own record of the license, when it has none under the number the PA gave | A license record (`source=manual`), linked to nobody yet | The license-record service's own events |
+| Decide eligible | `submitted` | The tick "I checked the license details and the requirements"; a background-check date not after today; a license to link: the SQL's record, or one FSMB reports from the SQL under the PA's number | `eligible`, `decided_at/by`; the license linked to the PA and marked verified; `verified_by_state/at` on all five profile groups [R4 §4.3(c)]; `cbc_completed_on`, never a result [R4 §4.2(g)]; the PA's `current_sql_state_code`; the SQL's documents attached [R4 §4.3(e)(4)] | `application.eligible` |
+| Decide not eligible | `submitted` | The tick; a background-check date; an `eligibility` reason other than "Other", never criminal history [ML §8.B.4] | `denied`, the reason, `cbc_completed_on`, `decided_at/by`; the SQL's documents attached | `application.denied` |
 | Withdraw eligibility | `eligible` | A reason | `eligibility_withdrawn`, and every privilege deactivated with reason `eligibility_withdrawn` in the same transaction [R3r §3.9(b)] | `application.eligibility_withdrawn`, and `privilege.deactivated` per privilege |
 | Withdraw at 60 days (job) | `info_requested` | 60 days after `opened_at` with no resubmission [R3r §3.7(a)(1)] | `withdrawn`, `withdrawn_at` | `application.withdrawn` |
 
-Verifying and recording the background check emit no event because nothing reacts to them: no email and no cascade. The PA's timeline reads them from history.
+Checking the license, recording the background-check date, and attaching documents are not actions of their own: they are recorded with the decision, in its transaction (decided 2026-12-14). When the PA submits or resubmits, the Worker looks the PA up with NCCPA and FSMB. The reviewer sees what each returned beside what the PA entered, and a failed lookup never blocks a decision.
 
 ## License records
 

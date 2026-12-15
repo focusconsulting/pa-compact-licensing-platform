@@ -23,8 +23,8 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 12: ask for more information (built before 10 and 11, which wait on a decision) | `feature/SCRUM-117-request-page` | #334, on #332 | Open |
 | Phase 13: the PA's record page | `feature/SCRUM-117-record-page` | #336, on #334 | Open |
 | Phase 11: the review form | `feature/SCRUM-117-review-form` | #339, on #336 | Open |
-| Phase 10: enter the license | `feature/SCRUM-117-license-entry` | on #339 | Open |
-| Phase 14: end to end, and docs | — | — | Not started |
+| Phase 10: enter the license | `feature/SCRUM-117-license-entry` | #342, on #339 | Open |
+| Phase 14: end to end, and docs | `feature/SCRUM-117-e2e-and-docs` | on #342 | Open |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -397,7 +397,8 @@ As built: `src/lib/useRecordFromAddress.ts` loads the record named in the addres
 
 **Files**: `engineering/e2e/tests/eligibility-review.spec.ts`; `engineering/docs/eligibility-review.md` (new); `engineering/docs/roles-and-permissions.md`; `engineering/docs/documents.md`; `engineering/docs/notifications.md`; `engineering/docs/fsmb.md`, `nccpa.md`, `qualifying-licenses.md`, `data-model.md`, `architecture.md`; `product/context/flows/02-sql-eligibility-verification.md`.
 
-- Playwright: staff find an application eligible from an FSMB license; staff enter a license FSMB has no report for, then approve; staff find one not eligible; staff ask for more, the PA replies, staff decide; a state user in another state cannot open the case.
+- **As built (agreed 2026-12-14)**: one spec for the state's acceptance flow, on a demo PA seeded for it alone (Rae Review): the list, the application, the missing-items errors, an eligible decision from the state's own record, the notice, the PA's record, and the decided list. A second test shows another state's staff cannot open a Kansas application. The journeys below that need the Worker (an FSMB license) or change other demo PAs (not eligible, request and reply) are left to the unit and route tests.
+- Planned Playwright journeys: staff find an application eligible from an FSMB license; staff enter a license FSMB has no report for, then approve; staff find one not eligible; staff ask for more, the PA replies, staff decide; a state user in another state cannot open the case.
 - FLOW-02's review-actions table is brought in line with the decisions above: verify, background-check date, and documents happen with the decision.
 
 ### Success Criteria

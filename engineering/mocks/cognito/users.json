@@ -82,5 +82,9 @@
   {
     "email": "ari.asked-again@demo.example",
     "pool": "pa"
+  },
+  {
+    "email": "rae.review@demo.example",
+    "pool": "pa"
   }
 ]
