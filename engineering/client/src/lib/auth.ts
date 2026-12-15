@@ -1,6 +1,7 @@
 import {
   AuthenticationDetails,
   CognitoUser,
+  CognitoUserAttribute,
   CognitoUserPool,
   CognitoUserSession,
   IAuthenticationCallback,
@@ -267,6 +268,76 @@ export function confirmPasswordReset(
             : error,
         ),
     });
+  });
+}
+
+/** How a sign-up ended: a code was sent to confirm the email, or the environment does not let PAs create accounts. */
+export type SignUpResult = "codeSent" | "closed";
+
+/**
+ * Creates a PA's account in the PA pool, and Cognito emails a code to confirm
+ * the address. When the email already has an account, the code is sent again
+ * and the result is the same, so the page cannot say whether the email was
+ * registered. That account may already be confirmed, and then no code arrives.
+ * Resolves `closed` where only an administrator may create accounts. A
+ * password Cognito refuses is raised for the form to show.
+ */
+export function signUp(email: string, password: string): Promise<SignUpResult> {
+  return new Promise((resolve, reject) => {
+    getUserPool("pa").signUp(
+      email,
+      password,
+      [new CognitoUserAttribute({ Name: "email", Value: email })],
+      [],
+      (error) => {
+        const code = cognitoErrorCode(error);
+        if (!error) {
+          resolve("codeSent");
+        } else if (code === "UsernameExistsException") {
+          cognitoUser("pa", email).resendConfirmationCode(() =>
+            resolve("codeSent"),
+          );
+        } else if (code === "NotAuthorizedException") {
+          resolve("closed");
+        } else {
+          reject(error);
+        }
+      },
+    );
+  });
+}
+
+/**
+ * Confirms a new PA's email with the code Cognito sent. Any refusal that is not
+ * an expired code or too many tries is reported as a wrong code, so the page
+ * says the same for an account that was already confirmed or does not exist.
+ */
+export function confirmSignUp(email: string, code: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    cognitoUser("pa", email).confirmRegistration(code, false, (error) => {
+      const errorCode = cognitoErrorCode(error);
+      if (!error) {
+        resolve();
+      } else if (
+        errorCode === "ExpiredCodeException" ||
+        errorCode === "LimitExceededException"
+      ) {
+        reject(error);
+      } else {
+        reject(
+          Object.assign(new Error(error.message), {
+            code: "CodeMismatchException",
+          }),
+        );
+      }
+    });
+  });
+}
+
+/** Asks Cognito to email a new confirmation code. Resolves whatever Cognito answers, so the page cannot say whether the email has an account. */
+export function resendSignUpCode(email: string): Promise<void> {
+  return new Promise((resolve) => {
+    cognitoUser("pa", email).resendConfirmationCode(() => resolve());
   });
 }
 

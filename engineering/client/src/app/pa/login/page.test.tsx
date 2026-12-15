@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("src/contexts/AuthContext");
 
 describe("the PA sign-in page", () => {
-  it("signs in on the PA pool, says it is for PAs, and links to resetting a PA's password", async () => {
+  it("signs in on the PA pool, says it is for PAs, and links to resetting a PA's password and to creating an account", async () => {
     const signIn = vi.fn().mockResolvedValue({ type: "success", session: {} });
     vi.mocked(useAuth).mockReturnValue({ signIn } as unknown as ReturnType<
       typeof useAuth
@@ -32,6 +32,9 @@ describe("the PA sign-in page", () => {
     expect(
       screen.getByRole("link", { name: "Forgot password?" }),
     ).toHaveAttribute("href", "/forgot-password?entry=pa");
+    expect(
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute("href", "/pa/create-account");
     await expectNoAxeViolations(container);
   });
 });
