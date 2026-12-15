@@ -22,6 +22,7 @@ class ErrorCode(StrEnum):
     AlreadyEligible = 'ALREADY_ELIGIBLE'
     VerifiedByState = 'VERIFIED_BY_STATE'
     LinkedToAnotherPa = 'LINKED_TO_ANOTHER_PA'
+    LicenseNotOnRecord = 'LICENSE_NOT_ON_RECORD'
     InvalidTransition = 'INVALID_TRANSITION'
     StateNotLive = 'STATE_NOT_LIVE'
     AttestationsOutOfDate = 'ATTESTATIONS_OUT_OF_DATE'

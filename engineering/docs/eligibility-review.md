@@ -60,6 +60,12 @@ is written to the audit log as `participation_application.read`.
 - **`may_review`.** Whether the caller may act on the application now: they
   hold `write` in the state and the application is submitted, not waiting on
   the PA.
+- **`may_find_eligible`.** Whether the decision may be eligible: the caller
+  may review, and the state or FSMB has a license under the number the PA
+  gave.
+- **`denial_reasons`.** The reasons to choose from for a decision of not
+  eligible. "Other" is left out, because staff give no words of their own with
+  a decision.
 
 ## Asking the PA for more information
 
@@ -83,3 +89,44 @@ application: one that is waiting on the PA, decided, or withdrawn is refused
 with `409 INVALID_TRANSITION`. Asking does not extend the time the PA has. The
 last day to answer stays 60 days after the state first received the
 application (Rule 3 §3.7(a)(1)).
+
+## Recording the decision
+
+| Route | Needs | Does |
+|---|---|---|
+| `POST /states/{state_code}/applications/{id}/decision` | `write` | Records eligible or not eligible. Returns the application as the lists show it |
+
+The body is the decision, the day the background check was completed, the
+reviewer's statement that they checked the license details and the
+requirements, a reason when the decision is not eligible, and the IDs of any
+documents the reviewer uploaded as proof. The system stores the day of the
+background check and never its results (Rule 4 §4.2(g)).
+
+A decision of **eligible**, in one transaction:
+
+1. Links the PA's license to them. The state's own record of the license is
+   used when it has one. Otherwise the license FSMB reported under the number
+   the PA gave is written as the state's record.
+2. Marks the license, and each group of the PA's profile fields, as verified by
+   the state (Rule 4 §4.3(c)).
+3. Makes the state the PA's state of qualifying license.
+4. Moves the application to `eligible` and emits `application.eligible`, which
+   emails the PA and the Commission.
+
+A decision of **not eligible** stores the reason, moves the application to
+`denied`, and emits `application.denied`. The PA's profile and license are left
+as they were.
+
+Either decision attaches the reviewer's documents to the application. Only the
+state of qualifying license sees them; the PA does not.
+
+| Refused with | When |
+|---|---|
+| `422` | The background check date is in the future, the statement is not ticked, a reason is missing or given with eligible, or the reason is not one of `denial_reasons` |
+| `409 INVALID_TRANSITION` | The application is not submitted: it waits on the PA, or is already decided or withdrawn |
+| `409 LICENSE_NOT_ON_RECORD` | Eligible, and neither the state nor FSMB has a license under the number the PA gave. Staff can enter the license first ([license records](qualifying-licenses.md)) |
+| `409 LINKED_TO_ANOTHER_PA` | Eligible, and that license belongs to another PA |
+| `404` | A document is not the caller's own upload for this state, or is already attached |
+| `409 DOCUMENT_NOT_CLEAN` | A document's malware scan is not finished or did not find it clean |
+
+A refused decision saves nothing.

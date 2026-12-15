@@ -27,7 +27,8 @@ def documents_visible_to_practitioner(
 
     A PA sees the documents of their practitioner record, applications, and privilege
     requests, and the ones they uploaded that are not attached to a record yet. They never
-    see adverse-action or SII documents (ML §8.C).
+    see adverse-action or SII documents (ML §8.C), or a document a state uploaded, such as
+    the proof a state attaches to its decision on their application.
 
     ``user_id`` is the PA's user and ``practitioner_id`` their practitioner record.
     ``practitioner_id`` is None for a user who has no practitioner record yet; they see only
@@ -36,8 +37,7 @@ def documents_visible_to_practitioner(
     unattached = and_(col(Document.owner_type).is_(None), col(Document.created_by) == user_id)
     if practitioner_id is None:
         return unattached
-    return or_(
-        unattached,
+    on_their_records = or_(
         and_(
             col(Document.owner_type) == DocumentOwnerType.PRACTITIONER,
             col(Document.owner_id) == practitioner_id,
@@ -53,6 +53,7 @@ def documents_visible_to_practitioner(
             col(PrivilegeRequest.practitioner_id) == practitioner_id,
         ),
     )
+    return or_(unattached, and_(on_their_records, col(Document.uploaded_in_state).is_(None)))
 
 
 def documents_visible_to_state(state_code: str) -> ColumnElement[bool]:

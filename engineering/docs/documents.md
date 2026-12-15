@@ -55,11 +55,14 @@ is `404` (constitution Principle II).
 | Owner | PA (`/me`) | State staff (`/states/{s}`, `read_private`) |
 |---|---|---|
 | practitioner | theirs | `s` holds a license or privilege of the PA |
-| participation application | theirs | `s` is its state of qualifying license |
+| participation application | theirs, unless a state uploaded it | `s` is its state of qualifying license |
 | privilege request | theirs | `s` is its remote state |
 | adverse action, SII report | never | `s` reported it, or holds a license or privilege of the PA |
 | state | no | `s` is that state |
 | none yet, or ingestion batch | they uploaded it | it was uploaded under `/states/{s}` |
+
+A state may attach proof of what it checked to its decision on an application
+([eligibility review](eligibility-review.md#recording-the-decision)).
 
 `/commission` (`compact_admin`) sees every document. Every staff download writes
 `document.downloaded` to the audit log; a PA reading their own does not.

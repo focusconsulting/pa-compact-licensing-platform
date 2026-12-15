@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from sqlmodel import col, select
@@ -26,6 +27,7 @@ from licensing_api.repo.participation_application import (
     ParticipationApplication,
 )
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
+from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.user import User
 from tests.factories import (
     get_system_user_id,
@@ -340,6 +342,27 @@ _LICENSE_NOT_ON_RECORD = {
 }
 
 
+# Every active reason for finding a PA not eligible except "Other", in the order staff choose from.
+_DENIAL_REASONS_TO_CHOOSE_FROM = [
+    {'code': 'program_not_accredited', 'label': 'Did not graduate from an accredited PA program'},
+    {'code': 'nccpa_not_current', 'label': 'Does not hold current NCCPA certification'},
+    {'code': 'conviction', 'label': 'Has a felony or misdemeanor conviction'},
+    {
+        'code': 'controlled_substance_action',
+        'label': 'Controlled substance license, permit, or registration suspended or revoked',
+    },
+    {'code': 'no_unique_identifier', 'label': 'Does not have the required unique identifier'},
+    {'code': 'no_qualifying_license', 'label': 'Does not hold a qualifying license'},
+    {
+        'code': 'license_revoked_or_restricted',
+        'label': 'License revoked, limited, or restricted due to an adverse action',
+    },
+    {
+        'code': 'within_two_years_of_restriction',
+        'label': 'Fewer than two years since a restriction ended',
+    },
+]
+
 _JORDAN_ALEX_SAMPLE_PROFILE: dict[str, Any] = {
     'legal_first_name': 'Jordan',
     'legal_middle_name': 'Alex',
@@ -420,6 +443,8 @@ def _build_expected_case(
         'information_requests': [],
         'earlier_denial': None,
         'may_review': True,
+        'may_find_eligible': False,
+        'denial_reasons': _DENIAL_REASONS_TO_CHOOSE_FROM,
         **fields,
     }
 
@@ -1459,3 +1484,744 @@ def test_reading_an_application_fsmb_gave_no_report_for_returns_the_outcome_and_
             'fsmb': {'outcome': outcome, 'fetched_at': fetched_at, 'as_of': None, 'licenses': []},
         },
     )
+
+
+_PROFILE_FIELD_GROUPS = ('identity', 'residence', 'contact', 'education', 'certification')
+
+
+def _get_today(client, session) -> date:
+    return _run_on_app_event_loop(client, lambda: get_compact_today(session))
+
+
+def _build_decision(client, session, decision: str = 'eligible', **fields: Any) -> dict[str, Any]:
+    """Build a decision a state may send: a background check completed yesterday, and a reason when the decision is not eligible."""
+    body: dict[str, Any] = {
+        'decision': decision,
+        'background_check_completed_on': (
+            _get_today(client, session) - timedelta(days=1)
+        ).isoformat(),
+        'checked_license_and_requirements': True,
+    }
+    if decision == 'not_eligible':
+        body['denial_reason_code'] = 'nccpa_not_current'
+    return {**body, **fields}
+
+
+def _post_decision(
+    client, auth_header, email: str, application: ParticipationApplication, body: dict[str, Any]
+):
+    return client.post(
+        f'{_KANSAS_APPLICATIONS_ENDPOINT}/{application.public_id}/decision',
+        json=body,
+        headers=auth_header(email),
+    )
+
+
+def _make_application_with_kansas_license_on_record(
+    client, session
+) -> tuple[Practitioner, ParticipationApplication]:
+    """Insert Jordan Alex Sample's application giving license PA-000123, and Kansas's record of that license, linked to nobody yet."""
+    practitioner, application = _make_application_with_full_profile(client, session)
+    _run_on_app_event_loop(
+        client,
+        lambda: make_qualifying_license(
+            session,
+            practitioner,
+            practitioner_id=None,
+            state_code='KS',
+            license_number='PA-000123',
+            expires_on=date(2027, 6, 30),
+        ),
+    )
+    return practitioner, application
+
+
+def _fetch_kansas_license(client, session) -> QualifyingLicense | None:
+    """Return Kansas's record of license PA-000123 as the database now has it, or None."""
+
+    async def _fetch() -> QualifyingLicense | None:
+        statement = select(QualifyingLicense).where(
+            col(QualifyingLicense.state_code) == 'KS',
+            col(QualifyingLicense.license_number) == 'PA-000123',
+        )
+        license = (await session.scalars(statement)).one_or_none()
+        if license is not None:
+            await session.refresh(license)
+        return license
+
+    return _run_on_app_event_loop(client, _fetch)
+
+
+def _refresh_from_database[T](client, session, record: T) -> T:
+    """Read ``record`` again, because the route changed it in its own session."""
+    _run_on_app_event_loop(client, lambda: session.refresh(record))
+    return record
+
+
+def _fetch_user_id(client, session, email: str) -> int:
+    async def _fetch() -> int:
+        return (await session.scalars(select(User.id).where(col(User.email) == email))).one()
+
+    return _run_on_app_event_loop(client, _fetch)
+
+
+def test_finding_a_pa_eligible_returns_the_application_as_eligible(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_application_with_kansas_license_on_record(
+        client, route_db_session
+    )
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert response.status_code == 200, response.text
+    _refresh_from_database(client, route_db_session, application)
+    assert response.json() == {
+        'data': _build_expected_row(
+            practitioner,
+            application,
+            status='eligible',
+            age_days=6,
+            decided_at=_to_json_time(application.decided_at),
+        )
+    }
+
+
+def test_finding_a_pa_eligible_stores_the_decision_and_links_and_verifies_the_state_s_license(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_application_with_kansas_license_on_record(
+        client, route_db_session
+    )
+    staff_id = _fetch_user_id(client, route_db_session, ks_staff_who_may_review)
+    decision = _build_decision(client, route_db_session)
+
+    response = _post_decision(client, auth_header, ks_staff_who_may_review, application, decision)
+
+    assert response.status_code == 200, response.text
+    _refresh_from_database(client, route_db_session, application)
+    license = _fetch_kansas_license(client, route_db_session)
+    decided_at = application.decided_at
+    assert application.model_dump(
+        include={
+            'status',
+            'qualifying_license_id',
+            'cbc_completed_on',
+            'decided_by',
+            'license_verified_at',
+            'license_verified_by',
+            'denial_reason_code',
+        }
+    ) == {
+        'status': 'eligible',
+        'qualifying_license_id': license.id,
+        'cbc_completed_on': date.fromisoformat(decision['background_check_completed_on']),
+        'decided_by': staff_id,
+        'license_verified_at': decided_at,
+        'license_verified_by': staff_id,
+        'denial_reason_code': None,
+    }
+    assert (license.practitioner_id, license.verified_by, license.verified_at, license.source) == (
+        practitioner.id,
+        staff_id,
+        decided_at,
+        'manual',
+    )
+
+
+def test_finding_a_pa_eligible_marks_their_profile_verified_by_the_state_and_makes_it_their_state(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_application_with_kansas_license_on_record(
+        client, route_db_session
+    )
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert response.status_code == 200, response.text
+    _refresh_from_database(client, route_db_session, application)
+    _refresh_from_database(client, route_db_session, practitioner)
+    assert practitioner.current_sql_state_code == 'KS'
+    assert {
+        group: (
+            getattr(practitioner, f'{group}_verified_by_state'),
+            getattr(practitioner, f'{group}_verified_at'),
+        )
+        for group in _PROFILE_FIELD_GROUPS
+    } == dict.fromkeys(_PROFILE_FIELD_GROUPS, ('KS', application.decided_at))
+
+
+def test_finding_a_pa_eligible_emits_the_event_that_emails_the_pa_and_the_commission(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert response.status_code == 200, response.text
+    assert _fetch_application_event_types(client, route_db_session, application) == [
+        EventType.APPLICATION_ELIGIBLE
+    ]
+
+
+def test_finding_a_pa_eligible_from_a_license_fsmb_reported_records_it_as_the_state_s(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_application_with_full_profile(client, route_db_session)
+    _store_lookup(
+        client,
+        route_db_session,
+        application,
+        LookupProvider.FSMB,
+        LookupOutcome.FOUND,
+        {
+            'as_of': _FSMB_REPORT_MADE_AT,
+            'licenses': [_build_fsmb_license('KS', 'PA-000123', '2027-06-30')],
+        },
+    )
+    # Nothing from FSMB is the state's record until the state finds the PA eligible.
+    assert _fetch_kansas_license(client, route_db_session) is None
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert response.status_code == 200, response.text
+    license = _fetch_kansas_license(client, route_db_session)
+    assert license.model_dump(
+        include={
+            'practitioner_id',
+            'source',
+            'state_reported_status',
+            'status_effective_on',
+            'is_unrestricted',
+            'issued_on',
+            'expires_on',
+        }
+    ) == {
+        'practitioner_id': practitioner.id,
+        'source': 'fsmb',
+        'state_reported_status': 'active',
+        'status_effective_on': _get_today(client, route_db_session),
+        'is_unrestricted': True,
+        'issued_on': date(2021, 7, 1),
+        'expires_on': date(2027, 6, 30),
+    }
+
+
+@pytest.mark.parametrize(
+    'fsmb_licenses',
+    [
+        pytest.param(None, id='fsmb_was_not_asked'),
+        pytest.param(
+            [_build_fsmb_license('KS', 'PA-999999', '2027-06-30')], id='fsmb_has_another_number'
+        ),
+        pytest.param(
+            [_build_fsmb_license('OK', 'PA-000123', '2027-06-30')],
+            id='fsmb_has_it_in_another_state',
+        ),
+    ],
+)
+def test_finding_a_pa_eligible_with_no_license_on_record_returns_409_and_saves_nothing(
+    client, auth_header, route_db_session, ks_staff_who_may_review, fsmb_licenses
+):
+    practitioner, application = _make_application_with_full_profile(client, route_db_session)
+    if fsmb_licenses is not None:
+        _store_lookup(
+            client,
+            route_db_session,
+            application,
+            LookupProvider.FSMB,
+            LookupOutcome.FOUND,
+            {'as_of': _FSMB_REPORT_MADE_AT, 'licenses': fsmb_licenses},
+        )
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'LICENSE_NOT_ON_RECORD',
+        'details': ['Neither the state nor FSMB has a license under the number the PA gave'],
+    }
+    assert _refresh_from_database(client, route_db_session, application).status == 'submitted'
+
+
+def test_finding_a_pa_who_gave_no_license_number_eligible_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(
+        client, route_db_session, claimed_license_number=None
+    )
+    _store_lookup(
+        client,
+        route_db_session,
+        application,
+        LookupProvider.FSMB,
+        LookupOutcome.FOUND,
+        {
+            'as_of': _FSMB_REPORT_MADE_AT,
+            'licenses': [_build_fsmb_license('KS', 'PA-000123', '2027-06-30')],
+        },
+    )
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert (response.status_code, response.json()['code']) == (409, 'LICENSE_NOT_ON_RECORD')
+
+
+def test_finding_a_pa_eligible_with_a_license_linked_to_another_pa_returns_409_and_saves_nothing(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+
+    async def _insert_another_pa_s_license() -> None:
+        another_pa = await make_practitioner(route_db_session)
+        await make_qualifying_license(
+            route_db_session, another_pa, state_code='KS', license_number='PA-000123'
+        )
+
+    _run_on_app_event_loop(client, _insert_another_pa_s_license)
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'LINKED_TO_ANOTHER_PA',
+        'details': ['This license is linked to another PA; check who it belongs to'],
+    }
+    assert _refresh_from_database(client, route_db_session, application).status == 'submitted'
+
+
+def test_finding_a_pa_not_eligible_stores_the_reason_and_leaves_their_profile_unverified(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_application_with_full_profile(client, route_db_session)
+    staff_id = _fetch_user_id(client, route_db_session, ks_staff_who_may_review)
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session, 'not_eligible'),
+    )
+
+    assert response.status_code == 200, response.text
+    _refresh_from_database(client, route_db_session, application)
+    _refresh_from_database(client, route_db_session, practitioner)
+    assert application.model_dump(
+        include={'status', 'denial_reason_code', 'decided_by', 'qualifying_license_id'}
+    ) == {
+        'status': 'denied',
+        'denial_reason_code': 'nccpa_not_current',
+        'decided_by': staff_id,
+        'qualifying_license_id': None,
+    }
+    assert (practitioner.current_sql_state_code, practitioner.identity_verified_by_state) == (
+        None,
+        None,
+    )
+    assert _fetch_application_event_types(client, route_db_session, application) == [
+        EventType.APPLICATION_DENIED
+    ]
+
+
+@pytest.mark.parametrize(
+    ('changes', 'problem'),
+    [
+        pytest.param(
+            {'checked_license_and_requirements': False},
+            'body.checked_license_and_requirements: Input should be True',
+            id='the_check_not_ticked',
+        ),
+        pytest.param(
+            {'decision': 'not_eligible'},
+            'body: Value error, denial_reason_code is given with not_eligible, and only then',
+            id='not_eligible_without_a_reason',
+        ),
+        pytest.param(
+            {'denial_reason_code': 'nccpa_not_current'},
+            'body: Value error, denial_reason_code is given with not_eligible, and only then',
+            id='eligible_with_a_reason',
+        ),
+        pytest.param(
+            {'decision': 'not_eligible', 'denial_reason_code': 'eligibility_other'},
+            'body.denial_reason_code: Not a reason to choose from',
+            id='the_reason_other',
+        ),
+        pytest.param(
+            {'decision': 'not_eligible', 'denial_reason_code': 'fee_not_paid'},
+            'body.denial_reason_code: Not a reason to choose from',
+            id='a_reason_for_something_else',
+        ),
+        pytest.param(
+            {'background_check_results': 'clear'},
+            'body.background_check_results: Extra inputs are not permitted',
+            id='a_field_the_route_does_not_take',
+        ),
+    ],
+)
+def test_a_decision_that_is_not_complete_and_consistent_returns_422(
+    client, auth_header, route_db_session, ks_staff_who_may_review, changes, problem
+):
+    _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        {**_build_decision(client, route_db_session), **changes},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {'code': 'VALIDATION_ERROR', 'details': [problem]}
+
+
+def test_a_background_check_completed_today_is_accepted(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
+    today = _get_today(client, route_db_session)
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session, background_check_completed_on=today.isoformat()),
+    )
+
+    assert response.status_code == 200, response.text
+
+
+def test_a_background_check_completed_tomorrow_returns_422(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
+    tomorrow = _get_today(client, route_db_session) + timedelta(days=1)
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(
+            client, route_db_session, background_check_completed_on=tomorrow.isoformat()
+        ),
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        'code': 'VALIDATION_ERROR',
+        'details': ['body.background_check_completed_on: The date cannot be in the future'],
+    }
+
+
+def test_deciding_an_application_that_waits_on_the_pa_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    _ask_for_information(client, route_db_session, application)
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        application,
+        _build_decision(client, route_db_session),
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': ['An application that is info_requested cannot be decided'],
+    }
+
+
+def test_deciding_an_application_a_second_time_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    not_eligible = _build_decision(client, route_db_session, 'not_eligible')
+    first = _post_decision(client, auth_header, ks_staff_who_may_review, application, not_eligible)
+    assert first.status_code == 200, first.text
+
+    second = _post_decision(client, auth_header, ks_staff_who_may_review, application, not_eligible)
+
+    assert second.status_code == 409
+    assert second.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': ['An application that is denied cannot be decided'],
+    }
+
+
+def test_staff_without_the_write_permission_recording_a_decision_returns_403(
+    client, auth_header, route_db_session
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    ks_staff_with_read_private_only = _make_state_staff_with_grants(
+        client, route_db_session, 'KS', ['read_private']
+    )
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_with_read_private_only,
+        application,
+        _build_decision(client, route_db_session, 'not_eligible'),
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {'code': 'FORBIDDEN', 'details': ['You need the write permission']}
+
+
+def test_recording_a_decision_on_another_state_s_application_returns_404(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, oklahoma_application = _make_application_with_full_profile(
+        client, route_db_session, sql_state_code='OK'
+    )
+
+    response = _post_decision(
+        client,
+        auth_header,
+        ks_staff_who_may_review,
+        oklahoma_application,
+        _build_decision(client, route_db_session, 'not_eligible'),
+    )
+
+    assert response.status_code == 404
+    assert response.json() == _NO_SUCH_APPLICATION
+
+
+def _upload_state_document(
+    client, session, uploader_email: str, state_code: str = 'KS', scan_status: str = 'clean'
+) -> Document:
+    """Insert a PDF that ``uploader_email`` uploaded for ``state_code`` and has attached to nothing."""
+
+    async def _insert_document() -> Document:
+        uploader_id = (
+            await session.scalars(select(User.id).where(col(User.email) == uploader_email))
+        ).one()
+        document = Document(
+            **{**_TRANSCRIPT_FILE, 'file_name': 'license-check.pdf', 'scan_status': scan_status},
+            uploaded_in_state=state_code,
+            storage_key=build_storage_key(uuid4()),
+            scanned_version_id='v1',
+            created_by=uploader_id,
+        )
+        session.add(document)
+        await session.flush()
+        return document
+
+    return _run_on_app_event_loop(client, _insert_document)
+
+
+def _post_decision_with_document(
+    client,
+    auth_header,
+    session,
+    email: str,
+    application: ParticipationApplication,
+    document: Document,
+):
+    body = _build_decision(client, session, 'not_eligible', document_ids=[str(document.public_id)])
+    return _post_decision(client, auth_header, email, application, body)
+
+
+def test_a_decision_attaches_the_state_s_document_to_the_application(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    document = _upload_state_document(client, route_db_session, ks_staff_who_may_review)
+
+    response = _post_decision_with_document(
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
+    )
+
+    assert response.status_code == 200, response.text
+    _refresh_from_database(client, route_db_session, document)
+    assert (document.owner_type, document.owner_id) == ('participation_application', application.id)
+
+
+def test_a_document_attached_to_a_decision_is_seen_by_its_state_and_not_by_another_state_or_the_pa(
+    client, auth_header, pa_auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_application_with_full_profile(client, route_db_session)
+    document = _upload_state_document(client, route_db_session, ks_staff_who_may_review)
+    _post_decision_with_document(
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
+    )
+    oklahoma_staff = _make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
+    pa = _run_on_app_event_loop(
+        client, lambda: route_db_session.get_one(User, practitioner.user_id)
+    )
+
+    as_kansas = client.get(
+        f'/api/states/KS/documents/{document.public_id}',
+        headers=auth_header(ks_staff_who_may_review),
+    )
+    as_oklahoma = client.get(
+        f'/api/states/OK/documents/{document.public_id}', headers=auth_header(oklahoma_staff)
+    )
+    as_the_pa = client.get(
+        f'/api/me/documents/{document.public_id}', headers=pa_auth_header(pa.email)
+    )
+    the_pa_s_application = client.get(
+        f'/api/me/applications/{application.public_id}', headers=pa_auth_header(pa.email)
+    )
+
+    assert (as_kansas.status_code, as_oklahoma.status_code, as_the_pa.status_code) == (
+        200,
+        404,
+        404,
+    )
+    assert the_pa_s_application.json()['data']['documents'] == []
+
+
+@pytest.mark.parametrize(
+    'document_fields',
+    [
+        pytest.param({'uploader': 'another_kansas_user'}, id='someone_else_s_upload'),
+        pytest.param({'state_code': 'OK'}, id='mine_but_uploaded_for_another_state'),
+    ],
+)
+def test_a_decision_with_a_document_that_is_not_the_caller_s_own_upload_for_the_state_returns_404(
+    client, auth_header, route_db_session, ks_staff_who_may_review, document_fields
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    uploader = ks_staff_who_may_review
+    if document_fields.get('uploader') == 'another_kansas_user':
+        uploader = _make_state_staff_with_grants(client, route_db_session, 'KS', ['write'])
+    document = _upload_state_document(
+        client, route_db_session, uploader, document_fields.get('state_code', 'KS')
+    )
+
+    response = _post_decision_with_document(
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {'code': 'NOT_FOUND', 'details': ['No such document']}
+
+
+def test_a_decision_with_a_document_already_attached_to_an_application_returns_404(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, decided_application = _make_application_with_full_profile(client, route_db_session)
+    document = _upload_state_document(client, route_db_session, ks_staff_who_may_review)
+    _post_decision_with_document(
+        client,
+        auth_header,
+        route_db_session,
+        ks_staff_who_may_review,
+        decided_application,
+        document,
+    )
+    _, application = _make_submitted_application(client, route_db_session, days_ago=1)
+
+    response = _post_decision_with_document(
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {'code': 'NOT_FOUND', 'details': ['No such document']}
+
+
+def test_a_decision_with_a_document_whose_malware_scan_is_not_finished_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    document = _upload_state_document(
+        client, route_db_session, ks_staff_who_may_review, scan_status='pending'
+    )
+
+    response = _post_decision_with_document(
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {'code': 'DOCUMENT_NOT_CLEAN', 'details': ['license-check.pdf']}
+
+
+def test_an_application_with_the_license_in_the_state_s_records_may_be_found_eligible(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert (case['may_review'], case['may_find_eligible']) == (True, True)
+
+
+def test_an_application_with_the_license_in_fsmb_s_report_alone_may_be_found_eligible(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    _store_lookup(
+        client,
+        route_db_session,
+        application,
+        LookupProvider.FSMB,
+        LookupOutcome.FOUND,
+        {
+            'as_of': _FSMB_REPORT_MADE_AT,
+            'licenses': [_build_fsmb_license('KS', 'PA-000123', '2027-06-30')],
+        },
+    )
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert (case['may_review'], case['may_find_eligible']) == (True, True)
+
+
+def test_an_application_waiting_on_the_pa_may_not_be_found_eligible_though_its_license_is_on_record(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
+    _ask_for_information(client, route_db_session, application)
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert (case['may_review'], case['may_find_eligible']) == (False, False)

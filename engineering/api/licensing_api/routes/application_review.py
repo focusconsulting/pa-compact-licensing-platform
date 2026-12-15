@@ -38,7 +38,13 @@ from licensing_api.repo.application_review import (
     list_information_requests,
 )
 from licensing_api.repo.attestation import Attestation, ParticipationApplicationAttestation
-from licensing_api.repo.credential_lookup import LookupOutcome, LookupProvider, find_latest_lookup
+from licensing_api.repo.credential_lookup import (
+    LookupOutcome,
+    LookupProvider,
+    find_latest_lookup,
+    pick_licenses_issued_by_state,
+)
+from licensing_api.repo.eligibility_decision import list_eligibility_denial_reasons
 from licensing_api.repo.pagination import paginate
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -149,6 +155,10 @@ _EXAMPLE_CASE: dict[str, Any] = {
     'information_requests': [],
     'earlier_denial': None,
     'may_review': True,
+    'may_find_eligible': True,
+    'denial_reasons': [
+        {'code': 'nccpa_not_current', 'label': 'Does not hold current NCCPA certification'}
+    ],
 }
 
 
@@ -297,6 +307,13 @@ class EarlierDenialOut(BaseModel):
     decided_at: datetime
 
 
+class DenialReasonOut(BaseModel):
+    """A reason a state may give for finding a PA not eligible."""
+
+    code: str
+    label: str
+
+
 class ApplicationCaseOut(ApplicationRowOut):
     """One application as the staff reviewing it see it.
 
@@ -304,6 +321,9 @@ class ApplicationCaseOut(ApplicationRowOut):
     submits, and stays null for a PA who gave no certification number.
     ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
     for information or record a decision now: they hold ``write`` and the application is submitted.
+    ``may_find_eligible`` says whether that decision may be eligible, which also needs a license
+    to link to the PA: the state's record, or one FSMB reported, under the number the PA gave.
+    ``denial_reasons`` are the reasons to choose from for a decision of not eligible.
     """
 
     model_config = ConfigDict(json_schema_extra=example(**_EXAMPLE_CASE))
@@ -317,6 +337,8 @@ class ApplicationCaseOut(ApplicationRowOut):
     information_requests: list[InformationRequestOut]
     earlier_denial: EarlierDenialOut | None
     may_review: bool
+    may_find_eligible: bool
+    denial_reasons: list[DenialReasonOut]
 
 
 @states.get(
@@ -484,22 +506,16 @@ def _join_names(*parts: str | None) -> str:
 async def _build_case_response(
     session: AsyncSession, application: ParticipationApplication, *, may_write: bool
 ) -> ApplicationCaseOut:
-    practitioner = (await _get_practitioners_by_id(session, {application.practitioner_id}))[
-        application.practitioner_id
-    ]
-    row = await _build_application_row_fields(
-        session,
-        application,
-        practitioner,
-        await get_compact_today(session),
-        await get_reference_time_zone(session),
-    )
+    practitioner = await session.get_one(Practitioner, application.practitioner_id)
+    today, time_zone = await get_compact_today(session), await get_reference_time_zone(session)
     application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
     requests = await list_information_requests(session, application_id)
     earlier = await find_earlier_denial(session, application)
+    may_review = may_write and application.status == ApplicationStatus.SUBMITTED
+    license = await _compare_claimed_license_with_record(session, application)
     return ApplicationCaseOut(
-        **row,
-        license=await _compare_claimed_license_with_record(session, application),
+        **await _build_application_row_fields(session, application, practitioner, today, time_zone),
+        license=license,
         personal=await _build_personal_information(session, practitioner),
         certification=await _build_certification_lookup(session, application_id, practitioner),
         statements=await _get_accepted_statements(session, application_id),
@@ -507,8 +523,23 @@ async def _build_case_response(
         sworn_at=application.sworn_at,
         information_requests=[_build_information_request_response(r) for r in reversed(requests)],
         earlier_denial=_build_earlier_denial_response(practitioner, earlier),
-        may_review=may_write and application.status == ApplicationStatus.SUBMITTED,
+        may_review=may_review,
+        may_find_eligible=may_review and _has_license_to_link(license),
+        denial_reasons=await _list_denial_reasons_to_choose_from(session),
     )
+
+
+async def _list_denial_reasons_to_choose_from(session: AsyncSession) -> list[DenialReasonOut]:
+    return [
+        DenialReasonOut(code=reason.code, label=reason.label)
+        for reason in await list_eligibility_denial_reasons(session)
+    ]
+
+
+def _has_license_to_link(license: LicenseComparisonOut) -> bool:
+    """Whether the state, or FSMB, has a license under the number the PA gave."""
+    reported = license.fsmb.licenses if license.fsmb else []
+    return license.on_record is not None or any(found.number_matches for found in reported)
 
 
 def _build_earlier_denial_response(
@@ -569,16 +600,13 @@ async def _build_fsmb_lookup(
     if lookup is None:
         return None
     state = await session.get_one(State, application.sql_state_code)
-    # FSMB names a license's issuer by the state's code in some reports and its name in others.
-    issuer_names = {state.code.casefold(), state.name.casefold()}
     return FsmbLookupOut(
         outcome=LookupOutcome(lookup.outcome),
         fetched_at=lookup.fetched_at,
         as_of=lookup.result.get('as_of'),
         licenses=[
             _compare_claimed_license_with_fsmb_license(application, license)
-            for license in lookup.result.get('licenses', [])
-            if (license['issuer_name'] or '').strip().casefold() in issuer_names
+            for license in pick_licenses_issued_by_state(lookup, state)
         ],
     )
 

@@ -5,22 +5,34 @@ The routes that read the applications are in ``application_review.py``.
 
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Any, Literal, Self
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, select
 
 from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
+from licensing_api.days import get_compact_today
 from licensing_api.dependencies import get_db_session
-from licensing_api.errors import AppError, ErrorCode
+from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.permissions import Permission, require
 from licensing_api.repo.application_transition import (
     InvalidTransitionError,
     move_application_to_status,
 )
+from licensing_api.repo.document import Document, ScanStatus
 from licensing_api.repo.domain_event import EventType
+from licensing_api.repo.eligibility_decision import (
+    EligibilityDecision,
+    LicenseLinkedToAnotherPaError,
+    LicenseNotOnRecordError,
+    list_eligibility_denial_reasons,
+    record_eligibility_decision,
+)
 from licensing_api.repo.participation_application import ApplicationStatus
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
@@ -87,3 +99,163 @@ async def request_information(
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
     return Data(data=(await build_application_rows(session, [application]))[0])
+
+
+_DECISION_ERRORS: dict[int | str, dict[str, Any]] = {
+    **NOT_FOUND_RESPONSE,
+    409: {
+        'model': ErrorResponse,
+        'description': (
+            '`INVALID_TRANSITION`, `LICENSE_NOT_ON_RECORD`, `LINKED_TO_ANOTHER_PA`, or '
+            '`DOCUMENT_NOT_CLEAN`'
+        ),
+    },
+}
+
+
+class EligibilityDecisionCreate(BaseModel):
+    """A state's decision on an application.
+
+    ``checked_license_and_requirements`` is the reviewer's statement that they checked the
+    license details and the requirements, and must be true. ``denial_reason_code`` is given
+    with ``not_eligible`` and only then. ``document_ids`` are files the reviewer uploaded for
+    this state as proof of what they checked.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        json_schema_extra=example(
+            decision='eligible',
+            background_check_completed_on=date(2026, 10, 12),
+            checked_license_and_requirements=True,
+            denial_reason_code=None,
+            document_ids=[],
+        ),
+    )
+
+    decision: Literal['eligible', 'not_eligible']
+    background_check_completed_on: date
+    checked_license_and_requirements: Literal[True]
+    denial_reason_code: str | None = None
+    document_ids: list[UUID] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode='after')
+    def _require_a_reason_only_when_not_eligible(self) -> Self:
+        if (self.decision == 'not_eligible') != (self.denial_reason_code is not None):
+            raise ValueError('denial_reason_code is given with not_eligible, and only then')
+        return self
+
+
+@states.post(
+    '/{application_id}/decision',
+    name='Record whether a PA is eligible',
+    description=(
+        "Records the state's decision on a submitted application (Rule 3 §3.4(b)) with the day "
+        'the background check was completed, never its results (Rule 4 §4.2(g)). Eligible '
+        "links the PA's license to them and marks it and their profile verified. The PA and "
+        'the Commission are emailed.\n\n'
+        'Refused with `422` for a background check date in the future or a reason that is '
+        "not one of the application's `denial_reasons`; `409 INVALID_TRANSITION` unless the "
+        'application is submitted; `409 LICENSE_NOT_ON_RECORD` for eligible when neither the '
+        'state nor FSMB has a license under the number the PA gave; '
+        '`409 LINKED_TO_ANOTHER_PA` when that license belongs to another PA; `404` for a '
+        "document that is not the caller's own unattached upload for this state; and "
+        '`409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean '
+        '(the file names are in `details`). A refused decision saves nothing.'
+    ),
+    responses=_DECISION_ERRORS,
+)
+async def record_decision(
+    state_code: StateCodeInPath,
+    application_id: ApplicationId,
+    body: EligibilityDecisionCreate,
+    caller: Annotated[User, require(Permission.WRITE, state_param='state_code')],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Data[ApplicationRowOut]:
+    """Record the decision and return the application as the state's list now shows it."""
+    application = await find_application_in_state(
+        session, state_code, application_id, for_update=True
+    )
+    await _require_decision_is_acceptable(session, body)
+    decision = EligibilityDecision(
+        is_eligible=body.decision == 'eligible',
+        background_check_completed_on=body.background_check_completed_on,
+        denial_reason_code=body.denial_reason_code,
+        documents=await _get_clean_unattached_state_uploads(
+            session, caller, state_code, body.document_ids
+        ),
+    )
+    try:
+        await record_eligibility_decision(session, ctx, application, decision)
+    except (
+        InvalidTransitionError,
+        LicenseNotOnRecordError,
+        LicenseLinkedToAnotherPaError,
+    ) as error:
+        await session.rollback()
+        raise _build_decision_refusal(error) from error
+    await session.commit()
+    return Data(data=(await build_application_rows(session, [application]))[0])
+
+
+async def _require_decision_is_acceptable(
+    session: AsyncSession, body: EligibilityDecisionCreate
+) -> None:
+    """Raise ``422`` for a background check completed after today, or a reason staff may not choose."""
+    if body.background_check_completed_on > await get_compact_today(session):
+        raise AppError(
+            422,
+            ErrorCode.ValidationError,
+            ['body.background_check_completed_on: The date cannot be in the future'],
+        )
+    reason_codes = {reason.code for reason in await list_eligibility_denial_reasons(session)}
+    if body.denial_reason_code is not None and body.denial_reason_code not in reason_codes:
+        raise AppError(
+            422, ErrorCode.ValidationError, ['body.denial_reason_code: Not a reason to choose from']
+        )
+
+
+async def _get_clean_unattached_state_uploads(
+    session: AsyncSession, caller: User, state_code: str, document_ids: list[UUID]
+) -> list[Document]:
+    """Return the caller's documents with these IDs, which the decision is about to attach.
+
+    Raises ``404 NOT_FOUND`` unless every ID is a document the caller uploaded for this state
+    that is not attached to a record yet, and ``409 DOCUMENT_NOT_CLEAN`` when the malware
+    scan of any of them has not finished or did not find it clean.
+    """
+    if not document_ids:
+        return []
+    statement = select(Document).where(
+        col(Document.public_id).in_(document_ids),
+        col(Document.created_by) == caller.id,
+        col(Document.owner_type).is_(None),
+        col(Document.uploaded_in_state) == state_code.upper(),
+    )
+    documents = list((await session.scalars(statement)).all())
+    if len(documents) != len(set(document_ids)):
+        raise AppError(404, ErrorCode.NotFound, ['No such document'])
+    unclean = [
+        document.file_name for document in documents if document.scan_status != ScanStatus.CLEAN
+    ]
+    if unclean:
+        raise AppError(409, ErrorCode.DocumentNotClean, unclean)
+    return documents
+
+
+def _build_decision_refusal(error: Exception) -> AppError:
+    """Return the ``409`` that tells the caller why the decision was not recorded."""
+    if isinstance(error, LicenseNotOnRecordError):
+        return AppError(
+            409,
+            ErrorCode.LicenseNotOnRecord,
+            ['Neither the state nor FSMB has a license under the number the PA gave'],
+        )
+    if isinstance(error, LicenseLinkedToAnotherPaError):
+        return AppError(
+            409,
+            ErrorCode.LinkedToAnotherPa,
+            ['This license is linked to another PA; check who it belongs to'],
+        )
+    return AppError(409, ErrorCode.InvalidTransition, [str(error)])
