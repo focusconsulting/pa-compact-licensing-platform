@@ -20,6 +20,7 @@ from sqlmodel import col, select
 from licensing_api.config import Settings, UserPool, settings
 from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
+from licensing_api.fsmb import create_fsmb_client
 from licensing_api.handlers import worker_handlers
 from licensing_api.identity import create_identity_provider
 from licensing_api.logging_config import configure_logging
@@ -60,8 +61,9 @@ async def main() -> None:
     engine = create_async_engine(
         settings.db_url, pool_pre_ping=True, connect_args=settings.db_connect_args
     )
-    # One NCCPA client for the whole process, so every lookup shares its connections and its token.
+    # One NCCPA client and one FSMB client for the whole process, so every lookup shares their connections and tokens.
     nccpa = create_nccpa_client(settings)
+    fsmb = create_fsmb_client(settings)
     try:
         await run_worker(
             async_sessionmaker(engine, expire_on_commit=False),
@@ -70,6 +72,7 @@ async def main() -> None:
                     create_identity_provider(settings, UserPool.STAFF),
                     create_identity_provider(settings, UserPool.PA),
                     nccpa,
+                    fsmb,
                 )
             ),
             settings,
@@ -78,6 +81,7 @@ async def main() -> None:
         )
     finally:
         await nccpa.aclose()
+        await fsmb.aclose()
         await engine.dispose()
         for stop_signal in _STOP_SIGNALS:
             loop.remove_signal_handler(stop_signal)

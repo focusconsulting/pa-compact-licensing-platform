@@ -46,6 +46,7 @@ from licensing_api.repo.participation_application import (
 )
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
 from licensing_api.repo.qualifying_license import LicenseSource, QualifyingLicense
+from licensing_api.repo.state import State
 from licensing_api.repo.status import LicenseComputedStatus, QualifyingLicenseStatus
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, Paged, PageQuery, example, page_query
@@ -96,6 +97,23 @@ _EXAMPLE_CASE: dict[str, Any] = {
         'number_matches': True,
         'expiry_matches': True,
         'on_record_belongs_to_another_pa': False,
+        'fsmb': {
+            'outcome': 'found',
+            'fetched_at': '2026-10-14T15:04:09Z',
+            'as_of': '2026-10-01T12:00:00Z',
+            'licenses': [
+                {
+                    'license_number': 'PA-000123',
+                    'license_type': 'Full',
+                    'status': 'Active',
+                    'issued_on': '2021-07-01',
+                    'expires_on': '2027-06-30',
+                    'reported_on': '2026-09-15',
+                    'number_matches': True,
+                    'expiry_matches': True,
+                }
+            ],
+        },
     },
     'personal': {
         'legal_name': 'Jordan Alex Sample',
@@ -168,12 +186,46 @@ class LicenseOnRecordOut(BaseModel):
     as_of: datetime
 
 
+class FsmbLicenseOut(BaseModel):
+    """A license this state's board reported to FSMB for the PA, compared with the one the PA gave.
+
+    ``status`` and ``license_type`` are the board's own words. ``reported_on`` is the day the
+    board last reported the license.
+    """
+
+    license_number: str | None
+    license_type: str | None
+    status: str | None
+    issued_on: date | None
+    expires_on: date | None
+    reported_on: date | None
+    number_matches: bool
+    expiry_matches: bool
+
+
+class FsmbLookupOut(BaseModel):
+    """What FSMB last answered about the PA.
+
+    ``outcome`` is ``found``; ``no_match`` when FSMB has no such person; ``several_matches``
+    when its search found more than one person, so none was taken; ``no_report`` when FSMB
+    has no report to give on the PA; or ``failed`` when FSMB could not be asked. ``as_of`` is
+    when FSMB made the report. ``licenses`` holds only the licenses issued by this state, and
+    is empty unless the outcome is ``found``.
+    """
+
+    outcome: LookupOutcome
+    fetched_at: datetime
+    as_of: datetime | None
+    licenses: list[FsmbLicenseOut]
+
+
 class LicenseComparisonOut(BaseModel):
-    """The license the PA gave beside the state's record of it.
+    """The license the PA gave beside the state's record of it and FSMB's.
 
     ``on_record`` is null when the state has no license with that number.
     ``on_record_belongs_to_another_pa`` is true when the state's license with that number is
     already linked to a different PA. Such a license matches on neither the number nor the date.
+    ``fsmb`` is null until FSMB has been asked, which happens shortly after the PA submits.
     """
 
     claimed_number: str | None
@@ -182,6 +234,7 @@ class LicenseComparisonOut(BaseModel):
     number_matches: bool
     expiry_matches: bool
     on_record_belongs_to_another_pa: bool
+    fsmb: FsmbLookupOut | None
 
 
 class PersonalInformationOut(BaseModel):
@@ -503,7 +556,56 @@ async def _compare_claimed_license_with_record(
             and license_to_match.expires_on == application.claimed_license_expires_on
         ),
         on_record_belongs_to_another_pa=belongs_to_another_pa,
+        fsmb=await _build_fsmb_lookup(session, application),
     )
+
+
+async def _build_fsmb_lookup(
+    session: AsyncSession, application: ParticipationApplication
+) -> FsmbLookupOut | None:
+    """Return FSMB's latest answer for this application, or None when FSMB has not been asked."""
+    application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
+    lookup = await find_latest_lookup(session, application_id, LookupProvider.FSMB)
+    if lookup is None:
+        return None
+    state = await session.get_one(State, application.sql_state_code)
+    # FSMB names a license's issuer by the state's code in some reports and its name in others.
+    issuer_names = {state.code.casefold(), state.name.casefold()}
+    return FsmbLookupOut(
+        outcome=LookupOutcome(lookup.outcome),
+        fetched_at=lookup.fetched_at,
+        as_of=lookup.result.get('as_of'),
+        licenses=[
+            _compare_claimed_license_with_fsmb_license(application, license)
+            for license in lookup.result.get('licenses', [])
+            if (license['issuer_name'] or '').strip().casefold() in issuer_names
+        ],
+    )
+
+
+def _compare_claimed_license_with_fsmb_license(
+    application: ParticipationApplication, license: dict[str, Any]
+) -> FsmbLicenseOut:
+    """The number is compared without surrounding spaces and in capitals, as it is with the state's record."""
+    expires_on = license['expiration_date']
+    claimed_expires_on = application.claimed_license_expires_on
+    license_number = _normalize_license_number(license['license_number'])
+    return FsmbLicenseOut(
+        license_number=license['license_number'],
+        license_type=license['license_type'],
+        status=license['status'],
+        issued_on=license['issue_date'],
+        expires_on=expires_on,
+        reported_on=license['report_date'],
+        number_matches=license_number is not None
+        and license_number == _normalize_license_number(application.claimed_license_number),
+        expiry_matches=claimed_expires_on is not None
+        and expires_on == claimed_expires_on.isoformat(),
+    )
+
+
+def _normalize_license_number(license_number: str | None) -> str | None:
+    return license_number.strip().upper() if license_number else None
 
 
 async def _build_license_on_record(

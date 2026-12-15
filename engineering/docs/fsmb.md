@@ -252,6 +252,37 @@ curl -s -X POST localhost:8083/v2/rosters/me/search \
   -d '{"name": "Alexa Wood Checkey", "birthDate": "1988-09-02"}'
 ```
 
+## What calls FSMB
+
+The Worker asks FSMB about a PA each time the PA submits or resubmits an
+application, in the handler `credential_checks.look_up_fsmb_licenses`
+(`licensing_api/credential_checks.py`). The API never calls FSMB, so no user
+waits on it.
+
+1. The handler uses the FID saved on the PA (`practitioners.fsmb_fid`). When
+   there is none, it searches by the PA's legal name and date of birth, and
+   saves the FID only when the search finds exactly one person.
+2. It reads the PA's current report and stores one
+   [`credential_lookups`](data-model.md#credential_lookups) row: each license's
+   issuer, type, status, number, and dates, with the whole report beside them.
+   Nothing else in the report, such as a board order or a DEA registration, is
+   among the fields shown.
+3. The row's outcome says how the lookup ended:
+
+   | Outcome | When |
+   |---|---|
+   | `found` | FSMB gave a report |
+   | `no_match` | The search found nobody, or the PA has no date of birth to search by |
+   | `several_matches` | The search found more than one person, so no FID was taken |
+   | `no_report` | The PA is not on the roster, or FSMB has no report on them yet |
+   | `failed` | FSMB could not be asked. The handler still succeeds, and the PA's next resubmission asks again |
+
+The state reviewing the application sees the licenses its own board reported,
+beside the license the PA gave
+([eligibility review](eligibility-review.md#one-application)). A license from
+FSMB is shown to compare; it is not written to the state's
+[license records](qualifying-licenses.md).
+
 ## Use the client
 
 ```python

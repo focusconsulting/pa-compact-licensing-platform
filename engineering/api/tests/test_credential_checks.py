@@ -1,7 +1,7 @@
-"""The Worker's lookup of a PA's NCCPA certification, against the local NCCPA mock."""
+"""The Worker's lookups of a PA's NCCPA certification and FSMB licenses, against the local NCCPA and FSMB mocks."""
 
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -11,11 +11,13 @@ from sqlmodel import col, select
 from licensing_api.context import get_system_context
 from licensing_api.credential_checks import credential_check_handlers
 from licensing_api.events import Handler
-from licensing_api.nccpa import NccpaClient, create_nccpa_client
+from licensing_api.fsmb import create_fsmb_client
+from licensing_api.nccpa import create_nccpa_client
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.credential_lookup import CredentialLookup
 from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
 from licensing_api.repo.participation_application import ApplicationStatus, ParticipationApplication
+from licensing_api.repo.practitioner import Practitioner
 from tests.conftest import TEST_SETTINGS
 from tests.factories import assert_database_rejects, make_application, make_practitioner
 
@@ -37,12 +39,23 @@ _CERTIFIED_PA_ANSWER = {
 
 
 @pytest.fixture
-async def look_up_nccpa_certification() -> AsyncGenerator[Handler]:
-    """The handler, calling the local NCCPA mock."""
-    nccpa: NccpaClient = create_nccpa_client(TEST_SETTINGS)
-    (declared,) = credential_check_handlers(nccpa)
-    yield declared
+async def credential_check_handlers_by_name() -> AsyncGenerator[dict[str, Handler]]:
+    """Both handlers, calling the local NCCPA and FSMB mocks."""
+    nccpa = create_nccpa_client(TEST_SETTINGS)
+    fsmb = create_fsmb_client(TEST_SETTINGS)
+    yield {declared.name: declared for declared in credential_check_handlers(nccpa, fsmb)}
     await nccpa.aclose()
+    await fsmb.aclose()
+
+
+@pytest.fixture
+def look_up_nccpa_certification(credential_check_handlers_by_name) -> Handler:
+    return credential_check_handlers_by_name['credential_checks.look_up_nccpa_certification']
+
+
+@pytest.fixture
+def look_up_fsmb_licenses(credential_check_handlers_by_name) -> Handler:
+    return credential_check_handlers_by_name['credential_checks.look_up_fsmb_licenses']
 
 
 async def _make_submitted_application(
@@ -222,3 +235,167 @@ async def test_the_database_rejects_a_change_to_a_stored_lookup(
     await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
 
     await assert_database_rejects(db_session, "UPDATE credential_lookups SET outcome = 'failed'")
+
+
+# What the local FSMB mock (engineering/mocks/fsmb) answers for. A search for Alexa Wood Checkey,
+# born 1988-09-02, finds one person, whose report holds one Ohio license. A search for Pat
+# Common finds two people. Each ID below is named for the mock's answer to a report request.
+_ALEXA_CHECKEY = {
+    'legal_first_name': 'Alexa',
+    'legal_middle_name': 'Wood',
+    'legal_last_name': 'Checkey',
+    'date_of_birth': date(1988, 9, 2),
+}
+_ALEXA_CHECKEY_FSMB_ID = '999999907'
+_FSMB_ID_WITH_A_BOARD_ORDER = '999999915'
+_FSMB_ID_WHOSE_REPORT_IS_NOT_READY = '999999931'
+_FSMB_ID_NOT_ON_THE_ROSTER = '123456789'
+_FSMB_ID_FSMB_IS_UNAVAILABLE_FOR = '999999949'
+
+
+async def _make_application_from(session: AsyncSession, **profile: Any) -> ParticipationApplication:
+    """Insert a PA with the ``profile`` fields given, and the application they sent to Ohio."""
+    practitioner = await make_practitioner(session, **profile)
+    return await make_application(
+        session,
+        practitioner,
+        sql_state_code='OH',
+        status=ApplicationStatus.SUBMITTED,
+        opened_at=_RECEIVED_AT,
+    )
+
+
+async def _fetch_saved_fsmb_id(
+    session: AsyncSession, application: ParticipationApplication
+) -> str | None:
+    return (await session.get_one(Practitioner, application.practitioner_id)).fsmb_fid
+
+
+async def test_a_pa_fsmb_finds_once_has_their_licenses_and_fsmb_s_whole_report_stored(
+    db_session, look_up_fsmb_licenses
+):
+    application = await _make_application_from(db_session, **_ALEXA_CHECKEY)
+
+    event = await _emit_event_and_run_handler(db_session, look_up_fsmb_licenses, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    whole_report = lookup.raw_response
+    assert _pick_stored_answer(lookup) == {
+        'practitioner_id': application.practitioner_id,
+        'application_id': application.id,
+        'event_id': event.event_id,
+        'provider': 'fsmb',
+        'outcome': 'found',
+        'result': {
+            'as_of': '2023-01-18T19:23:07+00:00',
+            'licenses': [
+                {
+                    'issuer_name': 'OH',
+                    'license_type': 'Full',
+                    'status': 'Active',
+                    'license_number': 'TEST4444',
+                    'issue_date': '2017-07-01',
+                    'expiration_date': '2027-01-31',
+                    'report_date': '2020-05-04',
+                }
+            ],
+        },
+        'raw_response': whole_report,
+    }
+    assert (whole_report['fid'], whole_report['licenses'][0]['issuerName']) == (
+        _ALEXA_CHECKEY_FSMB_ID,
+        'OH',
+    )
+
+
+async def test_the_id_fsmb_gives_a_pa_it_finds_once_is_saved_on_the_pa(
+    db_session, look_up_fsmb_licenses
+):
+    application = await _make_application_from(db_session, **_ALEXA_CHECKEY)
+
+    await _emit_event_and_run_handler(db_session, look_up_fsmb_licenses, application)
+
+    assert await _fetch_saved_fsmb_id(db_session, application) == _ALEXA_CHECKEY_FSMB_ID
+
+
+@pytest.mark.parametrize(
+    ('profile', 'outcome'),
+    [
+        pytest.param(
+            {'legal_first_name': 'Pat', 'legal_last_name': 'Assistant'},
+            'no_match',
+            id='a_name_fsmb_does_not_know',
+        ),
+        pytest.param(
+            {'legal_first_name': 'Pat', 'legal_last_name': 'Common'},
+            'several_matches',
+            id='a_name_two_people_share',
+        ),
+        pytest.param(
+            {**_ALEXA_CHECKEY, 'date_of_birth': None},
+            'no_match',
+            id='a_pa_with_no_date_of_birth_to_search_by',
+        ),
+    ],
+)
+async def test_a_pa_fsmb_does_not_find_exactly_once_is_stored_with_no_answer_and_no_id_is_saved(
+    db_session, look_up_fsmb_licenses, profile, outcome
+):
+    application = await _make_application_from(db_session, **profile)
+
+    await _emit_event_and_run_handler(db_session, look_up_fsmb_licenses, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert (lookup.outcome, lookup.result, lookup.raw_response) == (outcome, {}, None)
+    assert await _fetch_saved_fsmb_id(db_session, application) is None
+
+
+@pytest.mark.parametrize(
+    ('saved_fsmb_id', 'outcome'),
+    [
+        pytest.param(_FSMB_ID_WHOSE_REPORT_IS_NOT_READY, 'no_report', id='report_not_ready'),
+        pytest.param(_FSMB_ID_NOT_ON_THE_ROSTER, 'no_report', id='not_on_the_roster'),
+        pytest.param(_FSMB_ID_FSMB_IS_UNAVAILABLE_FOR, 'failed', id='fsmb_unavailable'),
+    ],
+)
+async def test_a_pa_fsmb_gives_no_report_for_is_stored_with_no_answer_and_nothing_is_raised(
+    db_session, look_up_fsmb_licenses, saved_fsmb_id, outcome
+):
+    application = await _make_application_from(db_session, fsmb_fid=saved_fsmb_id)
+
+    await _emit_event_and_run_handler(db_session, look_up_fsmb_licenses, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert (lookup.outcome, lookup.result, lookup.raw_response) == (outcome, {}, None)
+
+
+async def test_a_report_s_board_orders_are_kept_in_the_whole_report_and_left_out_of_what_is_shown(
+    db_session, look_up_fsmb_licenses
+):
+    application = await _make_application_from(db_session, fsmb_fid=_FSMB_ID_WITH_A_BOARD_ORDER)
+
+    await _emit_event_and_run_handler(db_session, look_up_fsmb_licenses, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert len(lookup.raw_response['boardOrders']) == 1
+    assert set(lookup.result) == {'as_of', 'licenses'}
+    assert {field for license in lookup.result['licenses'] for field in license} == {
+        'issuer_name',
+        'license_type',
+        'status',
+        'license_number',
+        'issue_date',
+        'expiration_date',
+        'report_date',
+    }
+
+
+async def test_running_the_fsmb_handler_twice_for_one_event_stores_one_lookup(
+    db_session, look_up_fsmb_licenses
+):
+    application = await _make_application_from(db_session, **_ALEXA_CHECKEY)
+    event = await _emit_event_and_run_handler(db_session, look_up_fsmb_licenses, application)
+
+    await look_up_fsmb_licenses.run(db_session, await get_system_context(db_session), event)
+
+    assert len(await _fetch_lookups(db_session)) == 1
