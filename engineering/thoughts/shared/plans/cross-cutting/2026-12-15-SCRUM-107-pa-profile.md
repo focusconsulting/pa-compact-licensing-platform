@@ -254,7 +254,7 @@ of them belongs to the application work, not here.
 
 #### Manual Verification
 
-- [ ] With `just dev`, a PATCH of each new field returns it, and a PATCH
+- [x] With `just dev`, a PATCH of each new field returns it, and a PATCH
   of a verified legal name returns `409 VERIFIED_BY_STATE`
 
 **Implementation Note**: pause for manual confirmation before the next
