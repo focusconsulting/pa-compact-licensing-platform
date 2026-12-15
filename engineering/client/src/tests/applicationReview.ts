@@ -51,6 +51,20 @@ export const LICENSE_ON_RECORD: NonNullable<
   as_of: "2026-10-12T09:00:00Z",
 };
 
+/** A license FSMB reports from Kansas under the number and date Jordan gave. */
+export const FSMB_LICENSE: NonNullable<
+  ApplicationCase["license"]["fsmb"]
+>["licenses"][number] = {
+  license_number: "PA-000123",
+  license_type: "Full",
+  status: "Active",
+  issued_on: "2021-07-01",
+  expires_on: "2027-06-30",
+  reported_on: "2026-09-15",
+  number_matches: true,
+  expiry_matches: true,
+};
+
 /** Jordan Sample's submitted application as its reviewer sees it: the license is in Kansas's records, and neither NCCPA nor FSMB has been asked. */
 export function applicationCase(
   overrides: Partial<ApplicationCase> = {},

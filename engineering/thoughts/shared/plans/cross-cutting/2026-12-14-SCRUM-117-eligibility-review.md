@@ -18,8 +18,8 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 6b: the emails' wording (C7, C7n, C1) | `feature/SCRUM-117-decision-emails` | #326, on #325 | Open |
 | Phase 7: the PA's record | `feature/SCRUM-117-practitioner-record` | #327, on #326 | Open |
 | Phase 8: the queue page | `feature/SCRUM-117-queue-page` | #330, on #327 | Open |
-| Phase 9a: the case page, read-only (license, requirements, personal information) | `feature/SCRUM-117-case-page` | on #330 | Open |
-| Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | — | Built, not yet opened |
+| Phase 9a: the case page, read-only (license, requirements, personal information) | `feature/SCRUM-117-case-page` | #331, on #330 | Open |
+| Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | on #331 | Open |
 | Phases 10 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.

@@ -1,19 +1,128 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import AlertBanner from "src/components/AlertBanner";
 import { CaseSection } from "src/components/CaseLayout";
 import DataTable from "src/components/DataTable";
-import type { ApplicationCase } from "src/lib/applicationReview";
+import InformationRequestThread, {
+  type ThreadFile,
+} from "src/components/InformationRequestThread";
+import {
+  type ApplicationCase,
+  type CertificationLookup,
+  downloadDocument,
+} from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 
-/** The requirements staff check before deciding. */
-export function Eligibility({ stateName }: { stateName: string }) {
+const BYTES_PER_KILOBYTE = 1024;
+
+/** A file's type as its name shows it, such as "PDF" for "transcript.pdf". */
+const fileType = (fileName: string) =>
+  fileName.slice(fileName.lastIndexOf(".") + 1).toUpperCase();
+
+/** Each request the state made on the application, newest first, with the PA's reply. A file opens in a new tab. */
+export function InformationRequested({
+  application,
+  stateCode,
+}: {
+  application: ApplicationCase;
+  stateCode: string;
+}) {
+  const { t } = useTranslation("review");
+  const [failedFile, setFailedFile] = useState<string | null>(null);
+  const { name, information_requests: requests } = application;
+  if (requests.length === 0) return null;
+
+  const openFile = (file: ThreadFile) => {
+    setFailedFile(null);
+    downloadDocument(stateCode, file.id).catch(() => setFailedFile(file.label));
+  };
+
+  return (
+    <CaseSection heading={t("case.thread.heading")}>
+      {failedFile && (
+        <AlertBanner type="error" slim>
+          {t("case.thread.downloadFailed", { fileName: failedFile })}
+        </AlertBanner>
+      )}
+      <InformationRequestThread
+        onOpenFile={openFile}
+        entries={requests.map((request) => ({
+          key: request.requested_at,
+          askedLine: t("case.thread.asked", {
+            date: formatDate(request.requested_at),
+          }),
+          note: request.note,
+          repliedLine: request.replied_at
+            ? t("case.thread.replied", {
+                name,
+                date: formatDate(request.replied_at),
+              })
+            : t("case.thread.waiting", { name }),
+          reply: request.reply,
+          files: request.documents.map((document) => ({
+            id: document.id,
+            label: t("case.thread.file", {
+              fileName: document.file_name,
+              type: fileType(document.file_name),
+              size: Math.ceil(document.size_bytes / BYTES_PER_KILOBYTE),
+            }),
+          })),
+        }))}
+      />
+    </CaseSection>
+  );
+}
+
+/** What NCCPA last answered about the PA's certification number, under the requirement it bears on. */
+function Certification({ lookup }: { lookup: CertificationLookup }) {
+  const { t } = useTranslation("review");
+  if (lookup.outcome !== "found") {
+    // NCCPA is only ever asked for one PA by number, so the other outcomes are these two.
+    const outcome = lookup.outcome === "failed" ? "failed" : "no_match";
+    return (
+      <div className="text-base-dark">{t(`case.certification.${outcome}`)}</div>
+    );
+  }
+  return (
+    <div className="text-base-dark">
+      {t("case.certification.found", { status: lookup.status })}{" "}
+      {lookup.certified_on &&
+        lookup.expires_on &&
+        t("case.certification.dates", {
+          certified: formatDate(lookup.certified_on),
+          expires: formatDate(lookup.expires_on),
+        })}{" "}
+      {t("case.certification.checked", { date: formatDate(lookup.fetched_at) })}
+      {lookup.last_name_differs && (
+        <strong className="display-block">
+          {t("case.certification.lastNameDiffers")}
+        </strong>
+      )}
+    </div>
+  );
+}
+
+/** The requirements staff check before deciding, with NCCPA's answer under the one about certification. */
+export function Eligibility({
+  application,
+  stateName,
+}: {
+  application: ApplicationCase;
+  stateName: string;
+}) {
   const { t } = useTranslation("review");
   return (
     <CaseSection heading={t("case.eligibility.heading")}>
       <p>{t("case.eligibility.intro")}</p>
       <ul className="usa-list">
         <li>{t("case.eligibility.program")}</li>
-        <li>{t("case.eligibility.nccpa")}</li>
+        <li>
+          {t("case.eligibility.nccpa")}
+          {application.certification && (
+            <Certification lookup={application.certification} />
+          )}
+        </li>
         <li>{t("case.eligibility.conviction")}</li>
         <li>{t("case.eligibility.controlledSubstance")}</li>
         <li>{t("case.eligibility.ssn")}</li>
@@ -97,6 +206,36 @@ export function PersonalInformation({
           },
         ]}
       />
+    </CaseSection>
+  );
+}
+
+/** The statements the PA agreed to, in their words, and the name they typed to swear to the application. */
+export function Attestations({
+  application,
+}: {
+  application: ApplicationCase;
+}) {
+  const { t } = useTranslation("review");
+  const { sworn_at: swornAt, sworn_name: swornName, statements } = application;
+  const heading = swornAt
+    ? t("case.attestations.heading", { date: formatDate(swornAt) })
+    : t("case.attestations.headingUndated");
+  return (
+    <CaseSection heading={heading}>
+      <ul className="usa-list">
+        {statements.map((statement) => (
+          <li key={statement.code}>“{statement.text}”</li>
+        ))}
+      </ul>
+      {swornAt && swornName && (
+        <p>
+          {t("case.attestations.signed", {
+            name: swornName,
+            date: formatDate(swornAt),
+          })}
+        </p>
+      )}
     </CaseSection>
   );
 }

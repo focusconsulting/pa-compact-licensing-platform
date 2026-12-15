@@ -6,7 +6,9 @@ import { useTranslation } from "react-i18next";
 
 import CaseNotices from "src/app/applications/case/CaseNotices";
 import {
+  Attestations,
   Eligibility,
+  InformationRequested,
   PersonalInformation,
 } from "src/app/applications/case/CaseSections";
 import LicenseDetails from "src/app/applications/case/LicenseDetails";
@@ -33,9 +35,11 @@ type Outcome =
 function Case({
   application,
   stateName,
+  stateCode,
 }: {
   application: ApplicationCase;
   stateName: string;
+  stateCode: string;
 }) {
   const { t } = useTranslation("review");
   return (
@@ -58,9 +62,11 @@ function Case({
       }
       banner={<CaseNotices application={application} stateName={stateName} />}
     >
+      <InformationRequested application={application} stateCode={stateCode} />
       <LicenseDetails license={application.license} stateName={stateName} />
-      <Eligibility stateName={stateName} />
+      <Eligibility application={application} stateName={stateName} />
       <PersonalInformation application={application} />
+      <Attestations application={application} />
     </CaseLayout>
   );
 }
@@ -99,10 +105,11 @@ function ApplicationCasePage() {
   return (
     <div className="usa-section">
       <div className="grid-container">
-        {outcome?.kind === "loaded" && (
+        {outcome?.kind === "loaded" && stateCode && (
           <Case
             application={outcome.application}
             stateName={outcome.stateName}
+            stateCode={stateCode}
           />
         )}
         {outcome?.kind === "notFound" && (

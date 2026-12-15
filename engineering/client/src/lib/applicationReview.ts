@@ -45,6 +45,16 @@ export const caseHref = (applicationId: string) =>
 
 export type ApplicationCase = components["schemas"]["ApplicationCaseOut"];
 export type LicenseComparison = components["schemas"]["LicenseComparisonOut"];
+export type FsmbLookup = components["schemas"]["FsmbLookupOut"];
+
+/** Whether FSMB has a report on the PA that lists no license from this state under the number the PA gave. */
+export const fsmbReportLacksClaimedNumber = (license: LicenseComparison) =>
+  license.fsmb?.outcome === "found" &&
+  !license.fsmb.licenses.some((reported) => reported.number_matches);
+export type CertificationLookup =
+  components["schemas"]["CertificationLookupOut"];
+export type InformationRequest = components["schemas"]["InformationRequestOut"];
+
 /** One application as the staff reviewing it see it. Throws an `ApiError` whose code is `NOT_FOUND` for an application the state does not have. */
 export const loadApplicationCase = (stateCode: string, applicationId: string) =>
   responseDataOrThrow(
@@ -54,6 +64,30 @@ export const loadApplicationCase = (stateCode: string, applicationId: string) =>
       },
     }),
   );
+
+/** A link the browser can open to download one of a state's documents. It works for a few minutes. */
+export const loadDocumentLink = async (stateCode: string, documentId: string) =>
+  (
+    await responseDataOrThrow(
+      api.GET("/api/states/{state_code}/documents/{document_id}/download", {
+        params: { path: { state_code: stateCode, document_id: documentId } },
+      }),
+    )
+  ).url;
+
+/**
+ * Saves one of a state's documents to the reader's computer. The link tells the browser to save
+ * the file, so following it in this tab leaves the page on screen. A new tab opened after the
+ * link arrives would be blocked as a popup by some browsers.
+ */
+export const downloadDocument = async (
+  stateCode: string,
+  documentId: string,
+) => {
+  const link = document.createElement("a");
+  link.href = await loadDocumentLink(stateCode, documentId);
+  link.click();
+};
 
 /** The address of a PA's record. */
 export const recordHref = (practitionerId: string) =>
