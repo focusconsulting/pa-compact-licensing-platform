@@ -820,6 +820,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/applications/{application_id}/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Whether A Pa Is Eligible
+     * @description Records the state's decision on a submitted application (Rule 3 §3.4(b)) with the day the background check was completed, never its results (Rule 4 §4.2(g)). Eligible links the PA's license to them and marks it and their profile verified. The PA and the Commission are emailed.
+     *
+     *     Refused with `422` for a background check date in the future or a reason that is not one of the application's `denial_reasons`; `409 INVALID_TRANSITION` unless the application is submitted; `409 LICENSE_NOT_ON_RECORD` for eligible when neither the state nor FSMB has a license under the number the PA gave; `409 LINKED_TO_ANOTHER_PA` when that license belongs to another PA; `404` for a document that is not the caller's own unattached upload for this state; and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`). A refused decision saves nothing.
+     */
+    post: operations["Record_whether_a_PA_is_eligible_api_states__state_code__applications__application_id__decision_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/states/{state_code}/applications/{application_id}/information-requests": {
     parameters: {
       query?: never;
@@ -1177,6 +1199,9 @@ export interface components {
      *     submits, and stays null for a PA who gave no certification number.
      *     ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
      *     for information or record a decision now: they hold ``write`` and the application is submitted.
+     *     ``may_find_eligible`` says whether that decision may be eligible, which also needs a license
+     *     to link to the PA: the state's record, or one FSMB reported, under the number the PA gave.
+     *     ``denial_reasons`` are the reasons to choose from for a decision of not eligible.
      * @example {
      *       "age_days": 6,
      *       "certification": {
@@ -1189,6 +1214,12 @@ export interface components {
      *       },
      *       "days_left": null,
      *       "decided_at": null,
+     *       "denial_reasons": [
+     *         {
+     *           "code": "nccpa_not_current",
+     *           "label": "Does not hold current NCCPA certification"
+     *         }
+     *       ],
      *       "earlier_denial": null,
      *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
      *       "information_requests": [],
@@ -1225,6 +1256,7 @@ export interface components {
      *         },
      *         "on_record_belongs_to_another_pa": false
      *       },
+     *       "may_find_eligible": true,
      *       "may_review": true,
      *       "name": "Jordan Sample",
      *       "opened_at": "2026-10-14T15:04:05Z",
@@ -1264,6 +1296,8 @@ export interface components {
       days_left: number | null;
       /** Decided At */
       decided_at: string | null;
+      /** Denial Reasons */
+      denial_reasons: components["schemas"]["DenialReasonOut"][];
       earlier_denial: components["schemas"]["EarlierDenialOut"] | null;
       /**
        * Id
@@ -1273,6 +1307,8 @@ export interface components {
       /** Information Requests */
       information_requests: components["schemas"]["InformationRequestOut"][];
       license: components["schemas"]["LicenseComparisonOut"];
+      /** May Find Eligible */
+      may_find_eligible: boolean;
       /** May Review */
       may_review: boolean;
       /** Name */
@@ -1896,6 +1932,16 @@ export interface components {
       reachable: boolean;
     };
     /**
+     * DenialReasonOut
+     * @description A reason a state may give for finding a PA not eligible.
+     */
+    DenialReasonOut: {
+      /** Code */
+      code: string;
+      /** Label */
+      label: string;
+    };
+    /**
      * DocumentDownload
      * @description A link that downloads the document's scanned file; it expires at ``expires_at``.
      * @example {
@@ -2025,6 +2071,42 @@ export interface components {
       practitioner_id: string;
     };
     /**
+     * EligibilityDecisionCreate
+     * @description A state's decision on an application.
+     *
+     *     ``checked_license_and_requirements`` is the reviewer's statement that they checked the
+     *     license details and the requirements, and must be true. ``denial_reason_code`` is given
+     *     with ``not_eligible`` and only then. ``document_ids`` are files the reviewer uploaded for
+     *     this state as proof of what they checked.
+     * @example {
+     *       "background_check_completed_on": "2026-10-12",
+     *       "checked_license_and_requirements": true,
+     *       "decision": "eligible",
+     *       "document_ids": []
+     *     }
+     */
+    EligibilityDecisionCreate: {
+      /**
+       * Background Check Completed On
+       * Format: date
+       */
+      background_check_completed_on: string;
+      /**
+       * Checked License And Requirements
+       * @constant
+       */
+      checked_license_and_requirements: true;
+      /**
+       * Decision
+       * @enum {string}
+       */
+      decision: "eligible" | "not_eligible";
+      /** Denial Reason Code */
+      denial_reason_code?: string | null;
+      /** Document Ids */
+      document_ids?: string[];
+    };
+    /**
      * ErrorCode
      * @description The machine-readable ``code`` in every error response.
      * @enum {string}
@@ -2042,6 +2124,7 @@ export interface components {
       | "ALREADY_ELIGIBLE"
       | "VERIFIED_BY_STATE"
       | "LINKED_TO_ANOTHER_PA"
+      | "LICENSE_NOT_ON_RECORD"
       | "INVALID_TRANSITION"
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"
@@ -4696,6 +4779,62 @@ export interface operations {
       };
       /** @description No such application in this state */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Record_whether_a_PA_is_eligible_api_states__state_code__applications__application_id__decision_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        /** @description The application's ID */
+        application_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EligibilityDecisionCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_ApplicationRowOut_"];
+        };
+      };
+      /** @description No such application in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `INVALID_TRANSITION`, `LICENSE_NOT_ON_RECORD`, `LINKED_TO_ANOTHER_PA`, or `DOCUMENT_NOT_CLEAN` */
+      409: {
         headers: {
           [name: string]: unknown;
         };

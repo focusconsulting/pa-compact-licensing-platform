@@ -16,6 +16,7 @@ from licensing_api.repo.audit_log import write_audit_entry
 from licensing_api.repo.base import AuditColumns, TimestampTZ, utc_now
 from licensing_api.repo.domain_event import DomainEvent
 from licensing_api.repo.participation_application import ParticipationApplication
+from licensing_api.repo.state import State
 
 if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
@@ -129,3 +130,16 @@ async def record_lookup(
         session, ctx, 'credential_lookup.performed', lookup, after={'provider': provider}
     )
     return lookup
+
+
+def pick_licenses_issued_by_state(lookup: CredentialLookup, state: State) -> list[dict[str, Any]]:
+    """Return the licenses in a stored FSMB answer that ``state`` issued, as the Worker stored them.
+
+    FSMB names a license's issuer by the state's code in some reports and its name in others.
+    """
+    issuer_names = {state.code.casefold(), state.name.casefold()}
+    return [
+        license
+        for license in lookup.result.get('licenses', [])
+        if (license['issuer_name'] or '').strip().casefold() in issuer_names
+    ]

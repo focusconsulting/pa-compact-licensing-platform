@@ -569,6 +569,8 @@ async def _application_response(
             .where(
                 col(Document.owner_type) == DocumentOwnerType.PARTICIPATION_APPLICATION,
                 col(Document.owner_id) == application.id,
+                # A document the state attached to its decision is the state's, not the PA's.
+                col(Document.uploaded_in_state).is_(None),
             )
             .order_by(col(Document.created_at), col(Document.id))
         )

@@ -168,7 +168,7 @@
         "type": "object"
       },
       "ApplicationCaseOut": {
-        "description": "One application as the staff reviewing it see it.\n\n``certification`` is null until NCCPA has been asked, which happens shortly after the PA\nsubmits, and stays null for a PA who gave no certification number.\n``information_requests`` is newest first. ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.",
+        "description": "One application as the staff reviewing it see it.\n\n``certification`` is null until NCCPA has been asked, which happens shortly after the PA\nsubmits, and stays null for a PA who gave no certification number.\n``information_requests`` is newest first. ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.\n``may_find_eligible`` says whether that decision may be eligible, which also needs a license\nto link to the PA: the state's record, or one FSMB reported, under the number the PA gave.\n``denial_reasons`` are the reasons to choose from for a decision of not eligible.",
         "examples": [
           {
             "age_days": 6,
@@ -182,6 +182,12 @@
             },
             "days_left": null,
             "decided_at": null,
+            "denial_reasons": [
+              {
+                "code": "nccpa_not_current",
+                "label": "Does not hold current NCCPA certification"
+              }
+            ],
             "earlier_denial": null,
             "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
             "information_requests": [],
@@ -218,6 +224,7 @@
               },
               "on_record_belongs_to_another_pa": false
             },
+            "may_find_eligible": true,
             "may_review": true,
             "name": "Jordan Sample",
             "opened_at": "2026-10-14T15:04:05Z",
@@ -287,6 +294,13 @@
             ],
             "title": "Decided At"
           },
+          "denial_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/DenialReasonOut"
+            },
+            "title": "Denial Reasons",
+            "type": "array"
+          },
           "earlier_denial": {
             "anyOf": [
               {
@@ -311,6 +325,10 @@
           },
           "license": {
             "$ref": "#/components/schemas/LicenseComparisonOut"
+          },
+          "may_find_eligible": {
+            "title": "May Find Eligible",
+            "type": "boolean"
           },
           "may_review": {
             "title": "May Review",
@@ -410,7 +428,9 @@
           "sworn_at",
           "information_requests",
           "earlier_denial",
-          "may_review"
+          "may_review",
+          "may_find_eligible",
+          "denial_reasons"
         ],
         "title": "ApplicationCaseOut",
         "type": "object"
@@ -1929,6 +1949,25 @@
         "title": "DatabaseStatus",
         "type": "object"
       },
+      "DenialReasonOut": {
+        "description": "A reason a state may give for finding a PA not eligible.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "DenialReasonOut",
+        "type": "object"
+      },
       "DocumentDownload": {
         "description": "A link that downloads the document's scanned file; it expires at ``expires_at``.",
         "examples": [
@@ -2131,6 +2170,65 @@
         "title": "EarlierDenialOut",
         "type": "object"
       },
+      "EligibilityDecisionCreate": {
+        "additionalProperties": false,
+        "description": "A state's decision on an application.\n\n``checked_license_and_requirements`` is the reviewer's statement that they checked the\nlicense details and the requirements, and must be true. ``denial_reason_code`` is given\nwith ``not_eligible`` and only then. ``document_ids`` are files the reviewer uploaded for\nthis state as proof of what they checked.",
+        "examples": [
+          {
+            "background_check_completed_on": "2026-10-12",
+            "checked_license_and_requirements": true,
+            "decision": "eligible",
+            "document_ids": []
+          }
+        ],
+        "properties": {
+          "background_check_completed_on": {
+            "format": "date",
+            "title": "Background Check Completed On",
+            "type": "string"
+          },
+          "checked_license_and_requirements": {
+            "const": true,
+            "title": "Checked License And Requirements",
+            "type": "boolean"
+          },
+          "decision": {
+            "enum": [
+              "eligible",
+              "not_eligible"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "denial_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denial Reason Code"
+          },
+          "document_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Document Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decision",
+          "background_check_completed_on",
+          "checked_license_and_requirements"
+        ],
+        "title": "EligibilityDecisionCreate",
+        "type": "object"
+      },
       "ErrorCode": {
         "description": "The machine-readable ``code`` in every error response.",
         "enum": [
@@ -2146,6 +2244,7 @@
           "ALREADY_ELIGIBLE",
           "VERIFIED_BY_STATE",
           "LINKED_TO_ANOTHER_PA",
+          "LICENSE_NOT_ON_RECORD",
           "INVALID_TRANSITION",
           "STATE_NOT_LIVE",
           "ATTESTATIONS_OUT_OF_DATE",
@@ -7338,6 +7437,99 @@
           }
         ],
         "summary": "Get One Of A State'S Applications",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/applications/{application_id}/decision": {
+      "post": {
+        "description": "Records the state's decision on a submitted application (Rule 3 \u00a73.4(b)) with the day the background check was completed, never its results (Rule 4 \u00a74.2(g)). Eligible links the PA's license to them and marks it and their profile verified. The PA and the Commission are emailed.\n\nRefused with `422` for a background check date in the future or a reason that is not one of the application's `denial_reasons`; `409 INVALID_TRANSITION` unless the application is submitted; `409 LICENSE_NOT_ON_RECORD` for eligible when neither the state nor FSMB has a license under the number the PA gave; `409 LINKED_TO_ANOTHER_PA` when that license belongs to another PA; `404` for a document that is not the caller's own unattached upload for this state; and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`). A refused decision saves nothing.",
+        "operationId": "Record_whether_a_PA_is_eligible_api_states__state_code__applications__application_id__decision_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The application's ID",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "description": "The application's ID",
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EligibilityDecisionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_ApplicationRowOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such application in this state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`INVALID_TRANSITION`, `LICENSE_NOT_ON_RECORD`, `LINKED_TO_ANOTHER_PA`, or `DOCUMENT_NOT_CLEAN`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Whether A Pa Is Eligible",
         "tags": [
           "states"
         ]

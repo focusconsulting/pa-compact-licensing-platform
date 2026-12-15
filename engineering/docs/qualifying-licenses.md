@@ -47,6 +47,10 @@ state's licenses.
   whether this write created it or linked it. A `match` naming a PA other than
   the one the license is linked to saves nothing and is
   `409 LINKED_TO_ANOTHER_PA`. A state that is not a member is `404`.
+- Finding a PA eligible links their license to them and marks it verified
+  ([eligibility review](eligibility-review.md#recording-the-decision)). When
+  the state has no record of the license and FSMB reported it, the decision
+  writes FSMB's license as the state's record (`source` `fsmb`).
 - `GET /states/{state_code}/qualifying-licenses/{license_id}` returns the license
   and its history, newest first, each change labelled with its kinds and the
   fields it changed, including `practitioner_id` when it was linked. Another

@@ -13,8 +13,10 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 2: the case | `feature/SCRUM-117-review-case` | #321, on #320 | Open |
 | Phase 3: request information | `feature/SCRUM-117-request-information` | #322, on #321 | Open |
 | Phase 4: the NCCPA lookup | `feature/SCRUM-117-nccpa-lookup` | #323, on #322 | Open |
-| Phase 5: the FSMB lookup | `feature/SCRUM-117-fsmb-lookup` | on #323 | Open |
-| Phases 6 to 14 | — | — | Not started |
+| Phase 5: the FSMB lookup | `feature/SCRUM-117-fsmb-lookup` | #324, on #323 | Open |
+| Phase 6: record a decision | `feature/SCRUM-117-record-decision` | on #324 | Open |
+| Phase 6b: the emails' wording (C7, C7n, C1) | — | — | Not started |
+| Phases 7 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -254,14 +256,16 @@ document_ids: list[UUID] = Field(default_factory=list, max_length=20)
 
 Refusals: a date after `get_compact_today` (422); `not_eligible` without an active `eligibility` reason other than `eligibility_other`, or `eligible` with one (422); a document that is not this caller's unattached clean upload in this state (404, or `409 DOCUMENT_NOT_CLEAN`); a status other than `submitted` (`409 INVALID_TRANSITION`); no license on record (`409 LICENSE_NOT_ON_RECORD`, new `ErrorCode`); linked elsewhere (`409 LINKED_TO_ANOTHER_PA`). A refusal rolls back before raising.
 
-**File**: `engineering/api/licensing_api/notifications/templates/application_eligible.*`, `application_denied.*`, `application_submitted_state.*`: wording from C7, C7n, C1. C1 gains the PA's name, the date, and a link to the case.
+**Phase 6b, its own pull request** — `engineering/api/licensing_api/notifications/templates/application_eligible.*`, `application_denied.*`, `application_submitted_state.*`: wording from C7, C7n, C1. C1 gains the PA's name, the date, and a link to the case.
+
+As built: the service is `repo/eligibility_decision.py` and the route is in `routes/application_review_actions.py`, returning the list's row as Phase 3 does. The case also gains `may_find_eligible`. The PA's own application and document routes leave out a document a state uploaded.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `just test-coverage`, `just lint`, `just openapi`
-- [ ] Tests: each refusal above; eligible from the state's record, from a license staff entered, and from an FSMB license (`source` is `fsmb`); no `qualifying_licenses` row exists from FSMB before the decision; eligible stamps the license, the five groups, and the PA's state, and emits `application.eligible`; not eligible stores the reason and emits `application.denied`; documents are attached and visible to Kansas staff and not to Oklahoma's; a second decision returns 409; a decision while `info_requested` returns 409; today's date is accepted and tomorrow's refused with time frozen.
+- [x] `just test-coverage`, `just lint`, `just openapi`
+- [x] Tests: each refusal above; eligible from the state's record, from a license staff entered, and from an FSMB license (`source` is `fsmb`); no `qualifying_licenses` row exists from FSMB before the decision; eligible stamps the license, the five groups, and the PA's state, and emits `application.eligible`; not eligible stores the reason and emits `application.denied`; documents are attached and visible to Kansas staff and not to Oklahoma's; a second decision returns 409; a decision while `info_requested` returns 409; today's date is accepted and tomorrow's refused with time frozen.
 
 #### Manual Verification
 
