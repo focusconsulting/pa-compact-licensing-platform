@@ -23,6 +23,7 @@ from licensing_api.events import HandlerRegistry
 from licensing_api.handlers import worker_handlers
 from licensing_api.identity import create_identity_provider
 from licensing_api.logging_config import configure_logging
+from licensing_api.nccpa import create_nccpa_client
 from licensing_api.notifications.sender import send_pending_notifications
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import DomainEvent, DomainEventDelivery, EventType
@@ -59,6 +60,8 @@ async def main() -> None:
     engine = create_async_engine(
         settings.db_url, pool_pre_ping=True, connect_args=settings.db_connect_args
     )
+    # One NCCPA client for the whole process, so every lookup shares its connections and its token.
+    nccpa = create_nccpa_client(settings)
     try:
         await run_worker(
             async_sessionmaker(engine, expire_on_commit=False),
@@ -66,6 +69,7 @@ async def main() -> None:
                 worker_handlers(
                     create_identity_provider(settings, UserPool.STAFF),
                     create_identity_provider(settings, UserPool.PA),
+                    nccpa,
                 )
             ),
             settings,
@@ -73,6 +77,7 @@ async def main() -> None:
             stop,
         )
     finally:
+        await nccpa.aclose()
         await engine.dispose()
         for stop_signal in _STOP_SIGNALS:
             loop.remove_signal_handler(stop_signal)

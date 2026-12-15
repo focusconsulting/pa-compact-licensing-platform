@@ -39,6 +39,12 @@ is written to the audit log as `participation_application.read`.
   and neither the number nor the date counts as a match.
 - **Personal information.** What the PA entered: legal name, date of birth,
   email, residence, other names, NCCPA certification number, and PA program.
+- **Certification.** What NCCPA last answered about the certification number
+  the PA gave: whether it found the PA, the certification status and dates,
+  and `last_name_differs` when NCCPA's last name for the PA is not the one the
+  PA entered. The Worker asks NCCPA after each submission
+  ([NCCPA](nccpa.md#what-calls-nccpa)), so `certification` is null for a
+  moment after the PA submits, and stays null for a PA who gave no number.
 - **Statements.** Each statement the PA last agreed to, with the words they
   agreed to, and the name they typed to swear to the application.
 - **Requests for information.** Each request the state made, newest first, with

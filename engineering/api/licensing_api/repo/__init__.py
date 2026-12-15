@@ -4,6 +4,7 @@ from licensing_api.repo.adverse_action import AdverseAction, AdverseActionNpdbCa
 from licensing_api.repo.attestation import Attestation, ParticipationApplicationAttestation
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.compact_settings import CompactSettings
+from licensing_api.repo.credential_lookup import CredentialLookup
 from licensing_api.repo.document import Document
 from licensing_api.repo.domain_event import DomainEvent, DomainEventDelivery
 from licensing_api.repo.fee import Fee
@@ -48,6 +49,7 @@ __all__ = [
     'AuditLogEntry',
     'CompactEligibility',
     'CompactSettings',
+    'CredentialLookup',
     'Document',
     'DocumentHistory',
     'DomainEvent',

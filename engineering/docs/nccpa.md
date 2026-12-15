@@ -152,6 +152,26 @@ curl -s -X POST localhost:8082/CertificationStatus \
   -d '{"id": "1234560"}'
 ```
 
+## What calls NCCPA
+
+The Worker asks NCCPA about a PA each time the PA submits or resubmits an
+application, in the handler `credential_checks.look_up_nccpa_certification`
+(`licensing_api/credential_checks.py`). The API never calls NCCPA, so no user
+waits on it.
+
+1. A PA who gave no certification number is not looked up.
+2. The handler sends the PA's number and stores the answer as one
+   [`credential_lookups`](data-model.md#credential_lookups) row: the status,
+   the two dates, and NCCPA's name for the PA, with NCCPA's whole answer beside
+   them.
+3. When NCCPA has no such PA, the row's outcome is `no_match`. When NCCPA
+   cannot be asked, the outcome is `failed` and the handler still succeeds: the
+   state can decide without the answer, and the PA's next resubmission asks
+   again.
+
+The state reviewing the application sees the newest answer beside the number
+the PA gave ([eligibility review](eligibility-review.md#one-application)).
+
 ## Use the client
 
 ```python

@@ -17,8 +17,9 @@ from licensing_api.repo.attestation import (
     select_current_attestations,
 )
 from licensing_api.repo.audit_log import AuditLogEntry
+from licensing_api.repo.credential_lookup import LookupOutcome, LookupProvider, record_lookup
 from licensing_api.repo.document import Document, DocumentOwnerType, build_storage_key
-from licensing_api.repo.domain_event import DomainEvent, EventType
+from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
 from licensing_api.repo.history import ParticipationApplicationHistory
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -411,6 +412,7 @@ def _build_expected_case(
             'pa_program_name': 'Sample University PA program',
             'pa_program_graduation_year': 2015,
         },
+        'certification': None,
         'statements': [],
         'sworn_name': 'Jordan Alex Sample',
         'sworn_at': _to_json_time(application.sworn_at),
@@ -1166,3 +1168,119 @@ def test_a_request_made_through_the_route_is_shown_with_the_pa_s_reply_once_they
             }
         ],
     )
+
+
+def _store_nccpa_lookup(
+    client,
+    session,
+    application: ParticipationApplication,
+    outcome: LookupOutcome,
+    result: dict[str, Any] | None = None,
+) -> str:
+    """Store an answer from NCCPA about ``application`` as the Worker does after a submission, and return when it was fetched."""
+
+    async def _record_as_system_user() -> str:
+        ctx = ChangeContext(await get_system_user_id(session), 'req-review-test')
+        event = await emit_event(session, ctx, EventType.APPLICATION_SUBMITTED, application)
+        lookup = await record_lookup(
+            session,
+            ctx,
+            application,
+            event,
+            LookupProvider.NCCPA,
+            outcome,
+            result=result,
+            raw_response={'lastName': 'Kept and never returned'} if result else None,
+        )
+        return _to_json_time(lookup.fetched_at)
+
+    return _run_on_app_event_loop(client, _record_as_system_user)
+
+
+def _build_nccpa_result(last_name: str) -> dict[str, Any]:
+    """Build what the Worker stores for a certified PA whose last name NCCPA has as ``last_name``."""
+    return {
+        'certification_status': 'Certified',
+        'certification_date': '2015-09-01',
+        'expiration_date': '2027-12-31',
+        'first_name': 'Jordan',
+        'last_name': last_name,
+    }
+
+
+@pytest.mark.parametrize(
+    ('nccpa_last_name', 'last_name_differs'),
+    [
+        pytest.param('Sample', False, id='the_same_last_name'),
+        pytest.param(' SAMPLE ', False, id='the_same_last_name_in_capitals_with_spaces'),
+        pytest.param('Example', True, id='another_last_name'),
+    ],
+)
+def test_reading_an_application_returns_nccpa_s_answer_and_whether_its_last_name_differs(
+    client,
+    auth_header,
+    route_db_session,
+    ks_staff_who_may_review,
+    nccpa_last_name,
+    last_name_differs,
+):
+    practitioner, application = _make_application_with_full_profile(client, route_db_session)
+    fetched_at = _store_nccpa_lookup(
+        client,
+        route_db_session,
+        application,
+        LookupOutcome.FOUND,
+        _build_nccpa_result(nccpa_last_name),
+    )
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert case == _build_expected_case(
+        practitioner,
+        application,
+        certification={
+            'outcome': 'found',
+            'fetched_at': fetched_at,
+            'status': 'Certified',
+            'certified_on': '2015-09-01',
+            'expires_on': '2027-12-31',
+            'last_name_differs': last_name_differs,
+        },
+    )
+
+
+@pytest.mark.parametrize('outcome', [LookupOutcome.NO_MATCH, LookupOutcome.FAILED])
+def test_reading_an_application_nccpa_gave_no_answer_for_returns_the_outcome_alone(
+    client, auth_header, route_db_session, ks_staff_who_may_review, outcome
+):
+    practitioner, application = _make_application_with_full_profile(client, route_db_session)
+    fetched_at = _store_nccpa_lookup(client, route_db_session, application, outcome)
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert case == _build_expected_case(
+        practitioner,
+        application,
+        certification={
+            'outcome': outcome,
+            'fetched_at': fetched_at,
+            'status': None,
+            'certified_on': None,
+            'expires_on': None,
+            'last_name_differs': False,
+        },
+    )
+
+
+def test_reading_an_application_returns_nccpa_s_newest_answer(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_application_with_full_profile(client, route_db_session)
+    _store_nccpa_lookup(client, route_db_session, application, LookupOutcome.FAILED)
+    _store_nccpa_lookup(
+        client, route_db_session, application, LookupOutcome.FOUND, _build_nccpa_result('Sample')
+    )
+
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+
+    assert case['certification']['outcome'] == 'found'

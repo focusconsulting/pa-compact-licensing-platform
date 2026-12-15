@@ -11,6 +11,7 @@ from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
 from licensing_api.handlers import worker_handlers
 from licensing_api.identity import create_identity_provider
+from licensing_api.nccpa import create_nccpa_client
 from licensing_api.notifications import applications
 from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
 from licensing_api.repo.notification import Notification
@@ -97,6 +98,7 @@ def test_every_application_handler_is_registered_with_the_worker():
         worker_handlers(
             create_identity_provider(TEST_SETTINGS, UserPool.STAFF),
             create_identity_provider(TEST_SETTINGS, UserPool.PA),
+            create_nccpa_client(TEST_SETTINGS),
         )
     )
 

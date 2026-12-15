@@ -20,11 +20,12 @@ class LicenseStatus(StrEnum):
 
 
 class LicenseSource(StrEnum):
-    """How a qualifying license reached the system (``source``): entered by hand, uploaded, or sent through the API."""
+    """How a qualifying license reached the system (``source``): entered by hand, uploaded, sent through the API, or reported by FSMB."""
 
     MANUAL = 'manual'
     UPLOAD = 'upload'
     API = 'api'
+    FSMB = 'fsmb'
 
 
 class QualifyingLicense(AuditColumns, table=True):

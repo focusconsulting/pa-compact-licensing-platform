@@ -1173,10 +1173,20 @@ export interface components {
      * ApplicationCaseOut
      * @description One application as the staff reviewing it see it.
      *
+     *     ``certification`` is null until NCCPA has been asked, which happens shortly after the PA
+     *     submits, and stays null for a PA who gave no certification number.
      *     ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
      *     for information or record a decision now: they hold ``write`` and the application is submitted.
      * @example {
      *       "age_days": 6,
+     *       "certification": {
+     *         "certified_on": "2015-09-01",
+     *         "expires_on": "2027-12-31",
+     *         "fetched_at": "2026-10-14T15:04:09Z",
+     *         "last_name_differs": false,
+     *         "outcome": "found",
+     *         "status": "Certified"
+     *       },
      *       "days_left": null,
      *       "decided_at": null,
      *       "earlier_denial": null,
@@ -1232,6 +1242,7 @@ export interface components {
     ApplicationCaseOut: {
       /** Age Days */
       age_days: number;
+      certification: components["schemas"]["CertificationLookupOut"] | null;
       /** Days Left */
       days_left: number | null;
       /** Decided At */
@@ -1592,6 +1603,37 @@ export interface components {
       /** Request Id */
       request_id: string | null;
     };
+    /**
+     * CertificationLookupOut
+     * @description What NCCPA last answered about the certification number the PA gave.
+     *
+     *     ``outcome`` is ``found``, ``no_match`` when NCCPA has no such PA, or ``failed`` when NCCPA
+     *     could not be asked. The status and dates are null unless it is ``found``, and NCCPA leaves
+     *     the dates out for some PAs. ``last_name_differs`` says NCCPA's last name for the PA is not
+     *     the one the PA gave, compared without regard to capitals or surrounding spaces.
+     */
+    CertificationLookupOut: {
+      /** Certified On */
+      certified_on: string | null;
+      /** Expires On */
+      expires_on: string | null;
+      /**
+       * Fetched At
+       * Format: date-time
+       */
+      fetched_at: string;
+      /** Last Name Differs */
+      last_name_differs: boolean;
+      outcome: components["schemas"]["LookupOutcome"];
+      status: components["schemas"]["CertificationStatus"] | null;
+    };
+    /**
+     * CertificationStatus
+     * @description A PA's certification status. NCCPA's OpenAPI document lists these values in the description of its 200 response; its schema says only ``string``.
+     * @enum {string}
+     */
+    CertificationStatus:
+      "Certified" | "Not Certified" | "Not Certified - Revoked";
     /**
      * CommissionStateSettingsIn
      * @description A state's settings form as the Commission sees it, with what only the Commission sets.
@@ -2264,10 +2306,10 @@ export interface components {
     };
     /**
      * LicenseSource
-     * @description How a qualifying license reached the system (``source``): entered by hand, uploaded, or sent through the API.
+     * @description How a qualifying license reached the system (``source``): entered by hand, uploaded, sent through the API, or reported by FSMB.
      * @enum {string}
      */
-    LicenseSource: "manual" | "upload" | "api";
+    LicenseSource: "manual" | "upload" | "api" | "fsmb";
     /**
      * LicenseStatus
      * @description The status the issuing state reports. Reinstatement returns a license to ``active``.
@@ -2285,6 +2327,13 @@ export interface components {
       /** Status */
       status: string;
     };
+    /**
+     * LookupOutcome
+     * @description How a lookup ended (``outcome``).
+     * @enum {string}
+     */
+    LookupOutcome:
+      "found" | "no_match" | "several_matches" | "no_report" | "failed";
     /**
      * MatchKeysIn
      * @description Who the license belongs to: the NPI, or all four of the legal name, birth date, and SSN's last four digits.

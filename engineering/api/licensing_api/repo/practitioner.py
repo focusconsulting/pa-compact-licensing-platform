@@ -44,6 +44,8 @@ class Practitioner(AuditColumns, table=True):
     nccpa_certification_status: str | None = None
     nccpa_certification_expires_on: date | None = None
     npi: str | None = None
+    # The ID FSMB gives a person, saved the first time a search for the PA finds exactly one match.
+    fsmb_fid: str | None = None
 
     identity_entered_by: int | None = Field(default=None, foreign_key='users.id')
     identity_verified_by_state: str | None = Field(default=None, foreign_key='states.code')

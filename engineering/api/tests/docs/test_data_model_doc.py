@@ -18,14 +18,15 @@ _DATA_MODEL_DOC_PATH = Path(__file__).parents[3] / 'docs/data-model.md'
 # and when.
 _COLUMN_SUFFIXES_OF_EVERY_GROUP = ('entered_by', 'verified_by_state', 'verified_at')
 
-# Columns that belong to no group: keys, the current state of qualifying license, NPI (which
-# has no entered-by or verified columns), and the created and updated columns.
+# Columns that belong to no group: keys, the current state of qualifying license, NPI and the
+# FSMB ID (which have no entered-by or verified columns), and the created and updated columns.
 _COLUMNS_IN_NO_GROUP = {
     'id',
     'public_id',
     'user_id',
     'current_sql_state_code',
     'npi',
+    'fsmb_fid',
     'created_at',
     'created_by',
     'updated_at',

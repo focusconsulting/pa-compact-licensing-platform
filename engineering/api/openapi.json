@@ -168,10 +168,18 @@
         "type": "object"
       },
       "ApplicationCaseOut": {
-        "description": "One application as the staff reviewing it see it.\n\n``information_requests`` is newest first. ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.",
+        "description": "One application as the staff reviewing it see it.\n\n``certification`` is null until NCCPA has been asked, which happens shortly after the PA\nsubmits, and stays null for a PA who gave no certification number.\n``information_requests`` is newest first. ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.",
         "examples": [
           {
             "age_days": 6,
+            "certification": {
+              "certified_on": "2015-09-01",
+              "expires_on": "2027-12-31",
+              "fetched_at": "2026-10-14T15:04:09Z",
+              "last_name_differs": false,
+              "outcome": "found",
+              "status": "Certified"
+            },
             "days_left": null,
             "decided_at": null,
             "earlier_denial": null,
@@ -228,6 +236,16 @@
           "age_days": {
             "title": "Age Days",
             "type": "integer"
+          },
+          "certification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificationLookupOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "days_left": {
             "anyOf": [
@@ -369,6 +387,7 @@
           "decided_at",
           "license",
           "personal",
+          "certification",
           "statements",
           "sworn_name",
           "sworn_at",
@@ -1166,6 +1185,77 @@
         ],
         "title": "AuditEntryOut",
         "type": "object"
+      },
+      "CertificationLookupOut": {
+        "description": "What NCCPA last answered about the certification number the PA gave.\n\n``outcome`` is ``found``, ``no_match`` when NCCPA has no such PA, or ``failed`` when NCCPA\ncould not be asked. The status and dates are null unless it is ``found``, and NCCPA leaves\nthe dates out for some PAs. ``last_name_differs`` says NCCPA's last name for the PA is not\nthe one the PA gave, compared without regard to capitals or surrounding spaces.",
+        "properties": {
+          "certified_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certified On"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "last_name_differs": {
+            "title": "Last Name Differs",
+            "type": "boolean"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/LookupOutcome"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "outcome",
+          "fetched_at",
+          "status",
+          "certified_on",
+          "expires_on",
+          "last_name_differs"
+        ],
+        "title": "CertificationLookupOut",
+        "type": "object"
+      },
+      "CertificationStatus": {
+        "description": "A PA's certification status. NCCPA's OpenAPI document lists these values in the description of its 200 response; its schema says only ``string``.",
+        "enum": [
+          "Certified",
+          "Not Certified",
+          "Not Certified - Revoked"
+        ],
+        "title": "CertificationStatus",
+        "type": "string"
       },
       "CommissionStateSettingsIn": {
         "additionalProperties": false,
@@ -2695,11 +2785,12 @@
         "type": "object"
       },
       "LicenseSource": {
-        "description": "How a qualifying license reached the system (``source``): entered by hand, uploaded, or sent through the API.",
+        "description": "How a qualifying license reached the system (``source``): entered by hand, uploaded, sent through the API, or reported by FSMB.",
         "enum": [
           "manual",
           "upload",
-          "api"
+          "api",
+          "fsmb"
         ],
         "title": "LicenseSource",
         "type": "string"
@@ -2734,6 +2825,18 @@
         ],
         "title": "LivenessResponse",
         "type": "object"
+      },
+      "LookupOutcome": {
+        "description": "How a lookup ended (``outcome``).",
+        "enum": [
+          "found",
+          "no_match",
+          "several_matches",
+          "no_report",
+          "failed"
+        ],
+        "title": "LookupOutcome",
+        "type": "string"
       },
       "MatchKeysIn": {
         "additionalProperties": false,

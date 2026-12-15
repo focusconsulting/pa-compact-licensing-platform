@@ -167,6 +167,7 @@ A PA's uniform data set (Rule 4 §4.3(c)), held by the Commission and written by
 | `pa_program_name`, `pa_program_graduation_year` | TEXT, SMALLINT | §4.3(c)(9) |
 | `nccpa_certification_number`, `_status`, `_expires_on` | TEXT, TEXT, DATE | §4.3(c)(10) |
 | `npi` | TEXT, NULL | Not in the adopted uniform data set; optional, never verified |
+| `fsmb_fid` | CHAR(9), NULL | The ID FSMB gives a person, saved the first time a search for the PA finds exactly one match |
 | `<group>_entered_by`, `<group>_verified_by_state`, `<group>_verified_at` | FK `users`, FK `states`, TIMESTAMPTZ | Provenance for each group: `identity`, `residence`, `contact`, `education`, `certification`. A state and a time are set together or not at all. [Field groups](#field-groups) lists each group's fields |
 
 The address and email change logs (§4.3(e)(1)–(2)) are read from `practitioners_history`.
@@ -240,7 +241,7 @@ A state PA license, authored by the issuing state (Rule 4 §4.3(c)(11)). Tier: t
 | `issued_on`, `expires_on` | DATE | `issued_on` ≤ `expires_on` |
 | `is_unrestricted` | BOOLEAN | Only a full and unrestricted license qualifies (Rule 3 §3.4(a)(2)) |
 | `terminated_on` | DATE, NULL | Voluntary termination by the PA (Rule 3 §3.5(a), §3.6(a)) |
-| `source` | TEXT CHECK | `manual`, `upload`, `api`: how the latest change arrived (entered by state staff, uploaded in a file, or sent through the API). History keeps each one |
+| `source` | TEXT CHECK | `manual`, `upload`, `api`, `fsmb`: how the latest change arrived (entered by state staff, uploaded in a file, sent through the API, or reported by FSMB). History keeps each one |
 | `verified_by`, `verified_at` | FK `users`, TIMESTAMPTZ | Set together, only when the state of qualifying license verifies the license; a later update to the license keeps them |
 
 Whether a license is in effect on a given day is computed, not stored. Every license a route, an upload, or the API writes goes through the license-record service ([Qualifying licenses](qualifying-licenses.md)).
@@ -303,6 +304,22 @@ What a PA accepted on an application, written with `accept_participation_attesta
 | `accepted_at` | TIMESTAMPTZ | |
 
 The primary key is `(participation_application_id, attestation_code, attestation_version, accepted_at)`. A trigger refuses any update or delete outside an expungement (ADR-0008): accepting a newer version adds a row, and so does accepting the same version again after the SQL asks for information, since a resubmission accepts every statement again. The latest per code counts. That keeps the submitted record (Rule 5 §5.3) without a history table.
+
+### `credential_lookups`
+
+What NCCPA or FSMB answered about a PA whose application a state is reviewing, written by the Worker with `record_lookup` (`repo/credential_lookup.py`). Tier: States and Commission.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `practitioner_id`, `application_id` | FK | The PA, and the application whose submission caused the lookup |
+| `event_id` | FK `domain_events` | The event that caused the lookup. Unique with `provider`, so one event never asks a provider twice |
+| `provider` | TEXT CHECK | `nccpa` or `fsmb` |
+| `outcome` | TEXT CHECK | `found`; `no_match` (the provider has no such person); `several_matches` (a search found more than one person, so none was taken); `no_report` (the provider knows the person and has no report to give); `failed` (the provider could not be asked) |
+| `fetched_at` | TIMESTAMPTZ | |
+| `result` | JSONB | The fields the reviewing state is shown. Empty unless the outcome is `found` |
+| `raw_response` | JSONB, NULL | The provider's whole answer. No route returns it |
+
+A trigger refuses any update or delete outside an expungement: asking again adds a row, and the newest row for an application and provider is the one shown. There is no history table, so a provider's answer is stored in one place only. Each lookup also writes a `credential_lookup.performed` entry to the audit log.
 
 ### `fees`
 

@@ -11,8 +11,9 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | The state code path parameter, declared once | `feature/SCRUM-117-state-code-in-path` | #319, on #302 | Open |
 | Phase 1: the two lists | `feature/SCRUM-117-review-queue` | #320, on #319 | Open |
 | Phase 2: the case | `feature/SCRUM-117-review-case` | #321, on #320 | Open |
-| Phase 3: request information | `feature/SCRUM-117-request-information` | on #321 | Open |
-| Phases 4 to 14 | — | — | Not started |
+| Phase 3: request information | `feature/SCRUM-117-request-information` | #322, on #321 | Open |
+| Phase 4: the NCCPA lookup | `feature/SCRUM-117-nccpa-lookup` | on #322 | Open |
+| Phases 5 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -190,22 +191,22 @@ It returns the row, not the case: `write` does not include `read_private`, and t
 
 **File**: `engineering/api/db-migrations/20261215_090000_credential_lookups.sql`
 
-- `credential_lookups`: `id`, `public_id`, `practitioner_id`, `application_id`, `provider` (`nccpa`, `fsmb`), `outcome` (`found`, `no_match`, `several_matches`, `no_report`, `failed`), `fetched_at`, `result` (JSONB: the fields the case shows), `raw_response` (JSONB: the provider's answer as received, NULL when there was none), audit columns; indexes on both foreign keys.
+- `credential_lookups`: `id`, `practitioner_id`, `application_id`, `event_id` (unique with `provider`, so a replayed event stores one row), `provider` (`nccpa`, `fsmb`), `outcome` (`found`, `no_match`, `several_matches`, `no_report`, `failed`), `fetched_at`, `result` (JSONB: the fields the case shows), `raw_response` (JSONB: the provider's answer as received, NULL when there was none), audit columns; indexes on both foreign keys. No `public_id`: no route addresses a lookup. A trigger refuses updates and deletes, and there is no history table.
 - `practitioners.fsmb_fid CHAR(9)`, nullable.
 - `chk_qualifying_licenses_source` widened to include `fsmb`.
 
-**Files**: `engineering/api/licensing_api/repo/credential_lookup.py` (model, `record_lookup`, `latest_lookups`), `engineering/api/licensing_api/credential_checks.py` (the handlers), `worker.py` (one client per process).
+**Files**: `engineering/api/licensing_api/repo/credential_lookup.py` (model, `record_lookup`, `find_lookup_for_event`, `find_latest_lookup`), `engineering/api/licensing_api/credential_checks.py` (`credential_check_handlers(nccpa)`, to which Phase 5 adds the FSMB client and handler), `handlers.py`, `worker.py` (one client per process).
 
-`look_up_nccpa_certification`, a handler of `APPLICATION_SUBMITTED` and `APPLICATION_RESUBMITTED`: with a certification number, calls `get_certification_status` and stores `certification_status`, `certification_date`, `expiration_date`, and NCCPA's name; `None` is `no_match`; `NccpaError` is `failed` and is logged, not raised, so the event is not retried forever. Each lookup writes an audit entry `credential_lookup.performed`.
+`look_up_nccpa_certification`, a handler of `APPLICATION_SUBMITTED` and `APPLICATION_RESUBMITTED`: with a certification number, calls `get_certification_status` and stores `certification_status`, `certification_date`, `expiration_date`, and NCCPA's name; `None`, or a number that is not an NCCPA ID, is `no_match`; `NccpaError` is `failed` and is logged, not raised, so the event is not retried forever. Each lookup writes an audit entry `credential_lookup.performed`.
 
-The case response gains `certification`: the PA's number, the latest lookup's outcome, status, dates, `fetched_at`, and `differs` (decision 14).
+The case response gains `certification`, null until NCCPA has been asked: the latest lookup's `outcome`, `fetched_at`, `status`, `certified_on`, `expires_on`, and `last_name_differs` (decision 14). The PA's number stays in `personal`. Not certified and no such PA are read from `status` and `outcome`.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `just test-coverage`, `just lint`, `just openapi`
-- [ ] Tests against `nccpa-mock`: a certified PA, a lapsed PA, an unknown PA, a PA with no number (no call), a provider error (`failed`, the handler still succeeds), a replayed event (one row), a name that differs, and that `raw_response` holds NCCPA's answer as received.
+- [x] `just test-coverage`, `just lint`, `just openapi`
+- [x] Tests against `nccpa-mock`: a certified PA, a lapsed PA, an unknown PA, a PA with no number (no call), a provider error (`failed`, the handler still succeeds), a replayed event (one row), a name that differs, and that `raw_response` holds NCCPA's answer as received.
 
 ---
 
@@ -418,12 +419,11 @@ The queue reads through `idx_participation_applications_sql_queue` and is paged.
 
 ## Follow-ups (Jira, linked to SCRUM-117)
 
-- Collect and show military affiliation and its proof (C4m).
-- Let the Commission and a remote state where the PA holds a privilege see a state's verification documents.
-- Ask Moe to draw the Reason select, the document upload, the decided list, the license entry form, and the NCCPA and FSMB results on the case.
-- Decide who adds PAs to the Commission's FSMB roster (SCRUM-31).
-- Show FSMB board orders on the case, with the adverse-action work.
-- Confirm with FSMB and NCCPA that their responses may be kept, and for how long (SCRUM-31).
+- SCRUM-246: collect and show military affiliation and its proof (C4m).
+- SCRUM-247: let the Commission and a remote state where the PA holds a privilege see a state's verification documents.
+- SCRUM-248: ask Moe to draw the Reason select, the document upload, the decided list, the license entry form, and the NCCPA and FSMB results on the case.
+- SCRUM-249: confirm with FSMB and NCCPA that their responses may be kept, and for how long, and decide who adds PAs to the Commission's FSMB roster (for SCRUM-31).
+- SCRUM-250: show FSMB board orders on the case, with the adverse-action work.
 
 ## References
 
