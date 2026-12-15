@@ -48,5 +48,84 @@
     "daysLeft": "{{count}} (to {{date}})"
   },
   "noAccess": "Only state staff review applications.",
-  "errorHeading": "Something went wrong"
+  "errorHeading": "Something went wrong",
+  "case": {
+    "title": "Application",
+    "kind": "Application for PA Compact eligibility",
+    "breadcrumbs": {
+      "home": "Home",
+      "queue": "Applications to review"
+    },
+    "notFound": "We couldn’t find this application. It may belong to another state.",
+    "loadFailed": "We couldn’t load this application. Try again.",
+    "askForMore": "Ask {{name}} for more information",
+    "notOnRecord": {
+      "heading": "License not in {{state, possessive}} records",
+      "text": "{{number}} isn’t in {{state, possessive}} records. If the number looks wrong, ask {{name}} for more information.",
+      "noNumber": "{{name}} gave no license number. Ask them for it before you decide."
+    },
+    "anotherPa": {
+      "heading": "License linked to another PA",
+      "text": "{{number}} is in {{state, possessive}} records as another PA’s license. If the number looks wrong, ask {{name}} for more information."
+    },
+    "expiryDiffers": {
+      "heading": "License expiration date doesn’t match",
+      "text": "If you need more from the PA, ask for it through the dashboard or directly, if needed, instead of recording a decision."
+    },
+    "earlierDenial": {
+      "text": "{{name}} first applied for PA Compact eligibility on {{applied}}. On {{decided}}, {{state}} determined that {{name}} was not eligible.",
+      "link": "View {{name, possessive}} record"
+    },
+    "license": {
+      "heading": "License details",
+      "asOf": "{{state, possessive}} record as of {{date}}",
+      "caption": "The license the PA provided, compared with {{state, possessive}} record",
+      "item": "Item",
+      "provided": "The PA provided",
+      "record": "{{state, possessive}} record",
+      "match": "Same as {{state, possessive}} record",
+      "number": "State of Qualifying License number",
+      "expires": "License expiration date",
+      "notFound": "Not found",
+      "notProvided": "Not provided",
+      "yes": "Yes",
+      "no": "No",
+      "unrestricted": "full and unrestricted",
+      "restricted": "restricted",
+      "statusLine": "{{status}}, {{restriction}}.",
+      "issued": "Issued {{date}}.",
+      "checkWhose": "A license with this number is in {{state, possessive}} records. Check that it is this PA’s before you decide.",
+      "source": {
+        "manual": "Entered by {{state, possessive}} staff.",
+        "upload": "From a file {{state}} uploaded.",
+        "api": "Sent by {{state, possessive}} licensing system.",
+        "fsmb": "Reported by FSMB and recorded when {{state}} found the PA eligible."
+      }
+    },
+    "eligibility": {
+      "heading": "Eligibility",
+      "intro": "Check all requirements before you decide.",
+      "program": "Graduated from a PA program accredited by ARC-PA",
+      "nccpa": "Holds a current NCCPA certification",
+      "conviction": "Never found guilty of a felony or misdemeanor by a court, including through a guilty, no contest plea, or other similar plea. The licensing board that obtains the criminal background check results shall not share the results with the PA Compact Commission or any other entity.",
+      "controlledSubstance": "Never had a controlled substance license, permit or registration suspended or revoked by a state or the DEA",
+      "ssn": "Has a Social Security number",
+      "license": "Holds a full and unrestricted PA license in {{state}}",
+      "adverseAction": "No PA license ever revoked. No PA license or Compact Privilege limited or restricted by an adverse action, now or in the last 2 years."
+    },
+    "personal": {
+      "heading": "Personal information",
+      "caption": "What the PA entered about themselves",
+      "item": "Item",
+      "details": "Details",
+      "legalName": "Full legal name",
+      "dateOfBirth": "Date of birth",
+      "email": "Email for compact messages",
+      "residence": "Primary residence address",
+      "otherNames": "Other names used",
+      "nccpaNumber": "Current NCCPA certification number",
+      "program": "PA program and year",
+      "none": "None"
+    }
+  }
 }

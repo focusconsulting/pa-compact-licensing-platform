@@ -1,5 +1,5 @@
 import type { components } from "src/api/schema";
-import { api } from "src/lib/api";
+import { api, responseDataOrThrow } from "src/lib/api";
 import { ApiError } from "src/lib/apiError";
 
 export type ApplicationRow = components["schemas"]["ApplicationRowOut"];
@@ -42,3 +42,23 @@ export const loadDecidedApplications = (stateCode: string) =>
 /** The address of the page where staff review one application. */
 export const caseHref = (applicationId: string) =>
   `/applications/case?id=${applicationId}`;
+
+export type ApplicationCase = components["schemas"]["ApplicationCaseOut"];
+export type LicenseComparison = components["schemas"]["LicenseComparisonOut"];
+/** One application as the staff reviewing it see it. Throws an `ApiError` whose code is `NOT_FOUND` for an application the state does not have. */
+export const loadApplicationCase = (stateCode: string, applicationId: string) =>
+  responseDataOrThrow(
+    api.GET("/api/states/{state_code}/applications/{application_id}", {
+      params: {
+        path: { state_code: stateCode, application_id: applicationId },
+      },
+    }),
+  );
+
+/** The address of a PA's record. */
+export const recordHref = (practitionerId: string) =>
+  `/practitioners/record?id=${practitionerId}`;
+
+/** The address of the page where staff ask the PA for more information on one application. */
+export const requestHref = (applicationId: string) =>
+  `/applications/case/request?id=${applicationId}`;

@@ -35,3 +35,85 @@ export function listResponse(rows: ApplicationRow[], total = rows.length) {
     page: { number: 1, size: 100, total },
   });
 }
+
+type ApplicationCase = import("src/lib/applicationReview").ApplicationCase;
+
+/** Kansas's record of license PA-000123, matching what Jordan gave. */
+export const LICENSE_ON_RECORD: NonNullable<
+  ApplicationCase["license"]["on_record"]
+> = {
+  license_number: "PA-000123",
+  expires_on: "2027-06-30",
+  issued_on: "2021-07-01",
+  status: "active",
+  is_unrestricted: true,
+  source: "manual",
+  as_of: "2026-10-12T09:00:00Z",
+};
+
+/** Jordan Sample's submitted application as its reviewer sees it: the license is in Kansas's records, and neither NCCPA nor FSMB has been asked. */
+export function applicationCase(
+  overrides: Partial<ApplicationCase> = {},
+): ApplicationCase {
+  return {
+    ...applicationRow(),
+    license: {
+      claimed_number: "PA-000123",
+      claimed_expires_on: "2027-06-30",
+      on_record: LICENSE_ON_RECORD,
+      number_matches: true,
+      expiry_matches: true,
+      on_record_belongs_to_another_pa: false,
+      fsmb: null,
+    },
+    personal: {
+      legal_name: "Jordan Alex Sample",
+      date_of_birth: "1988-03-14",
+      correspondence_email: "jordan@sample-pa.example",
+      residence_line1: "100 Sample Street",
+      residence_line2: null,
+      residence_city: "Sample City",
+      residence_region: "KS",
+      residence_postal_code: "66002",
+      other_names: [],
+      nccpa_certification_number: "1234567",
+      pa_program_name: "Sample University PA program",
+      pa_program_graduation_year: 2015,
+    },
+    certification: null,
+    statements: [
+      {
+        code: "truthfulness",
+        text: "I swear that the information in this application is true and accurate.",
+        accepted_at: "2026-10-14T17:00:00Z",
+      },
+    ],
+    sworn_name: "Jordan Alex Sample",
+    sworn_at: "2026-10-14T17:00:00Z",
+    information_requests: [],
+    earlier_denial: null,
+    may_review: true,
+    may_find_eligible: true,
+    denial_reasons: [
+      {
+        code: "nccpa_not_current",
+        label: "Does not hold current NCCPA certification",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/** The same application with a license Kansas has no record of. */
+export const licenseNotOnRecord = (
+  license: Partial<ApplicationCase["license"]> = {},
+): ApplicationCase["license"] => ({
+  claimed_number: "PA-000123",
+  claimed_expires_on: "2027-06-30",
+  on_record: null,
+  number_matches: false,
+  expiry_matches: false,
+  on_record_belongs_to_another_pa: false,
+  fsmb: null,
+  ...license,
+});

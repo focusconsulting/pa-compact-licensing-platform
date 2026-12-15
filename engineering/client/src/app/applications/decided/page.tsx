@@ -13,12 +13,9 @@ import StatusTag from "src/components/StatusTag";
 import {
   type ApplicationRow,
   loadDecidedApplications,
+  recordHref,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
-
-/** The address of a PA's record. */
-const recordHref = (practitionerId: string) =>
-  `/practitioners/record?id=${practitionerId}`;
 
 function columnsFor(t: TFunction<"review">): Column<ApplicationRow>[] {
   return [

@@ -17,8 +17,10 @@ Staff in a PA's state of qualifying license see the applications waiting on them
 | Phase 6: record a decision | `feature/SCRUM-117-record-decision` | #325, on #324 | Open |
 | Phase 6b: the emails' wording (C7, C7n, C1) | `feature/SCRUM-117-decision-emails` | #326, on #325 | Open |
 | Phase 7: the PA's record | `feature/SCRUM-117-practitioner-record` | #327, on #326 | Open |
-| Phase 8: the queue page | `feature/SCRUM-117-queue-page` | on #327 | Open |
-| Phases 9 to 14 | — | — | Not started |
+| Phase 8: the queue page | `feature/SCRUM-117-queue-page` | #330, on #327 | Open |
+| Phase 9a: the case page, read-only (license, requirements, personal information) | `feature/SCRUM-117-case-page` | on #330 | Open |
+| Phase 9b: the statements, the request thread, and NCCPA's and FSMB's results on the case | `feature/SCRUM-117-case-lookups-and-thread` | — | Built, not yet opened |
+| Phases 10 to 14 | — | — | Not started |
 
 Each new part branches from the one before it. The `e2e` check fails on all three for a test that already fails on #302 (`state-settings.spec.ts`, "The Commission adds a member state and makes it live"); it is left with #302.
 
@@ -318,8 +320,10 @@ C4 through `CaseLayout`: breadcrumb, name, status and date, the comparison table
 
 ### Success Criteria
 
-- [ ] Automated: as Phase 8.
-- [ ] Manual: each variant matches its frame using the seed's applications.
+- [x] Automated: as Phase 8.
+- [ ] Manual: each variant matches its frame using the seed's applications. Seen in a browser: C4 and C4s (an application waiting on the PA). The seed has no application without a license on record, with a differing date, or with an earlier denial, so C4nf, C4e, and C4a are covered by tests only.
+
+As built: split in two, because the whole page came to 906 lines (Principle XV). The sections are in `src/app/applications/case/` (`CaseNotices.tsx`, `LicenseDetails.tsx`, `CaseSections.tsx`). The C4nf warning drops "as of {date}", which a state with no record cannot give. The words for NCCPA's and FSMB's results have no frame (SCRUM-248).
 
 ---
 
