@@ -1,0 +1,363 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ApplicationCase } from "src/lib/applicationReview";
+import { errorResponse, successResponse } from "src/tests/application";
+import { STATES } from "src/tests/applicationData";
+import {
+  LICENSE_ON_RECORD,
+  applicationCase,
+  licenseNotOnRecord,
+} from "src/tests/applicationReview";
+import { expectNoAxeViolations } from "src/tests/axe";
+import { routeFetch } from "src/tests/fetch";
+import { meResponse, renderSignedIn, signInAsStaff } from "src/tests/staff";
+import Page from "./page";
+
+const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
+const CASE_ROUTE = `GET /api/states/KS/applications/${APPLICATION_ID}`;
+const searchParams = vi.hoisted(() => ({ id: null as string | null }));
+
+vi.mock("src/lib/auth");
+vi.mock("src/contexts/AuthContext");
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => ({ get: () => searchParams.id }),
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  signInAsStaff();
+  searchParams.id = APPLICATION_ID;
+});
+
+/** Shows the page to Kansas staff with `application` as the API's answer, and waits for its name. */
+async function renderCase(application: ApplicationCase, more = {}) {
+  const fetchSpy = routeFetch({
+    "GET /api/me": meResponse("KS"),
+    [CASE_ROUTE]: successResponse(application),
+    "GET /api/public/states": successResponse(STATES),
+    ...more,
+  });
+  const view = renderSignedIn(<Page />);
+  await screen.findByRole("heading", { level: 1, name: application.name });
+  return { ...view, fetchSpy };
+}
+
+/** The cell texts of each row of the table named `name`. */
+function rowsOfTable(name: string | RegExp) {
+  return within(screen.getByRole("table", { name }))
+    .getAllByRole("row")
+    .map((row) => Array.from(row.children).map((cell) => cell.textContent));
+}
+
+const section = (heading: string | RegExp) =>
+  screen.getByRole("heading", { level: 2, name: heading }).closest("section")!;
+
+describe("the application page", () => {
+  it("shows the application's name, status, day received, and kind under breadcrumbs back to the list", async () => {
+    const { container } = await renderCase(applicationCase());
+
+    expect(
+      screen.getByText("Application for PA Compact eligibility").closest("p"),
+    ).toHaveTextContent(
+      "Under review Oct 14, 2026Application for PA Compact eligibility",
+    );
+    expect(
+      screen.getByRole("link", { name: "Applications to review" }),
+    ).toHaveAttribute("href", "/applications");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("compares the license the PA gave with the state's record, and says where the record came from", async () => {
+    await renderCase(applicationCase());
+
+    expect(rowsOfTable(/compared with Kansas' record/)).toEqual([
+      ["Item", "The PA provided", "Kansas' record", "Same as Kansas' record"],
+      ["State of Qualifying License number", "PA-000123", "PA-000123", "Yes"],
+      ["License expiration date", "Jun 30, 2027", "Jun 30, 2027", "Yes"],
+    ]);
+    expect(section("License details")).toHaveTextContent(
+      "Kansas' record as of Oct 12, 2026",
+    );
+    expect(section("License details")).toHaveTextContent(
+      "A license with this number is in Kansas' records. Check that it is this PA’s before you decide.",
+    );
+    expect(section("License details")).toHaveTextContent(
+      "Active, full and unrestricted. Issued Jul 1, 2021. Entered by Kansas' staff.",
+    );
+  });
+
+  it("says a record is restricted, and leaves out the issue date the record lacks", async () => {
+    const record = {
+      ...LICENSE_ON_RECORD,
+      is_unrestricted: false,
+      issued_on: null,
+    };
+    await renderCase(
+      applicationCase({
+        license: { ...applicationCase().license, on_record: record },
+      }),
+    );
+
+    expect(section("License details")).toHaveTextContent(
+      "Active, restricted. Entered by Kansas' staff.",
+    );
+  });
+
+  it("warns that the license is not in the state's records, with a link to ask the PA", async () => {
+    await renderCase(applicationCase({ license: licenseNotOnRecord() }));
+
+    const warning = screen.getByRole("status");
+    expect(warning).toHaveTextContent(
+      "License not in Kansas' recordsPA-000123 isn’t in Kansas' records. If the number looks wrong, ask Jordan Sample for more information.",
+    );
+    expect(
+      within(warning).getByRole("link", {
+        name: "Ask Jordan Sample for more information",
+      }),
+    ).toHaveAttribute(
+      "href",
+      `/applications/case/request?id=${APPLICATION_ID}`,
+    );
+    expect(rowsOfTable(/compared with Kansas' record/).slice(1)).toEqual([
+      ["State of Qualifying License number", "PA-000123", "Not found", "No"],
+      ["License expiration date", "Jun 30, 2027", "Not found", "No"],
+    ]);
+  });
+
+  it("says the PA gave no license number or date when they gave none", async () => {
+    await renderCase(
+      applicationCase({
+        license: licenseNotOnRecord({
+          claimed_number: null,
+          claimed_expires_on: null,
+        }),
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Jordan Sample gave no license number. Ask them for it before you decide.",
+    );
+    expect(rowsOfTable(/compared with Kansas' record/).slice(1)).toEqual([
+      ["State of Qualifying License number", "Not provided", "Not found", "No"],
+      ["License expiration date", "Not provided", "Not found", "No"],
+    ]);
+  });
+
+  it("gives no link to ask the PA to staff who may not review the application", async () => {
+    await renderCase(
+      applicationCase({ license: licenseNotOnRecord(), may_review: false }),
+    );
+
+    expect(
+      screen.queryByRole("link", { name: /Ask Jordan Sample/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("warns that the state's record of the license is linked to another PA, and counts it as no match", async () => {
+    await renderCase(
+      applicationCase({
+        license: {
+          ...applicationCase().license,
+          number_matches: false,
+          expiry_matches: false,
+          on_record_belongs_to_another_pa: true,
+        },
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "License linked to another PAPA-000123 is in Kansas' records as another PA’s license. If the number looks wrong, ask Jordan Sample for more information.Ask Jordan Sample for more information",
+    );
+    expect(rowsOfTable(/compared with Kansas' record/).slice(1)).toEqual([
+      ["State of Qualifying License number", "PA-000123", "PA-000123", "No"],
+      ["License expiration date", "Jun 30, 2027", "Jun 30, 2027", "No"],
+    ]);
+    expect(section("License details")).not.toHaveTextContent(
+      "Check that it is this PA’s",
+    );
+  });
+
+  it("warns that the expiration date differs when the record has another date or none", async () => {
+    const record = { ...LICENSE_ON_RECORD, expires_on: null };
+    await renderCase(
+      applicationCase({
+        license: {
+          ...applicationCase().license,
+          on_record: record,
+          expiry_matches: false,
+        },
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "License expiration date doesn’t matchIf you need more from the PA, ask for it through the dashboard or directly, if needed, instead of recording a decision.Ask Jordan Sample for more information",
+    );
+    expect(rowsOfTable(/compared with Kansas' record/)[2]).toEqual([
+      "License expiration date",
+      "Jun 30, 2027",
+      "Not found",
+      "No",
+    ]);
+  });
+
+  it("says when the same state found the PA not eligible before, with a link to their record", async () => {
+    await renderCase(
+      applicationCase({
+        earlier_denial: {
+          practitioner_id: "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+          opened_at: "2026-01-05T17:00:00Z",
+          decided_at: "2026-01-09T17:00:00Z",
+        },
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Jordan Sample first applied for PA Compact eligibility on Jan 5, 2026. On Jan 9, 2026, Kansas determined that Jordan Sample was not eligible.",
+    );
+    expect(
+      screen.getByRole("link", { name: "View Jordan Sample's record" }),
+    ).toHaveAttribute(
+      "href",
+      "/practitioners/record?id=5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+    );
+  });
+
+  it("lists the requirements and the PA's details", async () => {
+    await renderCase(applicationCase());
+
+    expect(
+      within(section("Eligibility"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toHaveLength(7);
+    expect(section("Eligibility")).toHaveTextContent(
+      "Holds a full and unrestricted PA license in Kansas",
+    );
+    expect(rowsOfTable("What the PA entered about themselves")).toEqual([
+      ["Item", "Details"],
+      ["Full legal name", "Jordan Alex Sample"],
+      ["Date of birth", "Mar 14, 1988"],
+      ["Email for compact messages", "jordan@sample-pa.example"],
+      [
+        "Primary residence address",
+        "100 Sample Street, Sample City, KS, 66002",
+      ],
+      ["Other names used", "None"],
+      ["Current NCCPA certification number", "1234567"],
+      ["PA program and year", "Sample University PA program, 2015"],
+    ]);
+  });
+
+  it("shows None for each detail the PA left out", async () => {
+    const application = applicationCase();
+    await renderCase({
+      ...application,
+      personal: {
+        ...application.personal,
+        date_of_birth: null,
+        correspondence_email: null,
+        residence_line1: null,
+        residence_city: null,
+        residence_region: null,
+        residence_postal_code: null,
+        other_names: ["Jordan Example"],
+        nccpa_certification_number: null,
+        pa_program_name: null,
+        pa_program_graduation_year: null,
+      },
+    });
+
+    expect(
+      rowsOfTable("What the PA entered about themselves")
+        .slice(2)
+        .map(([, details]) => details),
+    ).toEqual(["None", "None", "None", "Jordan Example", "None", "None"]);
+  });
+});
+
+describe("loading the application page", () => {
+  it("says the application couldn't be found when the API answers 404", async () => {
+    routeFetch({
+      "GET /api/me": meResponse("KS"),
+      [CASE_ROUTE]: errorResponse("NOT_FOUND", 404),
+      "GET /api/public/states": successResponse(STATES),
+    });
+    renderSignedIn(<Page />);
+
+    expect(
+      await screen.findByText(
+        "We couldn’t find this application. It may belong to another state.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says the application couldn't be found when the address names none", async () => {
+    searchParams.id = null;
+    routeFetch({ "GET /api/me": meResponse("KS") });
+    renderSignedIn(<Page />);
+
+    expect(
+      await screen.findByText(/We couldn’t find this application/),
+    ).toBeInTheDocument();
+  });
+
+  it("says the application couldn't be found to Commission staff, who have no state", async () => {
+    routeFetch({ "GET /api/me": meResponse(null) });
+    renderSignedIn(<Page />);
+
+    expect(
+      await screen.findByText(/We couldn’t find this application/),
+    ).toBeInTheDocument();
+  });
+
+  it("says the application couldn't be loaded when the API fails another way", async () => {
+    routeFetch({
+      "GET /api/me": meResponse("KS"),
+      [CASE_ROUTE]: errorResponse("FORBIDDEN", 403),
+      "GET /api/public/states": successResponse(STATES),
+    });
+    renderSignedIn(<Page />);
+
+    expect(
+      await screen.findByText("We couldn’t load this application. Try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows nothing until someone is signed in", () => {
+    routeFetch({ "GET /api/me": errorResponse("USER_NOT_FOUND", 404) });
+    render(<Page />);
+
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  it("keeps nothing from a load that ends, or fails, after the page is left", async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const answerLater = () =>
+      new Promise<Response>((resolve) => {
+        answers.push(resolve);
+      });
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const path = new URL((input as Request).url).pathname;
+      if (path === "/api/me") return meResponse("KS");
+      if (path === "/api/public/states") return successResponse(STATES);
+      return answerLater();
+    });
+    const first = renderSignedIn(<Page />);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    first.unmount();
+    const second = renderSignedIn(<Page />);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    second.unmount();
+
+    answers[0](successResponse(applicationCase()));
+    answers[1](errorResponse("FORBIDDEN", 403));
+    await new Promise((resolve) => {
+      setTimeout(resolve);
+    });
+
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+});
