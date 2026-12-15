@@ -24,6 +24,12 @@ import {
 } from "src/components/FilePickerField";
 import PageHeading from "src/components/PageHeading";
 import ProtectedRoute from "src/components/ProtectedRoute";
+import ResidenceFields, {
+  REQUIRED_RESIDENCE_FIELDS,
+  type ResidenceValues,
+  residenceToSave,
+  residenceValues,
+} from "src/components/ResidenceFields";
 import { SelectField } from "src/components/SelectField";
 import StepIndicator from "src/components/StepIndicator";
 import { TextField } from "src/components/TextField";
@@ -42,12 +48,7 @@ import {
 import { Profile, loadProfile, saveProfile } from "src/lib/profile";
 import { formatDate } from "src/lib/dates";
 
-interface LicenseAndDetailsValues {
-  residenceLine1: string;
-  residenceLine2: string;
-  residenceCity: string;
-  residenceRegion: string | null;
-  residenceZip: string;
+interface LicenseAndDetailsValues extends ResidenceValues {
   sqlStateCode: string | null;
   licenseNumber: string;
   licenseExpires: string | null;
@@ -65,10 +66,7 @@ type ErrorKey = "load" | "save" | "stateNotLive";
 
 /** The fields the first step requires. Each has a message under `fix` in `src/i18n/en/application.json` that says what to fix when it is empty. */
 const REQUIRED_FIELDS = [
-  "residenceLine1",
-  "residenceCity",
-  "residenceRegion",
-  "residenceZip",
+  ...REQUIRED_RESIDENCE_FIELDS,
   "sqlStateCode",
   "licenseNumber",
   "licenseExpires",
@@ -80,10 +78,7 @@ type RequiredField = (typeof REQUIRED_FIELDS)[number];
 type FieldToFix = RequiredField | "otherLastName";
 /** The fields in the order the page asks for them. The error summary lists what to fix in the same order. */
 const FIELDS_IN_PAGE_ORDER: FieldToFix[] = [
-  "residenceLine1",
-  "residenceCity",
-  "residenceRegion",
-  "residenceZip",
+  ...REQUIRED_RESIDENCE_FIELDS,
   "sqlStateCode",
   "licenseNumber",
   "licenseExpires",
@@ -114,11 +109,7 @@ function initialFormValues({
 }: ApplicationFormData): LicenseAndDetailsValues {
   const [firstOtherName] = profile.other_names;
   return {
-    residenceLine1: profile.residence?.line1 ?? "",
-    residenceLine2: profile.residence?.line2 ?? "",
-    residenceCity: profile.residence?.city ?? "",
-    residenceRegion: profile.residence?.region ?? null,
-    residenceZip: profile.residence?.postal_code ?? "",
+    ...residenceValues(profile),
     sqlStateCode: application?.sql_state_code ?? null,
     licenseNumber: application?.claimed_license_number ?? "",
     licenseExpires: application?.claimed_license_expires_on ?? null,
@@ -255,14 +246,7 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
     };
     try {
       await saveProfile({
-        residence: {
-          line1: values.residenceLine1,
-          line2: blankToNull(values.residenceLine2),
-          city: values.residenceCity,
-          region: values.residenceRegion,
-          postal_code: blankToNull(values.residenceZip),
-          country_code: "US",
-        },
+        residence: residenceToSave(values),
         ...(dateOfBirthIsVerified ? {} : { date_of_birth: values.dateOfBirth }),
         ...(nccpaIsVerified
           ? {}
@@ -378,39 +362,16 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
             />
           </>
         )}
-        <Fieldset
-          legend={t("start.residence")}
+        <ResidenceFields
+          states={states}
+          errors={Object.fromEntries(
+            REQUIRED_RESIDENCE_FIELDS.map((field) => [
+              field,
+              fixMessage(field),
+            ]),
+          )}
           className="legend-lg margin-top-3"
-        >
-          <span className="usa-hint">{t("start.residenceHint")}</span>
-          <TextField
-            id="residenceLine1"
-            label={t("start.streetAddress")}
-            error={fixMessage("residenceLine1")}
-          />
-          <TextField
-            id="residenceLine2"
-            label={t("address:fields.address.address2Title")}
-            optional
-          />
-          <TextField
-            id="residenceCity"
-            label={t("start.city")}
-            error={fixMessage("residenceCity")}
-          />
-          <SelectField
-            id="residenceRegion"
-            label={t("address:fields.address.stateTitle")}
-            options={states.map((state) => [state.code, state.name])}
-            required
-            error={fixMessage("residenceRegion")}
-          />
-          <TextField
-            id="residenceZip"
-            label={t("address:fields.address.zipTitle")}
-            error={fixMessage("residenceZip")}
-          />
-        </Fieldset>
+        />
         <h2>{t("start.sqlHeading")}</h2>
         {isDraft ? (
           <SelectField

@@ -15,7 +15,8 @@ routes are in
 
 In the client, a PA opens "Your profile" (`/profile`) from the last item in
 their menu or from their name in the header. It shows how they sign in, their
-address and phone, and the details their state verified.
+address and phone, and the details their state verified. They change their
+address at `/profile/address` and their phone at `/profile/phone`.
 
 ## The fields
 

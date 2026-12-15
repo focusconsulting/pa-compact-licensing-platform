@@ -1,5 +1,7 @@
 {
   "title": "Your profile",
+  "addressTitle": "Change your primary residence address",
+  "phoneTitle": "Change your phone number",
   "signIn": {
     "heading": "Signing in",
     "email": "Email address",
@@ -15,6 +17,7 @@
     "address": "Primary residence address",
     "phone": "Telephone",
     "notEntered": "Not entered",
+    "change": "Change",
     "moving": "If you move, change your primary residence address here within 30 days of the change."
   },
   "verified": {
@@ -33,8 +36,24 @@
     "nccpaExpires": "NCCPA certification expiration date"
   },
   "changeSql": "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
+  "saved": {
+    "address": "Your address is saved.",
+    "phone": "Your phone number is saved."
+  },
+  "phone": {
+    "label": "Phone number",
+    "hint": "A US number, such as (785) 555-0100."
+  },
+  "required": "A red asterisk (*) indicates a required field.",
+  "save": "Save",
+  "fix": {
+    "heading": "Complete these items to save:",
+    "phone": "Enter your phone number.",
+    "phoneInvalid": "Enter a US phone number with 10 digits, such as (785) 555-0100."
+  },
   "errors": {
     "heading": "There is a problem",
-    "load": "We couldn't load your profile. Try again later."
+    "load": "We couldn't load your profile. Try again later.",
+    "save": "We couldn't save your changes. Try again."
   }
 }

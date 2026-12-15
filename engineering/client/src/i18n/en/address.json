@@ -18,5 +18,11 @@
       "emailAddressTitle": "Email address"
     },
     "hasForeignAddressTitle": "Do you have a foreign address?"
+  },
+  "residence": {
+    "legend": "Primary residence address",
+    "hint": "Where you live. It can be in a different state from your license. Legal papers can be sent to you here by mail.",
+    "street": "Street address",
+    "city": "City"
   }
 }

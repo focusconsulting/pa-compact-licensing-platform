@@ -1,0 +1,64 @@
+import { Button, Form } from "@trussworks/react-uswds";
+import { FormEvent, ReactNode } from "react";
+import { FieldValues, FormProvider, UseFormReturn } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+
+import AlertBanner from "src/components/AlertBanner";
+import ErrorSummary, { ErrorSummaryItem } from "src/components/ErrorSummary";
+import PageHeading from "src/components/PageHeading";
+
+export interface ChangeFormProps<Values extends FieldValues> {
+  form: UseFormReturn<Values>;
+  title: string;
+  /** What to fix before saving, each linked to its input. */
+  fixes: ErrorSummaryItem[];
+  /** Why the page can't be used or saved: `"load"` or `"save"`, under `errors` in `src/i18n/en/profile.json`. */
+  failure: "load" | "save" | null;
+  /** While saving, the fields and Save are disabled so the change can't be sent twice. */
+  saving: boolean;
+  onSave: () => void;
+  children: ReactNode;
+}
+
+/** A page for changing one of the PA's contact details: its heading, what to fix, the fields, and Save. */
+export default function ChangeForm<Values extends FieldValues>({
+  form,
+  title,
+  fixes,
+  failure,
+  saving,
+  onSave,
+  children,
+}: ChangeFormProps<Values>) {
+  const { t } = useTranslation("profile");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSave();
+  };
+  return (
+    <>
+      <PageHeading title={title} />
+      {fixes.length > 0 && (
+        <ErrorSummary heading={t("fix.heading")} items={fixes} />
+      )}
+      {failure && (
+        <AlertBanner type="error" heading={t("errors.heading")}>
+          {t(`errors.${failure}`)}
+        </AlertBanner>
+      )}
+      {failure !== "load" && (
+        <FormProvider {...form}>
+          <Form onSubmit={submit} large noValidate>
+            <p className="text-base">{t("required")}</p>
+            <fieldset disabled={saving} className="usa-fieldset">
+              {children}
+              <Button type="submit" className="margin-top-4">
+                {t("save")}
+              </Button>
+            </fieldset>
+          </Form>
+        </FormProvider>
+      )}
+    </>
+  );
+}

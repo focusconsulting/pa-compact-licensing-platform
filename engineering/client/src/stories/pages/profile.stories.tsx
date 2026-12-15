@@ -18,7 +18,7 @@ const meta: Meta<typeof Profile> = {
 export default meta;
 type Story = StoryObj<typeof Profile>;
 
-/** A PA whose details Kansas verified. */
+/** A PA whose details Kansas verified. Only the address and phone have "Change". */
 export const VerifiedByTheirState: Story = {
   beforeEach: () =>
     stubApi({
@@ -41,4 +41,10 @@ export const NotYetVerified: Story = {
       "GET /api/me/dashboard": makeDashboardWithLicense(null),
       "GET /api/public/states": STATES,
     }),
+};
+
+/** Back from changing the address. */
+export const AddressSaved: Story = {
+  ...VerifiedByTheirState,
+  parameters: { nextjs: { navigation: { query: { saved: "address" } } } },
 };
