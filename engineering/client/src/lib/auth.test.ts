@@ -33,6 +33,16 @@ vi.mock("amazon-cognito-identity-js", () => ({
   ),
   CognitoUser: vi.fn(
     class {
+      private readonly username: string;
+
+      constructor({ Username }: { Username: string }) {
+        this.username = Username;
+      }
+
+      getUsername() {
+        return this.username;
+      }
+
       authenticateUser = mockAuthenticateUser;
 
       setAuthenticationFlowType = mockSetAuthenticationFlowType;
@@ -302,6 +312,19 @@ describe("startPasswordReset", () => {
     );
   });
 
+  it("asks for the code for the email in lowercase when it is typed with capitals", async () => {
+    const { CognitoUser } = await import("amazon-cognito-identity-js");
+    mockForgotPassword.mockImplementation(
+      (callbacks: Record<string, Function>) => callbacks.onSuccess({}),
+    );
+
+    await startPasswordReset("staff", "Jo.Smith@KS.gov");
+
+    expect(vi.mocked(CognitoUser).mock.calls[0][0].Username).toBe(
+      "jo.smith@ks.gov",
+    );
+  });
+
   it("rejects when Cognito refuses for any other reason", async () => {
     mockForgotPassword.mockImplementation(
       (callbacks: Record<string, Function>) =>
@@ -332,6 +355,25 @@ describe("confirmPasswordReset", () => {
       "123456",
       "NewPass123!",
       expect.anything(),
+    );
+  });
+
+  it("sets the new password for the email in lowercase when it is typed with capitals", async () => {
+    const { CognitoUser } = await import("amazon-cognito-identity-js");
+    mockConfirmPassword.mockImplementation(
+      (_: string, __: string, callbacks: Record<string, Function>) =>
+        callbacks.onSuccess("SUCCESS"),
+    );
+
+    await confirmPasswordReset(
+      "staff",
+      "Jo.Smith@KS.gov",
+      "123456",
+      "NewPass123!",
+    );
+
+    expect(vi.mocked(CognitoUser).mock.calls[0][0].Username).toBe(
+      "jo.smith@ks.gov",
     );
   });
 
