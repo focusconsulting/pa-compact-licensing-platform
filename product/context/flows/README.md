@@ -75,10 +75,16 @@ The rules these flows encode are ingested under `product/context/research-corpus
 - `sources/pa-compact-model-legislation.md` — **ML**
 - `sources/pa-compact-rule-2-and-3-drafts.md` — **R2r / R3r** (redlines approved Feb 9 2026)
 - `sources/pa-draft-rules-2_3_5.md` — **R5** (data-system rule, renumbered to Rule 4 on Nov 10 2025)
+- `sources/rule-3-compact-privilege.md` and `sources/rule-4-compact-data-system--confidentiality-information-sharing.md` — **Rule 3** and **Rule 4**, adopted 2026-04-06. The atoms that quote them are `ATOM-GOV-R3-*` and `ATOM-GOV-R4-*`.
+- `sources/rule-5-joint-investigations.md` and `sources/rule-7-state-compliance.md` — **Rule 5** and **Rule 7**, adopted 2026-09-18.
 - `sources/minutes-august-25-2025-rules-committee-amended-approved.md`, `sources/minutes-nov-10-2025-rules-committee-approved.md`, and `sources/rules-committee-feb-9-2026-minutes-amended-approved.md` — committee decisions
 - `sources/pa-compact-commission-data-system-rfp.md` — RFP priority stories
 - `product/context/PA Compact Data System SOW - Focus Consulting.md` — **SOW** (redline response v2; the RFP is its Exhibit A)
 - `sources/compactconnect-staff-user-guide.md` and `sources/compactconnect-backend-design.md` — the reference implementation's own documentation
+
+**R5 is not Rule 5.** R5 is the draft data-system rule, adopted as Rule 4. The adopted Rule 5 is Joint Investigations, a different rule. The `ATOM-GOV-R5-*` atoms quote the draft and are all superseded by `ATOM-GOV-R4-*` atoms. See `product/context/evidence/CHANGES-2026-10-01-adopted-rules.md`.
+
+**Two sets of question numbers.** The flows' `Q-` numbers are the open questions in `product/backlog/mvp-ticket-breakdown.md` §6. The open questions log that Focus and the Commission share numbers its questions separately, so a flow's Q-32 is not question 32 in the log.
 
 How these flows compare to CompactConnect's, as a product analysis, is in `product/context/reference/compactconnect-crosswalk.md` (§2 for the four rule-driven differences, §3–§6 per persona, §10 for the screen map); the screen captures each flow names are in `product/context/reference/compactconnect-screens/`. Each flow points at the crosswalk sections it draws on in its `see-also`.
 

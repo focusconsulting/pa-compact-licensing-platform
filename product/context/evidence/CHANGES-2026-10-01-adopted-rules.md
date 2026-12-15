@@ -214,3 +214,62 @@ Added 2026-10-02 (SCRUM-39). After the atom changes above, each signal and `TENS
 | `signals/SIGNAL-the-system-does-the-heavy-lifting-for-states.md` | 1: who tracks which PAs use which state (Rule 3.5(c)(2)) |
 | `signals/SIGNAL-the-uniform-data-set-is-one-record-with-per-field-provenance.md` | 3: denials (Rule 4.3(c)(14)); address (Rule 4.3(c)(6)); what counts as "submit" (open, Confluence Q4) |
 | `tensions/TENSION-01-adverse-action-notification-breadth.md` | 1: Rule 4.6(c) is not listed |
+
+## December 2026: the last draft data-system atoms, and new atoms (SCRUM-241)
+
+**Date:** 2026-12-11. **Ticket:** SCRUM-241. **Written by:** Moe.
+
+### Six more atoms superseded
+
+The adopted Rule 4 has the same words as these six atoms, so in October they kept their draft source and got an `adopted-text:` line, and there is no draft-and-adopted comparison to show. They are now superseded by new atoms that quote the adopted Rule 4, because "R5" now reads as the adopted Rule 5, Joint Investigations. (`ATOM-GOV-R5-04` shortens item (3) with "…"; the new atom quotes it in full.)
+
+| Old atom | New atom | Adopted section | What it covers |
+|---|---|---|---|
+| `ATOM-GOV-R5-10` | `ATOM-GOV-R4-04` | Rule 4.2(f) | Removing expunged information |
+| `ATOM-GOV-R5-01` | `ATOM-GOV-R4-05` | Rule 4.2(g) | No background check results in the data system |
+| `ATOM-GOV-R5-04` | `ATOM-GOV-R4-06` | Rule 4.3(e) | Address and email history, applications, state documents, NCCPA status |
+| `ATOM-GOV-R5-06` | `ATOM-GOV-R4-09` | Rule 4.5(b) | What is public: names and states |
+| `ATOM-GOV-R5-08` | `ATOM-GOV-R4-12` | Rule 4.6(a) | Which states see a PA's record |
+| `ATOM-GOV-R5-09` | `ATOM-GOV-R4-13` | Rule 4.6(b) | Which states are told of an adverse action |
+
+All nine `ATOM-GOV-R5-*` atoms are now superseded.
+
+### New atoms for adopted text with no atom
+
+The flows cite these sections now or will after their updates, and no atom quoted them.
+
+| New atom | Adopted section | What it covers |
+|---|---|---|
+| `ATOM-GOV-R3-08` | Rule 3.3(a) | What a PA must meet "to receive and maintain a compact privilege" (13 items) |
+| `ATOM-GOV-R3-09` | Rule 3.5(b) | The expiry email, "Not less than 60 days prior" |
+| `ATOM-GOV-R3-10` | Rule 3.6(a) | Giving up the qualifying license |
+| `ATOM-GOV-R3-11` | Rule 3.8 | Jurisprudence requirements |
+| `ATOM-GOV-R4-07` | Rule 4.4(a) | States report all adverse actions |
+| `ATOM-GOV-R4-08` | Rule 4.4(c)-(d) | Significant investigative information reports |
+| `ATOM-GOV-R4-10` | Rule 4.5(c) | Reports are confidential and filed under seal |
+| `ATOM-GOV-R4-11` | Rule 4.5(f) | Significant investigative information only to participating states |
+| `ATOM-GOV-R4-14` | Rule 4.6(c)-(d) | Sharing on request, and notice of significant investigative information |
+
+No atoms yet for the adopted Rules 5 and 7 (in the research corpus since 2026-12-11): no flow cites them.
+
+### Citations moved on 2026-12-11
+
+A citation moved to the new atom where the line that cites it still matches the adopted text. Some lines still say the draft's words, for example "the four SQL duties", where adopted Rule 3.4(b) has three. Those citations stay until that flow is updated, and the flow keeps its "needs review" note. The "Cited by" column in the October table is as of October; this table is as of 2026-12-11: the superseded atoms still cited, and where.
+
+| Superseded atom | Replaced by | Still cited by |
+|---|---|---|
+| `ATOM-GOV-M0825-01` | `ATOM-GOV-M0825-03` | `flows/02-sql-eligibility-verification.md` |
+| `ATOM-GOV-M0825-02` | `ATOM-GOV-M0825-04` | `flows/07-domain-event-catalogue.md` |
+| `ATOM-GOV-M1110-02` | `ATOM-GOV-M1110-04` | `flows/04-expiration-and-renewal.md` |
+| `ATOM-GOV-R23-01` | none | `evidence/signals/SIGNAL-the-sql-is-the-sole-eligibility-authority.md`, `flows/02-sql-eligibility-verification.md` |
+| `ATOM-GOV-R23-06` | `ATOM-GOV-R3-02` | `flows/02-sql-eligibility-verification.md` |
+| `ATOM-GOV-R23-09` | `ATOM-GOV-R3-07` | `flows/04-expiration-and-renewal.md`, `flows/06-state-machines.md` |
+| `ATOM-GOV-R23-11` | none | `evidence/signals/SIGNAL-privilege-life-is-tied-to-the-qualifying-license.md`, `evidence/tensions/TENSION-03-license-active-past-printed-expiry.md`, `flows/04-expiration-and-renewal.md`, `flows/06-state-machines.md` |
+| `ATOM-GOV-R23-12` | `ATOM-GOV-R3-03` | `flows/04-expiration-and-renewal.md` |
+| `ATOM-GOV-R23-13` | `ATOM-GOV-R3-04` | `flows/02-sql-eligibility-verification.md`, `flows/03-payment-and-remote-state-issuance.md`, `flows/06-state-machines.md` |
+| `ATOM-GOV-R23-14` | `ATOM-GOV-R3-05` | `flows/02-sql-eligibility-verification.md` |
+| `ATOM-GOV-R5-02` | `ATOM-GOV-R4-01` | `flows/01-end-to-end-privilege-issuance.md`, `flows/02-sql-eligibility-verification.md` |
+| `ATOM-GOV-R5-05` | `ATOM-GOV-R4-02` | `flows/05-adverse-action-cascade.md` |
+| `ATOM-GOV-R5-06` | `ATOM-GOV-R4-09` | `flows/08-public-verification.md` |
+
+`ATOM-GOV-R23-01` and `ATOM-GOV-R23-11` have no replacement (see "Atoms quoting draft text the adopted rules left out" above). `TENSION-01` now lists adopted Rule 4.6(b) and (c), and stays open.

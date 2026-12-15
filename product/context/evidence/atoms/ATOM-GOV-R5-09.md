@@ -6,7 +6,9 @@ captured-by: CTO (Kalish, reviewer)
 context: Read from the corpus source (draft rule (earlier draft; see Nov 10 2025 minutes for amendments); draft predating the 2025-11-10 amendments) at §5.6(b), L1410; approved from the 2026-09-29 atom-candidates debrief.
 source-document: product/context/research-corpus/sources/pa-draft-rules-2_3_5.md
 tags: adverse-action, notification
-adopted-text: Same wording in Rule 4, Compact Data System, Confidentiality and Information Sharing (adopted 2026-04-06), 4.6(b). Checked 2026-10-02 (SCRUM-39); see evidence/CHANGES-2026-10-01-adopted-rules.md.
+status: superseded
+superseded-by: ATOM-GOV-R4-13
+superseded-on: 2026-12-11 (SCRUM-241). Same wording in the adopted Rule 4, but "R5" now reads as the adopted Rule 5, Joint Investigations.
 ---
 
 # ATOM-GOV-R5-09
