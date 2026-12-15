@@ -11,10 +11,11 @@ from dataclasses import replace
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.days import get_compact_today
 from licensing_api.dependencies import get_db_session
@@ -35,7 +36,6 @@ from licensing_api.responses import Data, example
 
 states = APIRouter()
 
-StateCode = Annotated[str, Path(pattern=r'^[A-Za-z]{2}$', description='Two-letter state code')]
 # A plain check, not full address validation: the address is only ever an email recipient.
 Email = Annotated[
     str,
@@ -182,7 +182,7 @@ DIRECTORY_DESCRIPTION = (
     description="The state's fee in force today, what a PA must provide, its practice requirements link, who gets its emails, and its contact for other states.",
 )
 async def get_state_settings(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     _caller: Annotated[User, require(Permission.ADMIN, state_param='state_code')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
@@ -200,7 +200,7 @@ async def get_state_settings(
     ),
 )
 async def save_my_state_settings(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     body: StateSettingsIn,
     _caller: Annotated[User, require(Permission.ADMIN, state_param='state_code')],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
@@ -221,7 +221,7 @@ async def save_my_state_settings(
     '/member-contacts', name='List member state contacts', description=DIRECTORY_DESCRIPTION
 )
 async def list_member_contacts_for_state(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     _caller: Annotated[User, require(Permission.READ_GENERAL, state_param='state_code')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[list[MemberContactOut]]:

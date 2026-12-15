@@ -17,6 +17,7 @@ from sqlalchemy import ColumnElement
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session, get_storage
 from licensing_api.documents import (
@@ -46,7 +47,6 @@ me = APIRouter(prefix='/documents')
 states = APIRouter(prefix='/documents')
 commission = APIRouter(prefix='/documents')
 
-StateCode = Annotated[str, Path(pattern=r'^[A-Za-z]{2}$', description='Two-letter state code')]
 DocumentId = Annotated[UUID, Path(description="The document's ID")]
 
 _EXAMPLE_ID = UUID('0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e70')
@@ -211,7 +211,7 @@ async def list_my_unattached_documents(
     description=_UPLOAD_DESCRIPTION,
 )
 async def upload_state_document(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     body: DocumentUploadIn,
     _caller: Annotated[User, require(Permission.WRITE, state_param='state_code')],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
@@ -268,7 +268,7 @@ async def download_my_document(
 
 @states.get('/{document_id}', name="Get a state's document", description=_DETAILS_DESCRIPTION)
 async def get_state_document(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     document_id: DocumentId,
     _caller: Annotated[User, require(Permission.READ_PRIVATE, state_param='state_code')],
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -286,7 +286,7 @@ async def get_state_document(
     description=f'{_DOWNLOAD_DESCRIPTION} Every download is recorded in the audit log.',
 )
 async def download_state_document(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     document_id: DocumentId,
     _caller: Annotated[User, require(Permission.READ_PRIVATE, state_param='state_code')],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],

@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode
@@ -40,7 +41,6 @@ commission = APIRouter(prefix='/states/{state_code}/staff')
 commission_users = APIRouter(prefix='/users')
 admin = APIRouter(prefix='/staff')
 
-StateCode = Annotated[str, Path(pattern=r'^[A-Za-z]{2}$', description='Two-letter state code')]
 # Lowercased, so one person cannot be created twice under different capitalisations.
 Email = Annotated[
     str,
@@ -162,7 +162,11 @@ SystemAdmin = Annotated[User, require(Permission.SYSTEM_ADMIN)]
 
 @states.post('', status_code=201, name="Create a state's staff member", description=_CREATE)
 async def create_state_staff(
-    state_code: StateCode, body: NewStateStaff, _caller: StateAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath,
+    body: NewStateStaff,
+    _caller: StateAdmin,
+    ctx: Context,
+    session: Session,
 ) -> Data[StaffOut]:
     """A state administrator adds staff to their own state."""
     return Data(data=await _create(session, ctx, body, Role(body.role), state_code.upper()))
@@ -170,7 +174,7 @@ async def create_state_staff(
 
 @states.put('/permissions', name="Change a state's staff member's grants", description=_PERMIT)
 async def permit_state_staff(
-    state_code: StateCode, body: Grants, _caller: StateAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath, body: Grants, _caller: StateAdmin, ctx: Context, session: Session
 ) -> Data[StaffOut]:
     """Change what one of the state's staff may do there."""
     user = await _state_staff(session, body.email, state_code)
@@ -179,7 +183,7 @@ async def permit_state_staff(
 
 @states.post('/deactivate', name="Deactivate a state's staff member", description=_DEACTIVATE)
 async def deactivate_state_staff(
-    state_code: StateCode, body: StaffRef, _caller: StateAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath, body: StaffRef, _caller: StateAdmin, ctx: Context, session: Session
 ) -> Data[StaffOut]:
     """Stop one of the state's staff using the system."""
     user = await _state_staff(session, body.email, state_code)
@@ -190,7 +194,7 @@ async def deactivate_state_staff(
     '/resend-invite', name="Resend a state's staff member's invitation", description=_RESEND
 )
 async def resend_state_staff_invite(
-    state_code: StateCode, body: StaffRef, _caller: StateAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath, body: StaffRef, _caller: StateAdmin, ctx: Context, session: Session
 ) -> Data[StaffOut]:
     """Send one of the state's staff their invitation again."""
     user = await _state_staff(session, body.email, state_code)
@@ -199,7 +203,7 @@ async def resend_state_staff_invite(
 
 @states.post('/reset-mfa', name="Reset a state's staff member's authenticator", description=_RESET)
 async def reset_state_staff_mfa(
-    state_code: StateCode, body: StaffRef, _caller: StateAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath, body: StaffRef, _caller: StateAdmin, ctx: Context, session: Session
 ) -> Data[StaffOut]:
     """Let one of the state's staff set up a new authenticator app."""
     user = await _state_staff(session, body.email, state_code)
@@ -208,7 +212,7 @@ async def reset_state_staff_mfa(
 
 @commission.post('', status_code=201, name="Create any state's staff member", description=_CREATE)
 async def create_any_state_staff(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     body: NewStateStaff,
     _caller: CompactAdmin,
     ctx: Context,
@@ -223,7 +227,7 @@ async def create_any_state_staff(
     '/permissions', name="Change any state's staff member's grants", description=_PERMIT
 )
 async def permit_any_state_staff(
-    state_code: StateCode, body: Grants, _caller: CompactAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath, body: Grants, _caller: CompactAdmin, ctx: Context, session: Session
 ) -> Data[StaffOut]:
     """Change what a state's staff member may do in that state."""
     user = await _state_staff(session, body.email, state_code)
@@ -232,7 +236,11 @@ async def permit_any_state_staff(
 
 @commission.post('/deactivate', name="Deactivate any state's staff member", description=_DEACTIVATE)
 async def deactivate_any_state_staff(
-    state_code: StateCode, body: StaffRef, _caller: CompactAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath,
+    body: StaffRef,
+    _caller: CompactAdmin,
+    ctx: Context,
+    session: Session,
 ) -> Data[StaffOut]:
     """Stop a state's staff member using the system."""
     user = await _state_staff(session, body.email, state_code)
@@ -243,7 +251,11 @@ async def deactivate_any_state_staff(
     '/resend-invite', name="Resend any state's staff member's invitation", description=_RESEND
 )
 async def resend_any_state_staff_invite(
-    state_code: StateCode, body: StaffRef, _caller: CompactAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath,
+    body: StaffRef,
+    _caller: CompactAdmin,
+    ctx: Context,
+    session: Session,
 ) -> Data[StaffOut]:
     """Send a state's staff member their invitation again."""
     user = await _state_staff(session, body.email, state_code)
@@ -254,7 +266,11 @@ async def resend_any_state_staff_invite(
     '/reset-mfa', name="Reset any state's staff member's authenticator", description=_RESET
 )
 async def reset_any_state_staff_mfa(
-    state_code: StateCode, body: StaffRef, _caller: CompactAdmin, ctx: Context, session: Session
+    state_code: StateCodeInPath,
+    body: StaffRef,
+    _caller: CompactAdmin,
+    ctx: Context,
+    session: Session,
 ) -> Data[StaffOut]:
     """Let a state's staff member set up a new authenticator app."""
     user = await _state_staff(session, body.email, state_code)

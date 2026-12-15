@@ -12,11 +12,12 @@ from datetime import date, datetime
 from typing import Annotated, Any, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
@@ -38,7 +39,6 @@ from licensing_api.responses import Data, example
 
 states = APIRouter(prefix='/qualifying-licenses')
 
-StateCode = Annotated[str, Path(pattern=r'^[A-Za-z]{2}$', description='Two-letter state code')]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
@@ -184,7 +184,7 @@ StateWriter = Annotated[User, require(Permission.WRITE, state_param='state_code'
     responses=_PUT_ERRORS,
 )
 async def put_qualifying_license(
-    state_code: StateCode,
+    state_code: StateCodeInPath,
     body: LicenseIn,
     _caller: StateWriter,
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
@@ -222,7 +222,7 @@ async def put_qualifying_license(
 
 @states.get('/{license_id}', name="Get a state's qualifying license", responses=_NOT_FOUND)
 async def get_qualifying_license(
-    state_code: StateCode, license_id: UUID, _caller: StateWriter, session: Session
+    state_code: StateCodeInPath, license_id: UUID, _caller: StateWriter, session: Session
 ) -> Data[LicenseDetailOut]:
     """One of the state's licenses, with each change labelled a renewal, deactivation, reinstatement, or other."""
     statement = select(QualifyingLicense).where(
