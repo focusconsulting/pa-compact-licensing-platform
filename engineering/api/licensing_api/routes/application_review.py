@@ -27,6 +27,7 @@ from licensing_api.days import (
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.information_request import get_latest_information_request, get_resubmit_by_date
+from licensing_api.nccpa import CertificationStatus
 from licensing_api.permissions import Permission, get_held_permissions, require
 from licensing_api.repo import audit_log
 from licensing_api.repo.application_review import (
@@ -37,6 +38,7 @@ from licensing_api.repo.application_review import (
     list_information_requests,
 )
 from licensing_api.repo.attestation import Attestation, ParticipationApplicationAttestation
+from licensing_api.repo.credential_lookup import LookupOutcome, LookupProvider, find_latest_lookup
 from licensing_api.repo.pagination import paginate
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -116,6 +118,14 @@ _EXAMPLE_CASE: dict[str, Any] = {
             'accepted_at': '2026-10-14T15:04:05Z',
         }
     ],
+    'certification': {
+        'outcome': 'found',
+        'fetched_at': '2026-10-14T15:04:09Z',
+        'status': 'Certified',
+        'certified_on': '2015-09-01',
+        'expires_on': '2027-12-31',
+        'last_name_differs': False,
+    },
     'sworn_name': 'Jordan Alex Sample',
     'sworn_at': '2026-10-14T15:04:05Z',
     'information_requests': [],
@@ -191,6 +201,23 @@ class PersonalInformationOut(BaseModel):
     pa_program_graduation_year: int | None
 
 
+class CertificationLookupOut(BaseModel):
+    """What NCCPA last answered about the certification number the PA gave.
+
+    ``outcome`` is ``found``, ``no_match`` when NCCPA has no such PA, or ``failed`` when NCCPA
+    could not be asked. The status and dates are null unless it is ``found``, and NCCPA leaves
+    the dates out for some PAs. ``last_name_differs`` says NCCPA's last name for the PA is not
+    the one the PA gave, compared without regard to capitals or surrounding spaces.
+    """
+
+    outcome: LookupOutcome
+    fetched_at: datetime
+    status: CertificationStatus | None
+    certified_on: date | None
+    expires_on: date | None
+    last_name_differs: bool
+
+
 class AcceptedStatementOut(BaseModel):
     """A statement the PA agreed to, with the words they agreed to."""
 
@@ -220,6 +247,8 @@ class EarlierDenialOut(BaseModel):
 class ApplicationCaseOut(ApplicationRowOut):
     """One application as the staff reviewing it see it.
 
+    ``certification`` is null until NCCPA has been asked, which happens shortly after the PA
+    submits, and stays null for a PA who gave no certification number.
     ``information_requests`` is newest first. ``may_review`` says whether the caller may ask
     for information or record a decision now: they hold ``write`` and the application is submitted.
     """
@@ -228,6 +257,7 @@ class ApplicationCaseOut(ApplicationRowOut):
 
     license: LicenseComparisonOut
     personal: PersonalInformationOut
+    certification: CertificationLookupOut | None
     statements: list[AcceptedStatementOut]
     sworn_name: str | None
     sworn_at: datetime | None
@@ -418,6 +448,7 @@ async def _build_case_response(
         **row,
         license=await _compare_claimed_license_with_record(session, application),
         personal=await _build_personal_information(session, practitioner),
+        certification=await _build_certification_lookup(session, application_id, practitioner),
         statements=await _get_accepted_statements(session, application_id),
         sworn_name=application.sworn_name,
         sworn_at=application.sworn_at,
@@ -509,6 +540,30 @@ async def _build_personal_information(
             'other_names': await _get_other_names(session, practitioner),
         }
     )
+
+
+async def _build_certification_lookup(
+    session: AsyncSession, application_id: int, practitioner: Practitioner
+) -> CertificationLookupOut | None:
+    """Return NCCPA's latest answer for this application, or None when NCCPA has not been asked."""
+    lookup = await find_latest_lookup(session, application_id, LookupProvider.NCCPA)
+    if lookup is None:
+        return None
+    found = lookup.result
+    return CertificationLookupOut(
+        outcome=LookupOutcome(lookup.outcome),
+        fetched_at=lookup.fetched_at,
+        status=found.get('certification_status'),
+        certified_on=found.get('certification_date'),
+        expires_on=found.get('expiration_date'),
+        last_name_differs=lookup.outcome == LookupOutcome.FOUND
+        and _normalize_name(found.get('last_name'))
+        != _normalize_name(practitioner.legal_last_name),
+    )
+
+
+def _normalize_name(name: str | None) -> str:
+    return (name or '').strip().casefold()
 
 
 async def _get_other_names(session: AsyncSession, practitioner: Practitioner) -> list[str]:

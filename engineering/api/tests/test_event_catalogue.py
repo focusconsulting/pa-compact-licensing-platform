@@ -5,6 +5,7 @@ from pathlib import Path
 from licensing_api.config import UserPool
 from licensing_api.handlers import worker_handlers
 from licensing_api.identity import create_identity_provider
+from licensing_api.nccpa import create_nccpa_client
 from licensing_api.repo.domain_event import EventType
 from tests.conftest import TEST_SETTINGS
 
@@ -28,6 +29,7 @@ def test_every_event_type_has_a_handler_or_is_listed_with_what_acts_on_it_instea
     handlers = worker_handlers(
         create_identity_provider(TEST_SETTINGS, UserPool.STAFF),
         create_identity_provider(TEST_SETTINGS, UserPool.PA),
+        create_nccpa_client(TEST_SETTINGS),
     )
     handled = {event_type for declared in handlers for event_type in declared.event_types}
 

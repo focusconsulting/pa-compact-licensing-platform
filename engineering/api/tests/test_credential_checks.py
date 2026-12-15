@@ -1,0 +1,224 @@
+"""The Worker's lookup of a PA's NCCPA certification, against the local NCCPA mock."""
+
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, select
+
+from licensing_api.context import get_system_context
+from licensing_api.credential_checks import credential_check_handlers
+from licensing_api.events import Handler
+from licensing_api.nccpa import NccpaClient, create_nccpa_client
+from licensing_api.repo.audit_log import AuditLogEntry
+from licensing_api.repo.credential_lookup import CredentialLookup
+from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
+from licensing_api.repo.participation_application import ApplicationStatus, ParticipationApplication
+from tests.conftest import TEST_SETTINGS
+from tests.factories import assert_database_rejects, make_application, make_practitioner
+
+# PA IDs the local NCCPA mock (engineering/mocks/nccpa) answers for, each named for its answer.
+_CERTIFIED_PA_ID = '1234560'
+_LAPSED_PA_ID = '1234569'
+_UNKNOWN_PA_ID = '1234567'
+_NCCPA_IN_MAINTENANCE_PA_ID = '1000033'
+
+_RECEIVED_AT = datetime(2026, 10, 14, 17, tzinfo=UTC)
+_CERTIFIED_PA_ANSWER = {
+    'paId': 1234560,
+    'firstName': 'Casey',
+    'lastName': 'Certified',
+    'certificationStatus': 'Certified',
+    'certificationDate': '2010-06-01T00:00:00',
+    'expirationDate': '2028-12-31T00:00:00',
+}
+
+
+@pytest.fixture
+async def look_up_nccpa_certification() -> AsyncGenerator[Handler]:
+    """The handler, calling the local NCCPA mock."""
+    nccpa: NccpaClient = create_nccpa_client(TEST_SETTINGS)
+    (declared,) = credential_check_handlers(nccpa)
+    yield declared
+    await nccpa.aclose()
+
+
+async def _make_submitted_application(
+    session: AsyncSession, certification_number: str | None
+) -> ParticipationApplication:
+    """Insert a PA who gave ``certification_number`` as their NCCPA ID, and the application they sent to Kansas."""
+    practitioner = await make_practitioner(session, nccpa_certification_number=certification_number)
+    return await make_application(
+        session,
+        practitioner,
+        sql_state_code='KS',
+        status=ApplicationStatus.SUBMITTED,
+        opened_at=_RECEIVED_AT,
+    )
+
+
+async def _emit_event_and_run_handler(
+    session: AsyncSession,
+    declared: Handler,
+    application: ParticipationApplication,
+    event_type: EventType = EventType.APPLICATION_SUBMITTED,
+) -> DomainEvent:
+    """Emit ``event_type`` about ``application``, run the handler for it as the Worker would, and return the event."""
+    ctx = await get_system_context(session)
+    event = await emit_event(session, ctx, event_type, application)
+    await declared.run(session, ctx, event)
+    return event
+
+
+async def _fetch_lookups(session: AsyncSession) -> list[CredentialLookup]:
+    statement = select(CredentialLookup).order_by(col(CredentialLookup.id))
+    return list((await session.scalars(statement)).all())
+
+
+def _pick_stored_answer(lookup: CredentialLookup) -> dict[str, Any]:
+    """Return the fields of a stored lookup that hold what was asked and what was answered."""
+    return lookup.model_dump(
+        include={
+            'practitioner_id',
+            'application_id',
+            'event_id',
+            'provider',
+            'outcome',
+            'result',
+            'raw_response',
+        }
+    )
+
+
+async def test_a_certified_pa_s_lookup_stores_the_status_dates_and_name_and_nccpa_s_whole_answer(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, _CERTIFIED_PA_ID)
+
+    event = await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    assert [_pick_stored_answer(lookup) for lookup in await _fetch_lookups(db_session)] == [
+        {
+            'practitioner_id': application.practitioner_id,
+            'application_id': application.id,
+            'event_id': event.event_id,
+            'provider': 'nccpa',
+            'outcome': 'found',
+            'result': {
+                'certification_status': 'Certified',
+                'certification_date': '2010-06-01',
+                'expiration_date': '2028-12-31',
+                'first_name': 'Casey',
+                'last_name': 'Certified',
+            },
+            'raw_response': _CERTIFIED_PA_ANSWER,
+        }
+    ]
+
+
+async def test_a_resubmitted_application_is_looked_up_again(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, _CERTIFIED_PA_ID)
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    await _emit_event_and_run_handler(
+        db_session, look_up_nccpa_certification, application, EventType.APPLICATION_RESUBMITTED
+    )
+
+    assert [lookup.outcome for lookup in await _fetch_lookups(db_session)] == ['found', 'found']
+
+
+async def test_a_pa_whose_certification_lapsed_is_stored_as_found_and_not_certified(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, _LAPSED_PA_ID)
+
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert (
+        lookup.outcome,
+        lookup.result['certification_status'],
+        lookup.result['expiration_date'],
+    ) == ('found', 'Not Certified', '2024-12-31')
+
+
+@pytest.mark.parametrize(
+    'certification_number',
+    [
+        pytest.param(_UNKNOWN_PA_ID, id='an_id_nccpa_does_not_know'),
+        pytest.param('PA-C 1234560', id='text_that_is_not_an_nccpa_id'),
+    ],
+)
+async def test_a_pa_nccpa_does_not_know_is_stored_as_no_match_with_no_answer(
+    db_session, look_up_nccpa_certification, certification_number
+):
+    application = await _make_submitted_application(db_session, certification_number)
+
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert (lookup.outcome, lookup.result, lookup.raw_response) == ('no_match', {}, None)
+
+
+async def test_a_pa_who_gave_no_certification_number_is_not_looked_up(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, None)
+
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    assert await _fetch_lookups(db_session) == []
+
+
+async def test_an_error_from_nccpa_is_stored_as_failed_and_not_raised(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, _NCCPA_IN_MAINTENANCE_PA_ID)
+
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert (lookup.outcome, lookup.result, lookup.raw_response) == ('failed', {}, None)
+
+
+async def test_running_the_handler_twice_for_one_event_stores_one_lookup(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, _CERTIFIED_PA_ID)
+    event = await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    await look_up_nccpa_certification.run(db_session, await get_system_context(db_session), event)
+
+    assert len(await _fetch_lookups(db_session)) == 1
+
+
+async def test_a_lookup_writes_an_audit_entry_naming_the_provider(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, _CERTIFIED_PA_ID)
+
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    statement = select(AuditLogEntry).where(
+        col(AuditLogEntry.action) == 'credential_lookup.performed'
+    )
+    entry = (await db_session.scalars(statement)).one()
+    assert (entry.entity_type, entry.entity_id, entry.after) == (
+        'credential_lookups',
+        lookup.id,
+        {'provider': 'nccpa'},
+    )
+
+
+async def test_the_database_rejects_a_change_to_a_stored_lookup(
+    db_session, look_up_nccpa_certification
+):
+    application = await _make_submitted_application(db_session, _CERTIFIED_PA_ID)
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    await assert_database_rejects(db_session, "UPDATE credential_lookups SET outcome = 'failed'")
