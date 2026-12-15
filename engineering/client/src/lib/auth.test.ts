@@ -18,6 +18,7 @@ import {
   signUp,
   confirmSignUp,
   resendSignUpCode,
+  changePassword,
 } from "./auth";
 
 const mockGetCurrentUser = vi.hoisted(() => vi.fn());
@@ -794,5 +795,62 @@ describe("getCurrentSession", () => {
     const result = await getCurrentSession();
 
     expect(result).toBeNull();
+  });
+});
+
+describe("changePassword", () => {
+  function signedInUser(
+    sessionError: Error | null,
+    changeError: Error | null = null,
+  ) {
+    const user = {
+      getSession: vi.fn((callback: Function) => callback(sessionError, {})),
+      changePassword: vi.fn(
+        (current: string, next: string, callback: Function) =>
+          callback(changeError, changeError ? undefined : "SUCCESS"),
+      ),
+    };
+    mockGetCurrentUser.mockReturnValue(user);
+    return user;
+  }
+
+  it("loads the session, then changes the password with the current one", async () => {
+    const user = signedInUser(null);
+
+    await expect(
+      changePassword("OldPassw0rd!", "NewPassw0rd!"),
+    ).resolves.toBeUndefined();
+
+    expect(user.getSession).toHaveBeenCalledBefore(user.changePassword);
+    expect(user.changePassword).toHaveBeenCalledWith(
+      "OldPassw0rd!",
+      "NewPassw0rd!",
+      expect.any(Function),
+    );
+  });
+
+  it("rejects with Cognito's error when Cognito refuses the change", async () => {
+    signedInUser(null, cognitoError("NotAuthorizedException"));
+
+    await expect(
+      changePassword("WrongPassw0rd!", "NewPassw0rd!"),
+    ).rejects.toMatchObject({ code: "NotAuthorizedException" });
+  });
+
+  it("rejects without changing anything when the session can't be loaded", async () => {
+    const user = signedInUser(new Error("Session expired"));
+
+    await expect(
+      changePassword("OldPassw0rd!", "NewPassw0rd!"),
+    ).rejects.toThrow("Session expired");
+    expect(user.changePassword).not.toHaveBeenCalled();
+  });
+
+  it("rejects when no one is signed in", async () => {
+    mockGetCurrentUser.mockReturnValue(null);
+
+    await expect(
+      changePassword("OldPassw0rd!", "NewPassw0rd!"),
+    ).rejects.toThrow("Not signed in");
   });
 });

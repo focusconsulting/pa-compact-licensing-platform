@@ -24,7 +24,7 @@ export interface TextFieldProps {
   value?: string;
   /** What to fix, shown under the label with the field marked in error. */
   error?: string;
-  /** What the field asks for, such as `postal-code`, so the browser can fill it in. */
+  /** What the field asks for, such as `postal-code` or `current-password`, so the browser can fill it in. */
   autoComplete?: string;
 }
 

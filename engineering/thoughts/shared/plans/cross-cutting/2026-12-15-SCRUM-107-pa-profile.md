@@ -543,17 +543,42 @@ PR3, PR3b, and a password change page used by PAs and staff.
   does not, sign the PA out after confirming, with a message to sign in
   with the new address.
 
+*Changed while building*:
+
+- PR3 and PR3b are two steps of one page, `/profile/email`. The new
+  address stays in the page's state, so it never goes in a URL or the
+  browser's history. The code step also has "Use a different email
+  address", for a mistyped address.
+- The API answers `422` both for an address that isn't one and for the
+  PA's current address, so one message covers both.
+- `useChange` in `app/profile/` holds a change page's fix, failure, and
+  saving state for the email and password pages; `ChangeForm` takes an
+  intro and the submit button's words; `TextField` takes
+  `autoComplete`.
+- The session refreshes after the email change: the library stores the
+  session under the Cognito user ID, not the email. No sign-out needed.
+- Floci supports `ChangePassword`.
+- The local Cognito keeps each authenticator key under the email the
+  user was created with, so `authenticatorCode` in the e2e fixtures
+  needs the old address after an email change. Phase 7 handles this.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
-- [ ] `cd engineering/client && pnpm test:coverage`
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
+- [x] `cd engineering/client && pnpm test:coverage`
 
 #### Manual Verification
 
-- [ ] With `just up`, a PA changes their email and password and signs
-  in with both
+- [x] With `just up`, demo PA Avery Active changed their password (a
+  wrong current password and a short new one each showed the field
+  error) and their email (a wrong code showed the field error), saw the
+  session refresh after the change, and signed in with the new email
+  and password; the old email and the old password were refused; axe
+  passed on every page
+- [ ] PR3 and PR3b match their frames in `pnpm storybook` (needs a
+  person with the Figma file)
 
 ---
 
