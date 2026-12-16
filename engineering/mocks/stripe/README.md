@@ -1,8 +1,8 @@
 # Stripe mock
 
 A small Python server in place of Stripe Checkout, for the local stack and
-CI. It answers the two calls the API's Stripe client makes (create and read
-a Checkout Session), serves a payment page in place of Stripe's, and posts
+CI. It answers the three calls the API's Stripe client makes (create, read,
+and expire a Checkout Session), serves a payment page in place of Stripe's, and posts
 the API the events Stripe would, signed as Stripe signs them. The client and
 the events are described in
 [`engineering/docs/stripe.md`](../../docs/stripe.md).
@@ -50,6 +50,8 @@ signature to the API.
 - It reads only the parameters the API sends: line items with an amount and a
   name, the success and cancel URLs, the PA's email, and the reference. It
   ignores the rest, where Stripe would refuse what it does not recognise.
+- Expiring a session that is not open answers `400`, as Stripe does, but
+  with no error code.
 - An idempotency key used again returns the first session, even if the
   parameters differ; Stripe would refuse the call.
 - `GET /mock/deliveries` is the mock's own; Stripe has no such call.
