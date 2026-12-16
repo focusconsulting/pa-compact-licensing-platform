@@ -194,12 +194,15 @@ class StripeMockHandler(BaseHTTPRequestHandler):
             self._send_error(HTTPStatus.NOT_FOUND, 'resource_missing', f'No such path: {path}')
 
     def do_POST(self) -> None:
-        """Create a session, or pay for one or let it expire from the payment page."""
+        """Create or expire a session, or pay for one or let it expire from the payment page."""
         path = urlsplit(self.path).path
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()
         if path == '/v1/checkout/sessions':
             if self._is_authorized():
                 self._create_session(parse_form(body))
+        elif match := re.fullmatch(r'/v1/checkout/sessions/([\w-]+)/expire', path):
+            if self._is_authorized():
+                self._expire_session(match.group(1))
         elif (match := re.fullmatch(r'/pay/([\w-]+)', path)) and match.group(1) in sessions:
             self._act_on_payment_page(sessions[match.group(1)], dict(parse_qsl(body)))
         else:
@@ -217,6 +220,23 @@ class StripeMockHandler(BaseHTTPRequestHandler):
             session = sessions[existing_id] if existing_id else create_session(params)
             if idempotency_key:
                 sessions_by_idempotency_key[idempotency_key] = session['id']
+        self._send_json(HTTPStatus.OK, session)
+
+    def _expire_session(self, session_id: str) -> None:
+        session = sessions.get(session_id)
+        if session is None:
+            self._send_session(session_id)
+            return
+        if session['status'] != 'open':
+            # Stripe refuses to expire a session that is paid or already expired.
+            self._send_error(
+                HTTPStatus.BAD_REQUEST,
+                None,
+                'Only Checkout Sessions with a status of open can be expired.',
+            )
+            return
+        session.update(status='expired', url=None)
+        send_event('checkout.session.expired', session)
         self._send_json(HTTPStatus.OK, session)
 
     def _send_session(self, session_id: str) -> None:
