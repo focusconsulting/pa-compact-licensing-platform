@@ -63,7 +63,8 @@ the CLI signs them with. Card `4242 4242 4242 4242` is approved and
 
 ```python
 from licensing_api.config import settings
-from licensing_api.stripe_payments import CheckoutLine, create_stripe_payments
+from licensing_api.payments import CheckoutLine
+from licensing_api.stripe_payments import create_stripe_payments
 
 payments = create_stripe_payments(settings)  # one per process: it holds the connection pool
 session = await payments.create_checkout_session(
@@ -90,6 +91,44 @@ await payments.aclose()
 Each call is logged as `Stripe call` with `operation`, `status_code`,
 `outcome` (`ok`, `missing`, or `failed`), and `duration_ms`. The PA's email,
 the fees, and Stripe's error message are never logged.
+
+## Paying for privilege requests
+
+Routes reach the provider through `PaymentProvider` in
+`licensing_api/payments.py`, not through Stripe's client, and record each
+payment in `transactions` and `transaction_line_items`
+([data model](data-model.md#transactions)).
+
+Starting a checkout:
+
+1. Lock the PA's `pending_payment` requests being paid for.
+2. If any of them is in an `initiated` transaction, expire that checkout
+   with `expire_checkout` and mark the transaction `expired`. If the
+   provider says it was already paid, answer 409: its event will submit the
+   requests.
+3. Write a line for each request's remote state fee and the Commission's
+   fee in force today, leaving out a fee of $0, and a transaction for their
+   sum.
+4. Call `create_checkout` with the transaction's `public_id` as the
+   reference and its `idempotency_key`, store the `provider_ref`, commit,
+   and answer with the URL.
+
+If the provider fails, nothing is committed and the PA is asked to try
+again. This is the one route that calls another service before it answers,
+because the PA cannot pay until they have the checkout's URL. The call has
+a 10-second timeout.
+
+The provider's event, read with `parse_webhook`:
+
+| Outcome | What the API does |
+|---|---|
+| `paid` | Marks the transaction `paid`, moves each of its requests to `submitted`, and records `privilege.requested` for each |
+| `expired` | Marks the transaction `expired`. The requests stay `pending_payment`, and nothing is sent |
+| None, an unknown reference, or a transaction already `paid` or `expired` | Changes nothing and answers 200, so the provider stops sending it |
+| A signature that doesn't check | Answers 400 |
+
+A declined card sends no event: the PA sees the decline on the provider's
+page and can try another card until the checkout expires.
 
 ## Setting up an environment
 
