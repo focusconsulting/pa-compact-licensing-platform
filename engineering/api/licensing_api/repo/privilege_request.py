@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
@@ -26,6 +27,19 @@ class PrivilegeRequestStatus(StrEnum):
 OPEN_REQUEST_STATUSES = frozenset(
     {PrivilegeRequestStatus.PENDING_PAYMENT, PrivilegeRequestStatus.SUBMITTED}
 )
+
+# A status not listed is final. Fees are not refunded, so a submitted request cannot be
+# withdrawn.
+PRIVILEGE_REQUEST_TRANSITIONS: Mapping[
+    PrivilegeRequestStatus, frozenset[PrivilegeRequestStatus]
+] = {
+    PrivilegeRequestStatus.PENDING_PAYMENT: frozenset(
+        {PrivilegeRequestStatus.SUBMITTED, PrivilegeRequestStatus.WITHDRAWN}
+    ),
+    PrivilegeRequestStatus.SUBMITTED: frozenset(
+        {PrivilegeRequestStatus.ISSUED, PrivilegeRequestStatus.DENIED}
+    ),
+}
 
 
 class PrivilegeRequest(AuditColumns, table=True):

@@ -12,8 +12,8 @@ import httpx
 import pytest
 import stripe
 
+from licensing_api.payments import CheckoutLine
 from licensing_api.stripe_payments import (
-    CheckoutLine,
     StripePayments,
     StripePaymentsError,
     create_stripe_payments,
