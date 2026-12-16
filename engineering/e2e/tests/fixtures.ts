@@ -55,7 +55,7 @@ export const test = playwrightTest.extend<{ expectAccessible: (page: Page) => Pr
 export { expect };
 
 /** The password every user in the local Cognito shares (engineering/mocks/cognito/README.md). */
-const LOCAL_PASSWORD = "Local-Passw0rd!";
+export const LOCAL_PASSWORD = "Local-Passw0rd!";
 
 /**
  * A local user, and where they sign in: PAs at `/pa/login` on the PA user pool, staff at
@@ -65,6 +65,8 @@ export interface LocalUser {
   email: string;
   password: string;
   entry: "pa" | "staff";
+  /** The key of an authenticator app the test set up itself, for a user the local Cognito holds no key for. */
+  authenticatorKey?: string;
 }
 
 export const SIGN_IN_PATHS = { pa: "/pa/login", staff: "/login" } as const;
@@ -133,7 +135,10 @@ async function attemptSignIn(page: Page, user: LocalUser) {
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByLabel("6-digit code").fill(authenticatorCode(user.email));
+  const code = user.authenticatorKey
+    ? authenticatorCodeForKey(user.authenticatorKey)
+    : authenticatorCode(user.email);
+  await page.getByLabel("6-digit code").fill(code);
   await page.getByRole("button", { name: "Continue" }).click();
   // Whichever comes first; the other wait is abandoned, and its timeout is not an error.
   const signedIn = page
@@ -163,31 +168,76 @@ export async function signIn(page: Page, user: LocalUser) {
   expect(await attemptSignIn(page, user), `signed in as ${user.email} with the next code`).toBe(true);
 }
 
+const LOCAL_COGNITO_URL = process.env.LOCAL_COGNITO_URL ?? "http://localhost:9229";
+
 /** Where the local Cognito keeps the email it would have sent (engineering/mocks/cognito/README.md). */
-const LOCAL_COGNITO_EMAIL_URL = `${process.env.LOCAL_COGNITO_URL ?? "http://localhost:9229"}/_aws/ses`;
+const LOCAL_COGNITO_EMAIL_URL = `${LOCAL_COGNITO_URL}/_aws/ses`;
+
+/**
+ * Waits up to 10 seconds for the local Cognito's PA user pool to hold an account with
+ * `email`, such as the address the Worker changes a PA's account to after the PA confirms
+ * it. The local Cognito answers without checking the request's signature.
+ */
+export async function waitForPaAccount(email: string) {
+  const countAccounts = async () => {
+    const response = await fetch(LOCAL_COGNITO_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-amz-json-1.1",
+        "X-Amz-Target": "AWSCognitoIdentityProviderService.ListUsers",
+      },
+      body: JSON.stringify({ UserPoolId: "local_pa", Filter: `email = "${email}"` }),
+    });
+    const { Users } = (await response.json()) as { Users: unknown[] };
+    return Users.length;
+  };
+  await expect
+    .poll(countAccounts, { message: `a PA account for ${email}`, timeout: 10_000 })
+    .toBe(1);
+}
 
 /** A new PA's email address, different on every run, so the account does not exist yet. */
 export function newPaEmail(): string {
   return `new.pa.${crypto.randomUUID()}@example.com`;
 }
 
-async function emailsTo(address: string): Promise<{ Body: { text_part: string } }[]> {
+/** The text of each email the local Cognito sent to an address, oldest first. */
+async function cognitoEmailsTo(address: string): Promise<string[]> {
   const response = await fetch(LOCAL_COGNITO_EMAIL_URL);
   const { messages } = (await response.json()) as {
     messages: { Destination: { ToAddresses: string[] }; Body: { text_part: string } }[];
   };
-  return messages.filter((message) => message.Destination.ToAddresses.includes(address));
+  return messages
+    .filter((message) => message.Destination.ToAddresses.includes(address))
+    .map((message) => message.Body.text_part);
+}
+
+/** Where maildev, which receives the email the API sends locally, lists it. */
+const MAILDEV_EMAIL_URL = `${process.env.MAILDEV_URL ?? "http://localhost:1080"}/email`;
+
+/** The text of each email the API sent to an address, oldest first. */
+async function apiEmailsTo(address: string): Promise<string[]> {
+  const response = await fetch(MAILDEV_EMAIL_URL);
+  const emails = (await response.json()) as { to: { address: string }[]; text: string }[];
+  return emails
+    .filter((email) => email.to.some((recipient) => recipient.address === address))
+    .map((email) => email.text);
 }
 
 export async function emailCount(address: string): Promise<number> {
-  return (await emailsTo(address)).length;
+  return (await cognitoEmailsTo(address)).length;
 }
 
 /**
- * The 6-digit code in the newest email the local Cognito sent to an address,
- * once there are more than `sentBefore` of them.
+ * The 6-digit code in the newest of the emails `emailsTo` lists, once there are
+ * more than `sentBefore` of them. The email is sent a moment after the page asks
+ * for it, so the list is read again for up to 5 seconds.
  */
-export async function latestEmailedCode(address: string, sentBefore = 0): Promise<string> {
+async function latestCodeIn(
+  emailsTo: (address: string) => Promise<string[]>,
+  address: string,
+  sentBefore: number,
+): Promise<string> {
   let emails = await emailsTo(address);
   for (let attempt = 0; emails.length <= sentBefore && attempt < 20; attempt += 1) {
     await new Promise((resolve) => {
@@ -195,9 +245,26 @@ export async function latestEmailedCode(address: string, sentBefore = 0): Promis
     });
     emails = await emailsTo(address);
   }
-  const code = emails.at(-1)?.Body.text_part.match(/\b\d{6}\b/)?.[0];
+  const code = emails.at(-1)?.match(/\b\d{6}\b/)?.[0];
   expect(code, `an emailed code for ${address}`).toBeTruthy();
   return code as string;
+}
+
+/**
+ * The 6-digit code in the newest email the local Cognito sent to an address,
+ * once there are more than `sentBefore` of them.
+ */
+export async function latestEmailedCode(address: string, sentBefore = 0): Promise<string> {
+  return latestCodeIn(cognitoEmailsTo, address, sentBefore);
+}
+
+/**
+ * The 6-digit code in the newest email the API sent to an address, such as the
+ * code that confirms a new email address, once there are more than `sentBefore`
+ * of them.
+ */
+export async function latestCodeEmailedByApi(address: string, sentBefore = 0): Promise<string> {
+  return latestCodeIn(apiEmailsTo, address, sentBefore);
 }
 
 /** The current authenticator code for the key shown on the sign-in code setup page. */

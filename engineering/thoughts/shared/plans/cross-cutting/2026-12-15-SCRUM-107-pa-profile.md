@@ -657,11 +657,33 @@ SP1, and the staff record page shows phase 3's history and stamps.
 
 Every page visited runs `expectAccessible`.
 
+*Changed while building:*
+
+- The email and password tests create a PA each run, so the demo PAs
+  other specs sign in as keep their email and password. Signing in
+  after a change uses the authenticator key the test set up.
+- The emailed code comes from maildev (`latestCodeEmailedByApi`): the
+  API sends it, not Cognito. CI's e2e job now starts the Worker, which
+  sends that email and changes the sign-in account; the test waits for
+  the local Cognito to hold the new address before signing in.
+- `just seed demo` marks each PA Kansas found eligible as verified by
+  Kansas, as a real decision does, so "A detail Kansas verified has no
+  Change link" (Enzo Encumbered) and the stamp on Avery Active's record
+  have data to show.
+- The staff tests use the spare Commission admins: `casey.admin` changes
+  their password, so the README lists it among the tests that need a
+  reset; `devon.admin` mistypes theirs.
+- The suite found two bugs from earlier parts, fixed in their own
+  branches: the header's name link was empty for a PA with no name
+  (part 5), and part 6's "Street address line 2" label broke
+  `application.spec.ts`.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] The e2e suite passes locally with `just up` and in CI
+- [x] The e2e suite passes locally with `just up` (43 tests)
+- [ ] The e2e suite passes in CI
 
 ---
 
