@@ -7,6 +7,8 @@ export type Attestation = components["schemas"]["AttestationOut"];
 export type ApplicationUpdate = components["schemas"]["ApplicationUpdate"];
 export type State = components["schemas"]["StateOut"];
 export type Dashboard = components["schemas"]["Dashboard"];
+export type QualifyingLicense =
+  components["schemas"]["QualifyingLicenseSummary"];
 
 /** A failed application call; the same as any API call's error. */
 export const ApplicationError = ApiError;

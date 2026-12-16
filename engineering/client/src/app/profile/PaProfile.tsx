@@ -2,7 +2,11 @@ import { useTranslation } from "react-i18next";
 
 import SummaryRow from "src/app/profile/SummaryRow";
 import profileText from "src/i18n/en/profile.json";
-import { type State, nameOfState } from "src/lib/application";
+import {
+  type QualifyingLicense,
+  type State,
+  nameOfState,
+} from "src/lib/application";
 import { formatDate } from "src/lib/dates";
 import { type Profile, formatPhone } from "src/lib/profile";
 
@@ -17,6 +21,7 @@ const joinParts = (parts: (string | null | undefined)[], separator: string) =>
  */
 function detailsOnlyTheStateChanges(
   profile: Profile,
+  license: string | null,
 ): [string, DetailLabel, string | null][] {
   const otherNames = profile.other_names.map((name) =>
     joinParts(
@@ -40,6 +45,7 @@ function detailsOnlyTheStateChanges(
       profile.date_of_birth && formatDate(profile.date_of_birth),
     ],
     ["other_names", "fields.otherNames", joinParts(otherNames, ", ")],
+    ["license", "fields.license", license],
     ["pa_program_name", "fields.paProgram", profile.pa_program_name],
     [
       "pa_program_graduation_year",
@@ -70,12 +76,21 @@ function SigningIn({ profile }: { profile: Profile }) {
     <>
       <h2>{t("signIn.heading")}</h2>
       <dl>
-        <SummaryRow label={t("signIn.email")} value={profile.email} />
+        <SummaryRow
+          label={t("signIn.email")}
+          value={profile.email}
+          hint={t("signIn.emailUse")}
+        />
         <SummaryRow
           label={t("signIn.password")}
           value={t("signIn.passwordValue")}
         />
-        <SummaryRow label={t("signIn.code")} value={t("signIn.codeValue")} />
+        <SummaryRow
+          label={t("signIn.code")}
+          value={t("signIn.codeValue")}
+          linkHref="/cant-get-a-code"
+          linkLabel={t("signIn.lostCode")}
+        />
       </dl>
     </>
   );
@@ -111,34 +126,47 @@ function ContactDetails({ profile }: { profile: Profile }) {
   );
 }
 
-/** The details a state has verified, which only that state changes, each with when it was verified. */
+/**
+ * The details a state has verified, which only that state changes, under a heading with the date
+ * of the latest verification. The license is the one the state verified when it decided the PA
+ * eligible.
+ */
 function VerifiedDetails({
   profile,
+  license,
   states,
 }: {
   profile: Profile;
+  license: QualifyingLicense | null;
   states: State[];
 }) {
   const { t } = useTranslation("profile");
-  const { verified } = profile;
-  const details = detailsOnlyTheStateChanges(profile).filter(
+  const verified: Profile["verified"] = { ...profile.verified };
+  let licenseValue = null;
+  if (license?.verified_at) {
+    licenseValue = `${nameOfState(states, license.state_code)}, ${license.license_number}`;
+    verified.license = {
+      state_code: license.state_code,
+      verified_at: license.verified_at,
+      pa_can_change: false,
+    };
+  }
+  const details = detailsOnlyTheStateChanges(profile, licenseValue).filter(
     ([field, , value]) => value && field in verified,
   );
   if (details.length === 0) return null;
   const state = nameOfState(states, verified[details[0][0]].state_code);
+  const lastVerifiedAt = details
+    .map(([field]) => verified[field].verified_at)
+    .reduce((latest, at) => (at > latest ? at : latest));
   return (
     <>
-      <h2>{t("verified.heading", { state })}</h2>
+      <h2>
+        {t("verified.heading", { state, date: formatDate(lastVerifiedAt) })}
+      </h2>
       <dl>
         {details.map(([field, label, value]) => (
-          <SummaryRow
-            key={field}
-            label={t(label)}
-            value={value}
-            hint={t("verified.on", {
-              date: formatDate(verified[field].verified_at),
-            })}
-          />
+          <SummaryRow key={field} label={t(label)} value={value} />
         ))}
       </dl>
       <p>{t("verified.changeWithState", { state })}</p>
@@ -152,9 +180,11 @@ function VerifiedDetails({
  */
 export default function PaProfile({
   profile,
+  license,
   states,
 }: {
   profile: Profile;
+  license: QualifyingLicense | null;
   states: State[];
 }) {
   const { t } = useTranslation("profile");
@@ -162,9 +192,9 @@ export default function PaProfile({
     <>
       <SigningIn profile={profile} />
       <ContactDetails profile={profile} />
-      <VerifiedDetails profile={profile} states={states} />
-      <h2>{t("sql.heading")}</h2>
-      <p>{t("sql.change")}</p>
+      <VerifiedDetails profile={profile} license={license} states={states} />
+      {/* `{data system email}` is kept as written until the Commission names the address. */}
+      <p>{t("changeSql")}</p>
     </>
   );
 }

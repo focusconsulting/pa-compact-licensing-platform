@@ -1,5 +1,10 @@
 /** Application fixtures with no test-runner imports, so stories can use them too. */
-import type { Application, Attestation, State } from "src/lib/application";
+import type {
+  Application,
+  Attestation,
+  Dashboard,
+  State,
+} from "src/lib/application";
 import type { Profile } from "src/lib/profile";
 
 export const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
@@ -143,3 +148,25 @@ export const ATTESTATIONS: Attestation[] = [
     text: "I swear that the information in this application is true and accurate.",
   },
 ];
+
+/** A dashboard with only a qualifying license, Kansas's unless given another. */
+export function makeDashboardWithLicense(
+  qualifyingLicense: Dashboard["qualifying_license"] = {
+    state_code: "KS",
+    license_number: "PA-000123",
+    expires_on: "2027-06-30",
+    status: "active",
+    verified_at: "2026-10-20T15:00:00Z",
+  },
+): Dashboard {
+  return {
+    qualifying_license: qualifyingLicense,
+    applications: [],
+    privileges: [],
+    primary_action: {
+      kind: "apply_for_privileges",
+      available: true,
+      reasons: [],
+    },
+  };
+}

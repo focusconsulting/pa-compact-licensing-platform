@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 import Profile from "../../app/profile/page";
 import {
   STATES,
+  makeDashboardWithLicense,
   makeProfile,
   makeVerifiedProfile,
 } from "../../tests/applicationData";
@@ -23,6 +24,7 @@ export const VerifiedByTheirState: Story = {
     stubApi({
       "GET /api/me": currentUser(),
       "GET /api/me/profile": makeVerifiedProfile(),
+      "GET /api/me/dashboard": makeDashboardWithLicense(),
       "GET /api/public/states": STATES,
     }),
 };
@@ -36,6 +38,7 @@ export const NotYetVerified: Story = {
         date_of_birth: "1988-03-14",
         nccpa_certification_number: "1234567",
       }),
+      "GET /api/me/dashboard": makeDashboardWithLicense(null),
       "GET /api/public/states": STATES,
     }),
 };

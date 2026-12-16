@@ -8,20 +8,28 @@ import ProfilePageFrame from "src/app/profile/ProfilePageFrame";
 import AlertBanner from "src/components/AlertBanner";
 import PageHeading from "src/components/PageHeading";
 import ProtectedRoute from "src/components/ProtectedRoute";
-import { type State, loadStates } from "src/lib/application";
+import {
+  type QualifyingLicense,
+  type State,
+  loadDashboard,
+  loadStates,
+} from "src/lib/application";
 import { type Profile, loadProfile } from "src/lib/profile";
 
 function ProfilePage() {
   const { t } = useTranslation("profile");
   const [loaded, setLoaded] = useState<{
     profile: Profile;
+    license: QualifyingLicense | null;
     states: State[];
   } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    Promise.all([loadProfile(), loadStates()])
-      .then(([profile, states]) => setLoaded({ profile, states }))
+    Promise.all([loadProfile(), loadDashboard(), loadStates()])
+      .then(([profile, dashboard, states]) =>
+        setLoaded({ profile, license: dashboard.qualifying_license, states }),
+      )
       .catch(() => setFailed(true));
   }, []);
 
@@ -33,7 +41,13 @@ function ProfilePage() {
           {t("errors.load")}
         </AlertBanner>
       )}
-      {loaded && <PaProfile profile={loaded.profile} states={loaded.states} />}
+      {loaded && (
+        <PaProfile
+          profile={loaded.profile}
+          license={loaded.license}
+          states={loaded.states}
+        />
+      )}
     </ProfilePageFrame>
   );
 }

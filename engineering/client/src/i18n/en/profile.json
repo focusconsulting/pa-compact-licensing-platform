@@ -6,34 +6,33 @@
     "password": "Password",
     "passwordValue": "••••••••",
     "code": "Sign-in code",
-    "codeValue": "From your authenticator app"
+    "emailUse": "You sign in with this email address, and the PA Compact Commission emails you here.",
+    "codeValue": "From the authenticator app on your phone",
+    "lostCode": "If you lose it"
   },
   "contact": {
-    "heading": "Contact details",
+    "heading": "Your contact details",
     "address": "Primary residence address",
-    "phone": "Phone number",
+    "phone": "Telephone",
     "notEntered": "Not entered",
-    "moving": "If you move, change your address here within 30 days."
+    "moving": "If you move, change your primary residence address here within 30 days of the change."
   },
   "verified": {
-    "heading": "Verified by {{state}}",
-    "on": "Verified on {{date}}",
+    "heading": "Verified by {{state}} on {{date}}",
     "changeWithState": "To change any of these, update them with {{state}}."
   },
   "fields": {
-    "legalName": "Legal name",
+    "legalName": "Full legal name",
     "dateOfBirth": "Date of birth",
     "otherNames": "Other names",
+    "license": "License",
     "paProgram": "PA program",
     "graduationYear": "Graduation year",
-    "nccpaNumber": "NCCPA certification number",
+    "nccpaNumber": "Current NCCPA certification number",
     "nccpaStatus": "NCCPA certification status",
     "nccpaExpires": "NCCPA certification expiration date"
   },
-  "sql": {
-    "heading": "Your state of qualifying license",
-    "change": "To change your state of qualifying license, apply again with the new state. Any compact privileges you hold end when the new state becomes your state of qualifying license."
-  },
+  "changeSql": "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
   "errors": {
     "heading": "There is a problem",
     "load": "We couldn't load your profile. Try again later."

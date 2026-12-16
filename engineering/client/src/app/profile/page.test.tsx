@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   STATES,
   errorResponse,
+  makeDashboardWithLicense,
   makeProfile,
   makeVerifiedProfile,
   successResponse,
@@ -24,9 +25,13 @@ beforeEach(() => {
   signInAsPa();
 });
 
-function routeProfile(profile: Response) {
+function routeProfile(
+  profile: Response,
+  dashboard = successResponse(makeDashboardWithLicense()),
+) {
   routeFetch({
     "GET /api/me/profile": profile,
+    "GET /api/me/dashboard": dashboard,
     "GET /api/public/states": successResponse(STATES),
   });
 }
@@ -50,29 +55,45 @@ describe("Your profile", () => {
     routeProfile(successResponse(makeVerifiedProfile()));
     const { container } = render(<Page />);
 
-    await screen.findByRole("heading", { name: "Verified by Kansas" });
+    const verifiedHeading = "Verified by Kansas on Oct 20, 2026";
+    await screen.findByRole("heading", { name: verifiedHeading });
     expect(rowsUnder("Signing in")).toEqual([
-      ["Email address", "jordan.sample@example.com"],
+      [
+        "Email address",
+        "jordan.sample@example.comYou sign in with this email address, and the PA Compact Commission emails you here.",
+      ],
       ["Password", "••••••••"],
-      ["Sign-in code", "From your authenticator app"],
+      [
+        "Sign-in code",
+        "From the authenticator app on your phone",
+        "If you lose it Sign-in code",
+      ],
     ]);
-    expect(rowsUnder("Contact details")).toEqual([
+    expect(
+      screen.getByRole("link", { name: "If you lose it Sign-in code" }),
+    ).toHaveAttribute("href", "/cant-get-a-code");
+    expect(rowsUnder("Your contact details")).toEqual([
       [
         "Primary residence address",
         "100 Sample StreetApt 2Sample City, KS 66601",
       ],
-      ["Phone number", "(785) 555-0100"],
+      ["Telephone", "(785) 555-0100"],
     ]);
-    const onOct20 = "Verified on Oct 20, 2026";
-    expect(rowsUnder("Verified by Kansas")).toEqual([
-      ["Legal name", `Jordan Lee Sample Jr.${onOct20}`],
-      ["Date of birth", `Mar 14, 1988${onOct20}`],
-      ["Other names", `Jordan Smith${onOct20}`],
-      ["PA program", `Sample University PA Program${onOct20}`],
-      ["Graduation year", `2014${onOct20}`],
-      ["NCCPA certification number", `1234567${onOct20}`],
-      ["NCCPA certification status", `Certified${onOct20}`],
-      ["NCCPA certification expiration date", `Dec 31, 2027${onOct20}`],
+    expect(
+      screen.getByText(
+        "If you move, change your primary residence address here within 30 days of the change.",
+      ),
+    ).toBeVisible();
+    expect(rowsUnder(verifiedHeading)).toEqual([
+      ["Full legal name", "Jordan Lee Sample Jr."],
+      ["Date of birth", "Mar 14, 1988"],
+      ["Other names", "Jordan Smith"],
+      ["License", "Kansas, PA-000123"],
+      ["PA program", "Sample University PA Program"],
+      ["Graduation year", "2014"],
+      ["Current NCCPA certification number", "1234567"],
+      ["NCCPA certification status", "Certified"],
+      ["NCCPA certification expiration date", "Dec 31, 2027"],
     ]);
     expect(
       screen.getByText("To change any of these, update them with Kansas."),
@@ -80,21 +101,49 @@ describe("Your profile", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("shows a PA no state has verified their contact details, with no verified details", async () => {
+  it("dates the verified details by the latest one Kansas verified", async () => {
+    const profile = makeVerifiedProfile();
+    profile.verified.date_of_birth = {
+      ...profile.verified.date_of_birth,
+      verified_at: "2026-11-02T15:00:00Z",
+    };
+    routeProfile(successResponse(profile));
+    render(<Page />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Verified by Kansas on Nov 2, 2026",
+      }),
+    ).toBeVisible();
+  });
+
+  it("shows a PA no state has verified their contact details, with no verified details or license", async () => {
     routeProfile(
       successResponse(makeProfile({ nccpa_certification_number: "1234567" })),
+      successResponse(
+        makeDashboardWithLicense({
+          state_code: "KS",
+          license_number: "PA-000123",
+          expires_on: "2027-06-30",
+          status: "active",
+          verified_at: null,
+        }),
+      ),
     );
     render(<Page />);
 
-    await screen.findByRole("heading", { name: "Contact details" });
-    expect(rowsUnder("Contact details")).toEqual([
+    await screen.findByRole("heading", { name: "Your contact details" });
+    expect(rowsUnder("Your contact details")).toEqual([
       ["Primary residence address", "Not entered"],
-      ["Phone number", "Not entered"],
+      ["Telephone", "Not entered"],
     ]);
     expect(screen.queryByText(/^Verified by/)).toBeNull();
     expect(screen.queryByText("1234567")).toBeNull();
+    expect(screen.queryByText("Kansas, PA-000123")).toBeNull();
     expect(
-      screen.getByRole("heading", { name: "Your state of qualifying license" }),
+      screen.getByText(
+        "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
+      ),
     ).toBeVisible();
   });
 
