@@ -23,6 +23,10 @@
     "legend": "Primary residence address",
     "hint": "Where you live. It can be in a different state from your license. Legal papers can be sent to you here by mail.",
     "street": "Street address",
-    "city": "City"
+    "streetHint": "Cannot be a post office or commercial address.",
+    "line2": "Street address line 2",
+    "city": "City",
+    "state": "State",
+    "zip": "ZIP code"
   }
 }

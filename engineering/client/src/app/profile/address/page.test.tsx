@@ -45,6 +45,26 @@ function routeAddressPage(overrides: Record<string, Response> = {}) {
 }
 
 describe("Change your primary residence address", () => {
+  it("says legal papers can be sent to the address, which cannot be a post office, and offers Cancel back to the profile", async () => {
+    routeAddressPage();
+    render(<Page />);
+
+    expect(
+      await screen.findByRole("textbox", { name: "Street address *" }),
+    ).toHaveAccessibleDescription(
+      "Cannot be a post office or commercial address.",
+    );
+    expect(
+      screen.getByText(
+        "You agree that the PA Compact Commission and participating states can send service of process and legal documents about your compact participation and practice privileges by mail to this address.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+  });
+
   it("saves the changed address and goes back to the profile", async () => {
     const spy = routeAddressPage();
     const { container } = render(<Page />);
@@ -56,11 +76,11 @@ describe("Change your primary residence address", () => {
     await userEvent.clear(street);
     await userEvent.type(street, "200 Other Street");
     await userEvent.type(
-      screen.getByRole("textbox", { name: /Address Line 2/ }),
+      screen.getByRole("textbox", { name: /Street address line 2/ }),
       "Apt 3",
     );
     await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: /State or Province/ }),
+      screen.getByRole("combobox", { name: /^State/ }),
       "OK",
     );
     await userEvent.click(screen.getByRole("button", { name: "Save" }));

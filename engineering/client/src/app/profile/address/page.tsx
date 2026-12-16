@@ -60,6 +60,8 @@ function AddressChange() {
     <ChangeForm
       form={form}
       title={t("addressTitle")}
+      // Rule 3 §3.4(a)(3): the PA consents to service of process by mail at this address.
+      intro={t("addressIntro")}
       fixes={fieldsToFix.map((field) => ({
         id: field,
         message: t(`application:fix.${field}`),
@@ -69,6 +71,7 @@ function AddressChange() {
       onSave={save}
     >
       <ResidenceFields
+        onItsOwnPage
         className="margin-top-3"
         states={states ?? []}
         errors={Object.fromEntries(

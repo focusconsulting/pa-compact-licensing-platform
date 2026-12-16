@@ -54,6 +54,8 @@ export interface ResidenceFieldsProps {
   /** What to fix in each field, for the fields that need it. */
   errors: Partial<Record<RequiredResidenceField, string>>;
   className?: string;
+  /** Whether the address is the page's only form, so the page's title and intro stand in for the legend and hint. */
+  onItsOwnPage?: boolean;
 }
 
 /** The PA's primary residence address: street, a second line, city, state, and ZIP code. */
@@ -61,21 +63,23 @@ export default function ResidenceFields({
   states,
   errors,
   className,
+  onItsOwnPage = false,
 }: ResidenceFieldsProps) {
   const { t } = useTranslation("address");
   return (
-    <Fieldset legend={t("residence.legend")} className={className}>
-      <span className="usa-hint">{t("residence.hint")}</span>
+    <Fieldset
+      legend={t("residence.legend")}
+      legendStyle={onItsOwnPage ? "srOnly" : "default"}
+      className={className}
+    >
+      {!onItsOwnPage && <span className="usa-hint">{t("residence.hint")}</span>}
       <TextField
         id="residenceLine1"
         label={t("residence.street")}
+        hint={t("residence.streetHint")}
         error={errors.residenceLine1}
       />
-      <TextField
-        id="residenceLine2"
-        label={t("fields.address.address2Title")}
-        optional
-      />
+      <TextField id="residenceLine2" label={t("residence.line2")} optional />
       <TextField
         id="residenceCity"
         label={t("residence.city")}
@@ -83,14 +87,14 @@ export default function ResidenceFields({
       />
       <SelectField
         id="residenceRegion"
-        label={t("fields.address.stateTitle")}
+        label={t("residence.state")}
         options={states.map((state) => [state.code, state.name])}
         required
         error={errors.residenceRegion}
       />
       <TextField
         id="residenceZip"
-        label={t("fields.address.zipTitle")}
+        label={t("residence.zip")}
         error={errors.residenceZip}
       />
     </Fieldset>

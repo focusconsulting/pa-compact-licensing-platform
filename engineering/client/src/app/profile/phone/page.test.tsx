@@ -33,19 +33,19 @@ function routePhonePage(overrides: Record<string, Response> = {}) {
 }
 
 async function typePhoneAndSave(phone: string) {
-  const field = await screen.findByRole("textbox", { name: "Phone number *" });
+  const field = await screen.findByRole("textbox", { name: "Telephone *" });
   await userEvent.clear(field);
   if (phone) await userEvent.type(field, phone);
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
 }
 
-describe("Change your phone number", () => {
+describe("Change your telephone number", () => {
   it("shows the saved number, saves the new one, and goes back to the profile", async () => {
     const spy = routePhonePage();
     const { container } = render(<Page />);
 
     expect(
-      await screen.findByRole("textbox", { name: "Phone number *" }),
+      await screen.findByRole("textbox", { name: "Telephone *" }),
     ).toHaveValue("(785) 555-0100");
     await typePhoneAndSave("316-555-0199");
 
@@ -63,7 +63,7 @@ describe("Change your phone number", () => {
     render(<Page />);
 
     expect(
-      await screen.findByRole("textbox", { name: "Phone number *" }),
+      await screen.findByRole("textbox", { name: "Telephone *" }),
     ).toHaveValue("");
   });
 
@@ -73,9 +73,9 @@ describe("Change your phone number", () => {
 
     await typePhoneAndSave("");
 
-    expect(await screen.findAllByText("Enter your phone number.")).toHaveLength(
-      2,
-    );
+    expect(
+      await screen.findAllByText("Enter your telephone number."),
+    ).toHaveLength(2);
     expect(await requestBodiesSentTo(spy, "PATCH /api/me/profile")).toEqual([]);
   });
 
@@ -89,7 +89,7 @@ describe("Change your phone number", () => {
 
     expect(
       await screen.findAllByText(
-        "Enter a US phone number with 10 digits, such as (785) 555-0100.",
+        "Enter a US telephone number with 10 digits, such as (785) 555-0100.",
       ),
     ).toHaveLength(2);
     expect(push).not.toHaveBeenCalled();

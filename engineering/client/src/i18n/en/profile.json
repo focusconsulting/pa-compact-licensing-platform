@@ -1,7 +1,8 @@
 {
   "title": "Your profile",
   "addressTitle": "Change your primary residence address",
-  "phoneTitle": "Change your phone number",
+  "addressIntro": "You agree that the PA Compact Commission and participating states can send service of process and legal documents about your compact participation and practice privileges by mail to this address.",
+  "phoneTitle": "Change your telephone number",
   "signIn": {
     "heading": "Signing in",
     "email": "Email address",
@@ -38,18 +39,19 @@
   "changeSql": "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
   "saved": {
     "address": "Your address is saved.",
-    "phone": "Your phone number is saved."
+    "phone": "Your telephone number is saved."
   },
   "phone": {
-    "label": "Phone number",
+    "label": "Telephone",
     "hint": "A US number, such as (785) 555-0100."
   },
   "required": "A red asterisk (*) indicates a required field.",
   "save": "Save",
+  "cancel": "Cancel",
   "fix": {
     "heading": "Complete these items to save:",
-    "phone": "Enter your phone number.",
-    "phoneInvalid": "Enter a US phone number with 10 digits, such as (785) 555-0100."
+    "phone": "Enter your telephone number.",
+    "phoneInvalid": "Enter a US telephone number with 10 digits, such as (785) 555-0100."
   },
   "errors": {
     "heading": "There is a problem",

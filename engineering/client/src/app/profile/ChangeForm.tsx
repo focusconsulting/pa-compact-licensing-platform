@@ -1,4 +1,5 @@
 import { Button, Form } from "@trussworks/react-uswds";
+import Link from "next/link";
 import { FormEvent, ReactNode } from "react";
 import { FieldValues, FormProvider, UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import PageHeading from "src/components/PageHeading";
 export interface ChangeFormProps<Values extends FieldValues> {
   form: UseFormReturn<Values>;
   title: string;
+  intro?: ReactNode;
   /** What to fix before saving, each linked to its input. */
   fixes: ErrorSummaryItem[];
   /** Why the page can't be used or saved: `"load"` or `"save"`, under `errors` in `src/i18n/en/profile.json`. */
@@ -20,10 +22,11 @@ export interface ChangeFormProps<Values extends FieldValues> {
   children: ReactNode;
 }
 
-/** A page for changing one of the PA's contact details: its heading, what to fix, the fields, and Save. */
+/** A page for changing one of the PA's contact details: its heading, what to fix, the fields, Save, and Cancel back to the profile. */
 export default function ChangeForm<Values extends FieldValues>({
   form,
   title,
+  intro,
   fixes,
   failure,
   saving,
@@ -37,7 +40,7 @@ export default function ChangeForm<Values extends FieldValues>({
   };
   return (
     <>
-      <PageHeading title={title} />
+      <PageHeading title={title} intro={intro} />
       {fixes.length > 0 && (
         <ErrorSummary heading={t("fix.heading")} items={fixes} />
       )}
@@ -56,6 +59,11 @@ export default function ChangeForm<Values extends FieldValues>({
                 {t("save")}
               </Button>
             </fieldset>
+            <p className="margin-top-3">
+              <Link className="usa-link" href="/profile">
+                {t("cancel")}
+              </Link>
+            </p>
           </Form>
         </FormProvider>
       )}
