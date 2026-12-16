@@ -28,6 +28,7 @@ from licensing_api.request_logger import (
 )
 from licensing_api.routes import api
 from licensing_api.storage import create_storage
+from licensing_api.stripe_payments import create_stripe_payments
 
 
 def _configure_otel(app: FastAPI) -> None:  # pragma: no cover
@@ -97,11 +98,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
     app.state.db_engine = engine
     app.state.storage = create_storage(settings)
+    payments = create_stripe_payments(settings)
+    app.state.payment_provider = payments
     app.state.started_at = utc_now()
     # Uptime counts on the monotonic clock, which a wall-clock adjustment cannot move.
     app.state.started_monotonic = time.monotonic()
 
     yield
+    await payments.aclose()
     await engine.dispose()
 
 

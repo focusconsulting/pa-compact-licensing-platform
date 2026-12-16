@@ -656,6 +656,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/me/payments/checkout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Pay For My Privilege Requests
+     * @description Creates a checkout on Stripe's page for each request's remote state fee and the Commission's fee in force today, and answers with the page to send the PA to. An earlier checkout for any of the requests that is still open is ended first. A request that is not the caller's is `404 NOT_FOUND`; one not awaiting payment is `409 INVALID_TRANSITION`; one already paid for in a checkout Stripe has not yet reported is `409 CHECKOUT_ALREADY_PAID`. When Stripe cannot be reached nothing is saved: `503 PAYMENT_PROVIDER_UNAVAILABLE`.
+     */
+    post: operations["Pay_for_my_privilege_requests_api_me_payments_checkout_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/me/profile": {
     parameters: {
       query?: never;
@@ -1120,6 +1140,26 @@ export interface paths {
      * @description Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this.
      */
     post: operations["Reset_a_state_s_staff_member_s_authenticator_api_states__state_code__staff_reset_mfa_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/webhooks/stripe": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Receive A Stripe Event
+     * @description Stripe calls this when a checkout is paid or expires. The `Stripe-Signature` header is checked over the body exactly as sent, so the route needs no sign-in. An event with a signature that does not check, or signed more than five minutes ago, is `400 INVALID_SIGNATURE` and changes nothing. An event sent again changes nothing.
+     */
+    post: operations["Receive_a_Stripe_event_api_webhooks_stripe_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1716,6 +1756,39 @@ export interface components {
     CertificationStatus:
       "Certified" | "Not Certified" | "Not Certified - Revoked";
     /**
+     * CheckoutCreate
+     * @description The PA's privilege requests to pay for in one checkout.
+     * @example {
+     *       "privilege_request_ids": [
+     *         "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f"
+     *       ]
+     *     }
+     */
+    CheckoutCreate: {
+      /** Privilege Request Ids */
+      privilege_request_ids: string[];
+    };
+    /**
+     * CheckoutOut
+     * @description A checkout the PA pays on Stripe's page.
+     * @example {
+     *       "amount_cents": 22500,
+     *       "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_a1b2c3",
+     *       "transaction_id": "3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4"
+     *     }
+     */
+    CheckoutOut: {
+      /** Amount Cents */
+      amount_cents: number;
+      /** Checkout Url */
+      checkout_url: string;
+      /**
+       * Transaction Id
+       * Format: uuid
+       */
+      transaction_id: string;
+    };
+    /**
      * CommissionStateSettingsIn
      * @description A state's settings form as the Commission sees it, with what only the Commission sets.
      */
@@ -1870,6 +1943,10 @@ export interface components {
     Data_ApplicationRowOut_: {
       data: components["schemas"]["ApplicationRowOut"];
     };
+    /** Data[CheckoutOut] */
+    Data_CheckoutOut_: {
+      data: components["schemas"]["CheckoutOut"];
+    };
     /** Data[CompactSettingsOut] */
     Data_CompactSettingsOut_: {
       data: components["schemas"]["CompactSettingsOut"];
@@ -1925,6 +2002,10 @@ export interface components {
     /** Data[StatusOut] */
     Data_StatusOut_: {
       data: components["schemas"]["StatusOut"];
+    };
+    /** Data[StripeEventReceipt] */
+    Data_StripeEventReceipt_: {
+      data: components["schemas"]["StripeEventReceipt"];
     };
     /** Data[list[ApplicationOut]] */
     Data_list_ApplicationOut__: {
@@ -2158,6 +2239,9 @@ export interface components {
       | "LINKED_TO_ANOTHER_PA"
       | "LICENSE_NOT_ON_RECORD"
       | "INVALID_TRANSITION"
+      | "CHECKOUT_ALREADY_PAID"
+      | "PAYMENT_PROVIDER_UNAVAILABLE"
+      | "INVALID_SIGNATURE"
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"
       | "VALIDATION_ERROR"
@@ -3391,6 +3475,17 @@ export interface components {
       uptime_seconds: number;
       /** Version */
       version: string;
+    };
+    /**
+     * StripeEventReceipt
+     * @description Whether a Stripe event changed a transaction. Stripe reads only the status code.
+     * @example {
+     *       "recorded": true
+     *     }
+     */
+    StripeEventReceipt: {
+      /** Recorded */
+      recorded: boolean;
     };
     /**
      * UnavailableReason
@@ -4650,6 +4745,39 @@ export interface operations {
       };
     };
   };
+  Pay_for_my_privilege_requests_api_me_payments_checkout_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CheckoutCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_CheckoutOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   Get_my_profile_api_me_profile_get: {
     parameters: {
       query?: never;
@@ -5589,6 +5717,35 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Receive_a_Stripe_event_api_webhooks_stripe_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StripeEventReceipt_"];
         };
       };
       /** @description Unprocessable Content */
