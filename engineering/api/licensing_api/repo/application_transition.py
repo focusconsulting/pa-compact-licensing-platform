@@ -30,7 +30,7 @@ _SUBMISSION_EVENTS = frozenset({EventType.APPLICATION_SUBMITTED, EventType.APPLI
 
 
 class InvalidTransitionError(ValueError):
-    """Raised when ``APPLICATION_TRANSITIONS`` does not allow the status change."""
+    """Raised when a record's list of allowed moves, such as ``APPLICATION_TRANSITIONS``, does not allow the status change."""
 
 
 async def move_application_to_status(

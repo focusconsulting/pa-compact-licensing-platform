@@ -61,32 +61,39 @@ the CLI signs them with. Card `4242 4242 4242 4242` is approved and
 
 ## Using the client
 
+The API creates one client at start-up, and routes take it with
+`Depends(get_payment_provider)`. It implements `PaymentProvider`
+(`licensing_api/payments.py`):
+
 ```python
 from licensing_api.config import settings
 from licensing_api.payments import CheckoutLine
 from licensing_api.stripe_payments import create_stripe_payments
 
 payments = create_stripe_payments(settings)  # one per process: it holds the connection pool
-session = await payments.create_checkout_session(
-    lines=[CheckoutLine('Colorado privilege fee', 10_000), CheckoutLine('PA Compact fee', 5_000)],
-    reference=str(transaction_id),
+checkout = await payments.create_checkout(
+    reference=transaction.public_id,
+    idempotency_key=transaction.idempotency_key,
+    lines=[CheckoutLine('Colorado privilege fee', 10_000), CheckoutLine('PA Compact fee (Colorado)', 5_000)],
     customer_email=pa_email,
-    success_url='https://<site>/payments/done?session={CHECKOUT_SESSION_ID}',
-    cancel_url='https://<site>/payments/cancelled',
-    idempotency_key=str(transaction_id),
+    success_url='https://<site>/privileges/paid?session_id={CHECKOUT_SESSION_ID}',
+    cancel_url='https://<site>/privileges/checkout',
 )
-# Send the PA to session.url.
+# Send the PA to checkout.url. checkout.provider_ref is the session's ID.
 
-event = payments.read_event(raw_body, request.headers.get('Stripe-Signature'))
+outcome = payments.parse_webhook(raw_body, request.headers['Stripe-Signature'])
 await payments.aclose()
 ```
 
 | Outcome | What the client does |
 |---|---|
-| A session created or fetched | Returns it |
-| No session with that ID | `get_checkout_session` returns `None` |
-| Stripe refuses the key or the call, or can't be reached after two retries | Raises `StripePaymentsError`, with Stripe's status code when it answered |
-| An event whose signature doesn't check, signed more than five minutes ago, or not JSON | Raises `StripePaymentsError` |
+| A session created | `create_checkout` returns its URL and ID |
+| A session expired, already expired, or unknown to Stripe | `expire_checkout` returns `True` |
+| A session already paid | `expire_checkout` returns `False` |
+| Stripe refuses the key or the call, or can't be reached after two retries | Raises `StripePaymentsError`, a `PaymentProviderError`, with Stripe's status code when it answered |
+| A completed and paid session, or an expired one | `parse_webhook` returns the transaction's reference and `paid` or `expired` |
+| Any other event, or a session with no reference | `parse_webhook` returns `None` |
+| An event whose signature doesn't check, signed more than five minutes ago, or not JSON | Raises `InvalidWebhookError` |
 
 Each call is logged as `Stripe call` with `operation`, `status_code`,
 `outcome` (`ok`, `missing`, or `failed`), and `duration_ms`. The PA's email,
@@ -103,15 +110,16 @@ Starting a checkout:
 
 1. Lock the PA's `pending_payment` requests being paid for.
 2. If any of them is in an `initiated` transaction, expire that checkout
-   with `expire_checkout` and mark the transaction `expired`. If the
+   with `expire_checkout` and mark the transaction `expired`, recording
+   `payment.expired`. If the
    provider says it was already paid, answer 409: its event will submit the
    requests.
 3. Write a line for each request's remote state fee and the Commission's
    fee in force today, leaving out a fee of $0, and a transaction for their
    sum.
 4. Call `create_checkout` with the transaction's `public_id` as the
-   reference and its `idempotency_key`, store the `provider_ref`, commit,
-   and answer with the URL.
+   reference and its `idempotency_key`, store the `provider_ref`, record
+   `payment.initiated`, commit, and answer with the URL.
 
 If the provider fails, nothing is committed and the PA is asked to try
 again. This is the one route that calls another service before it answers,
@@ -122,8 +130,8 @@ The provider's event, read with `parse_webhook`:
 
 | Outcome | What the API does |
 |---|---|
-| `paid` | Marks the transaction `paid`, moves each of its requests to `submitted`, and records `privilege.requested` for each |
-| `expired` | Marks the transaction `expired`. The requests stay `pending_payment`, and nothing is sent |
+| `paid` | Marks the transaction `paid` with `payment.paid`, moves each of its requests to `submitted`, and records `privilege.requested` for each |
+| `expired` | Marks the transaction `expired` with `payment.expired`, which no handler reads. The requests stay `pending_payment`, and nothing is sent |
 | None, an unknown reference, or a transaction already `paid` or `expired` | Changes nothing and answers 200, so the provider stops sending it |
 | A signature that doesn't check | Answers 400 |
 
