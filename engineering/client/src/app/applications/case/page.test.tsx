@@ -246,14 +246,18 @@ describe("the application page", () => {
       ["Item", "Details"],
       ["Full legal name", "Jordan Alex Sample"],
       ["Date of birth", "Mar 14, 1988"],
-      ["Email for compact messages", "jordan@sample-pa.example"],
+      ["Other names used", "None"],
       [
         "Primary residence address",
         "100 Sample Street, Sample City, KS, 66002",
       ],
-      ["Other names used", "None"],
-      ["Current NCCPA certification number", "1234567"],
+      ["Email for compact messages", "jordan@sample-pa.example"],
+      ["Telephone", "None"],
       ["PA program and year", "Sample University PA program, 2015"],
+      ["Current NCCPA certification number", "1234567"],
+      ["NCCPA certification status", "None"],
+      ["NCCPA certification expiration date", "None"],
+      ["National Provider Identifier (NPI)", "None"],
     ]);
     expect(
       section("Attestations, attested to on Oct 14, 2026"),
@@ -285,7 +289,18 @@ describe("the application page", () => {
       rowsOfTable("What the PA entered about themselves")
         .slice(2)
         .map(([, details]) => details),
-    ).toEqual(["None", "None", "None", "Jordan Example", "None", "None"]);
+    ).toEqual([
+      "None",
+      "Jordan Example",
+      "None",
+      "None",
+      "None",
+      "None",
+      "None",
+      "None",
+      "None",
+      "None",
+    ]);
     expect(section("Attestations")).not.toHaveTextContent("Signed by");
   });
 });

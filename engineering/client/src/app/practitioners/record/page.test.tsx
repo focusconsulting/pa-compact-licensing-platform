@@ -100,6 +100,87 @@ describe("the PA record page", () => {
     ]);
   });
 
+  it("shows under each verified detail who entered it and which state verified it, and lists the PA's later changes", async () => {
+    const record = practitionerRecord();
+    await renderRecord({
+      ...record,
+      personal: {
+        ...record.personal,
+        phone: "7855550100",
+        npi: "1234567893",
+        verified: {
+          identity: {
+            state_code: "KS",
+            verified_at: "2026-10-20T17:00:00Z",
+            entered_by: "Jordan Sample",
+          },
+          residence: {
+            state_code: "OK",
+            verified_at: "2026-09-01T17:00:00Z",
+            entered_by: null,
+          },
+        },
+      },
+      history: [
+        {
+          at: "2026-11-02T17:00:00Z",
+          what: "address_changed",
+          by: "Jordan Sample",
+        },
+        {
+          at: "2026-11-02T17:00:00Z",
+          what: "phone_changed",
+          by: "Jordan Sample",
+        },
+        {
+          at: "2026-11-02T17:00:00Z",
+          what: "email_changed",
+          by: "Jordan Sample",
+        },
+      ],
+    });
+
+    const rows = within(
+      screen.getByRole("table", {
+        name: "What the PA entered about themselves",
+      }),
+    )
+      .getAllByRole("row")
+      .map((row) => Array.from(row.children).map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["Item", "Details"],
+      [
+        "Full legal name",
+        "Jordan Alex SampleEntered by Jordan Sample. Verified by Kansas on Oct 20, 2026.",
+      ],
+      [
+        "Date of birth",
+        "Mar 14, 1988Entered by Jordan Sample. Verified by Kansas on Oct 20, 2026.",
+      ],
+      [
+        "Other names used",
+        "NoneEntered by Jordan Sample. Verified by Kansas on Oct 20, 2026.",
+      ],
+      [
+        "Primary residence address",
+        "100 Sample Street, Sample City, KS, 66002Verified by Oklahoma on Sep 1, 2026.",
+      ],
+      ["Email for compact messages", "jordan@sample-pa.example"],
+      ["Telephone", "(785) 555-0100"],
+      ["PA program and year", "Sample University PA program, 2015"],
+      ["Current NCCPA certification number", "1234567"],
+      ["NCCPA certification status", "None"],
+      ["NCCPA certification expiration date", "None"],
+      ["National Provider Identifier (NPI)", "1234567893"],
+    ]);
+    expect(
+      within(screen.getByRole("table", { name: "History" }))
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.children[1].textContent),
+    ).toEqual(["Address changed", "Telephone number changed", "Email changed"]);
+  });
+
   it("leaves out of an eligible PA's summary each line the record has nothing for", async () => {
     await renderRecord(
       practitionerRecord({

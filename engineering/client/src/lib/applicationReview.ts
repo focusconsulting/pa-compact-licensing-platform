@@ -54,6 +54,7 @@ export const fsmbReportLacksClaimedNumber = (license: LicenseComparison) =>
 export type CertificationLookup =
   components["schemas"]["CertificationLookupOut"];
 export type InformationRequest = components["schemas"]["InformationRequestOut"];
+export type GroupVerification = components["schemas"]["GroupVerification"];
 
 /** One application as the staff reviewing it see it. Throws an `ApiError` whose code is `NOT_FOUND` for an application the state does not have. */
 export const loadApplicationCase = (stateCode: string, applicationId: string) =>

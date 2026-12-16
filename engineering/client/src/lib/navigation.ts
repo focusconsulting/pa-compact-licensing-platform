@@ -38,12 +38,14 @@ export const NAV_ITEMS_BY_PORTAL: Record<Portal, NavItem[]> = {
     { key: "practitioners", href: "/practitioners" },
     { key: "settings", href: "/settings", permission: "admin" },
     { key: "contacts", href: "/contacts" },
+    { key: "profile", href: "/profile" },
   ],
   commission: [
     { key: "home", href: "/dashboard" },
     { key: "practitioners", href: "/practitioners" },
     { key: "settings", href: "/settings", permission: "compact_admin" },
     { key: "contacts", href: "/contacts" },
+    { key: "profile", href: "/profile" },
   ],
 };
 
