@@ -55,7 +55,7 @@ function NewEmail({ onCodeSent }: { onCodeSent: (email: string) => void }) {
       form={form}
       title={t("emailTitle")}
       intro={t("email.intro")}
-      submitLabel={t("email.continue")}
+      submitLabel={t("email.sendCode")}
       fixes={
         change.fix ? [{ id: "email", message: t(`fix.${change.fix}`) }] : []
       }
@@ -117,6 +117,20 @@ function EmailCode({
       title={t("emailConfirmTitle")}
       intro={t(resent ? "email.resent" : "email.codeSent", { email })}
       submitLabel={t("email.confirm")}
+      afterSubmit={
+        <>
+          <p className="margin-top-3">
+            <Button type="button" unstyled onClick={resend}>
+              {t("email.resend")}
+            </Button>
+          </p>
+          <p>
+            <Button type="button" unstyled onClick={onUseDifferent}>
+              {t("email.useDifferent")}
+            </Button>
+          </p>
+        </>
+      }
       fixes={
         change.fix ? [{ id: "code", message: t(`fix.${change.fix}`) }] : []
       }
@@ -128,19 +142,8 @@ function EmailCode({
         id="code"
         autoComplete="one-time-code"
         label={t("email.code")}
-        hint={t("email.codeHint")}
         error={change.fix ? t(`fix.${change.fix}`) : undefined}
       />
-      <p className="margin-top-2">
-        <Button type="button" unstyled onClick={resend}>
-          {t("email.resend")}
-        </Button>
-      </p>
-      <p>
-        <Button type="button" unstyled onClick={onUseDifferent}>
-          {t("email.useDifferent")}
-        </Button>
-      </p>
     </ChangeForm>
   );
 }

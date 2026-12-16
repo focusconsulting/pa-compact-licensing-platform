@@ -494,8 +494,8 @@ PR1 and PR2, with the menu item and the name link.
   The PA sees the ones not yet verified in their application.
 - The phone page leaves the phone rule to the API: a `422` shows "Enter
   a US phone number with 10 digits" next to the field.
-- The wording comes from the handoff note on SCRUM-106; the Figma
-  frames were not reachable while building.
+- The wording matches the Figma frames. The SCRUM-106 handoff note
+  supplied it before the frames were reachable.
 
 ### Success Criteria
 
@@ -512,8 +512,10 @@ PR1 and PR2, with the menu item and the name link.
   the address and phone, and saw each saved, in Playwright with the
   axe scan passing on every page; a 7-digit phone showed the field
   error; the name in the header opened the profile
-- [ ] PR1 and PR2 match their frames in `pnpm storybook` (needs a
-  person with the Figma file)
+- [x] PR1 and PR2 match their frames: checked against the Figma
+  frames on 2026-12-16, and the differences fixed in parts 5 and 6.
+  PR1 keeps the frame's `{data system email}` placeholder, and lists
+  every detail the state verified, not only the frame's four.
 
 ---
 
@@ -577,8 +579,9 @@ PR3, PR3b, and a password change page used by PAs and staff.
   session refresh after the change, and signed in with the new email
   and password; the old email and the old password were refused; axe
   passed on every page
-- [ ] PR3 and PR3b match their frames in `pnpm storybook` (needs a
-  person with the Figma file)
+- [x] PR3 and PR3b match their frames: checked against the Figma
+  frames on 2026-12-16, and the differences fixed in part 7. PR3b keeps
+  "Use a different email address", which the frame does not have.
 
 ---
 

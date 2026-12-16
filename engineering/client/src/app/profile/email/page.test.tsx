@@ -41,11 +41,13 @@ function routeEmailPage(overrides: Record<string, Response | Response[]> = {}) {
 async function enterEmail(email: string) {
   const field = screen.getByRole("textbox", { name: "New email address *" });
   if (email) await userEvent.type(field, email);
-  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await userEvent.click(screen.getByRole("button", { name: "Send code" }));
 }
 
 async function enterCode(code: string) {
-  const field = await screen.findByRole("textbox", { name: "Code *" });
+  const field = await screen.findByRole("textbox", {
+    name: "Enter your 6-digit code *",
+  });
   if (code) await userEvent.type(field, code);
   await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
 }
@@ -63,8 +65,15 @@ describe("Change your email address", () => {
         name: "Confirm your new email address",
       }),
     ).toBeVisible();
-    expect(screen.getByText(`We sent a code to ${NEW_EMAIL}.`)).toBeVisible();
-    expect(screen.getByText("The code works for 15 minutes.")).toBeVisible();
+    expect(
+      screen.getByText(
+        `We've emailed a 6-digit code to ${NEW_EMAIL}. The code works for 15 minutes.`,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
     await expectNoAxeViolations(container);
 
     await enterCode("042917");
@@ -126,7 +135,7 @@ describe("Change your email address", () => {
     expect(
       await screen.findByText("We couldn't save your changes. Try again."),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send code" })).toBeEnabled();
   });
 
   it("asks for the code when the field is empty, and sends nothing", async () => {
@@ -146,9 +155,9 @@ describe("Change your email address", () => {
     [
       "CODE_INVALID",
       422,
-      "That code is incorrect or has expired. Check the email, or send a new code.",
+      "That code is incorrect or has expired. Check the email, or request a new code.",
     ],
-    ["NOT_FOUND", 404, "That code no longer works. Send a new code."],
+    ["NOT_FOUND", 404, "That code no longer works. Request a new code."],
     [
       "USER_EXISTS",
       409,
@@ -164,25 +173,27 @@ describe("Change your email address", () => {
       await enterCode("000000");
 
       expect(
-        await screen.findByRole("textbox", { name: "Code *" }),
-      ).toHaveAccessibleDescription(
-        `The code works for 15 minutes. ${message}`,
-      );
+        await screen.findByRole("textbox", {
+          name: "Enter your 6-digit code *",
+        }),
+      ).toHaveAccessibleDescription(message);
       expect(push).not.toHaveBeenCalled();
     },
   );
 
-  it("sends a new code to the same address and says so", async () => {
+  it("requests a new code to the same address and says so", async () => {
     const spy = routeEmailPage({ [REQUEST]: [waitingRequest, waitingRequest] });
     render(<Page />);
     await enterEmail(NEW_EMAIL);
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "Send a new code" }),
+      await screen.findByRole("button", { name: "Request a new code" }),
     );
 
     expect(
-      await screen.findByText(`We've sent a new code to ${NEW_EMAIL}.`),
+      await screen.findByText(
+        `We've emailed a new 6-digit code to ${NEW_EMAIL}. The code works for 15 minutes.`,
+      ),
     ).toBeVisible();
     expect(await requestBodiesSentTo(spy, REQUEST)).toEqual([
       { email: NEW_EMAIL },
@@ -198,13 +209,13 @@ describe("Change your email address", () => {
     await enterEmail(NEW_EMAIL);
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "Send a new code" }),
+      await screen.findByRole("button", { name: "Request a new code" }),
     );
 
     expect(
-      await screen.findByRole("textbox", { name: "Code *" }),
+      await screen.findByRole("textbox", { name: "Enter your 6-digit code *" }),
     ).toHaveAccessibleDescription(
-      "The code works for 15 minutes. You've asked for 5 codes in the last hour. Try again in an hour.",
+      "You've asked for 5 codes in the last hour. Try again in an hour.",
     );
   });
 

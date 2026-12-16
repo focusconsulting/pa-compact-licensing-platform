@@ -12,7 +12,7 @@ const meta: Meta<typeof EmailChange> = {
 export default meta;
 type Story = StoryObj<typeof EmailChange>;
 
-/** The new address. Continue sends a code to it and asks for the code. */
+/** The new address. The "Send code" button emails a code to it and asks for the code. */
 export const Default: Story = {
   beforeEach: () =>
     stubApi({

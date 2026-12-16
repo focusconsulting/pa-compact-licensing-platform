@@ -17,6 +17,8 @@ export interface ChangeFormProps<Values extends FieldValues> {
   intro?: ReactNode;
   /** The submit button's words, when not "Save". */
   submitLabel?: string;
+  /** Links between the submit button and Cancel, such as "Request a new code". */
+  afterSubmit?: ReactNode;
   /** What to fix before saving, each linked to its input. */
   fixes: ErrorSummaryItem[];
   /** Which message to show, a key under `errors` in `src/i18n/en/profile.json`. */
@@ -33,6 +35,7 @@ export default function ChangeForm<Values extends FieldValues>({
   title,
   intro,
   submitLabel,
+  afterSubmit,
   fixes,
   failure,
   saving,
@@ -64,6 +67,7 @@ export default function ChangeForm<Values extends FieldValues>({
               <Button type="submit" className="margin-top-4">
                 {submitLabel ?? t("save")}
               </Button>
+              {afterSubmit}
             </fieldset>
             <p className="margin-top-3">
               <Link className="usa-link" href="/profile">

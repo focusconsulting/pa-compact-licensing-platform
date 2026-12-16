@@ -62,8 +62,8 @@
     "emailRateLimited": "You've asked for 5 codes in the last hour. Try again in an hour.",
     "emailTaken": "Another account now uses this email address. Use a different one.",
     "code": "Enter the code from the email.",
-    "codeInvalid": "That code is incorrect or has expired. Check the email, or send a new code.",
-    "codeCancelled": "That code no longer works. Send a new code.",
+    "codeInvalid": "That code is incorrect or has expired. Check the email, or request a new code.",
+    "codeCancelled": "That code no longer works. Request a new code.",
     "currentPassword": "Enter your current password.",
     "currentPasswordIncorrect": "The current password is incorrect.",
     "newPassword": "Enter a new password.",
@@ -78,15 +78,14 @@
     "save": "We couldn't save your changes. Try again."
   },
   "email": {
-    "intro": "We'll send a code to the new address, and tell your current address about the change.",
+    "intro": "You sign in with your email address. We'll email a code to the new email address to confirm it, and send notification of the change to the previous email address.",
     "label": "New email address",
-    "continue": "Continue",
-    "codeSent": "We sent a code to {{email}}.",
-    "code": "Code",
-    "codeHint": "The code works for 15 minutes.",
+    "sendCode": "Send code",
+    "codeSent": "We've emailed a 6-digit code to {{email}}. The code works for 15 minutes.",
+    "code": "Enter your 6-digit code",
     "confirm": "Confirm",
-    "resend": "Send a new code",
-    "resent": "We've sent a new code to {{email}}.",
+    "resend": "Request a new code",
+    "resent": "We've emailed a new 6-digit code to {{email}}. The code works for 15 minutes.",
     "useDifferent": "Use a different email address"
   },
   "password": {
