@@ -9,7 +9,7 @@ payment completed, failed, or expired by sending events to
 
 | Environment | Stripe account | Mode |
 |---|---|---|
-| Local | none: the local stack runs without Stripe | |
+| Local | the [Stripe mock](../mocks/stripe/README.md); or an engineer's own sandbox with `just up-stripe` | sandbox only |
 | Staging | an account that is never activated, sandbox `staging` | sandbox only |
 | Prod | the Commission's own account | sandbox for testing, live for real payments |
 
@@ -38,6 +38,58 @@ Both are restricted keys, created in **Developers > API keys > Create
 restricted key**, in the sandbox or mode they are for. A sandbox key starts
 `rk_test_`, a live key `rk_live_`. The script refuses a live key for any
 environment but `prod`.
+
+## Running locally
+
+`just up` starts the Stripe mock and points the API at it. The
+[mock's README](../mocks/stripe/README.md) says which totals it declines and
+how to see the events it sent.
+
+To pay on Stripe's own page with its test cards instead, use a sandbox key.
+`read -s` takes the key without showing it or keeping it in the shell's
+history:
+
+```bash
+read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY
+just up-stripe
+```
+
+`just up-stripe` runs the Stripe CLI in Docker, which forwards the
+sandbox's events to the API on this machine, and gives the API the secret
+the CLI signs them with. Card `4242 4242 4242 4242` is approved and
+`4000 0000 0000 0002` is declined, with any future date and any CVC.
+
+## Using the client
+
+```python
+from licensing_api.config import settings
+from licensing_api.stripe_payments import CheckoutLine, create_stripe_payments
+
+payments = create_stripe_payments(settings)  # one per process: it holds the connection pool
+session = await payments.create_checkout_session(
+    lines=[CheckoutLine('Colorado privilege fee', 10_000), CheckoutLine('PA Compact fee', 5_000)],
+    reference=str(transaction_id),
+    customer_email=pa_email,
+    success_url='https://<site>/payments/done?session={CHECKOUT_SESSION_ID}',
+    cancel_url='https://<site>/payments/cancelled',
+    idempotency_key=str(transaction_id),
+)
+# Send the PA to session.url.
+
+event = payments.read_event(raw_body, request.headers.get('Stripe-Signature'))
+await payments.aclose()
+```
+
+| Outcome | What the client does |
+|---|---|
+| A session created or fetched | Returns it |
+| No session with that ID | `get_checkout_session` returns `None` |
+| Stripe refuses the key or the call, or can't be reached after two retries | Raises `StripePaymentsError`, with Stripe's status code when it answered |
+| An event whose signature doesn't check, signed more than five minutes ago, or not JSON | Raises `StripePaymentsError` |
+
+Each call is logged as `Stripe call` with `operation`, `status_code`,
+`outcome` (`ok`, `missing`, or `failed`), and `duration_ms`. The PA's email,
+the fees, and Stripe's error message are never logged.
 
 ## Setting up an environment
 
