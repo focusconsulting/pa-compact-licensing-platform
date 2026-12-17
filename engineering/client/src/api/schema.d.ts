@@ -2044,6 +2044,7 @@ export interface components {
      *           "application_in_review"
      *         ]
      *       },
+     *       "privilege_requests": [],
      *       "privileges": [],
      *       "qualifying_license": null
      *     }
@@ -2055,6 +2056,11 @@ export interface components {
        */
       applications: components["schemas"]["ApplicationSummary"][];
       primary_action: components["schemas"]["Action"];
+      /**
+       * Privilege Requests
+       * @description Requests awaiting payment or submitted, in state code order
+       */
+      privilege_requests: components["schemas"]["PrivilegeRequestSummary"][];
       /** Privileges */
       privileges: components["schemas"]["PrivilegeSummary"][];
       qualifying_license:
@@ -3241,6 +3247,25 @@ export interface components {
      */
     PrivilegeRequestStatus:
       "pending_payment" | "submitted" | "issued" | "denied" | "withdrawn";
+    /**
+     * PrivilegeRequestSummary
+     * @description A request for a privilege the PA has not been issued yet: awaiting payment, or paid and sent to the remote state.
+     */
+    PrivilegeRequestSummary: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Remote State Code */
+      remote_state_code: string;
+      status: components["schemas"]["PrivilegeRequestStatus"];
+      /**
+       * Submitted At
+       * @description When the request was sent to the state, after payment; null until then
+       */
+      submitted_at: string | null;
+    };
     /**
      * PrivilegeSummary
      * @description A privilege as its holder sees it. ``history`` is oldest first.
