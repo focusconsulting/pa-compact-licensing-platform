@@ -74,7 +74,7 @@ payments = create_stripe_payments(settings)  # one per process: it holds the con
 checkout = await payments.create_checkout(
     reference=transaction.public_id,
     idempotency_key=transaction.idempotency_key,
-    lines=[CheckoutLine('Colorado privilege fee', 10_000), CheckoutLine('PA Compact fee (Colorado)', 5_000)],
+    lines=[CheckoutLine('Colorado Compact Privilege fee', 10_000), CheckoutLine('PA Compact Administrative Fee (Colorado)', 5_000)],
     customer_email=pa_email,
     success_url='https://<site>/privileges/paid?session_id={CHECKOUT_SESSION_ID}',
     cancel_url='https://<site>/privileges/checkout',

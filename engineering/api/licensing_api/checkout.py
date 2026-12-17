@@ -57,6 +57,7 @@ class ChargedFee:
     transaction_id: int
     privilege_request_id: UUID
     remote_state_code: str
+    remote_state_name: str
     payee_state_code: str | None
     description: str
     amount_cents: int
@@ -65,8 +66,8 @@ class ChargedFee:
 def describe_fee(remote_state_name: str, payee_state_code: str | None) -> str:
     """Name a fee for a request to ``remote_state_name``, as Stripe's page, the PA's payments, and the receipt show it."""
     if payee_state_code is None:
-        return f'PA Compact fee ({remote_state_name})'
-    return f'{remote_state_name} privilege fee'
+        return f'PA Compact Administrative Fee ({remote_state_name})'
+    return f'{remote_state_name} Compact Privilege fee'
 
 
 async def list_charged_fees(
@@ -88,6 +89,7 @@ async def list_charged_fees(
             transaction_id=line.transaction_id,
             privilege_request_id=request.public_id,
             remote_state_code=state.code,
+            remote_state_name=state.name,
             payee_state_code=line.state_code,
             description=describe_fee(state.name, line.state_code),
             amount_cents=line.amount_cents,

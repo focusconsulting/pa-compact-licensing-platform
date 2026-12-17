@@ -69,6 +69,7 @@ async def send_payment_receipt(
     fees = await list_charged_fees(session, [transaction])
     context = {
         'first_name': pa.first_name,
+        'remote_state_names': list(dict.fromkeys(fee.remote_state_name for fee in fees)),
         'paid_on': compact_date_at(paid_at, await get_reference_time_zone(session)).isoformat(),
         'payment_reference': str(transaction.public_id),
         'fees': [

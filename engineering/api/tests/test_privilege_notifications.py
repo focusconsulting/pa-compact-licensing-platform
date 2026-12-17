@@ -88,12 +88,16 @@ async def test_a_payment_sends_the_pa_one_receipt_with_each_fee_the_total_and_th
             'pat@demo.example',
             {
                 'first_name': 'Pat',
+                'remote_state_names': ['Oklahoma', 'Missouri'],
                 'paid_on': '2026-06-02',
                 'payment_reference': str(transaction.public_id),
                 'fees': [
-                    {'description': 'Oklahoma privilege fee', 'amount_cents': 10_000},
-                    {'description': 'PA Compact fee (Oklahoma)', 'amount_cents': 2_500},
-                    {'description': 'Missouri privilege fee', 'amount_cents': 12_500},
+                    {'description': 'Oklahoma Compact Privilege fee', 'amount_cents': 10_000},
+                    {
+                        'description': 'PA Compact Administrative Fee (Oklahoma)',
+                        'amount_cents': 2_500,
+                    },
+                    {'description': 'Missouri Compact Privilege fee', 'amount_cents': 12_500},
                 ],
                 'total_cents': 25_000,
             },
