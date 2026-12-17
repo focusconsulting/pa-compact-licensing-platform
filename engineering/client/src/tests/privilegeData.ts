@@ -1,5 +1,5 @@
 /** Privilege application fixtures with no test-runner imports, so stories can use them too. */
-import type { State } from "src/lib/application";
+import type { Attestation, State } from "src/lib/application";
 import type { PrivilegeOptions, StateChoice } from "src/lib/privileges";
 
 function liveState(code: string, name: string): State {
@@ -67,3 +67,25 @@ export function makeOptions(
     ...overrides,
   };
 }
+
+/** The current privilege attestations: two every state asks for, and the jurisprudence attestation. */
+export const PRIVILEGE_ATTESTATIONS: Attestation[] = [
+  {
+    code: "patient_location_compliance",
+    version: 1,
+    applies_to: "privilege",
+    text: "I will comply with the laws of the state where my patient is located.",
+  },
+  {
+    code: "supervision_compliance",
+    version: 2,
+    applies_to: "privilege",
+    text: "I will comply with each remote state's laws on supervision.",
+  },
+  {
+    code: "jurisprudence",
+    version: 1,
+    applies_to: "privilege",
+    text: "If a jurisprudence requirement exists, I will complete it.",
+  },
+];

@@ -17,9 +17,9 @@ vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
 const push = vi.fn();
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace }),
-}));
+// The same object each render, as Next.js gives, so effects that depend on the router run once.
+const router = { push, replace };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const PROOF = {
   id: "7a1c9e2b-0d3f-4e5a-8b6c-1f2e3d4c5b6a",
