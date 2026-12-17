@@ -43,6 +43,7 @@ def create_template_environment(directories: Sequence[Path] = (TEMPLATES_DIR,)) 
         keep_trailing_newline=True,
     )
     environment.filters['long_date'] = format_long_date
+    environment.filters['dollars'] = format_dollars
     return environment
 
 
@@ -54,6 +55,11 @@ def format_long_date(iso_date: str) -> str:
     """
     day = date.fromisoformat(iso_date)
     return f'{day:%B} {day.day}, {day.year}'
+
+
+def format_dollars(cents: int) -> str:
+    """Format an amount in cents such as ``123450`` as ``$1,234.50``. Templates use this as the ``dollars`` filter."""
+    return f'${cents // 100:,}.{cents % 100:02d}'
 
 
 def list_template_names(directory: Path = TEMPLATES_DIR) -> list[str]:

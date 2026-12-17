@@ -1,0 +1,7 @@
+{% extends 'pa.html' %}
+{% block message %}<p>We received your payment on {{ paid_on | long_date }} and sent your privilege requests to each state. We will email you when each state decides.</p>
+<table role="presentation" style="border-collapse: collapse; margin: 0 0 16px;">
+{% for fee in fees %}<tr><td style="padding: 4px 24px 4px 0;">{{ fee.description }}</td><td style="padding: 4px 0; text-align: right;">{{ fee.amount_cents | dollars }}</td></tr>
+{% endfor %}<tr><td style="padding: 8px 24px 4px 0; border-top: 1px solid #a9aeb1; font-weight: 700;">Total paid</td><td style="padding: 8px 0 4px; border-top: 1px solid #a9aeb1; font-weight: 700; text-align: right;">{{ total_cents | dollars }}</td></tr>
+</table>
+<p>Payment reference: {{ payment_reference }}</p>{% endblock %}

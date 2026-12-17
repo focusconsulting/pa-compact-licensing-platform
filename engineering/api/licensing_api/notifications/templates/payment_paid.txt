@@ -1,0 +1,8 @@
+{% extends 'pa.txt' %}
+{% block subject %}Your receipt for your privilege requests{% endblock %}
+{% block message %}We received your payment on {{ paid_on | long_date }} and sent your privilege requests to each state. We will email you when each state decides.
+
+{% for fee in fees %}{{ fee.description }}: {{ fee.amount_cents | dollars }}
+{% endfor %}Total paid: {{ total_cents | dollars }}
+
+Payment reference: {{ payment_reference }}{% endblock %}
