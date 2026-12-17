@@ -34,6 +34,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'application.withdrawn',
         'application.eligibility_withdrawn',
         'privilege.requested',
+        'privilege.withdrawn',
         'payment.declined',
         'privilege.issued',
         'privilege.denied',

@@ -4268,7 +4268,7 @@
         "type": "object"
       },
       "PrivilegeRequestStatus": {
-        "description": "A privilege request's states.\n\nA request the PA does not complete becomes ``withdrawn``: Rule 3 \u00a73.7(b)(1) says an\nincomplete request is \"deemed incomplete and to have been withdrawn\".",
+        "description": "A privilege request's states.\n\nA request the PA does not complete becomes ``withdrawn``: Rule 3 \u00a73.7(b)(1) says an\nincomplete request is \"deemed incomplete and to have been withdrawn\". So does a request\nstill in progress when the PA stops being eligible.",
         "enum": [
           "pending_payment",
           "submitted",

@@ -15,17 +15,19 @@ from tests.factories import (
 )
 
 
-async def test_withdrawing_a_submitted_request_raises_invalid_transition(db_session):
+async def test_moving_a_submitted_request_back_to_awaiting_payment_raises_invalid_transition(
+    db_session,
+):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
     request = await make_submitted_request(db_session, application)
     ctx = ChangeContext(await get_system_user_id(db_session), 'req-move')
 
-    with pytest.raises(InvalidTransitionError, match='submitted cannot become withdrawn'):
+    with pytest.raises(InvalidTransitionError, match='submitted cannot become pending_payment'):
         await move_privilege_request_to_status(
             db_session,
             ctx,
             request,
-            PrivilegeRequestStatus.WITHDRAWN,
+            PrivilegeRequestStatus.PENDING_PAYMENT,
             EventType.PRIVILEGE_REQUESTED,
         )
 

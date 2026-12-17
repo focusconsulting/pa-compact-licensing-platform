@@ -4,7 +4,7 @@ flow-id: FLOW-07
 title: Domain event catalogue (F-05 contract)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-16
+last-revised: 2026-12-17
 sources:
   - product/context/research-corpus/sources/pa-draft-rules-2_3_5.md
   - product/context/research-corpus/sources/minutes-august-25-2025-rules-committee-amended-approved.md
@@ -37,6 +37,7 @@ The producer writes the event in the same transaction as the change (transaction
 | `application.withdrawn` | L-06 job / PA | notify PA, SQL ops |
 | `application.eligibility_withdrawn` | L-06 | cascade cancel privileges; notify PA, RS ops |
 | `privilege.requested` | P-02 (on payment, one per request paid for) | notify PA receipt (itemised), RS ops |
+| `privilege.withdrawn` | L-06 (the SQL withdraws eligibility; one per request awaiting payment or a decision) | history only: the PA, and each remote state where a privilege ended, get the email `application.eligibility_withdrawn` sends |
 | `payment.initiated` / `.paid` / `.expired` | P-02 (a checkout started, paid, or expired; the transaction is the aggregate) | history only; `privilege.requested` sends the receipt |
 | `privilege.issued` / `.denied` | P-03 | notify PA; SQL ops; Commission ops; metrics (time_to_issue) |
 | `privilege.deactivated` | A-01 / A-02 / L-06 | notify PA (with the state's note), issuing RS |

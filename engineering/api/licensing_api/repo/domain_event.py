@@ -32,6 +32,7 @@ class EventType(StrEnum):
     APPLICATION_WITHDRAWN = 'application.withdrawn'
     APPLICATION_ELIGIBILITY_WITHDRAWN = 'application.eligibility_withdrawn'
     PRIVILEGE_REQUESTED = 'privilege.requested'
+    PRIVILEGE_WITHDRAWN = 'privilege.withdrawn'
     PAYMENT_INITIATED = 'payment.initiated'
     PAYMENT_PAID = 'payment.paid'
     PAYMENT_EXPIRED = 'payment.expired'

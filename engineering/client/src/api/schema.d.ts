@@ -3101,7 +3101,8 @@ export interface components {
      * @description A privilege request's states.
      *
      *     A request the PA does not complete becomes ``withdrawn``: Rule 3 §3.7(b)(1) says an
-     *     incomplete request is "deemed incomplete and to have been withdrawn".
+     *     incomplete request is "deemed incomplete and to have been withdrawn". So does a request
+     *     still in progress when the PA stops being eligible.
      * @enum {string}
      */
     PrivilegeRequestStatus:

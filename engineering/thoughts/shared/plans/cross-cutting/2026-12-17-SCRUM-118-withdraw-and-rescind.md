@@ -165,7 +165,7 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 **`engineering/api/licensing_api/repo/domain_event.py`**: `PRIVILEGE_WITHDRAWN = 'privilege.withdrawn'`, with no handler. The name follows SCRUM-121's other request events. FLOW-07 gains its row in this pull request.
 
-**`engineering/api/licensing_api/repo/cascade.py`**: `withdraw_open_privilege_requests(session, ctx, *, practitioner_id, withdrawn_at) -> list[PrivilegeRequest]`. Locks requests in `OPEN_REQUEST_STATUSES` in ID order, the order SCRUM-121's webhook uses, then moves each to `withdrawn` with SCRUM-121's `move_privilege_request_to_status`, in the caller's transaction. That function's transitions gain `submitted` to `withdrawn`. **Waits for SCRUM-121's branch; the pull request for this phase does not open without it.**
+**`engineering/api/licensing_api/repo/cascade.py`**: `withdraw_open_privilege_requests(session, ctx, *, practitioner_id, withdrawn_at) -> list[PrivilegeRequest]`. Locks requests in `OPEN_REQUEST_STATUSES` in ID order, the order SCRUM-121's webhook uses, then moves each to `withdrawn` with SCRUM-121's `move_privilege_request_to_status`, in the caller's transaction. That function's transitions gain `submitted` to `withdrawn`. Builds on SCRUM-121's checkout branch (#361).
 
 **`engineering/api/licensing_api/repo/eligibility_withdrawal.py`** (new)
 
@@ -186,9 +186,9 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just lint`
-- [ ] `cd engineering/api && just test-coverage`
-- [ ] `cd engineering/api && just openapi`, then `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
+- [x] `cd engineering/api && just lint`
+- [x] `cd engineering/api && just test-coverage`
+- [x] `cd engineering/api && just openapi`, then `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
 
 #### Manual Verification
 

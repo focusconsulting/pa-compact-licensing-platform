@@ -14,7 +14,8 @@ class PrivilegeRequestStatus(StrEnum):
     """A privilege request's states.
 
     A request the PA does not complete becomes ``withdrawn``: Rule 3 §3.7(b)(1) says an
-    incomplete request is "deemed incomplete and to have been withdrawn".
+    incomplete request is "deemed incomplete and to have been withdrawn". So does a request
+    still in progress when the PA stops being eligible.
     """
 
     PENDING_PAYMENT = 'pending_payment'
@@ -28,8 +29,8 @@ OPEN_REQUEST_STATUSES = frozenset(
     {PrivilegeRequestStatus.PENDING_PAYMENT, PrivilegeRequestStatus.SUBMITTED}
 )
 
-# A status not listed is final. Fees are not refunded, so a submitted request cannot be
-# withdrawn.
+# A status not listed is final. A PA cannot withdraw a request they have paid for, because fees
+# are not refunded. It is withdrawn only when the state that found the PA eligible takes that back.
 PRIVILEGE_REQUEST_TRANSITIONS: Mapping[
     PrivilegeRequestStatus, frozenset[PrivilegeRequestStatus]
 ] = {
@@ -37,7 +38,11 @@ PRIVILEGE_REQUEST_TRANSITIONS: Mapping[
         {PrivilegeRequestStatus.SUBMITTED, PrivilegeRequestStatus.WITHDRAWN}
     ),
     PrivilegeRequestStatus.SUBMITTED: frozenset(
-        {PrivilegeRequestStatus.ISSUED, PrivilegeRequestStatus.DENIED}
+        {
+            PrivilegeRequestStatus.ISSUED,
+            PrivilegeRequestStatus.DENIED,
+            PrivilegeRequestStatus.WITHDRAWN,
+        }
     ),
 }
 

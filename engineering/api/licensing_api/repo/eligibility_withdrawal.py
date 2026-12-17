@@ -12,7 +12,7 @@ from sqlmodel import col, select
 
 from licensing_api.repo.application_transition import move_application_to_status
 from licensing_api.repo.base import utc_now
-from licensing_api.repo.cascade import deactivate_privileges
+from licensing_api.repo.cascade import deactivate_privileges, withdraw_open_privilege_requests
 from licensing_api.repo.domain_event import EventType
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -30,9 +30,9 @@ async def find_eligible_application(
 ) -> ParticipationApplication | None:
     """Return the application that makes this PA eligible for privileges, or None when they are not eligible.
 
-    The database allows at most one. Code that creates, takes payment for, or issues a
-    privilege passes ``for_update``, which locks the application until the caller's
-    transaction ends, so that the state cannot withdraw the PA's eligibility halfway through.
+    The database allows at most one. Code that requests or issues a privilege passes
+    ``for_update``, which locks the application until the caller's transaction ends, so that
+    the state cannot withdraw the PA's eligibility halfway through.
     """
     statement = select(ParticipationApplication).where(
         col(ParticipationApplication.practitioner_id) == practitioner_id,
@@ -47,9 +47,9 @@ async def find_eligible_application(
 async def withdraw_eligibility(
     session: AsyncSession, ctx: ChangeContext, application: ParticipationApplication, reason: str
 ) -> list[Privilege]:
-    """Withdraw the PA's eligibility and deactivate every active privilege they hold (Rule 3 §3.9(b)).
+    """Withdraw the PA's eligibility, deactivate every active privilege they hold (Rule 3 §3.9(b)), and withdraw their open privilege requests.
 
-    Both happen in the caller's transaction, which the caller commits. Returns the privileges
+    All of it happens in the caller's transaction, which the caller commits. Returns the privileges
     deactivated. Raises ``InvalidTransitionError`` when the application is not eligible.
 
     ``reason`` is stored on the application only. It is not copied to the privileges as their
@@ -64,6 +64,9 @@ async def withdraw_eligibility(
         EventType.APPLICATION_ELIGIBILITY_WITHDRAWN,
         eligibility_withdrawn_at=now,
         eligibility_withdrawal_reason=reason,
+    )
+    await withdraw_open_privilege_requests(
+        session, ctx, practitioner_id=application.practitioner_id, withdrawn_at=now
     )
     return await deactivate_privileges(
         session,
