@@ -46,8 +46,9 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
   minutes, a notice to the old address, and our templates.
 - **SSN is a separate ticket**, SCRUM-253 (ADR-0007's encryption is
   not built).
-- **Sex is not collected** until the Commission sets `ref_sex`'s values
-  (SCRUM-254).
+- **Sex is not collected.** The Commission decided on 2026-12-16 that
+  the system does not need to collect gender (Nebi's comment 13165 on
+  SCRUM-107), so SCRUM-254 closed without being built.
 - **Password change happens in the browser** through Cognito's
   `changePassword`, for PAs and staff. No API change.
 - **What a PA may change after verification**: the residence and
@@ -165,7 +166,7 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
 
 ## What We're NOT Doing
 
-- SSN (follow-up ticket), sex (follow-up ticket, waits on `ref_sex`).
+- SSN (follow-up ticket), and sex (not collected, by Commission decision).
 - SCRUM-204's change to stamps on filled-in fields.
 - Emailing states about a profile change (PR2e, after MVP), and any
   handler for `practitioner.profile_changed`.
@@ -777,7 +778,6 @@ history rows, already indexed by `entity_id`.
 ## Follow-up tickets
 
 - SCRUM-253: collect the PA's SSN (ADR-0007).
-- SCRUM-254: collect sex once the Commission sets `ref_sex`.
 - SCRUM-208: commented that `context.py:_first_sign_in` meets most of
   it; close or trim once the client's redirect is checked.
 
