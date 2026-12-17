@@ -1,6 +1,7 @@
-"""Deactivate a PA's privileges. All code that deactivates privileges calls the one function here.
+"""End a PA's privileges, and their requests for more.
 
-This is not in ``privilege.py`` because it imports ``history``, which imports that module.
+All code that deactivates privileges calls ``deactivate_privileges``. These functions are not in
+``privilege.py`` and ``privilege_request.py`` because they import ``history``, which imports both.
 """
 
 from __future__ import annotations
@@ -14,6 +15,12 @@ from sqlmodel import col, select
 from licensing_api.repo import history
 from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
+from licensing_api.repo.privilege_request import (
+    OPEN_REQUEST_STATUSES,
+    PrivilegeRequest,
+    PrivilegeRequestStatus,
+)
+from licensing_api.repo.privilege_request_transition import move_privilege_request_to_status
 
 if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
@@ -73,3 +80,43 @@ async def deactivate_privileges(
             },
         )
     return privileges
+
+
+async def withdraw_open_privilege_requests(
+    session: AsyncSession, ctx: ChangeContext, *, practitioner_id: int, withdrawn_at: datetime
+) -> list[PrivilegeRequest]:
+    """Withdraw each of the PA's privilege requests that awaits payment or a remote state's decision.
+
+    Runs in the caller's transaction, and writes one history row and one ``privilege.withdrawn``
+    event for each request. Returns the requests withdrawn. Fees already paid are not refunded.
+
+    A checkout the PA has open at the payment provider stays open. If they still pay there, the
+    payment is recorded and logged, and the request stays withdrawn.
+    """
+    requests = list(
+        (
+            await session.scalars(
+                select(PrivilegeRequest)
+                .where(
+                    col(PrivilegeRequest.practitioner_id) == practitioner_id,
+                    col(PrivilegeRequest.status).in_(OPEN_REQUEST_STATUSES),
+                )
+                # Recording a payment locks requests in this order too, so that neither waits
+                # for a request the other holds.
+                .order_by(col(PrivilegeRequest.id))
+                .with_for_update()
+                # Use each row as it is once locked, in case it changed after the session loaded it.
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    )
+    for request in requests:
+        await move_privilege_request_to_status(
+            session,
+            ctx,
+            request,
+            PrivilegeRequestStatus.WITHDRAWN,
+            EventType.PRIVILEGE_WITHDRAWN,
+            withdrawn_at=withdrawn_at,
+        )
+    return requests

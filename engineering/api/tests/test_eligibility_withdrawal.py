@@ -1,4 +1,4 @@
-"""A state's staff withdraw the eligibility of a PA they found eligible, which ends the PA's privileges."""
+"""A state's staff withdraw the eligibility of a PA they found eligible, which ends the PA's privileges and their requests for more."""
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -10,13 +10,14 @@ from sqlmodel import col, select
 from licensing_api.repo import eligibility_withdrawal
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.eligibility_withdrawal import find_eligible_application
-from licensing_api.repo.history import ParticipationApplicationHistory
+from licensing_api.repo.history import ParticipationApplicationHistory, PrivilegeRequestHistory
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
 )
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
+from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.user import User
 from tests.factories import (
     make_application,
@@ -74,6 +75,27 @@ def _make_eligible_pa(
         return practitioner, application, privileges
 
     return _run_on_app_event_loop(client, _insert)
+
+
+def _make_privilege_request(
+    client, session, application: ParticipationApplication, **fields: Any
+) -> PrivilegeRequest:
+    return _run_on_app_event_loop(
+        client, lambda: make_submitted_request(session, application, **fields)
+    )
+
+
+def _make_unpaid_privilege_request(
+    client, session, application: ParticipationApplication, remote_state_code: str
+) -> PrivilegeRequest:
+    return _make_privilege_request(
+        client,
+        session,
+        application,
+        remote_state_code=remote_state_code,
+        status=PrivilegeRequestStatus.PENDING_PAYMENT,
+        submitted_at=None,
+    )
 
 
 def _post_eligibility_withdrawal(
@@ -185,6 +207,88 @@ def test_withdrawing_eligibility_leaves_out_a_privilege_that_had_already_ended(
         DeactivationReason.STATE_DEACTIVATED,
         _ENDED_EARLIER_AT,
     )
+
+
+def test_withdrawing_eligibility_withdraws_the_unpaid_and_the_submitted_privilege_request(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+    unpaid = _make_unpaid_privilege_request(client, route_db_session, application, 'MO')
+    submitted = _make_privilege_request(
+        client, route_db_session, application, remote_state_code='OK'
+    )
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.json()['data']['privilege_state_codes'] == []
+    _refresh_from_database(client, route_db_session, application, unpaid, submitted)
+    assert application.eligibility_withdrawn_at is not None
+    assert [(r.status, r.withdrawn_at, r.updated_by) for r in (unpaid, submitted)] == [
+        ('withdrawn', application.eligibility_withdrawn_at, ks_staff_who_may_write.id)
+    ] * 2
+
+
+def test_withdrawing_eligibility_records_history_and_an_event_for_each_request_it_withdraws(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+    unpaid = _make_unpaid_privilege_request(client, route_db_session, application, 'MO')
+    submitted = _make_privilege_request(
+        client, route_db_session, application, remote_state_code='OK'
+    )
+
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, application)
+
+    async def _select_request_history() -> list[PrivilegeRequestHistory]:
+        statement = select(PrivilegeRequestHistory).order_by(col(PrivilegeRequestHistory.id))
+        return list((await route_db_session.scalars(statement)).all())
+
+    history = _run_on_app_event_loop(client, _select_request_history)
+    assert [(row.entity_id, row.changed_by) for row in history] == [
+        (unpaid.id, ks_staff_who_may_write.id),
+        (submitted.id, ks_staff_who_may_write.id),
+    ]
+    events = _fetch_events(client, route_db_session)
+    assert [(event.type, event.aggregate_id, event.payload) for event in events] == [
+        (EventType.APPLICATION_ELIGIBILITY_WITHDRAWN, application.id, {}),
+        (EventType.PRIVILEGE_WITHDRAWN, unpaid.id, {}),
+        (EventType.PRIVILEGE_WITHDRAWN, submitted.id, {}),
+    ]
+
+
+def test_withdrawing_eligibility_leaves_a_privilege_request_the_state_denied_as_it_was(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+    denied = _make_privilege_request(
+        client,
+        route_db_session,
+        application,
+        status=PrivilegeRequestStatus.DENIED,
+        decided_at=_ENDED_EARLIER_AT,
+        decided_by=ks_staff_who_may_write.id,
+        denial_reason_code='nccpa_not_current',
+    )
+
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, application)
+
+    _refresh_from_database(client, route_db_session, denied)
+    assert (denied.status, denied.withdrawn_at) == ('denied', None)
+
+
+def test_withdrawing_eligibility_leaves_another_pa_s_privilege_request_open(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+    _, other_application, _ = _make_eligible_pa(client, route_db_session)
+    other_request = _make_privilege_request(client, route_db_session, other_application)
+
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, application)
+
+    _refresh_from_database(client, route_db_session, other_request)
+    assert (other_request.status, other_request.withdrawn_at) == ('submitted', None)
 
 
 def test_withdrawing_the_eligibility_of_a_pa_with_no_privileges_returns_no_states(

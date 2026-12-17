@@ -1361,6 +1361,66 @@
         "title": "CertificationStatus",
         "type": "string"
       },
+      "CheckoutCreate": {
+        "additionalProperties": false,
+        "description": "The PA's privilege requests to pay for in one checkout.",
+        "examples": [
+          {
+            "privilege_request_ids": [
+              "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f"
+            ]
+          }
+        ],
+        "properties": {
+          "privilege_request_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 60,
+            "minItems": 1,
+            "title": "Privilege Request Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "privilege_request_ids"
+        ],
+        "title": "CheckoutCreate",
+        "type": "object"
+      },
+      "CheckoutOut": {
+        "description": "A checkout the PA pays on Stripe's page.",
+        "examples": [
+          {
+            "amount_cents": 22500,
+            "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_a1b2c3",
+            "transaction_id": "3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4"
+          }
+        ],
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "checkout_url": {
+            "title": "Checkout Url",
+            "type": "string"
+          },
+          "transaction_id": {
+            "format": "uuid",
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "amount_cents",
+          "checkout_url"
+        ],
+        "title": "CheckoutOut",
+        "type": "object"
+      },
       "CommissionStateSettingsIn": {
         "additionalProperties": false,
         "description": "A state's settings form as the Commission sees it, with what only the Commission sets.",
@@ -1742,6 +1802,18 @@
         "title": "Data[ApplicationRowOut]",
         "type": "object"
       },
+      "Data_CheckoutOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CheckoutOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[CheckoutOut]",
+        "type": "object"
+      },
       "Data_CompactSettingsOut_": {
         "properties": {
           "data": {
@@ -1920,6 +1992,18 @@
           "data"
         ],
         "title": "Data[StatusOut]",
+        "type": "object"
+      },
+      "Data_StripeEventReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StripeEventReceipt"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[StripeEventReceipt]",
         "type": "object"
       },
       "Data_list_ApplicationOut__": {
@@ -2496,6 +2580,9 @@
           "LINKED_TO_ANOTHER_PA",
           "LICENSE_NOT_ON_RECORD",
           "INVALID_TRANSITION",
+          "CHECKOUT_ALREADY_PAID",
+          "PAYMENT_PROVIDER_UNAVAILABLE",
+          "INVALID_SIGNATURE",
           "STATE_NOT_LIVE",
           "ATTESTATIONS_OUT_OF_DATE",
           "VALIDATION_ERROR",
@@ -4181,7 +4268,7 @@
         "type": "object"
       },
       "PrivilegeRequestStatus": {
-        "description": "A privilege request's states.\n\nA request the PA does not complete becomes ``withdrawn``: Rule 3 \u00a73.7(b)(1) says an\nincomplete request is \"deemed incomplete and to have been withdrawn\".",
+        "description": "A privilege request's states.\n\nA request the PA does not complete becomes ``withdrawn``: Rule 3 \u00a73.7(b)(1) says an\nincomplete request is \"deemed incomplete and to have been withdrawn\". So does a request\nstill in progress when the PA stops being eligible.",
         "enum": [
           "pending_payment",
           "submitted",
@@ -5456,6 +5543,25 @@
           "database"
         ],
         "title": "StatusOut",
+        "type": "object"
+      },
+      "StripeEventReceipt": {
+        "description": "Whether a Stripe event changed a transaction. Stripe reads only the status code.",
+        "examples": [
+          {
+            "recorded": true
+          }
+        ],
+        "properties": {
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recorded"
+        ],
+        "title": "StripeEventReceipt",
         "type": "object"
       },
       "UnavailableReason": {
@@ -7448,6 +7554,53 @@
         ]
       }
     },
+    "/api/me/payments/checkout": {
+      "post": {
+        "description": "Creates a checkout on Stripe's page for each request's remote state fee and the Commission's fee in force today, and answers with the page to send the PA to. An earlier checkout for any of the requests that is still open is ended first. A request that is not the caller's is `404 NOT_FOUND`; one not awaiting payment is `409 INVALID_TRANSITION`; one already paid for in a checkout Stripe has not yet reported is `409 CHECKOUT_ALREADY_PAID`. When Stripe cannot be reached nothing is saved: `503 PAYMENT_PROVIDER_UNAVAILABLE`.",
+        "operationId": "Pay_for_my_privilege_requests_api_me_payments_checkout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_CheckoutOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pay For My Privilege Requests",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/me/profile": {
       "get": {
         "description": "Your profile, as the application shows it.",
@@ -9282,6 +9435,38 @@
         "summary": "Reset A State'S Staff Member'S Authenticator",
         "tags": [
           "states"
+        ]
+      }
+    },
+    "/api/webhooks/stripe": {
+      "post": {
+        "description": "Stripe calls this when a checkout is paid or expires. The `Stripe-Signature` header is checked over the body exactly as sent, so the route needs no sign-in. An event with a signature that does not check, or signed more than five minutes ago, is `400 INVALID_SIGNATURE` and changes nothing. An event sent again changes nothing.",
+        "operationId": "Receive_a_Stripe_event_api_webhooks_stripe_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StripeEventReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Receive A Stripe Event",
+        "tags": [
+          "webhooks"
         ]
       }
     }
