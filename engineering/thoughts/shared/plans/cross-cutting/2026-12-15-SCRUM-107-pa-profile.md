@@ -683,7 +683,7 @@ Every page visited runs `expectAccessible`.
 #### Automated Verification
 
 - [x] The e2e suite passes locally with `just up` (43 tests)
-- [ ] The e2e suite passes in CI
+- [x] The e2e suite passes in CI
 
 ---
 
