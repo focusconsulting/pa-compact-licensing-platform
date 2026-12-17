@@ -35,6 +35,7 @@ from licensing_api.repo.eligibility_decision import (
     list_eligibility_denial_reasons,
     record_eligibility_decision,
 )
+from licensing_api.repo.eligibility_withdrawal import withdraw_eligibility
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
@@ -42,6 +43,7 @@ from licensing_api.repo.participation_application import (
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.application_review import (
+    EXAMPLE_ROW,
     NOT_FOUND_RESPONSE,
     ApplicationId,
     ApplicationRowOut,
@@ -169,6 +171,73 @@ async def _require_application_is_incomplete(
             ErrorCode.InvalidTransition,
             ['The PA still has time to send what the state asked for'],
         )
+
+
+class EligibilityWithdrawalCreate(BaseModel):
+    """Why the PA no longer meets the compact's requirements. Only staff of the state that gives it can read it."""
+
+    model_config = ConfigDict(
+        extra='forbid',
+        json_schema_extra=example(reason='The NCCPA certification lapsed and was not renewed.'),
+    )
+
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class EligibilityWithdrawalOut(ApplicationRowOut):
+    """The application after the PA's eligibility was withdrawn.
+
+    ``privilege_state_codes`` are the states where the PA held an active privilege, which
+    ended with it, in alphabetical order.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra=example(
+            **{
+                **EXAMPLE_ROW,
+                'status': ApplicationStatus.ELIGIBILITY_WITHDRAWN,
+                'decided_at': '2026-10-20T16:00:00Z',
+                'privilege_state_codes': ['OK'],
+            }
+        )
+    )
+
+    privilege_state_codes: list[str]
+
+
+@states.post(
+    '/{application_id}/withdraw-eligibility',
+    name="Withdraw a PA's eligibility",
+    description=(
+        'For a PA the state found eligible who no longer meets the requirements. Every active '
+        'privilege the PA holds, in every state, is deactivated with it (Rule 3 §3.9(b)). The PA '
+        'and each of those states are emailed, without the reason. Refused with '
+        '`409 INVALID_TRANSITION` for an application that is not `eligible`.'
+    ),
+    responses=_WITHDRAWAL_ERRORS,
+)
+async def withdraw_practitioner_eligibility(
+    state_code: StateCodeInPath,
+    application_id: ApplicationId,
+    body: EligibilityWithdrawalCreate,
+    _caller: Annotated[User, require(Permission.WRITE, state_param='state_code')],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Data[EligibilityWithdrawalOut]:
+    """Withdraw the PA's eligibility, and return the application with the states whose privileges ended."""
+    application = await find_application_in_state(
+        session, state_code, application_id, for_update=True
+    )
+    try:
+        privileges = await withdraw_eligibility(session, ctx, application, body.reason)
+    except InvalidTransitionError as error:
+        raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
+    await session.commit()
+    row = (await build_application_rows(session, [application]))[0]
+    state_codes = sorted(privilege.remote_state_code for privilege in privileges)
+    return Data(
+        data=EligibilityWithdrawalOut(**row.model_dump(), privilege_state_codes=state_codes)
+    )
 
 
 _DECISION_ERRORS: dict[int | str, dict[str, Any]] = {

@@ -1,0 +1,406 @@
+"""A state's staff withdraw the eligibility of a PA they found eligible, which ends the PA's privileges."""
+
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from sqlmodel import col, select
+
+from licensing_api.repo import eligibility_withdrawal
+from licensing_api.repo.domain_event import DomainEvent, EventType
+from licensing_api.repo.eligibility_withdrawal import find_eligible_application
+from licensing_api.repo.history import ParticipationApplicationHistory
+from licensing_api.repo.participation_application import (
+    ApplicationStatus,
+    ParticipationApplication,
+)
+from licensing_api.repo.practitioner import Practitioner
+from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
+from licensing_api.repo.user import User
+from tests.factories import (
+    make_application,
+    make_eligible_application,
+    make_practitioner,
+    make_privilege,
+    make_submitted_request,
+    make_user,
+)
+
+_REASON = 'The NCCPA certification lapsed and was not renewed.'
+_RECEIVED_AT = datetime(2026, 10, 14, 17, tzinfo=UTC)
+_ENDED_EARLIER_AT = datetime(2026, 11, 2, 17, tzinfo=UTC)
+
+
+def _run_on_app_event_loop[T](client, coroutine_function: Callable[[], Awaitable[T]]) -> T:
+    """Run ``coroutine_function`` on the app's event loop, where ``route_db_session`` lives."""
+    return client.portal.call(coroutine_function)
+
+
+def _to_json_time(instant: datetime) -> str:
+    return instant.isoformat().replace('+00:00', 'Z')
+
+
+def _make_kansas_staff(client, session, grants: list[str]) -> User:
+    return _run_on_app_event_loop(
+        client,
+        lambda: make_user(session, role='state_staff', state_code='KS', permissions={'KS': grants}),
+    )
+
+
+@pytest.fixture
+def ks_staff_who_may_write(client, route_db_session) -> User:
+    return _make_kansas_staff(client, route_db_session, ['write'])
+
+
+def _make_eligible_pa(
+    client, session, *, privileges_in: tuple[str, ...] = (), sql_state_code: str = 'KS'
+) -> tuple[Practitioner, ParticipationApplication, list[Privilege]]:
+    """Insert Jordan Sample, found eligible by ``sql_state_code``, with an active privilege in each of ``privileges_in``."""
+
+    async def _insert() -> tuple[Practitioner, ParticipationApplication, list[Privilege]]:
+        practitioner = await make_practitioner(
+            session, legal_first_name='Jordan', legal_last_name='Sample'
+        )
+        application = await make_eligible_application(
+            session, practitioner, sql_state_code=sql_state_code, opened_at=_RECEIVED_AT
+        )
+        privileges = [
+            await make_privilege(
+                session, await make_submitted_request(session, application, remote_state_code=code)
+            )
+            for code in privileges_in
+        ]
+        return practitioner, application, privileges
+
+    return _run_on_app_event_loop(client, _insert)
+
+
+def _post_eligibility_withdrawal(
+    client, auth_header, staff: User, application: ParticipationApplication, body: Any = None
+):
+    return client.post(
+        f'/api/states/KS/applications/{application.public_id}/withdraw-eligibility',
+        headers=auth_header(staff.email),
+        json={'reason': _REASON} if body is None else body,
+    )
+
+
+def _refresh_from_database(client, session, *records: Any) -> None:
+    async def _refresh() -> None:
+        for record in records:
+            await session.refresh(record)
+
+    _run_on_app_event_loop(client, _refresh)
+
+
+def _fetch_events(client, session) -> list[DomainEvent]:
+    async def _select_events() -> list[DomainEvent]:
+        return list(
+            (await session.scalars(select(DomainEvent).order_by(col(DomainEvent.id)))).all()
+        )
+
+    return _run_on_app_event_loop(client, _select_events)
+
+
+def test_withdrawing_eligibility_returns_the_application_and_the_states_whose_privileges_ended(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    practitioner, application, _ = _make_eligible_pa(
+        client, route_db_session, privileges_in=('OK', 'MO')
+    )
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.status_code == 200, response.text
+    row = response.json()['data']
+    assert row == {
+        'id': str(application.public_id),
+        'practitioner_id': str(practitioner.public_id),
+        'name': 'Jordan Sample',
+        'status': 'eligibility_withdrawn',
+        'opened_at': '2026-10-14T17:00:00Z',
+        'age_days': row['age_days'],  # counts up to the day the test runs
+        'requested_at': None,
+        'resubmit_by': None,
+        'days_left': None,
+        'is_incomplete': False,
+        'decided_at': _to_json_time(application.decided_at),
+        'withdrawn_at': None,
+        'privilege_state_codes': ['MO', 'OK'],
+    }
+
+
+def test_withdrawing_eligibility_deactivates_each_active_privilege_at_the_same_moment(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, privileges = _make_eligible_pa(
+        client, route_db_session, privileges_in=('OK', 'MO')
+    )
+
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, application)
+
+    _refresh_from_database(client, route_db_session, application, *privileges)
+    assert application.eligibility_withdrawn_at is not None
+    # No note: the PA and the remote states can read it, and only Kansas may read the reason.
+    assert [
+        (p.administrator_status, p.deactivation_reason, p.deactivated_at, p.deactivation_note)
+        for p in privileges
+    ] == [
+        (
+            AdministratorStatus.INACTIVE,
+            DeactivationReason.ELIGIBILITY_WITHDRAWN,
+            application.eligibility_withdrawn_at,
+            None,
+        )
+    ] * 2
+
+
+def test_withdrawing_eligibility_leaves_out_a_privilege_that_had_already_ended(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, [oklahoma] = _make_eligible_pa(client, route_db_session, privileges_in=('OK',))
+
+    async def _insert_privilege_missouri_ended() -> Privilege:
+        return await make_privilege(
+            route_db_session,
+            await make_submitted_request(route_db_session, application, remote_state_code='MO'),
+            administrator_status=AdministratorStatus.INACTIVE,
+            deactivation_reason=DeactivationReason.STATE_DEACTIVATED,
+            deactivated_at=_ENDED_EARLIER_AT,
+        )
+
+    missouri = _run_on_app_event_loop(client, _insert_privilege_missouri_ended)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.json()['data']['privilege_state_codes'] == ['OK']
+    _refresh_from_database(client, route_db_session, oklahoma, missouri)
+    assert oklahoma.deactivation_reason == DeactivationReason.ELIGIBILITY_WITHDRAWN
+    assert (missouri.deactivation_reason, missouri.deactivated_at) == (
+        DeactivationReason.STATE_DEACTIVATED,
+        _ENDED_EARLIER_AT,
+    )
+
+
+def test_withdrawing_the_eligibility_of_a_pa_with_no_privileges_returns_no_states(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()['data']['privilege_state_codes'] == []
+
+
+def test_withdrawing_eligibility_records_the_reason_without_outer_spaces_and_who_gave_it(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+
+    _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application, {'reason': f'  {_REASON}\n'}
+    )
+
+    async def _select_latest_history_row() -> ParticipationApplicationHistory:
+        statement = (
+            select(ParticipationApplicationHistory)
+            .where(col(ParticipationApplicationHistory.entity_id) == application.id)
+            .order_by(col(ParticipationApplicationHistory.id).desc())
+            .limit(1)
+        )
+        return (await route_db_session.scalars(statement)).one()
+
+    row = _run_on_app_event_loop(client, _select_latest_history_row)
+    _refresh_from_database(client, route_db_session, application)
+    assert application.eligibility_withdrawal_reason == _REASON
+    assert (row.changed_by, row.updated) == (
+        ks_staff_who_may_write.id,
+        {
+            'status': 'eligibility_withdrawn',
+            'eligibility_withdrawn_at': _to_json_time(application.eligibility_withdrawn_at),
+            'eligibility_withdrawal_reason': _REASON,
+        },
+    )
+
+
+def test_withdrawing_eligibility_emits_events_that_do_not_carry_the_reason(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    practitioner, application, [privilege] = _make_eligible_pa(
+        client, route_db_session, privileges_in=('OK',)
+    )
+
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, application)
+
+    events = _fetch_events(client, route_db_session)
+    assert [(event.type, event.aggregate_id, event.payload) for event in events] == [
+        (EventType.APPLICATION_ELIGIBILITY_WITHDRAWN, application.id, {}),
+        (
+            EventType.PRIVILEGE_DEACTIVATED,
+            privilege.id,
+            {
+                'privilege_id': privilege.id,
+                'practitioner_id': practitioner.id,
+                'remote_state_code': 'OK',
+                'reason': 'eligibility_withdrawn',
+            },
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        pytest.param({}, id='no_reason'),
+        pytest.param({'reason': '   '}, id='only_spaces'),
+        pytest.param({'reason': 'x' * 4001}, id='longer_than_4000_characters'),
+        pytest.param({'reason': _REASON, 'note': 'More'}, id='an_unknown_field'),
+    ],
+)
+def test_withdrawing_eligibility_without_an_acceptable_reason_returns_422_and_changes_nothing(
+    client, auth_header, route_db_session, ks_staff_who_may_write, body
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application, body
+    )
+
+    assert response.status_code == 422
+    assert response.json()['code'] == 'VALIDATION_ERROR'
+    _refresh_from_database(client, route_db_session, application)
+    assert application.status == 'eligible'
+
+
+def test_withdrawing_eligibility_before_the_state_has_decided_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    async def _insert_submitted_application() -> ParticipationApplication:
+        return await make_application(
+            route_db_session,
+            await make_practitioner(route_db_session),
+            sql_state_code='KS',
+            status=ApplicationStatus.SUBMITTED,
+            opened_at=_RECEIVED_AT,
+        )
+
+    application = _run_on_app_event_loop(client, _insert_submitted_application)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': ['An application that is submitted cannot become eligibility_withdrawn'],
+    }
+
+
+def test_withdrawing_eligibility_a_second_time_returns_409_and_keeps_the_first_reason(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, application)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application, {'reason': 'Another reason.'}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': [
+            'An application that is eligibility_withdrawn cannot become eligibility_withdrawn'
+        ],
+    }
+    _refresh_from_database(client, route_db_session, application)
+    assert application.eligibility_withdrawal_reason == _REASON
+
+
+def test_staff_without_the_write_permission_withdrawing_eligibility_returns_403(
+    client, auth_header, route_db_session
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session)
+    reader = _make_kansas_staff(client, route_db_session, ['read_private'])
+
+    response = _post_eligibility_withdrawal(client, auth_header, reader, application)
+
+    assert response.status_code == 403
+    assert response.json() == {'code': 'FORBIDDEN', 'details': ['You need the write permission']}
+    _refresh_from_database(client, route_db_session, application)
+    assert application.status == 'eligible'
+
+
+def test_withdrawing_the_eligibility_another_state_decided_returns_404(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session, sql_state_code='OK')
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.status_code == 404
+    assert response.json()['code'] == 'NOT_FOUND'
+    _refresh_from_database(client, route_db_session, application)
+    assert application.status == 'eligible'
+
+
+def test_a_failure_while_privileges_are_deactivated_returns_500_and_leaves_the_pa_eligible(
+    client, auth_header, route_db_session, ks_staff_who_may_write, monkeypatch
+):
+    _, application, _ = _make_eligible_pa(client, route_db_session, privileges_in=('OK',))
+    _run_on_app_event_loop(client, route_db_session.commit)
+
+    async def _fail(*_arguments: Any, **_options: Any) -> None:
+        raise RuntimeError('The database connection was lost')
+
+    monkeypatch.setattr(eligibility_withdrawal, 'deactivate_privileges', _fail)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.status_code == 500
+    # The app closes a failed request's session, which undoes whatever it had not committed.
+    _run_on_app_event_loop(client, route_db_session.rollback)
+    _refresh_from_database(client, route_db_session, application)
+    assert (application.status, application.eligibility_withdrawn_at) == ('eligible', None)
+
+
+@pytest.mark.parametrize('for_update', [False, True], ids=['only_reading', 'locking'])
+async def test_finding_the_eligible_application_of_an_eligible_pa_returns_it(
+    db_session, for_update
+):
+    practitioner = await make_practitioner(db_session)
+    application = await make_eligible_application(db_session, practitioner)
+    assert practitioner.id is not None
+
+    found = await find_eligible_application(db_session, practitioner.id, for_update=for_update)
+
+    assert found == application
+
+
+async def test_finding_the_eligible_application_of_a_pa_whose_eligibility_was_withdrawn_returns_none(
+    db_session,
+):
+    practitioner = await make_practitioner(db_session)
+    await make_eligible_application(
+        db_session,
+        practitioner,
+        status=ApplicationStatus.ELIGIBILITY_WITHDRAWN,
+        eligibility_withdrawn_at=_ENDED_EARLIER_AT,
+        eligibility_withdrawal_reason=_REASON,
+    )
+    assert practitioner.id is not None
+
+    assert await find_eligible_application(db_session, practitioner.id) is None

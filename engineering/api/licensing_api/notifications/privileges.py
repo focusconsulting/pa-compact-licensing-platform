@@ -125,8 +125,14 @@ async def send_privilege_denied(
 async def send_privilege_deactivated(
     session: AsyncSession, ctx: ChangeContext, event: DomainEvent
 ) -> None:
-    """Tell the PA, with the deactivating state's note, and the remote state that issued the privilege."""
+    """Tell the PA, with the deactivating state's note, and the remote state that issued the privilege.
+
+    Nothing is sent for a privilege that ended because the PA's eligibility was withdrawn: the
+    email about the withdrawal already tells them both.
+    """
     privilege = await get_record_for_event(session, Privilege, event)
+    if privilege.deactivation_reason == DeactivationReason.ELIGIBILITY_WITHDRAWN:
+        return
     pa = await get_practitioner_recipient_from_id(session, privilege.practitioner_id)
     context = {
         'remote_state_name': await get_state_name(session, privilege.remote_state_code),

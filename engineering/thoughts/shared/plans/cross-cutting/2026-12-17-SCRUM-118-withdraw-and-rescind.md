@@ -163,9 +163,9 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 ### Changes Required
 
-**`engineering/api/licensing_api/repo/domain_event.py`**: `PRIVILEGE_REQUEST_WITHDRAWN = 'privilege_request.withdrawn'`, with no handler. FLOW-07 gains its row in this pull request.
+**`engineering/api/licensing_api/repo/domain_event.py`**: `PRIVILEGE_WITHDRAWN = 'privilege.withdrawn'`, with no handler. The name follows SCRUM-121's other request events. FLOW-07 gains its row in this pull request.
 
-**`engineering/api/licensing_api/repo/cascade.py`**: `withdraw_open_privilege_requests(session, ctx, *, practitioner_id, withdrawn_at) -> list[PrivilegeRequest]`. Locks requests in `OPEN_REQUEST_STATUSES` in ID order, then sets `withdrawn` and `withdrawn_at`, with one history row and one event each, in the caller's transaction.
+**`engineering/api/licensing_api/repo/cascade.py`**: `withdraw_open_privilege_requests(session, ctx, *, practitioner_id, withdrawn_at) -> list[PrivilegeRequest]`. Locks requests in `OPEN_REQUEST_STATUSES` in ID order, the order SCRUM-121's webhook uses, then moves each to `withdrawn` with SCRUM-121's `move_privilege_request_to_status`, in the caller's transaction. That function's transitions gain `submitted` to `withdrawn`. **Waits for SCRUM-121's branch; the pull request for this phase does not open without it.**
 
 **`engineering/api/licensing_api/repo/eligibility_withdrawal.py`** (new)
 

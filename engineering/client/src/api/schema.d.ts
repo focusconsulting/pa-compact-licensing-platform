@@ -882,6 +882,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/states/{state_code}/applications/{application_id}/withdraw-eligibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Withdraw A Pa'S Eligibility
+     * @description For a PA the state found eligible who no longer meets the requirements. Every active privilege the PA holds, in every state, is deactivated with it (Rule 3 §3.9(b)). The PA and each of those states are emailed, without the reason. Refused with `409 INVALID_TRANSITION` for an application that is not `eligible`.
+     */
+    post: operations["Withdraw_a_PA_s_eligibility_api_states__state_code__applications__application_id__withdraw_eligibility_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/states/{state_code}/documents": {
     parameters: {
       query?: never;
@@ -1596,6 +1616,11 @@ export interface components {
       /** Denial Reason Detail */
       denial_reason_detail: string | null;
       /**
+       * Eligibility Withdrawn At
+       * @description When the state withdrew your eligibility after finding you eligible
+       */
+      eligibility_withdrawn_at: string | null;
+      /**
        * Id
        * Format: uuid
        */
@@ -1933,6 +1958,10 @@ export interface components {
     Data_DocumentUpload_: {
       data: components["schemas"]["DocumentUpload"];
     };
+    /** Data[EligibilityWithdrawalOut] */
+    Data_EligibilityWithdrawalOut_: {
+      data: components["schemas"]["EligibilityWithdrawalOut"];
+    };
     /** Data[LicenseDetailOut] */
     Data_LicenseDetailOut_: {
       data: components["schemas"]["LicenseDetailOut"];
@@ -2176,6 +2205,77 @@ export interface components {
       denial_reason_code?: string | null;
       /** Document Ids */
       document_ids?: string[];
+    };
+    /**
+     * EligibilityWithdrawalCreate
+     * @description Why the PA no longer meets the compact's requirements. Only staff of the state that gives it can read it.
+     * @example {
+     *       "reason": "The NCCPA certification lapsed and was not renewed."
+     *     }
+     */
+    EligibilityWithdrawalCreate: {
+      /** Reason */
+      reason: string;
+    };
+    /**
+     * EligibilityWithdrawalOut
+     * @description The application after the PA's eligibility was withdrawn.
+     *
+     *     ``privilege_state_codes`` are the states where the PA held an active privilege, which
+     *     ended with it, in alphabetical order.
+     * @example {
+     *       "age_days": 6,
+     *       "days_left": null,
+     *       "decided_at": "2026-10-20T16:00:00Z",
+     *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+     *       "is_incomplete": false,
+     *       "name": "Jordan Sample",
+     *       "opened_at": "2026-10-14T15:04:05Z",
+     *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+     *       "privilege_state_codes": [
+     *         "OK"
+     *       ],
+     *       "requested_at": null,
+     *       "resubmit_by": null,
+     *       "status": "eligibility_withdrawn",
+     *       "withdrawn_at": null
+     *     }
+     */
+    EligibilityWithdrawalOut: {
+      /** Age Days */
+      age_days: number;
+      /** Days Left */
+      days_left: number | null;
+      /** Decided At */
+      decided_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Incomplete */
+      is_incomplete: boolean;
+      /** Name */
+      name: string;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      /**
+       * Practitioner Id
+       * Format: uuid
+       */
+      practitioner_id: string;
+      /** Privilege State Codes */
+      privilege_state_codes: string[];
+      /** Requested At */
+      requested_at: string | null;
+      /** Resubmit By */
+      resubmit_by: string | null;
+      status: components["schemas"]["ApplicationStatus"];
+      /** Withdrawn At */
+      withdrawn_at: string | null;
     };
     /**
      * ErrorCode
@@ -2754,6 +2854,7 @@ export interface components {
      *         "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
      *         "license_expires_on": "2027-06-30",
      *         "license_number": "PA-000123",
+     *         "may_withdraw_eligibility": true,
      *         "opened_at": "2026-10-14T15:04:05Z",
      *         "state_code": "KS",
      *         "statements": [
@@ -3107,6 +3208,11 @@ export interface components {
      *     ``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the
      *     state withdrew it, because the PA did not send what it asked for in time. Otherwise the PA
      *     withdrew it themselves.
+     *
+     *     ``eligibility_withdrawn_at`` is when the state withdrew the PA's eligibility after finding
+     *     them eligible. Its reason is null for staff of any other state. ``may_withdraw_eligibility``
+     *     says whether the reader may do so now: the PA is eligible through the reader's state, and the
+     *     reader holds ``write`` there.
      */
     RecordApplicationOut: {
       /** Background Check Completed On */
@@ -3119,6 +3225,10 @@ export interface components {
       denial_reason: string | null;
       /** Documents */
       documents: components["schemas"]["DocumentOut"][];
+      /** Eligibility Withdrawal Reason */
+      eligibility_withdrawal_reason: string | null;
+      /** Eligibility Withdrawn At */
+      eligibility_withdrawn_at: string | null;
       /**
        * Id
        * Format: uuid
@@ -3128,6 +3238,8 @@ export interface components {
       license_expires_on: string | null;
       /** License Number */
       license_number: string | null;
+      /** May Withdraw Eligibility */
+      may_withdraw_eligibility: boolean;
       /**
        * Opened At
        * Format: date-time
@@ -5155,6 +5267,62 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_ApplicationRowOut_"];
+        };
+      };
+      /** @description No such application in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `INVALID_TRANSITION` */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Withdraw_a_PA_s_eligibility_api_states__state_code__applications__application_id__withdraw_eligibility_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        /** @description The application's ID */
+        application_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EligibilityWithdrawalCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_EligibilityWithdrawalOut_"];
         };
       };
       /** @description No such application in this state */

@@ -79,7 +79,7 @@ _DECIDED_STATUSES = (
     ApplicationStatus.SUPERSEDED,
     ApplicationStatus.WITHDRAWN,
 )
-_EXAMPLE_ROW: dict[str, Any] = {
+EXAMPLE_ROW: dict[str, Any] = {
     'id': '3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36',
     'practitioner_id': '5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37',
     'name': 'Jordan Sample',
@@ -95,7 +95,7 @@ _EXAMPLE_ROW: dict[str, Any] = {
 }
 
 _EXAMPLE_CASE: dict[str, Any] = {
-    **_EXAMPLE_ROW,
+    **EXAMPLE_ROW,
     'license': {
         'claimed_number': 'PA-000123',
         'claimed_expires_on': '2027-06-30',
@@ -182,7 +182,7 @@ class ApplicationRowOut(BaseModel):
     answer. ``withdrawn_at`` is when the PA or the state withdrew the application.
     """
 
-    model_config = ConfigDict(json_schema_extra=example(**_EXAMPLE_ROW))
+    model_config = ConfigDict(json_schema_extra=example(**EXAMPLE_ROW))
 
     id: UUID
     practitioner_id: UUID
