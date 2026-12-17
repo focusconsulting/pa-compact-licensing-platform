@@ -1756,6 +1756,7 @@
                 "application_in_review"
               ]
             },
+            "privilege_requests": [],
             "privileges": [],
             "qualifying_license": null
           }
@@ -1771,6 +1772,14 @@
           },
           "primary_action": {
             "$ref": "#/components/schemas/Action"
+          },
+          "privilege_requests": {
+            "description": "Requests awaiting payment or submitted, in state code order",
+            "items": {
+              "$ref": "#/components/schemas/PrivilegeRequestSummary"
+            },
+            "title": "Privilege Requests",
+            "type": "array"
           },
           "privileges": {
             "items": {
@@ -1794,6 +1803,7 @@
           "qualifying_license",
           "applications",
           "privileges",
+          "privilege_requests",
           "primary_action"
         ],
         "title": "Dashboard",
@@ -4407,6 +4417,44 @@
         ],
         "title": "PrivilegeRequestStatus",
         "type": "string"
+      },
+      "PrivilegeRequestSummary": {
+        "description": "A request for a privilege the PA has not been issued yet: awaiting payment, or paid and sent to the remote state.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrivilegeRequestStatus"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the request was sent to the state, after payment; null until then",
+            "title": "Submitted At"
+          }
+        },
+        "required": [
+          "id",
+          "remote_state_code",
+          "status",
+          "submitted_at"
+        ],
+        "title": "PrivilegeRequestSummary",
+        "type": "object"
       },
       "PrivilegeSummary": {
         "description": "A privilege as its holder sees it. ``history`` is oldest first.",
