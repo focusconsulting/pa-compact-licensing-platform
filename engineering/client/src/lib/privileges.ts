@@ -4,10 +4,29 @@ import { api, responseDataOrThrow } from "src/lib/api";
 
 export type PrivilegeOptions = components["schemas"]["PrivilegeOptionsOut"];
 export type StateChoice = components["schemas"]["StateChoiceOut"];
+export type PrivilegeApplication =
+  components["schemas"]["PrivilegeApplicationCreate"];
+
+/** The privilege attestation only a state whose jurisprudence requirement is an attestation asks for. */
+export const JURISPRUDENCE_ATTESTATION_CODE = "jurisprudence";
 
 /** Loads the states the signed-in PA can apply to, and why other member states are left off. */
 export const loadPrivilegeOptions = () =>
   responseDataOrThrow(api.GET("/api/me/privilege-requests/options"));
+
+/** Loads the current privilege attestations, in the order to show them. */
+export const loadPrivilegeAttestations = () =>
+  responseDataOrThrow(
+    api.GET("/api/public/attestations", {
+      params: { query: { applies_to: "privilege" } },
+    }),
+  );
+
+/** Creates a request awaiting payment in each chosen state. */
+export const applyForPrivileges = (application: PrivilegeApplication) =>
+  responseDataOrThrow(
+    api.POST("/api/me/privilege-requests", { body: application }),
+  );
 
 /** Cents as dollars, such as `"$1,100.00"`. */
 export const formatCents = (cents: number) =>
@@ -37,3 +56,6 @@ export function readSelection(): PrivilegeSelection | null {
   const saved = sessionStorage.getItem(SELECTION_KEY);
   return saved ? (JSON.parse(saved) as PrivilegeSelection) : null;
 }
+
+/** Forgets what the PA chose, once they have applied. */
+export const clearSelection = () => sessionStorage.removeItem(SELECTION_KEY);
