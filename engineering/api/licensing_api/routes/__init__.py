@@ -23,6 +23,7 @@ from licensing_api.routes import (
     health,
     payment,
     practitioner,
+    privilege_request,
     profile,
     public_verification,
     qualifying_license,
@@ -42,6 +43,7 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
         dashboard.me,
         payment.me,
         payment.transactions,
+        privilege_request.me,
     ],
     # Anyone, signed in or not: verification and published configuration.
     '/public': [catalogue.router, public_verification.router],
