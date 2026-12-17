@@ -56,7 +56,6 @@ SAMPLE_CONTEXTS: dict[str, dict[str, object]] = {
     },
     'privilege_requested': _REMOTE_STATE_CONTEXT,
     'privilege_requested_state': {'remote_state_name': 'Oklahoma'},
-    'payment_declined': _REMOTE_STATE_CONTEXT,
     'privilege_issued': _REMOTE_STATE_CONTEXT | _PRIVILEGE_CONTEXT,
     'privilege_issued_staff': {'remote_state_name': 'Oklahoma'},
     'privilege_denied': _REMOTE_STATE_CONTEXT

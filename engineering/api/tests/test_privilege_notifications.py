@@ -72,27 +72,6 @@ async def test_a_paid_request_sends_the_pa_a_receipt_and_tells_the_remote_state(
     ]
 
 
-async def test_a_declined_payment_emails_only_the_pa(db_session):
-    request = await _make_privilege_request_from_pat_in_kansas(
-        db_session,
-        remote_state_code='OK',
-        status=PrivilegeRequestStatus.PENDING_PAYMENT,
-        submitted_at=None,
-    )
-
-    queued = await run_handler(
-        db_session, privileges.send_payment_declined, EventType.PAYMENT_DECLINED, request
-    )
-
-    assert queued == [
-        (
-            'payment_declined',
-            'pat@demo.example',
-            {'first_name': 'Pat', 'remote_state_name': 'Oklahoma'},
-        )
-    ]
-
-
 async def test_an_issued_privilege_emails_the_pa_the_state_of_qualifying_license_and_the_commission(
     db_session,
 ):

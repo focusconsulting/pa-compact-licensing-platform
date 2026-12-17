@@ -22,6 +22,7 @@ dependencies = [
     "pyjwt[crypto]>=2.15.1",
     "boto3>=1.44.15",
     "cryptography>=50.0.2",
+    "stripe>=17.1.0",
 ]
 
 [dependency-groups]
@@ -58,7 +59,8 @@ source = ["licensing_api", "staff_cli"]
 fail_under = 100
 show_missing = true
 skip_covered = true
-exclude_also = ["if __name__ == .__main__.:"]
+# A Protocol method's body, "...", never runs.
+exclude_also = ["if __name__ == .__main__.:", '^\s*\.\.\.$']
 
 [tool.ruff]
 line-length = 100

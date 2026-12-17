@@ -15,7 +15,7 @@ The journey these flows serve, with the assumptions and open questions for the C
 |---|---|---|---|
 | FLOW-01 | [01-end-to-end-privilege-issuance.md](01-end-to-end-privilege-issuance.md) | Account → participation → privilege, the whole happy path; the uniform data set's three writers; where we differ from CompactConnect | U-01, U-03, L-01, L-03, L-04, L-05, P-01, P-02, P-03 |
 | FLOW-02 | [02-sql-eligibility-verification.md](02-sql-eligibility-verification.md) | Phase 1 state side: the SQL's four duties as its "verify and submit", note + resubmit, decision, abandonment | L-01, L-03, L-04, L-05, L-06 |
-| FLOW-03 | [03-payment-and-remote-state-issuance.md](03-payment-and-remote-state-issuance.md) | Phase 2: state selection and per-state proofs, fee calculation, Authorize.net, webhook, issuance/denial | P-01, P-02, P-03, S-01 |
+| FLOW-03 | [03-payment-and-remote-state-issuance.md](03-payment-and-remote-state-issuance.md) | Phase 2: state selection and per-state proofs, fee calculation, Stripe Checkout, webhook, issuance/denial | P-01, P-02, P-03, S-01 |
 | FLOW-04 | [04-expiration-and-renewal.md](04-expiration-and-renewal.md) | Pinned expiry, 60/30/7 notices, expiry; the renewal flow (deferred) | A-04, L-04, P-01 |
 | FLOW-05 | [05-adverse-action-cascade.md](05-adverse-action-cascade.md) | QL adverse action → all privileges deactivated; lift; 2-year bar; eligibility withdrawal; the CompactConnect dialogs we reuse | A-01, A-02, L-06 |
 | FLOW-06 | [06-state-machines.md](06-state-machines.md) | Participation application, privilege request, privilege status | F-02, L-05, P-03 |

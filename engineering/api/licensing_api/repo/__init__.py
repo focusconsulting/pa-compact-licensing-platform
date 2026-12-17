@@ -21,6 +21,7 @@ from licensing_api.repo.history import (
     SiiReportHistory,
     StateContactHistory,
     StateHistory,
+    TransactionHistory,
 )
 from licensing_api.repo.job_run import JobRun
 from licensing_api.repo.notification import Notification
@@ -39,6 +40,7 @@ from licensing_api.repo.sii_report import SiiReport
 from licensing_api.repo.state import State
 from licensing_api.repo.state_contact import StateContact
 from licensing_api.repo.status import CompactEligibility, PrivilegeStatus, QualifyingLicenseStatus
+from licensing_api.repo.transaction import Transaction, TransactionLineItem
 from licensing_api.repo.user import User
 
 __all__ = [
@@ -85,5 +87,8 @@ __all__ = [
     'StateContact',
     'StateContactHistory',
     'StateHistory',
+    'Transaction',
+    'TransactionHistory',
+    'TransactionLineItem',
     'User',
 ]

@@ -62,3 +62,16 @@ resource "aws_secretsmanager_secret_version" "fsmb_credentials_placeholder" {
   secret_string_wo_version = 1
   secret_string_wo         = jsonencode({ client_id = "", client_secret = "" })
 }
+
+# The API's Stripe key and webhook signing secret are never in OpenTofu or its state. This version
+# holds empty values; `just stripe-setup <environment>` (engineering/api) writes webhook_secret
+# when it creates the webhook endpoint, and an operator puts the restricted key in secret_key.
+resource "aws_secretsmanager_secret" "stripe_credentials" {
+  name = "${var.environment_name}-stripe-credentials"
+}
+
+resource "aws_secretsmanager_secret_version" "stripe_credentials_placeholder" {
+  secret_id                = aws_secretsmanager_secret.stripe_credentials.id
+  secret_string_wo_version = 1
+  secret_string_wo         = jsonencode({ secret_key = "", webhook_secret = "" })
+}
