@@ -189,10 +189,8 @@ function CheckoutForm({
         <Button type="submit" className="margin-top-0" disabled={isSubmitting}>
           {t("pay.submit")}
         </Button>
-        <Link
-          href="/privileges/attestations"
-          className="usa-link margin-left-3"
-        >
+        {/* The requests exist once the PA reaches this step, so Back leaves them on the dashboard to pay later. */}
+        <Link href="/dashboard" className="usa-link margin-left-3">
           {t("back")}
         </Link>
       </div>

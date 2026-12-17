@@ -92,6 +92,16 @@ describe("the review and pay page", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("goes back to the dashboard, where the requests wait to be paid", async () => {
+    routeCheckoutPageRequests();
+    render(<Page />);
+
+    expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
+  });
+
   it("leaves the expiry blank when a request has none", async () => {
     const awaiting = makeAwaitingPayment();
     awaiting.requests = [{ ...awaiting.requests[0], expires_on: null }];
