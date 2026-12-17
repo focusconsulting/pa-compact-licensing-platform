@@ -129,6 +129,26 @@ describe("the choose states page", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("asks for a state and links to the heading when the PA has no state left to choose", async () => {
+    routeStatesPageRequests({
+      "GET /api/me/privilege-requests/options": successResponse(
+        makeOptions({ states: [] }),
+      ),
+    });
+    render(<Page />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Continue" }),
+    );
+
+    expect(await errorSummaryLinks("Fix these before you continue")).toEqual([
+      "Choose at least one state",
+    ]);
+    expect(
+      screen.getByRole("link", { name: "Choose at least one state" }),
+    ).toHaveAttribute("href", "#states-heading");
+  });
+
   it("asks the PA to choose fewer states than the most one application takes", async () => {
     routeStatesPageRequests({
       "GET /api/me/privilege-requests/options": successResponse(
