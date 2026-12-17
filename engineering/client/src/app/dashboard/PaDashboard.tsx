@@ -143,7 +143,7 @@ function Withdrawn({ application, state }: ApplicationProps) {
   );
 }
 
-/** Where the PA's application stands: under review, withdrawn, not eligible, or waiting on information the state asked for. */
+/** Where the PA's application stands: under review, withdrawn, not eligible, no longer eligible, or waiting on information the state asked for. */
 function ApplicationSection({ application, state }: ApplicationProps) {
   const { t } = useTranslation("application");
   const formatNullableDate = (value?: string | null) =>
@@ -182,6 +182,11 @@ function ApplicationSection({ application, state }: ApplicationProps) {
     statusDate = t("dashboard.withdrawnOn", {
       date: formatNullableDate(application.withdrawn_at),
     });
+  } else if (application.status === "eligibility_withdrawn") {
+    statusDate = t("dashboard.rescindedOn", {
+      state,
+      date: formatNullableDate(application.eligibility_withdrawn_at),
+    });
   } else {
     statusDate = t("dashboard.decidedOn", {
       state,
@@ -204,6 +209,12 @@ function ApplicationSection({ application, state }: ApplicationProps) {
       )}
       {application.status === "withdrawn" && (
         <Withdrawn application={application} state={state} />
+      )}
+      {application.status === "eligibility_withdrawn" && (
+        <ul className="usa-list">
+          <li>{t("dashboard.rescindedPrivileges")}</li>
+          <li>{t("dashboard.rescindedAppeal", { state })}</li>
+        </ul>
       )}
       {application.status === "denied" && (
         <>
