@@ -1,0 +1,12 @@
+This email comes from the PA Compact LOCAL_DEV test system. It is not about a real practitioner, application, or privilege.
+
+Hello Avery,
+
+Kansas withdrew your application for PA Compact eligibility as incomplete. It didn't receive the requested materials by December 13, 2026, 60 days after it received your application. To apply for PA Compact eligibility again, submit a new application.
+
+Sign in to see the details: http://localhost:3000
+
+--
+PA Compact Commission Data System
+http://localhost:3000
+This mailbox is not monitored. Please do not reply.

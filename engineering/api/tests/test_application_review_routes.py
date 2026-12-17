@@ -4,12 +4,13 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlmodel import col, select
 
 from licensing_api.context import ChangeContext
-from licensing_api.days import get_compact_today
+from licensing_api.days import compact_date_at, get_compact_today
 from licensing_api.information_request import get_latest_information_request
 from licensing_api.repo.application_transition import move_application_to_status
 from licensing_api.repo.attestation import (
@@ -29,6 +30,7 @@ from licensing_api.repo.participation_application import (
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.user import User
+from licensing_api.routes import application_review_actions
 from tests.factories import (
     get_system_user_id,
     make_application,
@@ -135,7 +137,9 @@ def _build_expected_row(
         'requested_at': None,
         'resubmit_by': None,
         'days_left': None,
+        'is_incomplete': False,
         'decided_at': None,
+        'withdrawn_at': None,
         **fields,
     }
 
@@ -203,15 +207,16 @@ def test_listing_applications_to_review_leaves_out_drafts_decided_withdrawn_and_
 
 
 @pytest.mark.parametrize(
-    ('days_ago', 'days_left'),
+    ('days_ago', 'days_left', 'is_incomplete'),
     [
-        pytest.param(5, 55, id='five days after it was received'),
-        pytest.param(60, 0, id='on the last day'),
-        pytest.param(61, -1, id='the day after the last day'),
+        pytest.param(5, 55, False, id='five days after it was received'),
+        pytest.param(60, 0, False, id='on the last day'),
+        pytest.param(61, 0, True, id='the day after the last day'),
+        pytest.param(90, 0, True, id='a month after the last day'),
     ],
 )
-def test_an_application_waiting_on_the_pa_is_listed_with_the_days_left_to_answer(
-    client, auth_header, route_db_session, ks_state_staff, days_ago, days_left
+def test_an_application_waiting_on_the_pa_is_listed_with_the_days_left_and_is_incomplete_after_them(
+    client, auth_header, route_db_session, ks_state_staff, days_ago, days_left, is_incomplete
 ):
     practitioner, application = _make_submitted_application(
         client, route_db_session, days_ago=days_ago
@@ -229,6 +234,7 @@ def test_an_application_waiting_on_the_pa_is_listed_with_the_days_left_to_answer
                 requested_at=requested_at,
                 resubmit_by=(received_on + timedelta(days=_RESUBMIT_WITHIN_DAYS)).isoformat(),
                 days_left=days_left,
+                is_incomplete=is_incomplete,
             )
         ],
         'page': _FIRST_PAGE_OF_ONE,
@@ -297,6 +303,62 @@ def test_listing_decided_applications_puts_the_newest_decision_first(
         ],
         'page': _FIRST_PAGE_OF_TWO,
     }
+
+
+def _make_decided_then_withdrawn_then_decided_applications(client, session) -> list[dict[str, Any]]:
+    """Insert an application found not eligible on June 2, one withdrawn on June 5, and one found not eligible on June 9, and return the row of each, oldest first."""
+
+    async def _insert_withdrawn() -> tuple[Practitioner, ParticipationApplication]:
+        practitioner = await make_practitioner(
+            session, legal_first_name='Jordan', legal_last_name='Sample'
+        )
+        return practitioner, await make_application(
+            session,
+            practitioner,
+            sql_state_code='KS',
+            status=ApplicationStatus.WITHDRAWN,
+            opened_at=datetime(2026, 6, 1, 17, tzinfo=UTC),
+            withdrawn_at=datetime(2026, 6, 5, tzinfo=UTC),
+        )
+
+    def _insert_denied(day: int) -> tuple[Practitioner, ParticipationApplication]:
+        return _run_on_app_event_loop(
+            client,
+            lambda: _make_application_kansas_decided(
+                session, ApplicationStatus.DENIED, datetime(2026, 6, day, tzinfo=UTC)
+            ),
+        )
+
+    first, withdrawn, last = (
+        _insert_denied(2),
+        _run_on_app_event_loop(client, _insert_withdrawn),
+        _insert_denied(9),
+    )
+    today = _run_on_app_event_loop(client, lambda: get_compact_today(session))
+    return [
+        _build_expected_decided_row(client, session, *first),
+        _build_expected_row(
+            *withdrawn,
+            status='withdrawn',
+            age_days=(today - date(2026, 6, 1)).days,
+            withdrawn_at='2026-06-05T00:00:00Z',
+        ),
+        _build_expected_decided_row(client, session, *last),
+    ]
+
+
+def test_listing_decided_applications_places_a_withdrawn_one_by_the_day_it_was_withdrawn(
+    client, auth_header, route_db_session, ks_state_staff
+):
+    oldest_first = _make_decided_then_withdrawn_then_decided_applications(client, route_db_session)
+
+    newest_first = _list_kansas_applications(client, auth_header, ks_state_staff, '/decided')
+    ascending = _list_kansas_applications(
+        client, auth_header, ks_state_staff, '/decided?sort=decided_at'
+    )
+
+    assert newest_first['data'] == oldest_first[::-1]
+    assert ascending['data'] == oldest_first
 
 
 def test_listing_decided_applications_leaves_out_one_still_to_review(
@@ -446,6 +508,7 @@ def _build_expected_case(
             application.opened_at.date() + timedelta(days=_RESUBMIT_WITHIN_DAYS)
         ).isoformat(),
         'may_review': True,
+        'may_withdraw': False,
         'may_find_eligible': False,
         'denial_reasons': _DENIAL_REASONS_TO_CHOOSE_FROM,
         **fields,
@@ -846,6 +909,8 @@ def test_an_application_shows_each_request_newest_first_and_the_reply_with_the_f
     assert case['information_requests'] == [
         {
             'requested_at': second_asked_at,
+            'asked_by': None,
+            'asked_by_caller': False,
             'note': 'The transcript has no graduation date.',
             'replied_at': None,
             'reply': None,
@@ -853,6 +918,8 @@ def test_an_application_shows_each_request_newest_first_and_the_reply_with_the_f
         },
         {
             'requested_at': first_asked_at,
+            'asked_by': None,
+            'asked_by_caller': False,
             'note': 'Please send your transcript.',
             'replied_at': replied_at,
             'reply': 'My transcript is attached.',
@@ -1195,6 +1262,8 @@ def test_a_request_made_through_the_route_is_shown_with_the_pa_s_reply_once_they
         [
             {
                 'requested_at': asked.json()['data']['requested_at'],
+                'asked_by': 'Test User',
+                'asked_by_caller': True,
                 'note': 'Please send your transcript.',
                 'replied_at': replied_at,
                 'reply': 'My transcript is attached.',
@@ -2228,3 +2297,230 @@ def test_an_application_waiting_on_the_pa_may_not_be_found_eligible_though_its_l
     case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert (case['may_review'], case['may_find_eligible']) == (False, False)
+
+
+_PA_STILL_HAS_TIME_REFUSAL = {
+    'code': 'INVALID_TRANSITION',
+    'details': ['The PA still has time to send what the state asked for'],
+}
+
+
+def _post_withdrawal(client, auth_header, email: str, application: ParticipationApplication):
+    return client.post(
+        f'{_KANSAS_APPLICATIONS_ENDPOINT}/{application.public_id}/withdraw',
+        headers=auth_header(email),
+    )
+
+
+def _make_unanswered_application(
+    client, session, *, days_ago: int, **overrides: Any
+) -> tuple[Practitioner, ParticipationApplication]:
+    """Insert Jordan Sample's application, received ``days_ago`` days ago, whose request for information Jordan has not answered."""
+    practitioner, application = _make_submitted_application(
+        client, session, days_ago=days_ago, **overrides
+    )
+    _ask_for_information(client, session, application)
+    return practitioner, application
+
+
+def test_withdrawing_an_application_unanswered_after_60_days_returns_it_withdrawn(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_unanswered_application(client, route_db_session, days_ago=61)
+
+    response = _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert response.status_code == 200, response.text
+    _refresh_from_database(client, route_db_session, application)
+    assert response.json() == {
+        'data': _build_expected_row(
+            practitioner,
+            application,
+            status='withdrawn',
+            age_days=61,
+            withdrawn_at=_to_json_time(application.withdrawn_at),
+        )
+    }
+
+
+def test_withdrawing_an_application_records_the_staff_member_who_withdrew_it(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_unanswered_application(client, route_db_session, days_ago=61)
+
+    _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    row = _fetch_latest_history_row(client, route_db_session, application)
+    staff_id = _fetch_user_id(client, route_db_session, ks_staff_who_may_review)
+    assert (row.updated['status'], row.changed_by) == ('withdrawn', staff_id)
+
+
+def test_withdrawing_an_application_emits_the_event_that_emails_the_pa(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_unanswered_application(client, route_db_session, days_ago=61)
+
+    _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert _fetch_application_event_types(client, route_db_session, application) == [
+        EventType.APPLICATION_INFO_REQUESTED,
+        EventType.APPLICATION_WITHDRAWN,
+    ]
+
+
+def test_withdrawing_an_application_on_the_last_day_to_answer_returns_409_and_leaves_it_open(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_unanswered_application(client, route_db_session, days_ago=60)
+
+    response = _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert response.status_code == 409
+    assert response.json() == _PA_STILL_HAS_TIME_REFUSAL
+    _refresh_from_database(client, route_db_session, application)
+    assert (application.status, application.withdrawn_at) == ('info_requested', None)
+
+
+@pytest.mark.parametrize(
+    ('eastern_time', 'expected_status'),
+    [
+        pytest.param('2026-12-13 23:59:59', 409, id='one_second_before_the_last_day_ends'),
+        pytest.param('2026-12-14 00:00:00', 200, id='as_the_next_day_begins'),
+    ],
+)
+def test_an_application_can_be_withdrawn_only_after_midnight_in_the_compact_s_time_zone_ends_the_last_day(
+    client,
+    auth_header,
+    route_db_session,
+    ks_staff_who_may_review,
+    monkeypatch,
+    eastern_time,
+    expected_status,
+):
+    """Received on October 14, the application must be answered by December 13. The clocks go back on November 1."""
+    _, application = _make_unanswered_application(
+        client, route_db_session, days_ago=0, opened_at=datetime(2026, 10, 14, 17, tzinfo=UTC)
+    )
+    now = datetime.fromisoformat(eastern_time).replace(tzinfo=ZoneInfo('America/New_York'))
+
+    async def _get_day_of_now(_session) -> date:
+        return compact_date_at(now, ZoneInfo('America/New_York'))
+
+    monkeypatch.setattr(application_review_actions, 'get_compact_today', _get_day_of_now)
+
+    response = _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert response.status_code == expected_status, response.text
+
+
+def test_withdrawing_an_application_that_waits_on_the_state_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=61)
+
+    response = _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': ['An application that is submitted is not waiting on the PA'],
+    }
+
+
+def test_withdrawing_an_application_the_pa_answered_after_the_last_day_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_unanswered_application(client, route_db_session, days_ago=70)
+    _resubmit_with_reply(client, route_db_session, application, 'My transcript is attached.')
+
+    response = _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': ['An application that is submitted is not waiting on the PA'],
+    }
+    _refresh_from_database(client, route_db_session, application)
+    assert application.status == 'submitted'
+
+
+def test_withdrawing_an_application_a_second_time_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_unanswered_application(client, route_db_session, days_ago=61)
+    _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    response = _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'INVALID_TRANSITION',
+        'details': ['An application that is withdrawn is not waiting on the PA'],
+    }
+
+
+def test_staff_without_the_write_permission_withdrawing_an_application_returns_403(
+    client, auth_header, route_db_session
+):
+    _, application = _make_unanswered_application(client, route_db_session, days_ago=61)
+    reader = _make_state_staff_with_grants(client, route_db_session, 'KS', ['read_private'])
+
+    response = _post_withdrawal(client, auth_header, reader, application)
+
+    assert response.status_code == 403
+    assert response.json() == {'code': 'FORBIDDEN', 'details': ['You need the write permission']}
+    assert _refresh_from_database(client, route_db_session, application).status == 'info_requested'
+
+
+def test_withdrawing_another_state_s_application_returns_404(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_unanswered_application(
+        client, route_db_session, days_ago=61, sql_state_code='OK'
+    )
+
+    response = _post_withdrawal(client, auth_header, ks_staff_who_may_review, application)
+
+    assert response.status_code == 404
+    assert response.json() == _NO_SUCH_APPLICATION
+    assert _refresh_from_database(client, route_db_session, application).status == 'info_requested'
+
+
+@pytest.mark.parametrize(
+    ('days_ago', 'grants', 'may_withdraw'),
+    [
+        pytest.param(60, ['read_private', 'write'], False, id='on_the_last_day'),
+        pytest.param(61, ['read_private', 'write'], True, id='the_day_after'),
+        pytest.param(61, ['read_private'], False, id='the_day_after_without_write'),
+    ],
+)
+def test_an_unanswered_application_says_whether_the_reader_may_withdraw_it(
+    client, auth_header, route_db_session, days_ago, grants, may_withdraw
+):
+    _, application = _make_unanswered_application(client, route_db_session, days_ago=days_ago)
+    reader = _make_state_staff_with_grants(client, route_db_session, 'KS', grants)
+
+    case = _read_application_case(client, auth_header, reader, application)
+
+    assert case['may_withdraw'] is may_withdraw
+
+
+def test_a_request_names_the_colleague_who_asked_and_says_when_the_reader_asked(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    _, application = _make_submitted_application(client, route_db_session, days_ago=6)
+    colleague = _make_state_staff_with_grants(client, route_db_session, 'KS', ['read_private'])
+    _post_information_request(
+        client, auth_header, ks_staff_who_may_review, application, {'note': 'Send page 2.'}
+    )
+
+    as_asker = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
+    as_colleague = _read_application_case(client, auth_header, colleague, application)
+
+    assert [
+        (
+            case['information_requests'][0]['asked_by'],
+            case['information_requests'][0]['asked_by_caller'],
+        )
+        for case in (as_asker, as_colleague)
+    ] == [('Test User', True), ('Test User', False)]

@@ -28,6 +28,14 @@ def get_resubmit_by_date(opened_at: datetime, time_zone: ZoneInfo) -> date:
     return add_days(compact_date_at(opened_at, time_zone), RESUBMIT_WITHIN_DAYS)
 
 
+def is_past_resubmit_by_date(opened_at: datetime, today: date, time_zone: ZoneInfo) -> bool:
+    """Return whether the last day to answer has ended. The PA has all of that day, so this is True from the day after it.
+
+    An application still waiting on the PA is then incomplete, and the state may withdraw it.
+    """
+    return today > get_resubmit_by_date(opened_at, time_zone)
+
+
 async def get_latest_information_request(
     session: AsyncSession, application_id: int
 ) -> ParticipationApplicationHistory | None:

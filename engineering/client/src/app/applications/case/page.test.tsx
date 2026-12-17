@@ -535,6 +535,8 @@ describe("requests for information on the application page", () => {
   };
   const answered = {
     requested_at: "2026-10-19T17:00:00Z",
+    asked_by: "Taylor Sample",
+    asked_by_caller: true,
     note: "Please send your PA program transcript.",
     replied_at: "2026-10-21T17:00:00Z",
     reply: "My transcript is attached.",

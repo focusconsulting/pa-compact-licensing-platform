@@ -121,13 +121,13 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just lint`
-- [ ] `cd engineering/api && just test-coverage`
-- [ ] `cd engineering/api && just openapi`, then `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
+- [x] `cd engineering/api && just lint`
+- [x] `cd engineering/api && just test-coverage`
+- [x] `cd engineering/api && just openapi`, then `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
 
 #### Manual Verification
 
-- [ ] The email in maildev matches B16.
+- [x] The email in maildev matches B16.
 
 ---
 

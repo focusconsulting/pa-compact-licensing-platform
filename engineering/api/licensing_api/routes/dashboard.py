@@ -26,7 +26,7 @@ from licensing_api.days import (
 )
 from licensing_api.dependencies import get_db_session
 from licensing_api.information_request import get_request_note_after, get_resubmit_by_date
-from licensing_api.permissions import Permission, Role, require
+from licensing_api.permissions import Permission, require
 from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
 from licensing_api.repo.history import ParticipationApplicationHistory, PrivilegeHistory
@@ -44,7 +44,7 @@ from licensing_api.repo.status import (
     PrivilegeStatus,
     QualifyingLicenseStatus,
 )
-from licensing_api.repo.user import User
+from licensing_api.repo.user import User, get_state_staff_user_ids
 from licensing_api.responses import Data, example
 
 me = APIRouter(prefix='/dashboard')
@@ -346,7 +346,7 @@ async def _build_application_summary(
             )
         )
     ).all()
-    state_staff = await _get_state_staff_user_ids(session, {row.changed_by for row in rows})
+    state_staff = await get_state_staff_user_ids(session, {row.changed_by for row in rows})
     # A step can carry its own date, such as the day the state reviewed the application. The
     # timeline shows that date rather than when the step was recorded.
     timeline: list[ApplicationEvent] = []
@@ -392,15 +392,6 @@ async def _build_application_summary(
         else None,
         timeline=timeline,
     )
-
-
-async def _get_state_staff_user_ids(session: AsyncSession, user_ids: set[int]) -> set[int]:
-    """Return the IDs among ``user_ids`` of users who work for a state: state staff and state admins."""
-    statement = select(col(User.id)).where(
-        col(User.id).in_(user_ids),
-        col(User.role).in_([Role.STATE_STAFF, Role.STATE_ADMIN]),
-    )
-    return set((await session.scalars(statement)).all())
 
 
 def _has_open_or_unanswered_request(
