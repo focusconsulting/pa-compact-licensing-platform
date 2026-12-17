@@ -41,7 +41,7 @@ CHECKOUT_PAGE_PATH = '/privileges/checkout'
 
 
 @dataclass(frozen=True)
-class _Fee:
+class PricedFee:
     """One fee for one request: who it is paid to (None for the Commission), and the line the PA sees."""
 
     request: PrivilegeRequest
@@ -116,7 +116,7 @@ async def start_checkout(
     """
     requests = await _lock_requests_awaiting_payment(session, practitioner_id, request_ids)
     await _expire_open_checkouts(session, ctx, provider, requests)
-    fees = await _price_fees(session, requests)
+    fees = await price_fees(session, requests)
     transaction = Transaction(
         practitioner_id=practitioner_id,
         amount_cents=sum(fee.amount_cents for fee in fees),
@@ -251,7 +251,9 @@ async def _expire_open_checkouts(
         )
 
 
-async def _price_fees(session: AsyncSession, requests: Sequence[PrivilegeRequest]) -> list[_Fee]:
+async def price_fees(
+    session: AsyncSession, requests: Sequence[PrivilegeRequest]
+) -> list[PricedFee]:
     """Return each remote state's and the Commission's fee in force today for each request, leaving out a fee of $0."""
     today = await get_compact_today(session)
     names = {
@@ -270,7 +272,7 @@ async def _price_fees(session: AsyncSession, requests: Sequence[PrivilegeRequest
                 session, state_code=payee, fee_type=FeeType.PRIVILEGE, on=today
             )
             if amount:
-                fees.append(_Fee(request, payee, describe_fee(state_name, payee), amount))
+                fees.append(PricedFee(request, payee, describe_fee(state_name, payee), amount))
     return fees
 
 
