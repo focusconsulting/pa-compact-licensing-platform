@@ -106,6 +106,11 @@ Routes reach the provider through `PaymentProvider` in
 payment in `transactions` and `transaction_line_items`
 ([data model](data-model.md#transactions)).
 
+`POST /api/me/privilege-requests` creates the requests, one per state, each
+`pending_payment`. `GET /api/me/privilege-requests/awaiting-payment` lists
+them with the fees a checkout would charge today, priced the same way as
+step 3 below, so the page before Stripe's shows the total the PA will pay.
+
 Starting a checkout:
 
 1. Lock the PA's `pending_payment` requests being paid for.
