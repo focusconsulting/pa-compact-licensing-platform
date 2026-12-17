@@ -700,6 +700,26 @@ export interface paths {
     patch: operations["Save_my_profile_api_me_profile_patch"];
     trace?: never;
   };
+  "/api/me/transactions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List My Payments
+     * @description Your paid checkouts, newest first, each with the fees it charged: what was paid, when, and for which states. A checkout that was never paid is left out.
+     */
+    get: operations["List_my_payments_api_me_transactions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/public/attestations": {
     parameters: {
       query?: never;
@@ -1756,6 +1776,28 @@ export interface components {
     CertificationStatus:
       "Certified" | "Not Certified" | "Not Certified - Revoked";
     /**
+     * ChargedFeeOut
+     * @description One fee a payment charged, for one privilege request.
+     */
+    ChargedFeeOut: {
+      /** Amount Cents */
+      amount_cents: number;
+      /** Description */
+      description: string;
+      /**
+       * Paid To State Code
+       * @description The state the fee is paid to, or null for the Commission's fee.
+       */
+      paid_to_state_code: string | null;
+      /**
+       * Privilege Request Id
+       * Format: uuid
+       */
+      privilege_request_id: string;
+      /** Remote State Code */
+      remote_state_code: string;
+    };
+    /**
      * CheckoutCreate
      * @description The PA's privilege requests to pay for in one checkout.
      * @example {
@@ -2733,6 +2775,12 @@ export interface components {
       data: components["schemas"]["PrivilegeHolderSummary"][];
       page: components["schemas"]["Page"];
     };
+    /** Paged[TransactionOut] */
+    Paged_TransactionOut_: {
+      /** Data */
+      data: components["schemas"]["TransactionOut"][];
+      page: components["schemas"]["Page"];
+    };
     /**
      * Permission
      * @description What a caller may do: granted by role in every state (``ROLE_PERMISSIONS``), or per state in ``users.permissions``.
@@ -3486,6 +3534,40 @@ export interface components {
     StripeEventReceipt: {
       /** Recorded */
       recorded: boolean;
+    };
+    /**
+     * TransactionOut
+     * @description A paid checkout and the fees it charged.
+     * @example {
+     *       "amount_cents": 10000,
+     *       "fees": [
+     *         {
+     *           "amount_cents": 10000,
+     *           "description": "Oklahoma privilege fee",
+     *           "paid_to_state_code": "OK",
+     *           "privilege_request_id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+     *           "remote_state_code": "OK"
+     *         }
+     *       ],
+     *       "paid_at": "2026-12-16T15:04:05Z",
+     *       "transaction_id": "3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4"
+     *     }
+     */
+    TransactionOut: {
+      /** Amount Cents */
+      amount_cents: number;
+      /** Fees */
+      fees: components["schemas"]["ChargedFeeOut"][];
+      /**
+       * Paid At
+       * Format: date-time
+       */
+      paid_at: string;
+      /**
+       * Transaction Id
+       * Format: uuid
+       */
+      transaction_id: string;
     };
     /**
      * UnavailableReason
@@ -4827,6 +4909,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_ProfileOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  List_my_payments_api_me_transactions_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+        sort?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Paged_TransactionOut_"];
         };
       };
       /** @description Unprocessable Content */

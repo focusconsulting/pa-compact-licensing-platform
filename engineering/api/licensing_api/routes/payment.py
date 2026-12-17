@@ -6,14 +6,16 @@ describes the steps.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, select
 
-from licensing_api.checkout import record_payment_outcome, start_checkout
+from licensing_api.checkout import list_charged_fees, record_payment_outcome, start_checkout
 from licensing_api.config import Settings, get_settings
 from licensing_api.context import (
     ChangeContext,
@@ -26,10 +28,13 @@ from licensing_api.errors import AppError, ErrorCode
 from licensing_api.payments import InvalidWebhookError, PaymentProvider, PaymentProviderError
 from licensing_api.permissions import Permission, public, require
 from licensing_api.practitioners import get_own_practitioner_id
+from licensing_api.repo.pagination import paginate
+from licensing_api.repo.transaction import Transaction, TransactionStatus
 from licensing_api.repo.user import User
-from licensing_api.responses import Data, example
+from licensing_api.responses import Data, Paged, PageQuery, example, page_query
 
 me = APIRouter(prefix='/payments')
+transactions = APIRouter(prefix='/transactions')
 webhooks = APIRouter(dependencies=[public()])
 
 # More than the number of states, so one checkout can cover a request to every live state.
@@ -61,6 +66,44 @@ class CheckoutOut(BaseModel):
     transaction_id: UUID
     amount_cents: int
     checkout_url: str
+
+
+class ChargedFeeOut(BaseModel):
+    """One fee a payment charged, for one privilege request."""
+
+    privilege_request_id: UUID
+    remote_state_code: str
+    paid_to_state_code: str | None = Field(
+        description="The state the fee is paid to, or null for the Commission's fee."
+    )
+    description: str
+    amount_cents: int
+
+
+class TransactionOut(BaseModel):
+    """A paid checkout and the fees it charged."""
+
+    model_config = ConfigDict(
+        json_schema_extra=example(
+            transaction_id='3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4',
+            paid_at='2026-12-16T15:04:05Z',
+            amount_cents=10_000,
+            fees=[
+                {
+                    'privilege_request_id': '0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f',
+                    'remote_state_code': 'OK',
+                    'paid_to_state_code': 'OK',
+                    'description': 'Oklahoma privilege fee',
+                    'amount_cents': 10_000,
+                }
+            ],
+        )
+    )
+
+    transaction_id: UUID
+    paid_at: datetime
+    amount_cents: int
+    fees: list[ChargedFeeOut]
 
 
 class StripeEventReceipt(BaseModel):
@@ -150,3 +193,54 @@ async def receive_stripe_event(
         )
         await session.commit()
     return Data(data=StripeEventReceipt(recorded=recorded))
+
+
+@transactions.get(
+    '',
+    name='List my payments',
+    description=(
+        'Your paid checkouts, newest first, each with the fees it charged: what was paid, when, '
+        'and for which states. A checkout that was never paid is left out.'
+    ),
+)
+async def list_my_payments(
+    caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
+    query: Annotated[PageQuery, page_query('paid_at', default_sort='-paid_at')],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Paged[TransactionOut]:
+    """Return one page of the caller's paid checkouts."""
+    practitioner_id = await get_own_practitioner_id(session, caller)
+    statement = select(Transaction).where(
+        col(Transaction.practitioner_id) == practitioner_id,
+        col(Transaction.status) == TransactionStatus.PAID,
+    )
+    paid, total = await paginate(
+        session,
+        statement,
+        query,
+        columns={'paid_at': col(Transaction.paid_at)},
+        tiebreaker=col(Transaction.id),
+    )
+    fees = await list_charged_fees(session, paid)
+    return Paged(
+        data=[
+            TransactionOut(
+                transaction_id=transaction.public_id,
+                paid_at=transaction.paid_at,  # type: ignore[arg-type]  # a paid transaction has paid_at
+                amount_cents=transaction.amount_cents,
+                fees=[
+                    ChargedFeeOut(
+                        privilege_request_id=fee.privilege_request_id,
+                        remote_state_code=fee.remote_state_code,
+                        paid_to_state_code=fee.payee_state_code,
+                        description=fee.description,
+                        amount_cents=fee.amount_cents,
+                    )
+                    for fee in fees
+                    if fee.transaction_id == transaction.id
+                ],
+            )
+            for transaction in paid
+        ],
+        page=query.build_page(total),
+    )
