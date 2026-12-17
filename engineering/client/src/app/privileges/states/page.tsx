@@ -42,6 +42,7 @@ interface Problem {
   message: string;
 }
 
+const STATES_HEADING_ID = "states-heading";
 const proofFieldId = (stateCode: string) => `proof-${stateCode}`;
 const checkboxId = (stateCode: string) => `state-${stateCode}`;
 const feesOf = (choice: StateChoice) =>
@@ -132,7 +133,11 @@ function StatesForm({ options, states }: StatesFormProps) {
 
   const validateThenContinue = (event: FormEvent) => {
     event.preventDefault();
-    const firstCheckbox = checkboxId(options.states[0].code);
+    // A PA who already has a privilege or request in every open state has no checkbox, so the
+    // error moves them to the heading instead.
+    const firstCheckbox = options.states.length
+      ? checkboxId(options.states[0].code)
+      : STATES_HEADING_ID;
     const found: Problem[] = [];
     if (chosen.length === 0) {
       found.push({ id: firstCheckbox, message: t("fix.noState") });
@@ -177,7 +182,9 @@ function StatesForm({ options, states }: StatesFormProps) {
         {problems.length > 0 && (
           <ErrorSummary heading={t("fix.continue")} items={problems} />
         )}
-        <h2>{t("states.heading")}</h2>
+        <h2 id={STATES_HEADING_ID} tabIndex={-1}>
+          {t("states.heading")}
+        </h2>
         <p className="text-base">
           {t("states.notListed", {
             state: nameOf(options.qualifying_license_state_code),
