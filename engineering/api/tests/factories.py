@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.config import UserPool
 from licensing_api.repo.adverse_action import AdverseAction, AdverseActionTarget
+from licensing_api.repo.fee import FeeType
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
@@ -22,6 +23,7 @@ from licensing_api.repo.privilege import Privilege
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.state_contact import ContactPurpose, StateContact
+from licensing_api.repo.transaction import Transaction, TransactionLineItem, TransactionStatus
 from licensing_api.repo.user import SYSTEM_USER_EMAIL, Role, User
 
 
@@ -233,6 +235,39 @@ async def make_state_contact(
             created_by=await get_system_user_id(session),
         ),
     )
+
+
+async def make_paid_transaction(
+    session: AsyncSession,
+    fees: list[tuple[PrivilegeRequest, str | None, int]],
+    paid_at: datetime = datetime(2026, 6, 2, 14, tzinfo=timezone.utc),
+) -> Transaction:
+    """Insert a paid checkout charging each ``(request, state the fee is paid to or None for the Commission, cents)`` fee, in that order."""
+    system_id = await get_system_user_id(session)
+    transaction = await _add_and_refresh(
+        session,
+        Transaction(
+            practitioner_id=fees[0][0].practitioner_id,
+            status=TransactionStatus.PAID,
+            amount_cents=sum(cents for _, _, cents in fees),
+            provider_ref=f'cs_test_{uuid.uuid4().hex}',
+            paid_at=paid_at,
+            created_by=system_id,
+        ),
+    )
+    for request, state_code, cents in fees:
+        session.add(
+            TransactionLineItem(
+                transaction_id=transaction.id,  # type: ignore[arg-type]  # refreshed above, so it has an id
+                privilege_request_id=request.id,  # type: ignore[arg-type]  # an inserted request has an id
+                state_code=state_code,
+                fee_type=FeeType.PRIVILEGE,
+                amount_cents=cents,
+                created_by=system_id,
+            )
+        )
+        await session.flush()
+    return transaction
 
 
 async def _add_and_refresh[T](session: AsyncSession, row: T) -> T:

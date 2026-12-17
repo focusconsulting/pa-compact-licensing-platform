@@ -1,0 +1,19 @@
+This email comes from the PA Compact LOCAL_DEV test system. It is not about a real practitioner, application, or privilege.
+
+Hello Avery,
+
+We received your payment on December 16, 2026 and sent your privilege requests to each state. We will email you when each state decides.
+
+Oklahoma privilege fee: $100.00
+PA Compact fee (Oklahoma): $25.00
+Missouri privilege fee: $125.00
+Total paid: $250.00
+
+Payment reference: 3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4
+
+Sign in to see the details: http://localhost:3000
+
+--
+PA Compact Commission Data System
+http://localhost:3000
+This mailbox is not monitored. Please do not reply.

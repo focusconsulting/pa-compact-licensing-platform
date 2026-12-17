@@ -15,6 +15,7 @@ from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequ
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from tests.factories import (
     make_eligible_application,
+    make_paid_transaction,
     make_practitioner,
     make_privilege,
     make_qualifying_license,
@@ -51,7 +52,7 @@ async def _make_privilege_request_from_pat_in_kansas(
     )
 
 
-async def test_a_paid_request_sends_the_pa_a_receipt_and_tells_the_remote_state(db_session):
+async def test_a_paid_request_tells_the_remote_state_and_sends_the_pa_nothing(db_session):
     request = await _make_privilege_request_from_pat_in_kansas(db_session, remote_state_code='OK')
 
     queued = await run_handler(
@@ -60,14 +61,42 @@ async def test_a_paid_request_sends_the_pa_a_receipt_and_tells_the_remote_state(
 
     assert queued == [
         (
-            'privilege_requested',
-            'pat@demo.example',
-            {'first_name': 'Pat', 'remote_state_name': 'Oklahoma'},
-        ),
-        (
             'privilege_requested_state',
             'ok-privileges@demo.example',
             {'remote_state_name': 'Oklahoma'},
+        ),
+    ]
+
+
+async def test_a_payment_sends_the_pa_one_receipt_with_each_fee_the_total_and_the_reference(
+    db_session,
+):
+    application = await _make_eligible_kansas_application_for_pat(db_session)
+    oklahoma = await make_submitted_request(db_session, application, remote_state_code='OK')
+    missouri = await make_submitted_request(db_session, application, remote_state_code='MO')
+    transaction = await make_paid_transaction(
+        db_session, [(oklahoma, 'OK', 10_000), (oklahoma, None, 2_500), (missouri, 'MO', 12_500)]
+    )
+
+    queued = await run_handler(
+        db_session, privileges.send_payment_receipt, EventType.PAYMENT_PAID, transaction
+    )
+
+    assert queued == [
+        (
+            'payment_paid',
+            'pat@demo.example',
+            {
+                'first_name': 'Pat',
+                'paid_on': '2026-06-02',
+                'payment_reference': str(transaction.public_id),
+                'fees': [
+                    {'description': 'Oklahoma privilege fee', 'amount_cents': 10_000},
+                    {'description': 'PA Compact fee (Oklahoma)', 'amount_cents': 2_500},
+                    {'description': 'Missouri privilege fee', 'amount_cents': 12_500},
+                ],
+                'total_cents': 25_000,
+            },
         ),
     ]
 
