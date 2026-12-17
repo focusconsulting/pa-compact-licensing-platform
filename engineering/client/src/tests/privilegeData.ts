@@ -1,6 +1,11 @@
 /** Privilege application fixtures with no test-runner imports, so stories can use them too. */
 import type { Attestation, State } from "src/lib/application";
-import type { PrivilegeOptions, StateChoice } from "src/lib/privileges";
+import type {
+  AwaitingPayment,
+  Payment,
+  PrivilegeOptions,
+  StateChoice,
+} from "src/lib/privileges";
 
 function liveState(code: string, name: string): State {
   return {
@@ -89,3 +94,47 @@ export const PRIVILEGE_ATTESTATIONS: Attestation[] = [
     text: "If a jurisprudence requirement exists, I will complete it.",
   },
 ];
+
+/** Requests awaiting payment in Missouri and Oklahoma, each with its privilege fee and the $10 administrative fee. */
+export function makeAwaitingPayment(): AwaitingPayment {
+  const requestTo = (state: StateChoice, id: string) => ({
+    id,
+    remote_state_code: state.code,
+    expires_on: "2027-06-30",
+    fees: [
+      {
+        paid_to_state_code: state.code,
+        description: `${state.name} Compact Privilege fee`,
+        amount_cents: state.privilege_fee_cents,
+      },
+      {
+        paid_to_state_code: null,
+        description: `PA Compact Administrative Fee (${state.name})`,
+        amount_cents: state.administrative_fee_cents,
+      },
+    ],
+  });
+  return {
+    requests: [
+      requestTo(MISSOURI, "2c9d1f0e-5b7a-4e8c-9d3f-6a1b2c3d4e5f"),
+      requestTo(OKLAHOMA, "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f"),
+    ],
+    total_cents: 24_500,
+  };
+}
+
+/** The PA's payment for Missouri and Oklahoma on Oct 22, 2026. */
+export function makePayment(): Payment {
+  return {
+    transaction_id: "0d1e2f3a-4b5c-4d6e-8f7a-9b0c1d2e3f4a",
+    paid_at: "2026-10-22T16:00:00Z",
+    amount_cents: 24_500,
+    fees: makeAwaitingPayment().requests.flatMap((request) =>
+      request.fees.map((fee) => ({
+        ...fee,
+        privilege_request_id: request.id,
+        remote_state_code: request.remote_state_code,
+      })),
+    ),
+  };
+}

@@ -4,6 +4,9 @@ import { api, responseDataOrThrow } from "src/lib/api";
 
 export type PrivilegeOptions = components["schemas"]["PrivilegeOptionsOut"];
 export type StateChoice = components["schemas"]["StateChoiceOut"];
+export type RequestToPay = components["schemas"]["RequestToPayOut"];
+export type AwaitingPayment = components["schemas"]["AwaitingPaymentOut"];
+export type Payment = components["schemas"]["TransactionOut"];
 export type PrivilegeApplication =
   components["schemas"]["PrivilegeApplicationCreate"];
 
@@ -27,6 +30,22 @@ export const applyForPrivileges = (application: PrivilegeApplication) =>
   responseDataOrThrow(
     api.POST("/api/me/privilege-requests", { body: application }),
   );
+
+/** Loads the PA's requests awaiting payment, with the fees a checkout would charge today. */
+export const loadAwaitingPayment = () =>
+  responseDataOrThrow(api.GET("/api/me/privilege-requests/awaiting-payment"));
+
+/** Starts a checkout for these requests and returns the payment provider's page to send the PA to. */
+export const startCheckout = (privilegeRequestIds: string[]) =>
+  responseDataOrThrow(
+    api.POST("/api/me/payments/checkout", {
+      body: { privilege_request_ids: privilegeRequestIds },
+    }),
+  );
+
+/** Loads the PA's paid checkouts, newest first. */
+export const loadPayments = () =>
+  responseDataOrThrow(api.GET("/api/me/transactions"));
 
 /** Cents as dollars, such as `"$1,100.00"`. */
 export const formatCents = (cents: number) =>

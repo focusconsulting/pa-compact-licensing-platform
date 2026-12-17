@@ -58,7 +58,10 @@
     "attestations": "Check each attestation",
     "attestationsGroup": "Attestations",
     "jurisprudence": "Confirm {{state, possessive}} jurisprudence requirement",
-    "swornName": "Type your full legal name"
+    "swornName": "Type your full legal name",
+    "pay": "Fix these before you pay",
+    "expiry": "Confirm when your Compact Privileges would expire",
+    "nonRefundable": "Accept that fees are non-refundable"
   },
   "errors": {
     "heading": "Something went wrong",
@@ -67,6 +70,39 @@
     "statementsChanged": "The attestations changed since you opened this page. Read them again and check each one.",
     "stateNotAvailable": "You can no longer apply in one of the states you chose. Go back and choose again.",
     "documentNotClean": "A file you uploaded hasn't finished its security check. Wait a minute and try again.",
-    "notEligible": "You can't apply for Compact Privileges right now. Your dashboard says why."
+    "notEligible": "You can't apply for Compact Privileges right now. Your dashboard says why.",
+    "alreadyPaid": "You already paid for these applications. Your dashboard shows them.",
+    "paymentUnavailable": "Payments aren't working right now. Try again in a few minutes.",
+    "pay": "We couldn't start your payment. Try again."
+  },
+  "pay": {
+    "title": "Review and pay",
+    "heading": "Your application",
+    "item": "What you're paying for",
+    "expires": "Expires",
+    "fee": "Fee",
+    "privilege": "Compact Privilege in {{state}}",
+    "administrativeFee": "PA Compact Administrative Fee",
+    "total": "Total",
+    "expiry": "I understand that if I get a Compact Privilege in {{states}}, it expires on {{date}}, the day my {{licenseState}} Qualifying License expires.",
+    "nonRefundable": "I acknowledge and accept that fees are non-refundable.",
+    "submit": "Go to payment"
+  },
+  "paid": {
+    "heading": "Application submitted",
+    "applied": "You applied for a Compact Privilege in {{states}} and paid {{total}} on {{date}}:",
+    "fee": "{{description}}: {{amount}}",
+    "receipt": "PA Compact emailed your receipt to {{email}}.",
+    "confirming": "We're still confirming your payment. Check your dashboard in a few minutes.",
+    "nextHeading": "What happens next",
+    "next1_one": "{{states}} reviews your application for a Compact Privilege. Check its status on your dashboard.",
+    "next1_other": "{{states}} review your applications for Compact Privileges. Check their status on your dashboard.",
+    "next2_one": "{{states}} may contact you directly for more information. If it does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn. Fees are non-refundable.",
+    "next2_other": "{{states}} may contact you directly for more information. If one does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn. Fees are non-refundable.",
+    "next3_one": "PA Compact will email you {{states, possessive}} decision.",
+    "next3_other": "PA Compact will email you each state's decision.",
+    "next4_one": "Don't practice in {{states}} until your Compact Privilege shows as active on your dashboard. Before you practice, check {{states, possessive}} laws and regulations for PAs, for example on supervision or collaboration. Some states require the submission and/or approval of a formal collaborative/supervisory agreement before you commence practice. You must verify {{states, possessive}} prescribing regulations. You may not be authorized to prescribe in {{states}} until you complete {{states, possessive}} prescribing requirements.",
+    "next4_other": "Don't practice in a state until your Compact Privilege there shows as active on your dashboard. Before you practice, check each state's laws and regulations for PAs, for example on supervision or collaboration. Some states require the submission and/or approval of a formal collaborative/supervisory agreement before you commence practice. You must verify each state's prescribing regulations. You may not be authorized to prescribe in a state until you complete its prescribing requirements.",
+    "dashboard": "Go to your dashboard"
   }
 }
