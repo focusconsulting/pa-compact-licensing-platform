@@ -69,3 +69,6 @@ class PrivilegeRequest(AuditColumns, table=True):
     denial_reason_code: str | None = Field(default=None, foreign_key='ref_denial_reasons.code')
     denial_reason_detail: str | None = None
     withdrawn_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
+    # The name the PA typed to swear the request is true, and when; set when it is created.
+    sworn_name: str | None = None
+    sworn_at: datetime | None = Field(default=None, sa_type=TimestampTZ)

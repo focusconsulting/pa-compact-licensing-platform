@@ -31,6 +31,7 @@ class EventType(StrEnum):
     APPLICATION_DENIED = 'application.denied'
     APPLICATION_WITHDRAWN = 'application.withdrawn'
     APPLICATION_ELIGIBILITY_WITHDRAWN = 'application.eligibility_withdrawn'
+    PRIVILEGE_SELECTED = 'privilege.selected'
     PRIVILEGE_REQUESTED = 'privilege.requested'
     PAYMENT_INITIATED = 'payment.initiated'
     PAYMENT_PAID = 'payment.paid'

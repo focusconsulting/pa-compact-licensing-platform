@@ -280,7 +280,7 @@ The database enforces: `eligible` needs a linked license, `license_verified_at`,
 
 ### `attestations`
 
-The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), for a privilege from Rule 3 §3.3(a)(11)–(12). Seeded with drafted texts that await sign-off by the Commission's counsel; a state's jurisprudence attestation is added when the state configures one. Tier: public.
+The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), for a privilege from Rule 3 §3.3(a)(9)–(13). Seeded with drafted texts that await sign-off by the Commission's counsel; a state's jurisprudence attestation is added when the state configures one. Tier: public.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -291,7 +291,7 @@ The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), fo
 | `text` | TEXT | What the PA reads |
 | `retired_at` | TIMESTAMPTZ, NULL | No longer asked for |
 
-Only `retired_at` may change; a trigger refuses any other update. Only a `privilege` attestation may name a state. The current version of a code is its highest unretired one (`select_current_attestations` in `repo/attestation.py`).
+Only `retired_at` may change; a trigger refuses any other update. Only a `privilege` attestation may name a state. The current version of a code is its highest unretired one (`select_current_attestations` in `repo/attestation.py`). Every state asks for each current `privilege` attestation except `jurisprudence`, which only a state whose `jurisprudence_requirement` is `attestation` asks for.
 
 ### `participation_application_attestations`
 
@@ -304,6 +304,17 @@ What a PA accepted on an application, written with `accept_participation_attesta
 | `accepted_at` | TIMESTAMPTZ | |
 
 The primary key is `(participation_application_id, attestation_code, attestation_version, accepted_at)`. A trigger refuses any update or delete outside an expungement (ADR-0008): accepting a newer version adds a row, and so does accepting the same version again after the SQL asks for information, since a resubmission accepts every statement again. The latest per code counts. That keeps the submitted record (Rule 5 §5.3) without a history table.
+
+### `privilege_request_attestations`
+
+What a PA accepted for a privilege request, written with the request by `apply_for_privileges` (`privilege_application.py`). Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `privilege_request_id` | FK | |
+| `attestation_code`, `attestation_version` | FK `attestations` | |
+
+The primary key is all three columns. A trigger refuses any update or delete except when a record is expunged (permanently erased on legal order). The accepted statements are written once with the request and never change, so there is no history table.
 
 ### `credential_lookups`
 
@@ -349,6 +360,7 @@ A PA's request for a compact privilege in one remote state. Tier: private.
 | `decided_at`, `decided_by` | | Required for `issued` and `denied` |
 | `denial_reason_code`, `denial_reason_detail` | FK `ref_denial_reasons`, TEXT | A code is required for `denied`; use a `privilege` reason |
 | `withdrawn_at` | TIMESTAMPTZ | Required for `withdrawn` |
+| `sworn_name`, `sworn_at` | TEXT, TIMESTAMPTZ | The name the PA typed to swear the request is true, and when the server received it. Both or neither |
 
 One open request (`pending_payment`, `submitted`) per practitioner and remote state. The queue index is `(remote_state_code, status)`. Per-proof verification rows are not built yet.
 
