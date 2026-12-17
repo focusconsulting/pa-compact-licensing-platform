@@ -2050,6 +2050,22 @@
         "title": "Data[list[MemberContactOut]]",
         "type": "object"
       },
+      "Data_list_PrivilegeRequestOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PrivilegeRequestOut"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[list[PrivilegeRequestOut]]",
+        "type": "object"
+      },
       "Data_list_StateOut__": {
         "properties": {
           "data": {
@@ -2406,6 +2422,8 @@
           "CHECKOUT_TOTAL_TOO_SMALL",
           "INVALID_SIGNATURE",
           "STATE_NOT_LIVE",
+          "NOT_ELIGIBLE_FOR_PRIVILEGES",
+          "STATE_NOT_AVAILABLE",
           "ATTESTATIONS_OUT_OF_DATE",
           "VALIDATION_ERROR",
           "RATE_LIMITED",
@@ -3907,6 +3925,82 @@
         "title": "PractitionerRecordOut",
         "type": "object"
       },
+      "PrivilegeApplicationCreate": {
+        "additionalProperties": false,
+        "description": "The states the PA chose, the attestations they accepted, their sworn statement, and the proofs states asked for.",
+        "examples": [
+          {
+            "attestations": [
+              {
+                "code": "supervision_compliance",
+                "version": 1
+              }
+            ],
+            "proof_document_ids": {},
+            "remote_state_codes": [
+              "OK"
+            ],
+            "sworn": true,
+            "sworn_name": "Pat Morgan"
+          }
+        ],
+        "properties": {
+          "attestations": {
+            "items": {
+              "$ref": "#/components/schemas/AttestationAccept"
+            },
+            "maxItems": 20,
+            "title": "Attestations",
+            "type": "array"
+          },
+          "proof_document_ids": {
+            "description": "For each chosen state whose jurisprudence requirement is `proof_upload`, the unattached upload that proves the PA met it",
+            "maxProperties": 20,
+            "patternProperties": {
+              "^[A-Z]{2}$": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "description": "Two-letter state code"
+            },
+            "title": "Proof Document Ids",
+            "type": "object"
+          },
+          "remote_state_codes": {
+            "items": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Z]{2}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Remote State Codes",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "sworn": {
+            "const": true,
+            "title": "Sworn",
+            "type": "boolean"
+          },
+          "sworn_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Sworn Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "remote_state_codes",
+          "attestations",
+          "sworn",
+          "sworn_name"
+        ],
+        "title": "PrivilegeApplicationCreate",
+        "type": "object"
+      },
       "PrivilegeComputedStatus": {
         "description": "What a privilege's holder and the public see, in order of precedence.",
         "enum": [
@@ -4088,6 +4182,37 @@
           "privilege_states"
         ],
         "title": "PrivilegeHolderSummary",
+        "type": "object"
+      },
+      "PrivilegeRequestOut": {
+        "description": "A privilege request the PA made.",
+        "examples": [
+          {
+            "id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+            "remote_state_code": "OK",
+            "status": "pending_payment"
+          }
+        ],
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrivilegeRequestStatus"
+          }
+        },
+        "required": [
+          "id",
+          "remote_state_code",
+          "status"
+        ],
+        "title": "PrivilegeRequestOut",
         "type": "object"
       },
       "PrivilegeRequestStatus": {
@@ -7420,6 +7545,53 @@
           }
         ],
         "summary": "Pay For My Privilege Requests",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/privilege-requests": {
+      "post": {
+        "description": "Creates a request awaiting payment in each state chosen, recording the attestations accepted, the sworn statement, and the proofs. Pay for them with `POST /api/me/payments/checkout`. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES`, `409 STATE_NOT_AVAILABLE` (a state not in the options), `409 ATTESTATIONS_OUT_OF_DATE` (naming each attestation not accepted at its current version), `422 VALIDATION_ERROR` (a proof missing or not asked for), `404 NOT_FOUND` (an unknown document), or `409 DOCUMENT_NOT_CLEAN`.",
+        "operationId": "Apply_for_privileges_api_me_privilege_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivilegeApplicationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_list_PrivilegeRequestOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply For Privileges",
         "tags": [
           "me"
         ]
