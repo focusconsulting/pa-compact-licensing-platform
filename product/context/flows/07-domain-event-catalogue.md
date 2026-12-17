@@ -37,6 +37,7 @@ The producer writes the event in the same transaction as the change (transaction
 | `application.withdrawn` | L-06 job / PA | notify PA, SQL ops |
 | `application.eligibility_withdrawn` | L-06 | cascade cancel privileges; notify PA, RS ops |
 | `privilege.requested` | P-02 (on payment, one per request paid for) | notify PA receipt (itemised), RS ops |
+| `payment.initiated` / `.paid` / `.expired` | P-02 (a checkout started, paid, or expired; the transaction is the aggregate) | history only; `privilege.requested` sends the receipt |
 | `privilege.issued` / `.denied` | P-03 | notify PA; SQL ops; Commission ops; metrics (time_to_issue) |
 | `privilege.deactivated` | A-01 / A-02 / L-06 | notify PA (with the state's note), issuing RS |
 | `privilege.expiring` (60 / 30 / 7) | A-04 job | notify PA |
@@ -57,7 +58,7 @@ Every producer above also writes a history row, except the `user.*` events, whos
 
 The PA-facing emails this table produces are, in order of the PA's journey: welcome, application received, information requested (link only), eligible or denied (with appeal text), payment receipt, privilege issued or denied per state, deactivated, adverse action reported or lifted, expiring at 60 / 30 / 7 days, expired, email-change code (crosswalk §3.7). SII is never mentioned to the PA.
 
-A declined card and an expired checkout emit no event. `payment.declined` was retired on 2026-12-16 because Stripe Checkout reports no decline: the PA sees it on Stripe's page and tries again. The transaction's history records the expiry (FLOW-03).
+A declined card emits no event. `payment.declined` was retired on 2026-12-16 because Stripe Checkout reports no decline: the PA sees it on Stripe's page and tries again. An expired checkout emits `payment.expired`, which only history reads, so the PA is sent nothing (FLOW-03).
 
 ## Deferred events (§5.1)
 

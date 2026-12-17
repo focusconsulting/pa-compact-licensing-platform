@@ -54,6 +54,9 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'compact.fee_set',
         'user.invited',
         'user.mfa_reset',
+        'payment.initiated',
+        'payment.paid',
+        'payment.expired',
     }
 )
 # Event types that have been removed from EventType by the steps in "Renaming or removing an
