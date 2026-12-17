@@ -7,11 +7,12 @@ still be paid, so a PA cannot pay twice for one request.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from sqlalchemy import select as select_columns
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -47,6 +48,54 @@ class _Fee:
     payee_state_code: str | None
     description: str
     amount_cents: int
+
+
+@dataclass(frozen=True)
+class ChargedFee:
+    """One fee a transaction charged, as the PA's list of payments and their receipt show it."""
+
+    transaction_id: int
+    privilege_request_id: UUID
+    remote_state_code: str
+    remote_state_name: str
+    payee_state_code: str | None
+    description: str
+    amount_cents: int
+
+
+def describe_fee(remote_state_name: str, payee_state_code: str | None) -> str:
+    """Name a fee for a request to ``remote_state_name``, as Stripe's page, the PA's payments, and the receipt show it."""
+    if payee_state_code is None:
+        return f'PA Compact Administrative Fee ({remote_state_name})'
+    return f'{remote_state_name} Compact Privilege fee'
+
+
+async def list_charged_fees(
+    session: AsyncSession, transactions: Collection[Transaction]
+) -> list[ChargedFee]:
+    """Return each fee the transactions charged, in the order Stripe's page listed them."""
+    rows = await session.execute(
+        select_columns(TransactionLineItem, PrivilegeRequest, State)
+        .join(
+            PrivilegeRequest,
+            col(PrivilegeRequest.id) == col(TransactionLineItem.privilege_request_id),
+        )
+        .join(State, col(State.code) == col(PrivilegeRequest.remote_state_code))
+        .where(col(TransactionLineItem.transaction_id).in_([t.id for t in transactions]))
+        .order_by(col(TransactionLineItem.id))
+    )
+    return [
+        ChargedFee(
+            transaction_id=line.transaction_id,
+            privilege_request_id=request.public_id,
+            remote_state_code=state.code,
+            remote_state_name=state.name,
+            payee_state_code=line.state_code,
+            description=describe_fee(state.name, line.state_code),
+            amount_cents=line.amount_cents,
+        )
+        for line, request, state in rows.tuples()
+    ]
 
 
 async def start_checkout(
@@ -216,15 +265,12 @@ async def _price_fees(session: AsyncSession, requests: Sequence[PrivilegeRequest
     fees = []
     for request in requests:
         state_name = names[request.remote_state_code]
-        for payee, description in (
-            (request.remote_state_code, f'{state_name} privilege fee'),
-            (None, f'PA Compact fee ({state_name})'),
-        ):
+        for payee in (request.remote_state_code, None):
             amount = await fee_cents_in_force(
                 session, state_code=payee, fee_type=FeeType.PRIVILEGE, on=today
             )
             if amount:
-                fees.append(_Fee(request, payee, description, amount))
+                fees.append(_Fee(request, payee, describe_fee(state_name, payee), amount))
     return fees
 
 

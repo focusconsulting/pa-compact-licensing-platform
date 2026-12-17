@@ -36,6 +36,7 @@ from tests.factories import (
 
 _CHECKOUT_ENDPOINT = '/api/me/payments/checkout'
 _WEBHOOK_ENDPOINT = '/api/webhooks/stripe'
+_PAYMENTS_ENDPOINT = '/api/me/transactions'
 _OKLAHOMA_FEE_CENTS = 10_000
 _MISSOURI_FEE_CENTS = 12_500
 
@@ -566,3 +567,97 @@ def test_a_paid_event_for_a_request_no_longer_awaiting_payment_leaves_it_and_log
     assert [r.getMessage() for r in caplog.records if r.name == 'licensing_api.checkout'] == [
         'Paid for a privilege request not awaiting payment'
     ]
+
+
+def _list_payments(client, pa_auth_header, pa: _PaWithRequests):
+    return client.get(_PAYMENTS_ENDPOINT, headers=pa_auth_header(pa.email))
+
+
+def test_listing_payments_returns_a_paid_checkout_with_each_fee_it_charged(
+    client, route_db_session, pa_auth_header, pa, stripe_mock
+):
+    _run_on_app_event_loop(client, lambda: _add_privilege_fee(route_db_session, None, 500))
+    checkout = _start_checkout(client, pa_auth_header, pa).json()['data']
+    _pay_and_deliver(client, stripe_mock, _session_id_of(checkout['checkout_url']))
+
+    response = _list_payments(client, pa_auth_header, pa)
+
+    [transaction] = _fetch_transactions(client, route_db_session, pa)
+    assert (response.status_code, response.json()) == (
+        200,
+        {
+            'data': [
+                {
+                    'transaction_id': str(transaction.public_id),
+                    'paid_at': transaction.paid_at.isoformat().replace('+00:00', 'Z'),
+                    'amount_cents': _OKLAHOMA_FEE_CENTS + _MISSOURI_FEE_CENTS + 1_000,
+                    'fees': [
+                        {
+                            'privilege_request_id': str(pa.oklahoma.public_id),
+                            'remote_state_code': 'OK',
+                            'paid_to_state_code': 'OK',
+                            'description': 'Oklahoma Compact Privilege fee',
+                            'amount_cents': _OKLAHOMA_FEE_CENTS,
+                        },
+                        {
+                            'privilege_request_id': str(pa.oklahoma.public_id),
+                            'remote_state_code': 'OK',
+                            'paid_to_state_code': None,
+                            'description': 'PA Compact Administrative Fee (Oklahoma)',
+                            'amount_cents': 500,
+                        },
+                        {
+                            'privilege_request_id': str(pa.missouri.public_id),
+                            'remote_state_code': 'MO',
+                            'paid_to_state_code': 'MO',
+                            'description': 'Missouri Compact Privilege fee',
+                            'amount_cents': _MISSOURI_FEE_CENTS,
+                        },
+                        {
+                            'privilege_request_id': str(pa.missouri.public_id),
+                            'remote_state_code': 'MO',
+                            'paid_to_state_code': None,
+                            'description': 'PA Compact Administrative Fee (Missouri)',
+                            'amount_cents': 500,
+                        },
+                    ],
+                }
+            ],
+            'page': {'number': 1, 'size': 25, 'total': 1},
+        },
+    )
+
+
+def test_listing_payments_leaves_out_checkouts_that_were_not_paid(
+    client, pa_auth_header, pa, stripe_mock
+):
+    expired = _start_checkout(client, pa_auth_header, pa).json()['data']
+    _start_checkout(client, pa_auth_header, pa)
+
+    response = _list_payments(client, pa_auth_header, pa)
+
+    assert (
+        stripe_mock.get(
+            f'/v1/checkout/sessions/{_session_id_of(expired["checkout_url"])}',
+            headers={'Authorization': f'Bearer {TEST_SETTINGS.stripe_secret_key}'},
+        ).json()['status']
+        == 'expired'
+    )
+    assert response.json() == {'data': [], 'page': {'number': 1, 'size': 25, 'total': 0}}
+
+
+def test_listing_payments_leaves_out_another_pa_s_payments(
+    client, route_db_session, pa_auth_header, pa, stripe_mock
+):
+    checkout = _start_checkout(client, pa_auth_header, pa).json()['data']
+    _pay_and_deliver(client, stripe_mock, _session_id_of(checkout['checkout_url']))
+    other = _run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
+
+    async def _email_of_other_pa() -> str:
+        return (await route_db_session.get_one(User, other.user_id)).email
+
+    other_email = _run_on_app_event_loop(client, _email_of_other_pa)
+
+    response = client.get(_PAYMENTS_ENDPOINT, headers=pa_auth_header(other_email))
+
+    assert response.json() == {'data': [], 'page': {'number': 1, 'size': 25, 'total': 0}}

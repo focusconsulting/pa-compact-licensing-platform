@@ -1301,6 +1301,49 @@
         "title": "CertificationStatus",
         "type": "string"
       },
+      "ChargedFeeOut": {
+        "description": "One fee a payment charged, for one privilege request.",
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "paid_to_state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The state the fee is paid to, or null for the Commission's fee.",
+            "title": "Paid To State Code"
+          },
+          "privilege_request_id": {
+            "format": "uuid",
+            "title": "Privilege Request Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "privilege_request_id",
+          "remote_state_code",
+          "paid_to_state_code",
+          "description",
+          "amount_cents"
+        ],
+        "title": "ChargedFeeOut",
+        "type": "object"
+      },
       "CheckoutCreate": {
         "additionalProperties": false,
         "description": "The PA's privilege requests to pay for in one checkout.",
@@ -3568,6 +3611,26 @@
         "title": "Paged[PrivilegeHolderSummary]",
         "type": "object"
       },
+      "Paged_TransactionOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/Page"
+          }
+        },
+        "required": [
+          "data",
+          "page"
+        ],
+        "title": "Paged[TransactionOut]",
+        "type": "object"
+      },
       "Permission": {
         "description": "What a caller may do: granted by role in every state (``ROLE_PERMISSIONS``), or per state in ``users.permissions``.",
         "enum": [
@@ -5263,6 +5326,56 @@
           "recorded"
         ],
         "title": "StripeEventReceipt",
+        "type": "object"
+      },
+      "TransactionOut": {
+        "description": "A paid checkout and the fees it charged.",
+        "examples": [
+          {
+            "amount_cents": 10000,
+            "fees": [
+              {
+                "amount_cents": 10000,
+                "description": "Oklahoma Compact Privilege fee",
+                "paid_to_state_code": "OK",
+                "privilege_request_id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+                "remote_state_code": "OK"
+              }
+            ],
+            "paid_at": "2026-12-16T15:04:05Z",
+            "transaction_id": "3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4"
+          }
+        ],
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "fees": {
+            "items": {
+              "$ref": "#/components/schemas/ChargedFeeOut"
+            },
+            "title": "Fees",
+            "type": "array"
+          },
+          "paid_at": {
+            "format": "date-time",
+            "title": "Paid At",
+            "type": "string"
+          },
+          "transaction_id": {
+            "format": "uuid",
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "paid_at",
+          "amount_cents",
+          "fees"
+        ],
+        "title": "TransactionOut",
         "type": "object"
       },
       "UnavailableReason": {
@@ -7379,6 +7492,84 @@
           }
         ],
         "summary": "Save My Profile",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/transactions": {
+      "get": {
+        "description": "Your paid checkouts, newest first, each with the fees it charged: what was paid, when, and for which states. A checkout that was never paid is left out.",
+        "operationId": "List_my_payments_api_me_transactions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Paged_TransactionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List My Payments",
         "tags": [
           "me"
         ]
