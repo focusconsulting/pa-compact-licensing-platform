@@ -28,7 +28,7 @@ The logins from `just seed` are `admin` and see everything.
 
 ## The compact
 
-KS, OK, MO, and CO are members and live, each with a $100 privilege fee; the Commission's participation fee is $50.
+KS, OK, MO, and CO are members and live, each with a $100 privilege fee; the Commission's participation fee is $50. OK asks a PA applying for a privilege to accept its jurisprudence attestation, and MO asks for an uploaded proof that they met its jurisprudence requirement.
 
 ## Practitioners
 
@@ -54,7 +54,7 @@ Each practitioner's surname names what they show. Kansas is the state of qualify
 
 ## A demonstration
 
-1. Sign in as `avery.active@demo.example`: an eligible PA's license and privileges. `sam.submitted@demo.example` shows an application under review, `dee.denied@demo.example` a denial, and `bea.barred-until@demo.example` why a barred PA can't apply.
+1. Sign in as `avery.active@demo.example`: an eligible PA's license and privileges. `sam.submitted@demo.example` shows an application under review, `dee.denied@demo.example` a denial, and `bea.barred-until@demo.example` why a barred PA can't apply. `pia.expired@demo.example` can apply for privileges in OK, MO, and CO.
 2. Sign in as `kansas.staff@demo.example`: a state staff member, scoped to Kansas.
 3. Signed out, open `/verify` and search for Avery Active: public verification. Pia Expired shows an expired privilege; Lex License-Action and Enzo Encumbered show "Inactive" and no reason.
 4. Show the statuses the views compute, which the screens read:
