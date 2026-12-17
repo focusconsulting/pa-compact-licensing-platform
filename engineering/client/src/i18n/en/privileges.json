@@ -1,0 +1,49 @@
+{
+  "pageTitle": "Apply for Compact Privileges",
+  "steps": {
+    "states": "Choose states",
+    "attestations": "Attestations",
+    "pay": "Review and pay"
+  },
+  "back": "Back",
+  "continue": "Continue",
+  "intro": {
+    "title": "Apply for Compact Privileges",
+    "howHeading": "How applying works",
+    "eligible": "Your state of qualifying license found you eligible to apply for Compact Privileges on {{date}}. Next, you apply to the participating states where you want to practice.",
+    "step1": "Choose the states where you want to practice. Practice occurs where the patient is located at the time treatment is rendered.",
+    "step2": "Meet any requirements those states have, including jurisprudence requirements. Don't practice in a state until your Compact Privilege there shows as active on your dashboard.",
+    "step3": "Pay the states' Privilege Fee(s), plus the Compact Administrative Fee for each Compact Privilege. Fees are non-refundable.",
+    "step4": "The states you chose review your application. If you meet a state's requirements, that state authorizes issuance of your Compact Privilege to practice there.",
+    "haveReady": "Have ready:",
+    "readyCard": "A card to pay with",
+    "readyProof": "Anything a state asks you to confirm or send, such as evidence of successful completion of its jurisprudence requirement. A jurisprudence requirement is an assessment of your knowledge of a state's scope of practice laws and rules for PAs.",
+    "start": "Choose states"
+  },
+  "states": {
+    "title": "Choose states",
+    "intro": "Choose the states where you want to practice. States set their requirements and fees.",
+    "heading": "States",
+    "notListed": "These are the states where you can apply for a Compact Privilege. {{state}} isn't on the list because it already serves as your State of Qualifying License.",
+    "notOpen": "Not open for applications yet: {{states}}.",
+    "heldOrApplied": "States where you have a Compact Privilege or an application ({{count}})",
+    "selected": "Selected states ({{count}})",
+    "privilegeFee": "Compact Privilege Fee",
+    "administrativeFee": "PA Compact Administrative Fee",
+    "hasJurisprudence": "Has a jurisprudence requirement.",
+    "proof": "Proof you met {{state, possessive}} jurisprudence requirement",
+    "proofHint": "One file: PDF, Word, PNG or JPEG.",
+    "total": "Total"
+  },
+  "fix": {
+    "continue": "Fix these before you continue",
+    "noState": "Choose at least one state",
+    "tooMany_one": "Choose 1 state",
+    "tooMany_other": "Choose {{count}} states or fewer",
+    "proof": "Upload proof you met {{state, possessive}} jurisprudence requirement"
+  },
+  "errors": {
+    "heading": "Something went wrong",
+    "load": "We couldn't load your application. Try again later."
+  }
+}

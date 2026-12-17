@@ -43,13 +43,19 @@ from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.sii_report import SiiReport
-from licensing_api.repo.state import State
+from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 from licensing_api.repo.status import LicenseComputedStatus, PrivilegeComputedStatus
 from licensing_api.repo.transaction import Transaction, TransactionLineItem, TransactionStatus
 from licensing_api.repo.user import User
 
 LIVE_STATES = ('KS', 'OK', 'MO', 'CO')
+# What each live state asks a PA to show about its jurisprudence requirement, so the privilege
+# application shows an attestation (OK), an upload (MO), and neither (KS, CO).
+JURISPRUDENCE_REQUIREMENTS = {
+    'OK': ProofRequirement.ATTESTATION,
+    'MO': ProofRequirement.PROOF_UPLOAD,
+}
 # The four outcomes of the v_compact_eligibility view (ML §4.A.8).
 ELIGIBILITY_OUTCOMES = ('not_barred', 'barred', 'barred_until', 'bar_ended')
 # State staff who sign in through the Cognito mock (engineering/mocks/cognito/users.json):
@@ -375,7 +381,7 @@ class _DemoBuilder:
         status: PrivilegeRequestStatus,
         ql_expires_on: date | None = None,
     ) -> PrivilegeRequest:
-        """Add a privilege request to the state ``remote``, in ``status``, with the PA's sworn statement and every privilege attestation every state asks for.
+        """Add a privilege request to the state ``remote``, in ``status``, with the PA's sworn statement and the privilege attestations ``remote`` asks for.
 
         A request records the qualifying license's expiry date at the time it was made.
         ``ql_expires_on`` sets that date; by default it is the license's own.
@@ -416,6 +422,7 @@ class _DemoBuilder:
                 select_current_attestations(AttestationAppliesTo.PRIVILEGE)
             )
             if attestation.code != JURISPRUDENCE_ATTESTATION_CODE
+            or JURISPRUDENCE_REQUIREMENTS.get(remote) == ProofRequirement.ATTESTATION
         )
         self.expect_status('privilege_request', row, status)
         return row
@@ -587,6 +594,11 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
             True,
         )
         state.can_be_sql = True
+        state.jurisprudence_requirement = JURISPRUDENCE_REQUIREMENTS.get(
+            code, ProofRequirement.NONE
+        )
+        if code == 'OK':
+            state.practice_requirements_url = 'https://ok.demo.example/pa-practice'
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
         await _seed_fee_and_contacts(demo, state)
