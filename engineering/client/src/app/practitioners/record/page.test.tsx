@@ -183,6 +183,41 @@ describe("the PA record page", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    [
+      true,
+      "Kansas withdrew Jordan Sample's application for PA Compact eligibility on Dec 14, 2026.Reason: incomplete. Jordan Sample didn’t send the requested materials within 60 days of Kansas receiving the application.",
+    ],
+    [
+      false,
+      "Jordan Sample withdrew their application for PA Compact eligibility on Dec 14, 2026.",
+    ],
+  ])(
+    "says who withdrew an application and that no decision was recorded (by the state: %s)",
+    async (withdrawnByState, whoWithdrewIt) => {
+      await renderRecord(
+        practitionerRecord({
+          state_of_qualifying_license: null,
+          application: recordApplication({
+            status: "withdrawn",
+            decided_at: null,
+            decided_by: null,
+            withdrawn_at: "2026-12-14T17:00:00Z",
+            withdrawn_by_state: withdrawnByState,
+          }),
+        }),
+      );
+
+      expect(summary()).toHaveTextContent(
+        `Application withdrawn${whoWithdrewIt}To apply again, Jordan Sample must submit a new application.`,
+      );
+      expect(section("Eligibility")).toHaveTextContent(
+        "No decision was recorded. The application was withdrawn first.",
+      );
+      expect(section("Compact Privileges")).toHaveTextContent("None.");
+    },
+  );
+
   it("says a PA has not applied when their record has no application", async () => {
     await renderRecord(practitionerRecord({ application: null, history: [] }));
 

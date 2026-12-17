@@ -122,8 +122,8 @@ function History({ events }: { events: RecordEvent[] }) {
   );
 }
 
-/** The requirements, under a line saying when the state checked them. Shown once the application is decided. */
-function DecidedRequirements({
+/** The requirements, under a line saying when the state checked them, or that the application was withdrawn first. Not shown while the state has yet to decide. */
+function ClosedRequirements({
   application,
   decidingStateName,
 }: {
@@ -131,6 +131,14 @@ function DecidedRequirements({
   decidingStateName: string;
 }) {
   const { t } = useTranslation("review");
+  if (application.status === "withdrawn") {
+    return (
+      <Requirements
+        stateName={decidingStateName}
+        intro={t("record.eligibility.withdrawn")}
+      />
+    );
+  }
   if (!application.decided_at) return null;
   const decided = {
     state: decidingStateName,
@@ -179,7 +187,7 @@ function Record({
       }
     >
       {application && (
-        <DecidedRequirements
+        <ClosedRequirements
           application={application}
           decidingStateName={decidingStateName}
         />

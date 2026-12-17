@@ -45,7 +45,8 @@
   "status": {
     "submitted": "Submitted",
     "askedOn": "You asked on {{date}}",
-    "daysLeft": "{{count}} (to {{date}})"
+    "daysLeft": "{{count}} (to {{date}})",
+    "daysEnded": "0 (ended {{date}})"
   },
   "noAccess": "Only state staff review applications.",
   "errorHeading": "Something went wrong",
@@ -83,8 +84,13 @@
     "thread": {
       "heading": "Information requested",
       "asked": "You asked on {{date}}",
+      "askedBy": "{{by}} asked on {{date}}",
       "replied": "{{name}} replied on {{date}}",
       "waiting": "{{name}} has not replied yet.",
+      "unanswered": "{{name}} hasn’t replied.",
+      "incomplete": "{{name}} didn’t send the requested materials by {{date}}, 60 days after you received the application. The application is incomplete.",
+      "withdrawToClose": "Withdraw it to close it.",
+      "withdraw": "Withdraw application",
       "file": "{{fileName}} ({{type}}, {{size}} KB)",
       "downloadFailed": "We couldn’t open {{fileName}}. Try again."
     },
@@ -173,7 +179,7 @@
     "heading": "Your review",
     "requiredNote": "A red asterisk (*) indicates a required field.",
     "label": "What do you need from {{name}}?",
-    "hint": "The PA Compact Commission emails {{name}} a link to the application. {{name}} sees your note there, not in the email. If {{name}} doesn’t resubmit by {{date}}, the application is withdrawn. Don’t include background check results.",
+    "hint": "The PA Compact Commission emails {{name}} a link to the application. {{name}} sees your note there, not in the email. If {{name}} doesn’t resubmit by {{date}}, your state can withdraw the application. Don’t include background check results.",
     "send": "Send request",
     "cancel": "Cancel",
     "errorHeading": "There is a problem",
@@ -181,7 +187,20 @@
     "sendFailed": "We couldn’t send your request. The application may no longer be waiting on your state. Go back to the application and try again.",
     "mayNotAsk": "You can’t ask for more information on this application now. It is waiting on the PA, already decided, or you don’t have permission to review it."
   },
+  "withdraw": {
+    "heading": "Withdraw {{name, possessive}} application?",
+    "text": "{{name}} didn’t send the requested materials by {{date}}, so the application is incomplete. The PA Compact Commission will email {{name}} that it was withdrawn. To apply again, {{name}} must submit a new application.",
+    "submit": "Withdraw application",
+    "cancel": "Cancel",
+    "failed": "We couldn’t withdraw the application. {{name}} may have replied, or a colleague may have withdrawn it already. Go back to the application and try again.",
+    "mayNotWithdraw": "You can’t withdraw this application now. {{name}} may still have time to reply, the application may be waiting on your state or already closed, or you don’t have permission to withdraw it.",
+    "back": "Back to the application"
+  },
   "notice": {
+    "withdrawn": {
+      "heading": "Application withdrawn: {{name}}",
+      "text": "Withdrawn as incomplete: {{name}} didn’t send the requested materials by {{date}}. The PA Compact Commission emailed {{name}}."
+    },
     "requested": {
       "heading": "Request sent: {{name}}",
       "text": "PA Compact Commission emailed {{name}}. The application waits for {{name}} to submit additional requested information, until {{date}}."
@@ -219,11 +238,16 @@
       "decided": "Decision recorded by {{by}} on {{date}}.",
       "reason": "Reason: {{reason}}.",
       "appeal": "{{name}} can appeal to {{state}} under its law and rules.",
-      "applied": "Applied to {{state}} on {{date}}."
+      "applied": "Applied to {{state}} on {{date}}.",
+      "withdrawnByState": "{{state}} withdrew {{name, possessive}} application for PA Compact eligibility on {{date}}.",
+      "withdrawnByPa": "{{name}} withdrew their application for PA Compact eligibility on {{date}}.",
+      "incomplete": "Reason: incomplete. {{name}} didn’t send the requested materials within 60 days of {{state}} receiving the application.",
+      "applyAgain": "To apply again, {{name}} must submit a new application."
     },
     "eligibility": {
       "checked": "{{state}} checked every requirement on {{date}}.",
-      "reviewed": "{{state}} reviewed these requirements on {{date}}."
+      "reviewed": "{{state}} reviewed these requirements on {{date}}.",
+      "withdrawn": "No decision was recorded. The application was withdrawn first."
     },
     "documents": {
       "heading": "Documents attached to the decision"

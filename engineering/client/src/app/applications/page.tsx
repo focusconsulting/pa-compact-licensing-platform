@@ -20,6 +20,7 @@ import {
   caseHref,
   loadApplicationsToReview,
   recordHref,
+  statusForStaff,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 import { type ReviewNotice, takeReviewNotice } from "src/lib/reviewNotice";
@@ -64,11 +65,13 @@ function columnsFor(
     header: t("columns.daysLeft"),
     cell: (row) =>
       row.resubmit_by &&
-      t("status.daysLeft", {
-        // The API gives the days left whenever it gives the day to answer by.
-        count: Number(row.days_left),
-        date: formatDate(row.resubmit_by),
-      }),
+      (row.is_incomplete
+        ? t("status.daysEnded", { date: formatDate(row.resubmit_by) })
+        : t("status.daysLeft", {
+            // The API gives the days left whenever it gives the day to answer by.
+            count: Number(row.days_left),
+            date: formatDate(row.resubmit_by),
+          })),
   };
   return [
     {
@@ -91,10 +94,16 @@ function columnsFor(
       cell: (row) =>
         row.requested_at ? (
           <>
-            <StatusTag kind="application" status={row.status} view="staff" />
-            <div>
-              {t("status.askedOn", { date: formatDate(row.requested_at) })}
-            </div>
+            <StatusTag
+              kind="application"
+              status={statusForStaff(row)}
+              view="staff"
+            />
+            {!row.is_incomplete && (
+              <div>
+                {t("status.askedOn", { date: formatDate(row.requested_at) })}
+              </div>
+            )}
           </>
         ) : (
           t("status.submitted")
@@ -211,10 +220,15 @@ function Notice() {
       type="success"
       heading={t(`notice.${notice.kind}.heading`, { name: notice.name })}
     >
-      {t(`notice.${notice.kind}.text`, {
-        name: notice.name,
-        state: notice.stateName,
-      })}
+      {notice.kind === "withdrawn"
+        ? t("notice.withdrawn.text", {
+            name: notice.name,
+            date: formatDate(notice.answerBy),
+          })
+        : t(`notice.${notice.kind}.text`, {
+            name: notice.name,
+            state: notice.stateName,
+          })}
       <span className="display-block">
         <Link className="usa-link" href={recordHref(notice.practitionerId)}>
           {t("notice.viewRecord", { name: notice.name })}
