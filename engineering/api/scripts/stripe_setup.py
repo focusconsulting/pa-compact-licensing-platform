@@ -31,7 +31,7 @@ Set these in the Stripe Dashboard; Stripe's API can't:
   - Two-step authentication for every team member (Settings > Personal details).
   - Team members invited as Developer, to sandboxes only (Settings > Team and security).
   - A restricted key for the API: Checkout Sessions write; Events and Webhook Endpoints read;
-    everything else none. Put it in {secret_id} as secret_key.
+    everything else none. Put it in {credentials_id} as secret_key.
   - The business name, statement descriptor, and branding customers see (Settings > Business)."""
 
 
@@ -42,9 +42,11 @@ def set_up_stripe_account(
     site_url: str,
 ) -> int:
     """Create or correct the environment's webhook endpoint, and return the exit code: 1 when something needs a person."""
-    secret_id = f'{environment}-stripe-credentials'
+    credentials_id = f'{environment}-stripe-credentials'
     webhook_url = site_url.rstrip('/') + WEBHOOK_PATH
-    credentials = json.loads(secrets_client.get_secret_value(SecretId=secret_id)['SecretString'])
+    credentials = json.loads(
+        secrets_client.get_secret_value(SecretId=credentials_id)['SecretString']
+    )
     endpoints = [
         endpoint
         for endpoint in stripe_client.v1.webhook_endpoints.list().auto_paging_iter()
@@ -57,19 +59,21 @@ def set_up_stripe_account(
         return 1
     if not endpoints:
         _create_webhook_endpoint(
-            stripe_client, secrets_client, secret_id, credentials, environment, webhook_url
+            stripe_client, secrets_client, credentials_id, credentials, environment, webhook_url
         )
         exit_code = 0
     else:
-        exit_code = _correct_webhook_endpoint(stripe_client, endpoints[0], credentials, secret_id)
-    print(MANUAL_CHECKLIST.format(secret_id=secret_id))
+        exit_code = _correct_webhook_endpoint(
+            stripe_client, endpoints[0], credentials, credentials_id
+        )
+    print(MANUAL_CHECKLIST.format(credentials_id=credentials_id))
     return exit_code
 
 
 def _create_webhook_endpoint(
     stripe_client: stripe.StripeClient,
     secrets_client: Any,
-    secret_id: str,
+    credentials_id: str,
     credentials: dict[str, str],
     environment: str,
     webhook_url: str,
@@ -89,7 +93,7 @@ def _create_webhook_endpoint(
     )
     try:
         secrets_client.put_secret_value(
-            SecretId=secret_id,
+            SecretId=credentials_id,
             SecretString=json.dumps({**credentials, 'webhook_secret': endpoint.secret}),
         )
     except Exception:
@@ -97,14 +101,16 @@ def _create_webhook_endpoint(
         # Deleting it lets the next run start over.
         stripe_client.v1.webhook_endpoints.delete(endpoint.id)
         raise
-    print(f'Created {endpoint.id} for {webhook_url}, and put its signing secret in {secret_id}.')
+    print(
+        f'Created {endpoint.id} for {webhook_url}, and put its signing secret in {credentials_id}.'
+    )
 
 
 def _correct_webhook_endpoint(
     stripe_client: stripe.StripeClient,
     endpoint: stripe.WebhookEndpoint,
     credentials: dict[str, str],
-    secret_id: str,
+    credentials_id: str,
 ) -> int:
     """Turn the endpoint on and give it exactly the API's events; return 1 for what only a person can fix."""
     changes = []
@@ -126,7 +132,7 @@ def _correct_webhook_endpoint(
             f'{stripe.api_version}.'
         )
     if not credentials.get('webhook_secret'):
-        problems.append(f'{secret_id} has no webhook_secret, and Stripe shows it only once.')
+        problems.append(f'{credentials_id} has no webhook_secret, and Stripe shows it only once.')
     if problems:
         print(*problems, sep='\n')
         print(f'Delete {endpoint.id} in the Dashboard and run this again to create it anew.')
