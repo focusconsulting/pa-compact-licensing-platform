@@ -39,6 +39,7 @@ class InformationRequest:
     """
 
     requested_at: datetime
+    asked_by_user_id: int
     note: str | None
     replied_at: datetime | None = None
     reply: str | None = None
@@ -85,7 +86,9 @@ async def list_information_requests(
     for row in history:
         status = (row.updated or {}).get('status')
         if status == ApplicationStatus.INFO_REQUESTED:
-            requests.append(InformationRequest(row.took_effect_at, get_request_note_after(row)))
+            requests.append(
+                InformationRequest(row.took_effect_at, row.changed_by, get_request_note_after(row))
+            )
             asked_at = row.changed_at
         elif status == ApplicationStatus.SUBMITTED and asked_at is not None:
             request = requests[-1]

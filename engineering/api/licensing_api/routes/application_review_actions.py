@@ -5,8 +5,8 @@ The routes that read the applications are in ``application_review.py``.
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Annotated, Any, Literal, Self
+from datetime import date, datetime
+from typing import Annotated, Any, Literal, Self, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -16,14 +16,16 @@ from sqlmodel import col, select
 
 from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
-from licensing_api.days import get_compact_today
+from licensing_api.days import get_compact_today, get_reference_time_zone
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
+from licensing_api.information_request import is_past_resubmit_by_date
 from licensing_api.permissions import Permission, require
 from licensing_api.repo.application_transition import (
     InvalidTransitionError,
     move_application_to_status,
 )
+from licensing_api.repo.base import utc_now
 from licensing_api.repo.document import Document, ScanStatus
 from licensing_api.repo.domain_event import EventType
 from licensing_api.repo.eligibility_decision import (
@@ -33,7 +35,10 @@ from licensing_api.repo.eligibility_decision import (
     list_eligibility_denial_reasons,
     record_eligibility_decision,
 )
-from licensing_api.repo.participation_application import ApplicationStatus
+from licensing_api.repo.participation_application import (
+    ApplicationStatus,
+    ParticipationApplication,
+)
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.application_review import (
@@ -45,6 +50,11 @@ from licensing_api.routes.application_review import (
 )
 
 states = APIRouter(prefix='/applications')
+
+_WITHDRAWAL_ERRORS: dict[int | str, dict[str, Any]] = {
+    **NOT_FOUND_RESPONSE,
+    409: {'model': ErrorResponse, 'description': '`INVALID_TRANSITION`'},
+}
 
 
 class InformationRequestCreate(BaseModel):
@@ -99,6 +109,66 @@ async def request_information(
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
     return Data(data=(await build_application_rows(session, [application]))[0])
+
+
+@states.post(
+    '/{application_id}/withdraw',
+    name='Withdraw an incomplete application',
+    description=(
+        'Withdraws an application whose PA did not send what the state asked for within 60 days '
+        'of the state receiving it (Rule 3 §3.7(a)(1)). The PA is emailed and may apply again. '
+        'Refused with `409 INVALID_TRANSITION` through the last day to answer, and for an '
+        'application that is not waiting on the PA.'
+    ),
+    responses=_WITHDRAWAL_ERRORS,
+)
+async def withdraw_incomplete_application(
+    state_code: StateCodeInPath,
+    application_id: ApplicationId,
+    _caller: Annotated[User, require(Permission.WRITE, state_param='state_code')],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Data[ApplicationRowOut]:
+    """Withdraw the application and return it as the state's list now shows it."""
+    application = await find_application_in_state(
+        session, state_code, application_id, for_update=True
+    )
+    await _require_application_is_incomplete(session, application)
+    await move_application_to_status(
+        session,
+        ctx,
+        application,
+        ApplicationStatus.WITHDRAWN,
+        EventType.APPLICATION_WITHDRAWN,
+        withdrawn_at=utc_now(),
+    )
+    await session.commit()
+    return Data(data=(await build_application_rows(session, [application]))[0])
+
+
+async def _require_application_is_incomplete(
+    session: AsyncSession, application: ParticipationApplication
+) -> None:
+    """Raise ``409 INVALID_TRANSITION`` unless the application waits on the PA and the last day to answer has ended.
+
+    The status is checked here because a submitted application may also be withdrawn, but only
+    by the PA.
+    """
+    if application.status != ApplicationStatus.INFO_REQUESTED:
+        raise AppError(
+            409,
+            ErrorCode.InvalidTransition,
+            [f'An application that is {application.status} is not waiting on the PA'],
+        )
+    # The database requires a received date on every application that is not a draft.
+    opened_at = cast(datetime, application.opened_at)
+    today, time_zone = await get_compact_today(session), await get_reference_time_zone(session)
+    if not is_past_resubmit_by_date(opened_at, today, time_zone):
+        raise AppError(
+            409,
+            ErrorCode.InvalidTransition,
+            ['The PA still has time to send what the state asked for'],
+        )
 
 
 _DECISION_ERRORS: dict[int | str, dict[str, Any]] = {

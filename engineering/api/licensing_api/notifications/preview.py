@@ -47,6 +47,7 @@ SAMPLE_CONTEXTS: dict[str, dict[str, object]] = {
     | {'decided_on': '2026-10-20', 'denial_reason': 'Does not hold current NCCPA certification'},
     'application_decided_commission': {'state_name': 'Kansas', 'eligible': False},
     'application_withdrawn': _PA_CONTEXT,
+    'application_withdrawn_incomplete': _PA_CONTEXT | {'resubmit_by': '2026-12-13'},
     'application_withdrawn_state': {'state_name': 'Kansas'},
     'application_eligibility_withdrawn': _PA_CONTEXT,
     'application_eligibility_withdrawn_state': {

@@ -168,7 +168,7 @@
         "type": "object"
       },
       "ApplicationCaseOut": {
-        "description": "One application as the staff reviewing it see it.\n\n``certification`` is null until NCCPA has been asked, which happens shortly after the PA\nsubmits, and stays null for a PA who gave no certification number.\n``information_requests`` is newest first. ``answer_by_if_asked`` is the last day the state\nmust have the PA's answer if it asks for information: 60 days from the day the state received\nthe application, however often it asks (Rule 3 \u00a73.7(a)(1)). ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.\n``may_find_eligible`` says whether that decision may be eligible, which also needs a license\nto link to the PA: the state's record, or one FSMB reported, under the number the PA gave.\n``denial_reasons`` are the reasons to choose from for a decision of not eligible.",
+        "description": "One application as the staff reviewing it see it.\n\n``certification`` is null until NCCPA has been asked, which happens shortly after the PA\nsubmits, and stays null for a PA who gave no certification number.\n``information_requests`` is newest first. ``answer_by_if_asked`` is the last day the state\nmust have the PA's answer if it asks for information: 60 days from the day the state received\nthe application, however often it asks (Rule 3 \u00a73.7(a)(1)). ``may_review`` says whether the caller may ask\nfor information or record a decision now: they hold ``write`` and the application is submitted.\n``may_withdraw`` says whether they may withdraw it now: they hold ``write`` and the\napplication is incomplete.\n``may_find_eligible`` says whether that decision may be eligible, which also needs a license\nto link to the PA: the state's record, or one FSMB reported, under the number the PA gave.\n``denial_reasons`` are the reasons to choose from for a decision of not eligible.",
         "examples": [
           {
             "age_days": 6,
@@ -192,6 +192,7 @@
             "earlier_denial": null,
             "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
             "information_requests": [],
+            "is_incomplete": false,
             "license": {
               "claimed_expires_on": "2027-06-30",
               "claimed_number": "PA-000123",
@@ -227,6 +228,7 @@
             },
             "may_find_eligible": true,
             "may_review": true,
+            "may_withdraw": false,
             "name": "Jordan Sample",
             "opened_at": "2026-10-14T15:04:05Z",
             "personal": {
@@ -254,7 +256,8 @@
             ],
             "status": "submitted",
             "sworn_at": "2026-10-14T15:04:05Z",
-            "sworn_name": "Jordan Alex Sample"
+            "sworn_name": "Jordan Alex Sample",
+            "withdrawn_at": null
           }
         ],
         "properties": {
@@ -329,6 +332,10 @@
             "title": "Information Requests",
             "type": "array"
           },
+          "is_incomplete": {
+            "title": "Is Incomplete",
+            "type": "boolean"
+          },
           "license": {
             "$ref": "#/components/schemas/LicenseComparisonOut"
           },
@@ -338,6 +345,10 @@
           },
           "may_review": {
             "title": "May Review",
+            "type": "boolean"
+          },
+          "may_withdraw": {
+            "title": "May Withdraw",
             "type": "boolean"
           },
           "name": {
@@ -413,6 +424,18 @@
               }
             ],
             "title": "Sworn Name"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
           }
         },
         "required": [
@@ -425,7 +448,9 @@
           "requested_at",
           "resubmit_by",
           "days_left",
+          "is_incomplete",
           "decided_at",
+          "withdrawn_at",
           "license",
           "personal",
           "certification",
@@ -436,6 +461,7 @@
           "earlier_denial",
           "answer_by_if_asked",
           "may_review",
+          "may_withdraw",
           "may_find_eligible",
           "denial_reasons"
         ],
@@ -685,19 +711,21 @@
         "type": "object"
       },
       "ApplicationRowOut": {
-        "description": "One application in a state's list.\n\n``age_days`` counts from the day the state received it. While the application waits on the\nPA, ``requested_at`` is when the state asked, ``resubmit_by`` the last day it must have the\nanswer (Rule 3 \u00a73.7(a)(1)), and ``days_left`` the days until then; all three are null otherwise.",
+        "description": "One application in a state's list.\n\n``age_days`` counts from the day the state received it. While the application waits on the\nPA, ``requested_at`` is when the state asked, ``resubmit_by`` the last day it must have the\nanswer (Rule 3 \u00a73.7(a)(1)), and ``days_left`` the days until then, which stops at 0; all\nthree are null otherwise. ``is_incomplete`` is true once that last day has ended without an\nanswer. ``withdrawn_at`` is when the PA or the state withdrew the application.",
         "examples": [
           {
             "age_days": 6,
             "days_left": null,
             "decided_at": null,
             "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+            "is_incomplete": false,
             "name": "Jordan Sample",
             "opened_at": "2026-10-14T15:04:05Z",
             "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
             "requested_at": null,
             "resubmit_by": null,
-            "status": "submitted"
+            "status": "submitted",
+            "withdrawn_at": null
           }
         ],
         "properties": {
@@ -732,6 +760,10 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "is_incomplete": {
+            "title": "Is Incomplete",
+            "type": "boolean"
           },
           "name": {
             "title": "Name",
@@ -773,6 +805,18 @@
           },
           "status": {
             "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
           }
         },
         "required": [
@@ -785,7 +829,9 @@
           "requested_at",
           "resubmit_by",
           "days_left",
-          "decided_at"
+          "is_incomplete",
+          "decided_at",
+          "withdrawn_at"
         ],
         "title": "ApplicationRowOut",
         "type": "object"
@@ -2504,8 +2550,23 @@
         "type": "object"
       },
       "InformationRequestOut": {
-        "description": "A request the state made, and the PA's reply with the files sent with it. ``replied_at`` is null until the PA resubmits.",
+        "description": "A request the state made, and the PA's reply with the files sent with it.\n\n``asked_by`` is the name of who asked, or null when the system recorded the request, and\n``asked_by_caller`` says it was the caller. ``replied_at`` is null until the PA resubmits.",
         "properties": {
+          "asked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked By"
+          },
+          "asked_by_caller": {
+            "title": "Asked By Caller",
+            "type": "boolean"
+          },
           "documents": {
             "items": {
               "$ref": "#/components/schemas/DocumentOut"
@@ -2555,6 +2616,8 @@
         },
         "required": [
           "requested_at",
+          "asked_by",
+          "asked_by_caller",
           "note",
           "replied_at",
           "reply",
@@ -3662,7 +3725,8 @@
               ],
               "status": "eligible",
               "sworn_at": "2026-10-14T15:04:05Z",
-              "sworn_name": "Jordan Alex Sample"
+              "sworn_name": "Jordan Alex Sample",
+              "withdrawn_by_state": false
             },
             "history": [
               {
@@ -4330,7 +4394,7 @@
         "type": "object"
       },
       "RecordApplicationOut": {
-        "description": "The application a PA sent most recently, and the decision on it.\n\nThe decision fields are null until the state decides. ``license_number`` and\n``license_expires_on`` are the license the state linked to the PA when it found them\neligible, and ``denial_reason`` the reason it gave for finding them not eligible.\n``documents`` are the files the state attached to its decision, which only that state sees.",
+        "description": "The application a PA sent most recently, and the decision on it.\n\nThe decision fields are null until the state decides. ``license_number`` and\n``license_expires_on`` are the license the state linked to the PA when it found them\neligible, and ``denial_reason`` the reason it gave for finding them not eligible.\n``documents`` are the files the state attached to its decision, which only that state sees.\n``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the\nstate withdrew it, because the PA did not send what it asked for in time. Otherwise the PA\nwithdrew it themselves.",
         "properties": {
           "background_check_completed_on": {
             "anyOf": [
@@ -4454,6 +4518,22 @@
               }
             ],
             "title": "Sworn Name"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "withdrawn_by_state": {
+            "title": "Withdrawn By State",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4463,6 +4543,8 @@
           "opened_at",
           "decided_at",
           "decided_by",
+          "withdrawn_at",
+          "withdrawn_by_state",
           "background_check_completed_on",
           "license_number",
           "license_expires_on",
@@ -4486,6 +4568,7 @@
           "decided_eligible",
           "decided_not_eligible",
           "application_withdrawn",
+          "application_withdrawn_as_incomplete",
           "eligibility_withdrawn",
           "email_sent"
         ],
@@ -7595,7 +7678,7 @@
     },
     "/api/states/{state_code}/applications/decided": {
       "get": {
-        "description": "The applications this state found eligible or not eligible, including those whose eligibility later ended. Newest decision first by default. It is a list of its own, not a filter on the list to review, because the two are ordered differently.",
+        "description": "The applications this state found eligible or not eligible, including those whose eligibility later ended, and those that were withdrawn before a decision. Newest first by default, by the day each was decided or withdrawn. It is a list of its own, not a filter on the list to review, because the two are ordered differently.",
         "operationId": "List_a_state_s_decided_applications_api_states__state_code__applications_decided_get",
         "parameters": [
           {
@@ -7927,6 +8010,89 @@
           }
         ],
         "summary": "Ask A Pa For More Information",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/applications/{application_id}/withdraw": {
+      "post": {
+        "description": "Withdraws an application whose PA did not send what the state asked for within 60 days of the state receiving it (Rule 3 \u00a73.7(a)(1)). The PA is emailed and may apply again. Refused with `409 INVALID_TRANSITION` through the last day to answer, and for an application that is not waiting on the PA.",
+        "operationId": "Withdraw_an_incomplete_application_api_states__state_code__applications__application_id__withdraw_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The application's ID",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "description": "The application's ID",
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_ApplicationRowOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such application in this state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`INVALID_TRANSITION`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw An Incomplete Application",
         "tags": [
           "states"
         ]

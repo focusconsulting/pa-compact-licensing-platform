@@ -15,13 +15,14 @@ submitted them (Rule 4 §4.6(a)).
 | Route | Needs | Returns |
 |---|---|---|
 | `GET /states/{state_code}/applications` | `read_general` | The applications the state has not decided: submitted, or waiting on the PA. Oldest first |
-| `GET /states/{state_code}/applications/decided` | `read_general` | The applications the state found eligible or not eligible. Newest decision first |
+| `GET /states/{state_code}/applications/decided` | `read_general` | The applications the state found eligible or not eligible, and those withdrawn before a decision. Newest first, by the day each was decided or withdrawn |
 | `GET /states/{state_code}/applications/{id}` | `read_private` | One application for review. A draft, or another state's application, is `404` |
 
 Both lists are paged. Each row carries the application's age in days, counted
 from the day the state received it. A row waiting on the PA also carries the
 last day the state must have the answer and the days left until then
-(Rule 3 §3.7(a)(1)). The API works these out, in the system's reference time
+(Rule 3 §3.7(a)(1)). Once that day has ended, the days left stay at 0 and
+`is_incomplete` is true. The API works these out, in the system's reference time
 zone, so every user sees the same numbers.
 
 Reading one application shows the PA's date of birth and address, so each read
@@ -53,8 +54,8 @@ is written to the audit log as `participation_application.read`.
 - **Statements.** Each statement the PA last agreed to, with the words they
   agreed to, and the name they typed to swear to the application.
 - **Requests for information.** Each request the state made, newest first, with
-  the PA's reply and the files the PA uploaded between the request and the
-  reply. A request has no table: it is read from the application's history.
+  the name of who asked, the PA's reply, and the files the PA uploaded between
+  the request and the reply. A request has no table: it is read from the application's history.
 - **An earlier decision.** When the same state found an earlier application
   from this PA not eligible, the dates of that application.
 - **`answer_by_if_asked`.** The last day the state must have the PA's answer if
@@ -64,6 +65,8 @@ is written to the audit log as `participation_application.read`.
 - **`may_review`.** Whether the caller may act on the application now: they
   hold `write` in the state and the application is submitted, not waiting on
   the PA.
+- **`may_withdraw`.** Whether the caller may withdraw the application now: they
+  hold `write` in the state, and the PA did not answer in time.
 - **`may_find_eligible`.** Whether the decision may be eligible: the caller
   may review, and the state or FSMB has a license under the number the PA
   gave.
@@ -93,6 +96,29 @@ application: one that is waiting on the PA, decided, or withdrawn is refused
 with `409 INVALID_TRANSITION`. Asking does not extend the time the PA has. The
 last day to answer stays 60 days after the state first received the
 application (Rule 3 §3.7(a)(1)).
+
+## Withdrawing an incomplete application
+
+| Route | Needs | Does |
+|---|---|---|
+| `POST /states/{state_code}/applications/{id}/withdraw` | `write` | Withdraws an application the PA did not complete in time. Returns the application as the lists show it |
+
+An application is incomplete when the state does not have everything it asked
+for within 60 days of receiving the application, and the state may then
+withdraw it (Rule 3 §3.7(a)(1)). Nothing withdraws it automatically.
+
+1. The PA has all of the last day to answer. From the next day, in the
+   system's reference time zone, the application is incomplete.
+2. Staff withdraw it. The application moves to `withdrawn` and appears in the
+   list of decided applications.
+3. The PA is emailed that their application was incomplete and that they may
+   apply again. The state gets no email about its own action.
+
+Until staff withdraw it, the PA can still answer, even after the last day. The
+application then returns to the state for review and is no longer incomplete.
+
+The route refuses with `409 INVALID_TRANSITION` through the last day to answer,
+and for an application that is not waiting on the PA.
 
 ## Recording the decision
 
@@ -161,5 +187,7 @@ Each read is written to the audit log as `practitioner.read`.
   | `application_submitted`, `application_resubmitted` | The PA sent the application, or answered a request for information |
   | `information_requested` | The state asked the PA for more |
   | `requirements_and_license_checked`, `background_check_recorded`, `decided_eligible` or `decided_not_eligible` | The state recorded its decision. The three are recorded together, so they share a time |
-  | `application_withdrawn`, `eligibility_withdrawn` | The application, or the PA's eligibility, was withdrawn |
+  | `application_withdrawn` | The PA withdrew their application |
+  | `application_withdrawn_as_incomplete` | The state withdrew the application, because the PA did not answer in time |
+  | `eligibility_withdrawn` | The PA's eligibility was withdrawn |
   | `email_sent` | An email about the application was sent to the PA. Its `by` is "PA Compact" |
