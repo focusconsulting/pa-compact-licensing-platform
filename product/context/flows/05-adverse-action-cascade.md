@@ -4,7 +4,7 @@ flow-id: FLOW-05
 title: Adverse action on the qualifying license — cascade, lift, eligibility withdrawal
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-10-05
+last-revised: 2026-12-17
 sources:
   - product/context/research-corpus/sources/pa-compact-model-legislation.md
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
@@ -50,9 +50,9 @@ sequenceDiagram
 
     opt SQL withdraws eligibility [R3r §3.8(b)]  (L-06)
         SQL->>API: POST .../applications/{id}/withdraw-eligibility {reason}
-        API->>DB: application=eligibility_withdrawn, all privileges → cancelled (reason=eligibility_withdrawn), events
-        Worker->>Email: PA "eligibility withdrawn, privileges cancelled, appeal with the SQL"
-        Worker->>Email: each RS
+        API->>DB: application=eligibility_withdrawn, all privileges → inactive (reason=eligibility_withdrawn), open privilege requests → withdrawn (no refund), events
+        Worker->>Email: PA "eligibility rescinded, privileges no longer active, appeal with the SQL" (never the reason)
+        Worker->>Email: each RS where a privilege ended
     end
 ```
 
@@ -85,7 +85,7 @@ The dialogs follow CompactConnect's card action menu (`staff-privilege-action-me
 | Adverse action on one privilege | that privilege → encumbered (computed) | when all actions on it are lifted |
 | QL expired / lapsed / inactive (state update) | all → inactive, `qualifying_license_inactive` | none; PA re-applies |
 | QL voluntarily terminated | all → inactive, `qualifying_license_terminated` | none |
-| Eligibility withdrawn by SQL | all → cancelled, `eligibility_withdrawn` | none; appeal with SQL |
+| Eligibility withdrawn by SQL | all → inactive, `eligibility_withdrawn`; open privilege requests → withdrawn | none; appeal with SQL |
 | State deactivates a privilege (or commission override) | that privilege → inactive, `state_deactivated` | none |
 | QL reinstated | no change | PA re-applies (ML §4.C) |
 
