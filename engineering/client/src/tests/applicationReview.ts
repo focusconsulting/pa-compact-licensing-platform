@@ -30,6 +30,14 @@ export const WAITING_ON_THE_PA = applicationRow({
   days_left: 55,
 });
 
+/** The same application once the PA's 60 days to answer have ended without an answer. */
+export const INCOMPLETE = applicationRow({
+  ...WAITING_ON_THE_PA,
+  age_days: 61,
+  days_left: 0,
+  is_incomplete: true,
+});
+
 /** One page of a state's list, as the API answers: `total` defaults to the number of rows. */
 export function listResponse(rows: ApplicationRow[], total = rows.length) {
   return Response.json({
@@ -120,6 +128,30 @@ export function applicationCase(
     ],
     ...overrides,
   };
+}
+
+/** Jordan Sample's incomplete application as staff who may withdraw it see it, with the request Jordan did not answer. */
+export function incompleteCase(
+  overrides: Partial<ApplicationCase> = {},
+): ApplicationCase {
+  return applicationCase({
+    ...INCOMPLETE,
+    information_requests: [
+      {
+        requested_at: "2026-10-19T17:00:00Z",
+        asked_by: "Taylor Sample",
+        asked_by_caller: true,
+        note: "Please send a copy of your current NCCPA certificate.",
+        replied_at: null,
+        reply: null,
+        documents: [],
+      },
+    ],
+    may_review: false,
+    may_withdraw: true,
+    may_find_eligible: false,
+    ...overrides,
+  });
 }
 
 /** The same application with a license Kansas has no record of. */

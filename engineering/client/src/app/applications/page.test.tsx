@@ -5,6 +5,7 @@ import { leaveReviewNotice } from "src/lib/reviewNotice";
 import { errorResponse, successResponse } from "src/tests/application";
 import { STATES } from "src/tests/applicationData";
 import {
+  INCOMPLETE,
   WAITING_ON_THE_PA,
   applicationRow,
   listResponse,
@@ -82,6 +83,18 @@ describe("the applications to review page", () => {
       "Information requestedYou asked on Oct 19, 2026",
       "55 (to Dec 13, 2026)",
       "5 days",
+    ]);
+  });
+
+  it("shows an application as incomplete, with the day the PA's time ended, once the PA has not answered in time", async () => {
+    routeQueue(listResponse([INCOMPLETE]));
+    renderSignedIn(<Page />);
+
+    expect(await cellsOfTheOnlyRow()).toEqual([
+      "Oct 14, 2026",
+      "Incomplete",
+      "0 (ended Dec 13, 2026)",
+      "61 days",
     ]);
   });
 
@@ -213,6 +226,28 @@ describe("the applications to review page", () => {
       );
     },
   );
+
+  it("says an application was withdrawn, with a link to the PA's record, when the user comes from withdrawing one", async () => {
+    leaveReviewNotice({
+      kind: "withdrawn",
+      name: "Jordan Sample",
+      practitionerId: "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+      answerBy: "2026-12-13",
+    });
+    routeQueue(listResponse([]));
+    renderSignedIn(<Page />);
+
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(
+      "Application withdrawn: Jordan SampleWithdrawn as incomplete: Jordan Sample didn’t send the requested materials by Dec 13, 2026. The PA Compact Commission emailed Jordan Sample.",
+    );
+    expect(
+      within(notice).getByRole("link", { name: "View Jordan Sample's record" }),
+    ).toHaveAttribute(
+      "href",
+      "/practitioners/record?id=5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+    );
+  });
 
   it("tells Commission staff that only state staff review applications", async () => {
     routeFetch({ "GET /api/me": meResponse(null) });

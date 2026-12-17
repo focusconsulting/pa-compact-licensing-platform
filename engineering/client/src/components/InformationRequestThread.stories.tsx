@@ -27,6 +27,33 @@ export const Replied: Story = {
   },
 };
 
+/** The PA's time to reply has ended, so the state can withdraw the application. */
+export const NotAnsweredInTime: Story = {
+  args: {
+    entries: [
+      {
+        key: "2026-10-19T17:00:00Z",
+        askedLine: "You asked on Oct 19, 2026",
+        note: "Please send your PA program transcript.",
+        repliedLine: "Jordan Sample hasn’t replied.",
+        files: [],
+        nextStep: (
+          <>
+            <p className="margin-top-0">
+              Jordan Sample didn’t send the requested materials by Dec 13, 2026,
+              60 days after you received the application. The application is
+              incomplete. Withdraw it to close it.
+            </p>
+            <a className="usa-button" href="#withdraw">
+              Withdraw application
+            </a>
+          </>
+        ),
+      },
+    ],
+  },
+};
+
 /** The state is still waiting on the PA. */
 export const Waiting: Story = {
   args: {

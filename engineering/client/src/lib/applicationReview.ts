@@ -1,6 +1,7 @@
 import type { components } from "src/api/schema";
 import { api, responseDataOrThrow } from "src/lib/api";
 import { ApiError } from "src/lib/apiError";
+import type { StatusByKind } from "src/lib/status";
 
 export type ApplicationRow = components["schemas"]["ApplicationRowOut"];
 
@@ -35,7 +36,7 @@ async function loadList(
 export const loadApplicationsToReview = (stateCode: string) =>
   loadList("/api/states/{state_code}/applications", stateCode);
 
-/** The applications a state has decided, newest decision first. */
+/** The applications a state has decided and those withdrawn before a decision, newest first. */
 export const loadDecidedApplications = (stateCode: string) =>
   loadList("/api/states/{state_code}/applications/decided", stateCode);
 
@@ -89,6 +90,12 @@ export const downloadDocument = async (
   link.click();
 };
 
+/** The status staff see on an application: the API's, or `incomplete` once the PA's time to answer the state has ended. */
+export const statusForStaff = (
+  application: ApplicationRow,
+): StatusByKind["application"] =>
+  application.is_incomplete ? "incomplete" : application.status;
+
 /** The address of a PA's record. */
 export const recordHref = (practitionerId: string) =>
   `/practitioners/record?id=${practitionerId}`;
@@ -111,6 +118,23 @@ export const requestInformation = (
           path: { state_code: stateCode, application_id: applicationId },
         },
         body: { note },
+      },
+    ),
+  );
+
+/** The address of the page where staff confirm that they want to withdraw one application. */
+export const withdrawHref = (applicationId: string) =>
+  `/applications/case/withdraw?id=${applicationId}`;
+
+/** Withdraws an application whose PA did not send what the state asked for in time. Throws an `ApiError` whose code is `INVALID_TRANSITION` when the application is not incomplete. */
+export const withdrawApplication = (stateCode: string, applicationId: string) =>
+  responseDataOrThrow(
+    api.POST(
+      "/api/states/{state_code}/applications/{application_id}/withdraw",
+      {
+        params: {
+          path: { state_code: stateCode, application_id: applicationId },
+        },
       },
     ),
   );

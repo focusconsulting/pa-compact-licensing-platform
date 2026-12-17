@@ -9,11 +9,14 @@ import {
   PersonalInformation,
 } from "src/app/applications/case/CaseSections";
 import LicenseDetails from "src/app/applications/case/LicenseDetails";
+import NoCaseToShow from "src/app/applications/case/NoCaseToShow";
 import type { CaseOutcome } from "src/app/applications/case/useApplicationCase";
-import AlertBanner from "src/components/AlertBanner";
 import CaseLayout from "src/components/CaseLayout";
 import StatusTag from "src/components/StatusTag";
-import type { ApplicationCase } from "src/lib/applicationReview";
+import {
+  type ApplicationCase,
+  statusForStaff,
+} from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 
 export interface CaseViewProps {
@@ -39,24 +42,7 @@ export default function CaseView({
   children,
 }: CaseViewProps) {
   const { t } = useTranslation("review");
-  if (outcome?.kind !== "loaded") {
-    return (
-      <div className="usa-section">
-        <div className="grid-container">
-          {outcome?.kind === "notFound" && (
-            <AlertBanner type="info" slim>
-              {t("case.notFound")}
-            </AlertBanner>
-          )}
-          {outcome?.kind === "failed" && (
-            <AlertBanner type="error" heading={t("errorHeading")}>
-              {t("case.loadFailed")}
-            </AlertBanner>
-          )}
-        </div>
-      </div>
-    );
-  }
+  if (outcome?.kind !== "loaded") return <NoCaseToShow outcome={outcome} />;
   const { record: application, stateCode, stateName } = outcome;
   return (
     <div className="usa-section">
@@ -71,7 +57,7 @@ export default function CaseView({
             <>
               <StatusTag
                 kind="application"
-                status={application.status}
+                status={statusForStaff(application)}
                 view="staff"
               />{" "}
               {formatDate(application.opened_at)}
@@ -88,6 +74,7 @@ export default function CaseView({
           <InformationRequested
             application={application}
             stateCode={stateCode}
+            stateName={stateName}
           />
           <LicenseDetails license={application.license} stateName={stateName} />
           <Eligibility application={application} stateName={stateName} />

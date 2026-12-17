@@ -49,6 +49,26 @@ describe("CaseLayout", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("ends the breadcrumbs in the record's name when the title is something else", () => {
+    render(
+      <CaseLayout
+        breadcrumbs={BREADCRUMBS}
+        title="Withdraw Jordan Sample's application?"
+        recordName="Jordan Sample"
+      >
+        <p>Confirm.</p>
+      </CaseLayout>,
+    );
+
+    expect(screen.getByText("Jordan Sample").closest("li")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Withdraw Jordan Sample's application?",
+    );
+  });
+
   it("puts the banner directly under the title when there is no subtitle", () => {
     render(
       <CaseLayout

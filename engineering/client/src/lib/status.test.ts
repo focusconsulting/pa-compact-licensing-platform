@@ -14,8 +14,10 @@ const enumValuesOf = (schema: string): string[] =>
 
 // Labels each status needs: its own, and for a privilege the line shown after its tag, which
 // `encumbered` lacks.
+// An application also needs `incomplete`, which is not one of the API's statuses: staff see it in
+// place of `info_requested` once the PA's time to answer has ended.
 const EXPECTED_LABEL_KEYS: Record<keyof typeof status, string[]> = {
-  application: enumValuesOf("ApplicationStatus"),
+  application: [...enumValuesOf("ApplicationStatus"), "incomplete"],
   privilegeRequest: enumValuesOf("PrivilegeRequestStatus"),
   privilege: enumValuesOf("PrivilegeComputedStatus"),
   privilegeQualifier: enumValuesOf("PrivilegeComputedStatus").filter(
@@ -28,7 +30,7 @@ const EXPECTED_LABEL_KEYS: Record<keyof typeof status, string[]> = {
 describe.each(Object.entries(EXPECTED_LABEL_KEYS))(
   "%s labels",
   (key, expected) => {
-    it("cover every status the API documents, and nothing else", () => {
+    it("cover every status a tag can show, and nothing else", () => {
       expect(Object.keys(status[key as keyof typeof status]).sort()).toEqual(
         [...expected].sort(),
       );

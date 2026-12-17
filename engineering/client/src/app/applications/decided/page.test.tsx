@@ -52,6 +52,25 @@ describe("the decided applications page", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("lists a withdrawn application as withdrawn, dated by the day it was withdrawn", async () => {
+    routeDecided(
+      listResponse([
+        applicationRow({
+          status: "withdrawn",
+          withdrawn_at: "2026-12-14T17:00:00Z",
+        }),
+      ]),
+    );
+    renderSignedIn(<Page />);
+
+    const table = await screen.findByRole("table");
+    expect(
+      within(table)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Oct 14, 2026", "Withdrawn", "Dec 14, 2026"]);
+  });
+
   it("says the state has decided none, and links back to the applications to review", async () => {
     routeDecided(listResponse([]));
     renderSignedIn(<Page />);
