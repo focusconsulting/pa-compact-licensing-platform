@@ -97,7 +97,7 @@ class TransactionOut(BaseModel):
                     'privilege_request_id': '0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f',
                     'remote_state_code': 'OK',
                     'paid_to_state_code': 'OK',
-                    'description': 'Oklahoma privilege fee',
+                    'description': 'Oklahoma Compact Privilege fee',
                     'amount_cents': 10_000,
                 }
             ],
