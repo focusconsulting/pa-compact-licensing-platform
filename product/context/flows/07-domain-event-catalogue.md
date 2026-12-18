@@ -34,8 +34,8 @@ The producer writes the event in the same transaction as the change (transaction
 | `application.info_requested` | L-05 | notify PA (link only, never the note) |
 | `application.resubmitted` | L-03 | notify SQL ops; history keeps the note and the resubmission (D15) |
 | `application.eligible` / `.denied` | L-05 | notify PA (denial carries the appeal text); notify Commission ops; metrics (time_to_decision) |
-| `application.withdrawn` | L-06 job / PA | notify PA, SQL ops |
-| `application.eligibility_withdrawn` | L-06 | cascade cancel privileges; notify PA, RS ops |
+| `application.withdrawn` | L-06 (SQL staff, after 60 days) / PA | notify PA; SQL ops when the PA withdrew it |
+| `application.eligibility_withdrawn` | L-06 | notify PA, and the ops contact of each RS where a privilege ended. The privileges end in the same transaction, not in a handler |
 | `privilege.requested` | P-02 (on payment, one per request paid for) | notify PA receipt (itemised), RS ops |
 | `privilege.withdrawn` | L-06 (the SQL withdraws eligibility; one per request awaiting payment or a decision) | history only: the PA, and each remote state where a privilege ended, get the email `application.eligibility_withdrawn` sends |
 | `payment.initiated` / `.paid` / `.expired` | P-02 (a checkout started, paid, or expired; the transaction is the aggregate) | history only; `privilege.requested` sends the receipt |

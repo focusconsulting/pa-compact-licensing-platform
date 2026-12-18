@@ -54,6 +54,17 @@ ELIGIBILITY_OUTCOMES = ('not_barred', 'barred', 'barred_until', 'bar_ended')
 # each one's email, given name, family name, role, state, and the permissions granted in that state.
 STAFF_USERS = (
     ('kansas.staff@demo.example', 'Kim', 'Kansas', 'state_staff', 'KS', ['read_private', 'write']),
+    # Signs in to the end-to-end tests of a withdrawal and a rescission. A sign-in code works
+    # once, so two tests that sign in as the same user at the same time can refuse each other's
+    # code.
+    (
+        'kansas.reviewer@demo.example',
+        'Kay',
+        'Kansas',
+        'state_staff',
+        'KS',
+        ['read_private', 'write'],
+    ),
     ('kansas.admin@demo.example', 'Kai', 'Kansas', 'state_admin', 'KS', ['read_private', 'admin']),
     (
         'oklahoma.staff@demo.example',
@@ -106,7 +117,7 @@ class _DemoBuilder:
         self.today = today
         self.expected: list[ExpectedStatus] = []
         self._licenses = 0
-        # Each state's staff member, who records the steps only a state takes, such as a withdrawal.
+        # Each state's first staff member, who records the steps only a state takes, such as a withdrawal.
         self.state_staff: dict[str, int] = {}
 
     def day_from_today(self, offset: int) -> date:
@@ -215,6 +226,7 @@ class _DemoBuilder:
         kind: ApplicationKind = ApplicationKind.INITIAL,
         *,
         asked_again: bool = False,
+        past_60_days: bool = False,
     ) -> ParticipationApplication:
         """Add an application for ``practitioner`` in ``status``.
 
@@ -223,7 +235,8 @@ class _DemoBuilder:
 
         A draft has no history. From the submit on, each step writes the history row the
         routes would, so the dashboard's timeline shows every step. ``asked_again`` adds a
-        reply, a resubmit, and a second request to an ``info_requested`` one.
+        reply, a resubmit, and a second request to an ``info_requested`` one. ``past_60_days``
+        sends it early enough that the state may now withdraw an ``info_requested`` one.
         """
         row = ParticipationApplication(
             practitioner_id=_row_id(practitioner),
@@ -236,7 +249,9 @@ class _DemoBuilder:
         )
         self.session.add(row)
         await self.session.flush()
-        for step, offset, fields in self._application_steps(practitioner, status, asked_again):
+        for step, offset, fields in self._application_steps(
+            practitioner, status, asked_again, past_60_days
+        ):
             before = None if step == ApplicationStatus.SUBMITTED else history.snapshot_entity(row)
             for name, value in {'status': step, **fields}.items():
                 setattr(row, name, value)
@@ -264,7 +279,11 @@ class _DemoBuilder:
         return row
 
     def _application_steps(
-        self, practitioner: Practitioner, status: ApplicationStatus, asked_again: bool
+        self,
+        practitioner: Practitioner,
+        status: ApplicationStatus,
+        asked_again: bool,
+        past_60_days: bool,
     ) -> list[tuple[ApplicationStatus, int, dict[str, Any]]]:
         """Return the status changes that take a draft to ``status``, in order.
 
@@ -274,7 +293,7 @@ class _DemoBuilder:
         if status == ApplicationStatus.DRAFT:
             return []
         # A withdrawn application was sent earlier, so its 60 days ran out before the state withdrew it.
-        opened = -75 if status == ApplicationStatus.WITHDRAWN else -60
+        opened = -75 if past_60_days or status == ApplicationStatus.WITHDRAWN else -60
         submitted = (
             ApplicationStatus.SUBMITTED,
             opened,
@@ -584,7 +603,7 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
     for email, given, family, role, state_code, grants in STAFF_USERS:
         user = await demo.add_user(email, given, family, role, state_code, **{state_code: grants})
         if role == 'state_staff':
-            demo.state_staff[state_code] = user.id
+            demo.state_staff.setdefault(state_code, user.id)
 
 
 async def _seed_fee_and_contacts(demo: _DemoBuilder, state: State) -> None:
@@ -646,6 +665,16 @@ async def _seed_applications(demo: _DemoBuilder) -> None:
         ari, ApplicationStatus.INFO_REQUESTED, await demo.add_license(ari, active), asked_again=True
     )
 
+    # The end-to-end test of a withdrawal withdraws Ines's application
+    # (engineering/e2e/tests/withdraw-and-rescind.spec.ts), so no other test reads it.
+    ines = await demo.add_practitioner('Ines', 'Incomplete')
+    await demo.add_application(
+        ines,
+        ApplicationStatus.INFO_REQUESTED,
+        await demo.add_license(ines, active),
+        past_60_days=True,
+    )
+
     dee = await demo.add_practitioner('Dee', 'Denied')
     await demo.add_application(
         dee, ApplicationStatus.DENIED, await demo.add_license(dee, LicenseComputedStatus.INACTIVE)
@@ -703,6 +732,19 @@ async def _seed_privileges(demo: _DemoBuilder) -> None:
     held = await demo.add_privilege(enzo_ok, PrivilegeComputedStatus.ENCUMBERED)
     await demo.add_adverse_action(enzo, 'OK', -20, privilege=held)
     await demo.add_sii_report(enzo, 'OK', closed=False)
+
+    # The end-to-end test of a rescission rescinds Remy's eligibility
+    # (engineering/e2e/tests/withdraw-and-rescind.spec.ts), so no other test reads it.
+    remy, remy_license, remy_app = await _add_eligible_practitioner(demo, 'Remy', 'Rescind')
+    remy_ok = await demo.add_privilege_request(remy_app, remy_license, 'OK', issued)
+    await demo.add_privilege(remy_ok, PrivilegeComputedStatus.ACTIVE)
+    remy_mo = await demo.add_privilege_request(
+        remy_app, remy_license, 'MO', PrivilegeRequestStatus.SUBMITTED
+    )
+    await demo.add_transaction([remy_ok, remy_mo], paid)
+    await demo.add_privilege_request(
+        remy_app, remy_license, 'CO', PrivilegeRequestStatus.PENDING_PAYMENT
+    )
 
     eli = await demo.add_practitioner('Eli', 'Withdrawn-Eligibility')
     eli_license = await demo.add_license(eli, LicenseComputedStatus.ACTIVE)
