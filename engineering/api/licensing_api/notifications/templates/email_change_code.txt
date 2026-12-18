@@ -1,0 +1,6 @@
+{% extends 'pa.txt' %}
+{% block subject %}Your code to confirm your new email{% endblock %}
+{% block message %}Your code is {{ code }}. Enter it on the page where you changed your email to start using this address for your PA Compact account. The code works for 15 minutes.
+
+If you did not ask to change your email, you can ignore this email. Your account stays as it is.{% endblock %}
+{% block action %}{% endblock %}

@@ -260,7 +260,7 @@ async def get_my_profile(
 ) -> Data[ProfileOut]:
     """Return the caller's profile."""
     practitioner = await get_own_practitioner(session, caller)
-    return Data(data=await _profile_response(session, caller, practitioner))
+    return Data(data=await build_profile_response(session, caller, practitioner))
 
 
 @me.patch(
@@ -309,7 +309,7 @@ async def save_my_profile(
     if recorded is not None or names_changed:
         await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
     await session.commit()
-    return Data(data=await _profile_response(session, caller, practitioner))
+    return Data(data=await build_profile_response(session, caller, practitioner))
 
 
 def _get_field_verifications(practitioner: Practitioner) -> dict[str, Verification]:
@@ -402,9 +402,10 @@ async def _replace_other_names(
     return changed
 
 
-async def _profile_response(
+async def build_profile_response(
     session: AsyncSession, caller: User, practitioner: Practitioner
 ) -> ProfileOut:
+    """Return ``practitioner``'s profile as ``caller``, the PA it belongs to, sees it."""
     residence = None
     if practitioner.residence_line1 is not None:
         # Not validated: staff or an import may have entered a partial address.

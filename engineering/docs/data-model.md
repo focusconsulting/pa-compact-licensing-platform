@@ -147,6 +147,21 @@ An email the worker sends with `send_pending_notifications` (`licensing_api/noti
 | `status` | TEXT, CHECK | `pending`, `sent`, `failed`; `sent_at` is set exactly when `sent` |
 | `attempts`, `last_error`, `next_attempt_at` | INTEGER, TEXT, TIMESTAMPTZ | A failed send is retried at `next_attempt_at`; the fifth failure marks it `failed` ([ADR-0014](../adrs/0014-email-templates-and-smtp.md)) |
 
+### `email_change_requests`
+
+A PA's request to change their email, confirmed with a code sent to the new address ([profile](profile.md#changing-the-email)). Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `public_id` | UUID | Mixed into the code's hash |
+| `user_id` | FK `users` | The PA who asked |
+| `previous_email`, `new_email` | TEXT | The sign-in email when the PA asked, and the address they want |
+| `code_hash`, `code_expires_at` | TEXT, TIMESTAMPTZ, NULL | Set when the Worker emails the code; the code itself is not kept here |
+| `failed_attempts` | SMALLINT | Wrong or expired codes entered; the fifth cancels the request |
+| `confirmed_at`, `cancelled_at` | TIMESTAMPTZ, NULL | At most one is set. A request with neither is open, and a user has at most one open |
+
+There is no history table: the row is working state, like a queued email, and the change it leads to is in `practitioners_history` and, for the sign-in email, a `user.email_changed` audit entry.
+
 ## Core entities
 
 Every entity table has a `public_id` UUID for use outside the API, and a `<table>_history` table (ADR-0005). Two helpers in the migrations keep new tables consistent: `add_audit_columns_trigger(table)` and `create_history_table(table)`.

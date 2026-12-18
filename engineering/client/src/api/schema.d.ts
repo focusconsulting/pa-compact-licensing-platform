@@ -656,6 +656,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/me/email-change": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask To Change My Email
+     * @description Emails a code to the new address, good for 15 minutes, and tells your current address that a change was asked for. A new request replaces one still waiting. The answer is the same whether or not another account has the address. `429 RATE_LIMITED` after five requests in an hour.
+     */
+    post: operations["Ask_to_change_my_email_api_me_email_change_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/me/email-change/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirm My New Email
+     * @description Changes your email to the new address: where we write to you, and what you sign in with. `422 CODE_INVALID` for a code that is wrong or has expired; the fifth wrong code cancels the request, and you ask again.
+     */
+    post: operations["Confirm_my_new_email_api_me_email_change_confirm_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/me/profile": {
     parameters: {
       query?: never;
@@ -1894,6 +1934,10 @@ export interface components {
     Data_DocumentUpload_: {
       data: components["schemas"]["DocumentUpload"];
     };
+    /** Data[EmailChangeOut] */
+    Data_EmailChangeOut_: {
+      data: components["schemas"]["EmailChangeOut"];
+    };
     /** Data[LicenseDetailOut] */
     Data_LicenseDetailOut_: {
       data: components["schemas"]["LicenseDetailOut"];
@@ -2139,6 +2183,45 @@ export interface components {
       document_ids?: string[];
     };
     /**
+     * EmailChangeConfirmation
+     * @description The six-digit code emailed to the new address.
+     * @example {
+     *       "code": "042917"
+     *     }
+     */
+    EmailChangeConfirmation: {
+      /** Code */
+      code: string;
+    };
+    /**
+     * EmailChangeIn
+     * @description The address the PA wants to use from now on.
+     * @example {
+     *       "email": "jordan.new@example.com"
+     *     }
+     */
+    EmailChangeIn: {
+      /** Email */
+      email: string;
+    };
+    /**
+     * EmailChangeOut
+     * @description The request waiting for its code.
+     * @example {
+     *       "new_email": "jordan.new@example.com",
+     *       "requested_at": "2026-12-16T15:00:00Z"
+     *     }
+     */
+    EmailChangeOut: {
+      /** New Email */
+      new_email: string;
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string;
+    };
+    /**
      * ErrorCode
      * @description The machine-readable ``code`` in every error response.
      * @enum {string}
@@ -2161,6 +2244,7 @@ export interface components {
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"
       | "VALIDATION_ERROR"
+      | "CODE_INVALID"
       | "RATE_LIMITED"
       | "HTTP_ERROR"
       | "INTERNAL_ERROR";
@@ -4693,6 +4777,99 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_DocumentDownload_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Ask_to_change_my_email_api_me_email_change_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EmailChangeIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_EmailChangeOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `RATE_LIMITED`: five requests in the last hour */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Confirm_my_new_email_api_me_email_change_confirm_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EmailChangeConfirmation"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_ProfileOut_"];
+        };
+      };
+      /** @description No request is waiting for a code */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `USER_EXISTS`: another account has the address */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Unprocessable Content */

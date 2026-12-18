@@ -82,9 +82,9 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
   Cognito update runs in a Worker handler. The code email is sent by
   the Worker. No hard deletes: a used or expired request row is kept
   with `confirmed_at` or `cancelled_at`.
-- **VII.** The code is stored only as a keyed hash, is single-use,
-  expires after 15 minutes, and allows 5 tries. The hashing key comes
-  from Secrets Manager in AWS. Request bodies forbid unknown fields.
+- **VII.** The request stores only the code's hash. The code is
+  single-use, expires after 15 minutes, and allows 5 tries. Request
+  bodies forbid unknown fields.
 - **VIII.** Log the email-change request, confirmation, and failure
   (no addresses, no code), and the Cognito call's duration and outcome
   (already in `IdentityProvider._call_cognito`). A dead-lettered
@@ -251,51 +251,47 @@ updates Cognito after confirmation.
 
 #### 0. Check Floci first
 
-Call `admin_update_user_attributes` against the local pool with
-`email` and `email_verified=true`, then sign in with the new email. If
-Floci lacks it, fix `engineering/mocks/cognito` in this PR.
+Done: Floci changes the email with `admin_update_user_attributes`, the
+new email signs in, the old one does not, and a repeat answers
+`UserNotFoundException`. No mock change needed.
 
 #### 1. Migration
 
 **File**: `engineering/api/db-migrations/20261216_090000_email_change_requests.sql`
 
-```sql
-CREATE TABLE email_change_requests (
-    id               BIGSERIAL PRIMARY KEY,
-    public_id        UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
-    user_id          BIGINT NOT NULL REFERENCES users (id),
-    new_email        TEXT NOT NULL,
-    code_hash        BYTEA,          -- set by the Worker when it sends the code
-    code_expires_at  TIMESTAMPTZ,
-    failed_attempts  SMALLINT NOT NULL DEFAULT 0,
-    confirmed_at     TIMESTAMPTZ,
-    cancelled_at     TIMESTAMPTZ     -- replaced by a newer request, or out of tries
-    -- plus the audit columns every table has (ADR-0005)
-);
-CREATE INDEX ON email_change_requests (user_id);
-```
+`email_change_requests`: `public_id`, `user_id`, `previous_email` (the
+sign-in email when the PA asked, which the Worker changes in Cognito),
+`new_email`, `code_hash`, `code_expires_at`, `failed_attempts`,
+`confirmed_at`, `cancelled_at`, and the audit columns, with
+`add_audit_columns_trigger`.
 
-With `add_audit_columns_trigger` and `create_history_table`.
+*Changed while building*: no history table. The row is working state,
+like `notifications`; the change it leads to is in
+`practitioners_history`, and the change to `users.email` (a table with
+no history) is a `user.email_changed` audit entry. Writing history for
+each failed attempt would also have needed an event for each.
 
 #### 2. Repo
 
 **File**: `engineering/api/licensing_api/repo/email_change.py`
 
-`EmailChangeRequest` model; `get_open_request(session, user_id)`
-(newest not confirmed or cancelled), `count_requests_since(session,
-user_id, since)`.
+`EmailChangeRequest` model with `is_open`; `lock_open_request(session,
+user_id)`, `count_requests_since(session, user_id, since)`.
 
 #### 3. Code helpers
 
 **File**: `engineering/api/licensing_api/email_change.py`
 
-- `new_code()`: six digits from `secrets.randbelow`.
-- `hash_code(code, request_public_id)`: HMAC-SHA-256 keyed by a new
-  setting `EMAIL_CHANGE_CODE_KEY` (Secrets Manager in AWS; a local-only
-  value in `.env.example`), so a database reader cannot test codes
-  offline.
-- `CODE_LIFETIME = timedelta(minutes=15)`, `MAX_ATTEMPTS = 5`,
+- `generate_code()`: six digits from `secrets.randbelow`.
+- `hash_code(code, request_public_id)`: SHA-256 of the request's ID and
+  the code; `code_matches` compares in constant time.
+- `CODE_LIFETIME = timedelta(minutes=15)`, `MAX_FAILED_ATTEMPTS = 5`,
   `MAX_REQUESTS_PER_HOUR = 5`.
+
+*Changed while building*: no `EMAIL_CHANGE_CODE_KEY`. The queued email
+keeps the code in `notifications.context`, so a database reader has the
+code whatever the hash; a key would protect nothing and would add a
+secret to both the API and the Worker.
 
 #### 4. Routes
 
@@ -358,17 +354,17 @@ with snapshot tests in `tests/test_email_render.py`.
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just test-coverage` (includes the code at
+- [x] `cd engineering/api && just test-coverage` (includes the code at
   14:59 and 15:00 after sending, five wrong codes, a second request
   cancelling the first, a taken address, the handler run twice)
-- [ ] `cd engineering/api && just lint`
-- [ ] `just security` (repo root)
+- [x] `cd engineering/api && just lint`
+- [x] `just security` (repo root)
 
 #### Manual Verification
 
-- [ ] With `just dev` and `just worker`, the code arrives in maildev at
+- [x] With `just dev` and `just worker`, the code arrives in maildev at
   the new address and the notice at the old one
-- [ ] After confirming, signing in with the new email works and the
+- [x] After confirming, signing in with the new email works and the
   old email does not
 
 **Implementation Note**: pause for manual confirmation before the next
@@ -606,8 +602,8 @@ As phase 7.
   through the existing state-scoped record route, audit-logged as
   `practitioner.read`.
 - **Protection**: TLS on every hop; a PA reaches only their own record;
-  the code is stored only as a keyed hash, single-use, 15 minutes, 5
-  tries, and new requests are limited to 5 an hour; codes and
+  the request stores only the code's hash; the code is single-use, 15
+  minutes, 5 tries, and new requests are limited to 5 an hour; codes and
   addresses are never logged or put in event payloads; the confirm
   reply does not say whether a code was wrong or expired; the request
   reply never says whether an address has an account.
@@ -647,8 +643,6 @@ rewritten or locked.
 - `engineering/docs/roles-and-permissions.md`: the `/me/email-change`
   routes.
 - FLOW-07: `practitioner.email_changed`.
-- `engineering/api/.env.example` and the infrastructure's Secrets
-  Manager entries: `EMAIL_CHANGE_CODE_KEY`.
 - Docstrings on every new public function; JSDoc on every new export.
 
 ## Performance Considerations

@@ -1,5 +1,6 @@
-"""The Worker creates a new staff member in Cognito and removes a reset user's authenticator, in the pool they sign in to."""
+"""The Worker creates a new staff member in Cognito, removes a reset user's authenticator, and changes a PA's email, in the pool they sign in to."""
 
+import uuid
 from collections.abc import AsyncGenerator
 
 import pytest
@@ -12,13 +13,17 @@ from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
 from licensing_api.identity import IdentityProvider
 from licensing_api.repo.domain_event import EventType, emit_event
+from licensing_api.repo.email_change import EmailChangeRequest
 from licensing_api.repo.user import User
 from licensing_api.worker import dispatch_events
 from tests.factories import make_user
 
+# The ID the PA user pool gave the PA's account, which their user row keeps as its public_id.
+_PA_ACCOUNT_ID = uuid.uuid4()
+
 
 class RecordingIdentity(IdentityProvider):
-    """Stands in for Cognito: records each call as (method, email) and reaches nothing."""
+    """Stands in for Cognito: records each call as (method, what it was called with) and reaches nothing."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
@@ -29,6 +34,9 @@ class RecordingIdentity(IdentityProvider):
     async def remove_authenticator(self, email: str) -> None:
         self.calls.append(('remove_authenticator', email))
 
+    async def change_email(self, current_email: str, new_email: str, account_id: str) -> None:
+        self.calls.append(('change_email', f'{current_email} to {new_email} for {account_id}'))
+
 
 @pytest.fixture
 async def sessions_that_delete_test_users(
@@ -37,6 +45,11 @@ async def sessions_that_delete_test_users(
     """Sessions that really commit, as the Worker needs. The users the test made are deleted when it ends."""
     yield committed_sessions
     async with committed_sessions() as session, session.begin():
+        await session.execute(
+            delete(EmailChangeRequest).where(
+                col(EmailChangeRequest.previous_email).endswith('@accounts.example')
+            )
+        )
         await session.execute(delete(User).where(col(User.email).endswith('@accounts.example')))
 
 
@@ -110,3 +123,39 @@ async def test_the_worker_makes_no_cognito_call_for_a_user_who_has_been_deactiva
     assert await dispatch_events(sessions_that_delete_test_users, registry) == 1
 
     assert (staff_identity.calls, pa_identity.calls) == ([], [])
+
+
+async def test_the_worker_changes_a_pas_email_in_the_pa_pool_once_they_confirm_it(
+    sessions_that_delete_test_users,
+):
+    staff_identity, pa_identity = RecordingIdentity(), RecordingIdentity()
+    registry = HandlerRegistry(account_handlers(staff_identity, pa_identity))
+    async with sessions_that_delete_test_users() as session, session.begin():
+        user = await make_user(
+            session, email='pat@accounts.example', role='licensee', public_id=_PA_ACCOUNT_ID
+        )
+        request = EmailChangeRequest(
+            user_id=user.id,
+            previous_email='pat@accounts.example',
+            new_email='pat.new@accounts.example',
+            created_by=user.created_by,
+        )
+        session.add(request)
+        await emit_event(
+            session,
+            await get_system_context(session),
+            EventType.PRACTITIONER_EMAIL_CHANGED,
+            request,
+        )
+
+    assert await dispatch_events(sessions_that_delete_test_users, registry) == 1
+
+    assert (staff_identity.calls, pa_identity.calls) == (
+        [],
+        [
+            (
+                'change_email',
+                f'pat@accounts.example to pat.new@accounts.example for {_PA_ACCOUNT_ID}',
+            )
+        ],
+    )

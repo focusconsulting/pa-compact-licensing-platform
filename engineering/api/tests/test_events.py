@@ -26,6 +26,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'practitioner.registered',
         'practitioner.profile_changed',
         'practitioner.email_change_requested',
+        'practitioner.email_changed',
         'application.submitted',
         'application.info_requested',
         'application.resubmitted',
