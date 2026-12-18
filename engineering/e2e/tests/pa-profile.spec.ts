@@ -91,7 +91,7 @@ test.describe("A PA's profile", () => {
       await page.getByRole("button", { name: "Sign out" }).click();
     });
 
-    await test.step("Kansas staff see the new address, still verified by Kansas, and the change in the history", async () => {
+    await test.step("Kansas staff see the new address, changed since Kansas verified it, and the change in the history", async () => {
       await signIn(page, demoStaff("kansas.staff"));
       await page.getByRole("link", { name: "Applications to review" }).click();
       await main.getByRole("link", { name: "View decided applications" }).click();
@@ -99,7 +99,9 @@ test.describe("A PA's profile", () => {
       await expect(main.getByRole("heading", { name: "Avery Active", level: 1 })).toBeVisible();
       const residence = main.getByRole("row", { name: /Primary residence address/ });
       await expect(residence).toContainText(`200 Moved Avenue, ${secondLine}, Topeka, KS, 66603`);
-      await expect(residence).toContainText(/Entered by Avery Active\. Verified by Kansas on/);
+      await expect(residence).toContainText(
+        /Entered by Avery Active\. Changed on .+, after Kansas verified it on /,
+      );
       const history = main.getByRole("table", { name: "History" });
       await expect(history.getByRole("row", { name: /Address changed/ }).first()).toContainText(
         "Avery Active",
