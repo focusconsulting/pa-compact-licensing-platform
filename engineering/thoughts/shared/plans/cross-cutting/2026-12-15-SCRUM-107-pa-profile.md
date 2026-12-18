@@ -46,8 +46,9 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
   minutes, a notice to the old address, and our templates.
 - **SSN is a separate ticket**, SCRUM-253 (ADR-0007's encryption is
   not built).
-- **Sex is not collected** until the Commission sets `ref_sex`'s values
-  (SCRUM-254).
+- **Sex is not collected.** The Commission decided on 2026-12-16 that
+  the system does not need to collect gender (Nebi's comment 13165 on
+  SCRUM-107), so SCRUM-254 closed without being built.
 - **Password change happens in the browser** through Cognito's
   `changePassword`, for PAs and staff. No API change.
 - **What a PA may change after verification**: the residence and
@@ -165,7 +166,7 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
 
 ## What We're NOT Doing
 
-- SSN (follow-up ticket), sex (follow-up ticket, waits on `ref_sex`).
+- SSN (follow-up ticket), and sex (not collected, by Commission decision).
 - SCRUM-204's change to stamps on filled-in fields.
 - Emailing states about a profile change (PR2e, after MVP), and any
   handler for `practitioner.profile_changed`.
@@ -657,11 +658,34 @@ SP1, and the staff record page shows phase 3's history and stamps.
 
 Every page visited runs `expectAccessible`.
 
+*Changed while building:*
+
+- The email and password tests create a PA each run, so the demo PAs
+  other specs sign in as keep their email and password. Signing in
+  after a change uses the authenticator key the test set up.
+- The emailed code comes from maildev (`latestCodeEmailedByApi`): the
+  API sends it, not Cognito. CI's e2e job now starts the Worker, which
+  sends that email and changes the sign-in account; the test waits for
+  the local Cognito to hold the new address before signing in.
+- `just seed demo` marks each PA Kansas found eligible as verified by
+  Kansas, as a real decision does, so "A detail Kansas verified has no
+  Change link" (Enzo Encumbered) and the stamp on Avery Active's record
+  have data to show.
+- The staff tests use the spare Commission admins: `casey.admin` changes
+  their password, so the README lists it among the tests that need a
+  reset; `devon.admin` mistypes theirs. The profile itself is checked
+  as `oklahoma.staff`, so each staff test signs in as a different user.
+- The suite found two bugs from earlier parts, fixed in their own
+  branches: the header's name link was empty for a PA with no name
+  (part 5), and part 6's "Street address line 2" label broke
+  `application.spec.ts`.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] The e2e suite passes locally with `just up` and in CI
+- [x] The e2e suite passes locally with `just up` (43 tests)
+- [x] The e2e suite passes in CI
 
 ---
 
@@ -755,7 +779,6 @@ history rows, already indexed by `entity_id`.
 ## Follow-up tickets
 
 - SCRUM-253: collect the PA's SSN (ADR-0007).
-- SCRUM-254: collect sex once the Commission sets `ref_sex`.
 - SCRUM-208: commented that `context.py:_first_sign_in` meets most of
   it; close or trim once the client's redirect is checked.
 
