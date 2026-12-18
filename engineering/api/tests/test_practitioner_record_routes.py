@@ -9,12 +9,14 @@ import pytest
 from sqlmodel import col, select
 
 from licensing_api.context import ChangeContext
+from licensing_api.repo import history
 from licensing_api.repo.application_transition import move_application_to_status
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.document import Document, build_storage_key
 from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.eligibility_decision import (
+    PROFILE_FIELD_GROUPS,
     EligibilityDecision,
     record_eligibility_decision,
 )
@@ -56,15 +58,20 @@ _JORDAN_S_PERSONAL_INFORMATION = {
     'legal_name': 'Jordan Alex Sample',
     'date_of_birth': '1988-03-14',
     'correspondence_email': 'jordan@sample-pa.example',
+    'phone': None,
     'residence_line1': '100 Sample Street',
     'residence_line2': None,
     'residence_city': 'Sample City',
     'residence_region': 'KS',
     'residence_postal_code': '66002',
     'other_names': [],
+    'npi': None,
     'nccpa_certification_number': '1234567',
+    'nccpa_certification_status': None,
+    'nccpa_certification_expires_on': None,
     'pa_program_name': 'Sample University PA program',
     'pa_program_graduation_year': 2015,
+    'verified': {},
 }
 
 
@@ -233,6 +240,8 @@ def test_the_record_of_a_pa_found_eligible_returns_the_decision_and_a_history_ne
     emailed_at = _email_the_pa_about(client, route_db_session, practitioner, application, sent=True)
     _refresh_from_database(client, route_db_session, application)
     decided_at = _to_json_time(application.decided_at)
+    # The factory records no one as having entered the PA's fields.
+    kansas_stamp = {'state_code': 'KS', 'verified_at': decided_at, 'entered_by': None}
     submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
         client, route_db_session, application
     )
@@ -261,7 +270,10 @@ def test_the_record_of_a_pa_found_eligible_returns_the_decision_and_a_history_ne
                 'sworn_at': '2026-10-14T17:00:00Z',
                 'documents': [],
             },
-            'personal': _JORDAN_S_PERSONAL_INFORMATION,
+            'personal': {
+                **_JORDAN_S_PERSONAL_INFORMATION,
+                'verified': dict.fromkeys(PROFILE_FIELD_GROUPS, kansas_stamp),
+            },
             'history': [
                 {'at': emailed_at, 'what': 'email_sent', 'by': 'PA Compact'},
                 {'at': decision_recorded_at, 'what': 'decided_eligible', 'by': 'Taylor Sample'},
@@ -380,15 +392,53 @@ def test_a_pa_s_history_leaves_out_an_email_that_was_not_sent_and_one_about_anot
     assert [row['what'] for row in record['history']] == ['application_submitted']
 
 
-def test_the_record_of_a_pa_who_holds_a_license_in_the_state_and_has_not_applied_has_no_application(
-    client, auth_header, route_db_session, taylor
-):
-    async def _insert_pa_with_kansas_license() -> Practitioner:
-        practitioner = await make_practitioner(route_db_session, **_JORDAN_ALEX_SAMPLE_PROFILE)
-        await make_qualifying_license(route_db_session, practitioner, state_code='KS')
+def _make_jordan_with_kansas_license(client, session, **overrides: Any) -> Practitioner:
+    """Insert Jordan Alex Sample, with ``overrides`` replacing their profile's fields, holding a Kansas license and with no application."""
+
+    async def _insert() -> Practitioner:
+        practitioner = await make_practitioner(
+            session, **{**_JORDAN_ALEX_SAMPLE_PROFILE, **overrides}
+        )
+        await make_qualifying_license(session, practitioner, state_code='KS')
         return practitioner
 
-    practitioner = _run_on_app_event_loop(client, _insert_pa_with_kansas_license)
+    return _run_on_app_event_loop(client, _insert)
+
+
+def _change_profile_as(
+    client, session, user_id: int, practitioner: Practitioner, **fields: Any
+) -> str:
+    """Set ``fields`` on the practitioner as ``user_id``, record the change in its history and an event, and return when it was recorded."""
+
+    async def _change() -> str:
+        before = history.snapshot_entity(practitioner)
+        for field, value in fields.items():
+            setattr(practitioner, field, value)
+        ctx = ChangeContext(user_id, 'req-record-test')
+        row = await history.write_history(session, ctx, practitioner, before=before)
+        assert row is not None
+        await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
+        return _to_json_time(row.took_effect_at)
+
+    return _run_on_app_event_loop(client, _change)
+
+
+def _record_creation_in_history(client, session, practitioner: Practitioner) -> None:
+    """Write the history row that records the practitioner's creation, which has no earlier values."""
+
+    async def _record() -> None:
+        ctx = ChangeContext(await get_system_user_id(session), 'req-record-test')
+        await history.write_history(session, ctx, practitioner, before=None)
+        await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
+
+    _run_on_app_event_loop(client, _record)
+
+
+def test_the_record_of_a_pa_who_holds_a_license_in_the_state_and_has_not_applied_has_no_application_and_no_history(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_kansas_license(client, route_db_session)
+    _record_creation_in_history(client, route_db_session, practitioner)
 
     response = _read_record(client, auth_header, taylor, practitioner)
 
@@ -403,6 +453,182 @@ def test_the_record_of_a_pa_who_holds_a_license_in_the_state_and_has_not_applied
             'history': [],
         }
     }
+
+
+def _fetch_email_of_user(client, session, user_id: int) -> str:
+    return _run_on_app_event_loop(client, lambda: session.get_one(User, user_id)).email
+
+
+_KANSAS_VERIFIED_AT = datetime(2026, 6, 1, tzinfo=UTC)
+
+
+def _move_kansas_verified_jordan_to_a_new_address(
+    client, session, pa_auth_header, taylor
+) -> Practitioner:
+    """Jordan's address was entered by Taylor and verified by Kansas; Jordan changes it through their own profile."""
+    practitioner = _make_jordan_with_kansas_license(
+        client,
+        session,
+        residence_verified_by_state='KS',
+        residence_verified_at=_KANSAS_VERIFIED_AT,
+        residence_entered_by=taylor.id,
+    )
+    pa_email = _fetch_email_of_user(client, session, practitioner.user_id)
+    changed = client.patch(
+        '/api/me/profile',
+        json={
+            'residence': {
+                'line1': '200 Sample Avenue',
+                'city': 'Sample City',
+                'region': 'KS',
+                'postal_code': '66002',
+                'country_code': 'US',
+            }
+        },
+        headers=pa_auth_header(pa_email),
+    )
+    assert changed.status_code == 200, changed.text
+    return practitioner
+
+
+def test_a_verified_pa_s_address_change_is_in_the_history_as_made_by_the_pa(
+    client, auth_header, pa_auth_header, route_db_session, taylor
+):
+    practitioner = _move_kansas_verified_jordan_to_a_new_address(
+        client, route_db_session, pa_auth_header, taylor
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert [(row['what'], row['by']) for row in record['history']] == [
+        ('address_changed', 'Jordan Sample')
+    ]
+
+
+def test_a_verified_pa_s_address_change_keeps_kansas_s_stamp_and_names_the_pa_as_who_entered_it(
+    client, auth_header, pa_auth_header, route_db_session, taylor
+):
+    practitioner = _move_kansas_verified_jordan_to_a_new_address(
+        client, route_db_session, pa_auth_header, taylor
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['personal']['verified'] == {
+        'residence': {
+            'state_code': 'KS',
+            'verified_at': _to_json_time(_KANSAS_VERIFIED_AT),
+            'entered_by': 'Jordan Sample',
+        }
+    }
+
+
+_EMPTY_ADDRESS = {
+    'residence_line1': None,
+    'residence_city': None,
+    'residence_region': None,
+    'residence_postal_code': None,
+}
+
+
+@pytest.mark.parametrize(
+    ('empty_fields', 'filled_in_fields'),
+    [
+        (_EMPTY_ADDRESS, {'residence_line1': '100 Sample Street', 'residence_city': 'Sample City'}),
+        ({'phone': None}, {'phone': '7855550100'}),
+    ],
+    ids=['address', 'phone'],
+)
+def test_filling_in_an_empty_address_or_phone_is_not_in_the_history(
+    client, auth_header, route_db_session, taylor, empty_fields, filled_in_fields
+):
+    practitioner = _make_jordan_with_kansas_license(client, route_db_session, **empty_fields)
+    _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, **filled_in_fields
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['history'] == []
+
+
+def test_setting_a_first_correspondence_email_is_in_the_history(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_kansas_license(
+        client, route_db_session, correspondence_email=None
+    )
+    changed_at = _change_profile_as(
+        client,
+        route_db_session,
+        practitioner.user_id,
+        practitioner,
+        correspondence_email='jordan@sample-pa.example',
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['history'] == [{'at': changed_at, 'what': 'email_changed', 'by': 'Jordan Sample'}]
+
+
+def test_a_new_phone_and_a_removed_address_line_are_each_in_the_history_newest_first(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_kansas_license(
+        client, route_db_session, phone='7855550100', residence_line2='Apartment 4'
+    )
+    phone_changed_at = _change_profile_as(
+        client, route_db_session, taylor.id, practitioner, phone='7855550199'
+    )
+    address_changed_at = _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, residence_line2=None
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['history'] == [
+        {'at': address_changed_at, 'what': 'address_changed', 'by': 'Jordan Sample'},
+        {'at': phone_changed_at, 'what': 'phone_changed', 'by': 'Taylor Sample'},
+    ]
+
+
+def test_each_verified_group_shows_the_state_and_who_entered_it_and_an_unverified_group_is_left_out(
+    client, auth_header, route_db_session, taylor
+):
+    verified_at = datetime(2026, 6, 1, tzinfo=UTC)
+    system_id = _run_on_app_event_loop(client, lambda: get_system_user_id(route_db_session))
+    practitioner = _make_jordan_with_kansas_license(client, route_db_session)
+    _run_on_app_event_loop(
+        client,
+        lambda: _verify_groups(
+            route_db_session,
+            practitioner,
+            verified_at,
+            identity=practitioner.user_id,
+            education=taylor.id,
+            certification=system_id,
+        ),
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    stamp = {'state_code': 'KS', 'verified_at': _to_json_time(verified_at)}
+    assert record['personal']['verified'] == {
+        'identity': {**stamp, 'entered_by': 'Jordan Sample'},
+        'education': {**stamp, 'entered_by': 'Taylor Sample'},
+        'certification': {**stamp, 'entered_by': None},
+    }
+
+
+async def _verify_groups(
+    session, practitioner: Practitioner, verified_at: datetime, **entered_by_group: int
+) -> None:
+    """Mark each group in ``entered_by_group`` verified by Kansas at ``verified_at``, as entered by the user given for it."""
+    for group, user_id in entered_by_group.items():
+        setattr(practitioner, f'{group}_entered_by', user_id)
+        setattr(practitioner, f'{group}_verified_by_state', 'KS')
+        setattr(practitioner, f'{group}_verified_at', verified_at)
+    await session.flush()
 
 
 def _upload_state_document(client, session, uploader: User) -> Document:

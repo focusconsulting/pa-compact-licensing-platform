@@ -1,4 +1,4 @@
-"""What a state's staff read on a PA's record: the PA's latest application and what happened to it."""
+"""What a state's staff read on a PA's record: the PA's latest application, and what happened to it and to the PA's contact details."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from sqlmodel import col, select
 
 from licensing_api.repo.document import Document, DocumentOwnerType
 from licensing_api.repo.domain_event import DomainEvent
-from licensing_api.repo.history import ParticipationApplicationHistory
+from licensing_api.repo.history import ParticipationApplicationHistory, PractitionerHistory
 from licensing_api.repo.notification import Notification
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -37,6 +37,9 @@ class RecordEventKind(StrEnum):
     APPLICATION_WITHDRAWN = 'application_withdrawn'
     ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
     EMAIL_SENT = 'email_sent'
+    ADDRESS_CHANGED = 'address_changed'
+    PHONE_CHANGED = 'phone_changed'
+    EMAIL_CHANGED = 'email_changed'
 
 
 # What each change of an application's status adds to the history, newest first. A decision
@@ -56,6 +59,22 @@ _KINDS_BY_NEW_STATUS: dict[str, tuple[RecordEventKind, ...]] = {
     ),
     ApplicationStatus.WITHDRAWN: (RecordEventKind.APPLICATION_WITHDRAWN,),
     ApplicationStatus.ELIGIBILITY_WITHDRAWN: (RecordEventKind.ELIGIBILITY_WITHDRAWN,),
+}
+
+
+# The practitioner fields whose changes the history shows. Under Rule 4 §4.3(e)(1)–(2) the
+# Commission keeps the history of a PA's address and email; phone changes are shown with them.
+_FIELDS_BY_PROFILE_CHANGE: dict[RecordEventKind, tuple[str, ...]] = {
+    RecordEventKind.ADDRESS_CHANGED: (
+        'residence_line1',
+        'residence_line2',
+        'residence_city',
+        'residence_region',
+        'residence_postal_code',
+        'residence_country_code',
+    ),
+    RecordEventKind.PHONE_CHANGED: ('phone',),
+    RecordEventKind.EMAIL_CHANGED: ('correspondence_email',),
 }
 
 
@@ -116,14 +135,49 @@ async def list_state_documents(
 
 
 async def list_record_events(
-    session: AsyncSession, practitioner: Practitioner, application: ParticipationApplication
+    session: AsyncSession, practitioner: Practitioner, application: ParticipationApplication | None
 ) -> list[RecordEvent]:
-    """Return what happened to the application, newest first: each change of its status, and each email sent to the PA about it."""
-    events = await _list_status_changes(session, application)
-    events += await _list_emails_sent_to_the_pa(session, practitioner, application)
+    """Return the PA's history, newest first.
+
+    It holds each change to the PA's address, phone, and email, and for the application the PA
+    sent most recently, each change of its status and each email sent to the PA about it.
+    """
+    events = await _list_profile_changes(session, practitioner)
+    if application is not None:
+        events += await _list_status_changes(session, application)
+        events += await _list_emails_sent_to_the_pa(session, practitioner, application)
     # The sort keeps rows of the same instant in the order they were built, so the rows of
     # one decision stay in the order ``_KINDS_BY_NEW_STATUS`` gives them.
     return sorted(events, key=lambda event: event.at, reverse=True)
+
+
+async def _list_profile_changes(
+    session: AsyncSession, practitioner: Practitioner
+) -> list[RecordEvent]:
+    """Return one event for each change to the PA's address, phone, or email.
+
+    Filling in an empty address or phone is not a change. Setting the correspondence email for
+    the first time is, because until then the PA's email was their sign-in email.
+    """
+    history = (
+        await session.scalars(
+            select(PractitionerHistory).where(col(PractitionerHistory.entity_id) == practitioner.id)
+        )
+    ).all()
+    events: list[RecordEvent] = []
+    for row in history:
+        # The row that records the practitioner's creation has no earlier values.
+        if row.previous is None:
+            continue
+        previous = row.previous
+        changed = {*(row.updated or {}), *(row.removed or {})}
+        for kind, fields in _FIELDS_BY_PROFILE_CHANGE.items():
+            had_a_value = any(previous.get(field) is not None for field in fields)
+            if changed.intersection(fields) and (
+                had_a_value or kind == RecordEventKind.EMAIL_CHANGED
+            ):
+                events.append(RecordEvent(row.took_effect_at, kind, row.changed_by))
+    return events
 
 
 async def _list_status_changes(

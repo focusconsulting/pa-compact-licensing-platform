@@ -991,7 +991,7 @@ export interface paths {
     };
     /**
      * Get A Pa'S Record
-     * @description A PA's details, the application they sent most recently with the decision on it, and what has happened to it. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.
+     * @description A PA's details, the application they sent most recently with the decision on it, and what has happened to it and to their address, phone, and email. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.
      */
     get: operations["Get_a_PA_s_record_api_states__state_code__practitioners__practitioner_id__get"];
     put?: never;
@@ -1327,14 +1327,25 @@ export interface components {
      *         "correspondence_email": "jordan@sample-pa.example",
      *         "date_of_birth": "1988-03-14",
      *         "legal_name": "Jordan Alex Sample",
+     *         "nccpa_certification_expires_on": "2027-12-31",
      *         "nccpa_certification_number": "1234567",
+     *         "nccpa_certification_status": "Certified",
+     *         "npi": "1234567893",
      *         "other_names": [],
      *         "pa_program_graduation_year": 2015,
      *         "pa_program_name": "Sample University PA program",
+     *         "phone": "7855550100",
      *         "residence_city": "Sample City",
      *         "residence_line1": "100 Sample Street",
      *         "residence_postal_code": "66002",
-     *         "residence_region": "KS"
+     *         "residence_region": "KS",
+     *         "verified": {
+     *           "identity": {
+     *             "entered_by": "Jordan Sample",
+     *             "state_code": "KS",
+     *             "verified_at": "2026-10-20T16:00:00Z"
+     *           }
+     *         }
      *       },
      *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
      *       "requested_at": null,
@@ -2338,6 +2349,24 @@ export interface components {
       grants: components["schemas"]["Permission"][];
     };
     /**
+     * GroupVerification
+     * @description The state that verified a group of the PA's fields, when, and who last entered them.
+     *
+     *     ``entered_by`` is the PA's legal name or a state staff member's name. It is null when the
+     *     system entered the fields, such as when loading a state's records.
+     */
+    GroupVerification: {
+      /** Entered By */
+      entered_by: string | null;
+      /** State Code */
+      state_code: string;
+      /**
+       * Verified At
+       * Format: date-time
+       */
+      verified_at: string;
+    };
+    /**
      * InformationRequestCreate
      * @description What the state asks the PA to send or explain. The PA reads it on their application.
      * @example {
@@ -2758,14 +2787,22 @@ export interface components {
       date_of_birth: string | null;
       /** Legal Name */
       legal_name: string;
+      /** Nccpa Certification Expires On */
+      nccpa_certification_expires_on: string | null;
       /** Nccpa Certification Number */
       nccpa_certification_number: string | null;
+      /** Nccpa Certification Status */
+      nccpa_certification_status: string | null;
+      /** Npi */
+      npi: string | null;
       /** Other Names */
       other_names: string[];
       /** Pa Program Graduation Year */
       pa_program_graduation_year: number | null;
       /** Pa Program Name */
       pa_program_name: string | null;
+      /** Phone */
+      phone: string | null;
       /** Residence City */
       residence_city: string | null;
       /** Residence Line1 */
@@ -2776,6 +2813,10 @@ export interface components {
       residence_postal_code: string | null;
       /** Residence Region */
       residence_region: string | null;
+      /** Verified */
+      verified: {
+        [key: string]: components["schemas"]["GroupVerification"];
+      };
     };
     /**
      * PractitionerRecordOut
@@ -2807,6 +2848,11 @@ export interface components {
      *       },
      *       "history": [
      *         {
+     *           "at": "2026-11-02T09:30:00Z",
+     *           "by": "Jordan Sample",
+     *           "what": "address_changed"
+     *         },
+     *         {
      *           "at": "2026-10-20T16:00:00Z",
      *           "by": "Taylor Sample",
      *           "what": "decided_eligible"
@@ -2823,14 +2869,25 @@ export interface components {
      *         "correspondence_email": "jordan@sample-pa.example",
      *         "date_of_birth": "1988-03-14",
      *         "legal_name": "Jordan Alex Sample",
+     *         "nccpa_certification_expires_on": "2027-12-31",
      *         "nccpa_certification_number": "1234567",
+     *         "nccpa_certification_status": "Certified",
+     *         "npi": "1234567893",
      *         "other_names": [],
      *         "pa_program_graduation_year": 2015,
      *         "pa_program_name": "Sample University PA program",
+     *         "phone": "7855550100",
      *         "residence_city": "Sample City",
      *         "residence_line1": "100 Sample Street",
      *         "residence_postal_code": "66002",
-     *         "residence_region": "KS"
+     *         "residence_region": "KS",
+     *         "verified": {
+     *           "identity": {
+     *             "entered_by": "Jordan Sample",
+     *             "state_code": "KS",
+     *             "verified_at": "2026-10-20T16:00:00Z"
+     *           }
+     *         }
      *       },
      *       "state_of_qualifying_license": "KS"
      *     }
@@ -3246,7 +3303,10 @@ export interface components {
       | "decided_not_eligible"
       | "application_withdrawn"
       | "eligibility_withdrawn"
-      | "email_sent";
+      | "email_sent"
+      | "address_changed"
+      | "phone_changed"
+      | "email_changed";
     /**
      * RecordEventOut
      * @description One row of a PA's history: when, what happened, and the name of who did it.

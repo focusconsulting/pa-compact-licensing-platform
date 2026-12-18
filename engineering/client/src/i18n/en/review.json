@@ -248,7 +248,10 @@
         "decided_not_eligible": "Decision recorded: Not eligible",
         "application_withdrawn": "Application withdrawn",
         "eligibility_withdrawn": "Eligibility withdrawn",
-        "email_sent": "Email sent to the PA"
+        "email_sent": "Email sent to the PA",
+        "address_changed": "Address changed",
+        "phone_changed": "Phone changed",
+        "email_changed": "Email changed"
       }
     }
   },
