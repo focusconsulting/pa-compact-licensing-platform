@@ -24,6 +24,7 @@ export interface RecordWithStates {
   record: PractitionerRecord;
   /** The state that decided the PA's latest application. Empty when the PA has sent none. */
   decidingStateName: string;
+  /** Every state, to name the ones a notice on the record mentions. */
   states: State[];
 }
 

@@ -20,35 +20,28 @@ import {
 import { leaveRescissionNotice } from "src/lib/rescissionNotice";
 import { useRecordFromAddress } from "src/lib/useRecordFromAddress";
 
-const REASON_ID = "rescissionReason";
+const REASON_FIELD_ID = "rescissionReason";
 // The longest reason the API accepts.
 const MAX_REASON_LENGTH = 4000;
 
-/** What rescinding does, and the form for the reason. Rescinding returns staff to the PA's record, which says it was recorded. */
-function RescindForm({
-  practitionerId,
-  applicationId,
-  name,
-  stateName,
-  stateCode,
-}: {
-  practitionerId: string;
-  applicationId: string;
-  /** The PA's name. */
-  name: string;
-  stateName: string;
-  stateCode: string;
-}) {
-  const { t } = useTranslation("review");
+/** What went wrong with the last try: no reason given, or the API refused. */
+type RescindProblem = "noReason" | "refused" | null;
+
+/** Sends the reason, then leaves a notice for the PA's record and goes there. Returns what went wrong, whether a request is under way, and the submit handler. */
+function useRescindEligibility(
+  practitionerId: string,
+  applicationId: string,
+  stateCode: string,
+  reason: string,
+) {
   const router = useRouter();
-  const [reason, setReason] = useState("");
-  const [problem, setProblem] = useState<"empty" | "failed" | null>(null);
+  const [problem, setProblem] = useState<RescindProblem>(null);
   const [rescinding, setRescinding] = useState(false);
 
-  const rescind = (event: FormEvent) => {
+  const submitRescission = (event: FormEvent) => {
     event.preventDefault();
     if (!reason.trim()) {
-      setProblem("empty");
+      setProblem("noReason");
       return;
     }
     setProblem(null);
@@ -62,40 +55,72 @@ function RescindForm({
         router.push(recordHref(practitionerId));
       })
       .catch(() => {
-        setProblem("failed");
+        setProblem("refused");
         setRescinding(false);
       });
   };
+  return { problem, rescinding, submitRescission };
+}
+
+/** What rescinding does, and the form for the reason. Rescinding returns staff to the PA's record, which says it was recorded. */
+function RescindForm({
+  practitionerId,
+  applicationId,
+  practitionerName,
+  decidingStateName,
+  stateCode,
+}: {
+  practitionerId: string;
+  applicationId: string;
+  practitionerName: string;
+  decidingStateName: string;
+  stateCode: string;
+}) {
+  const { t } = useTranslation("review");
+  const [reason, setReason] = useState("");
+  const { problem, rescinding, submitRescission } = useRescindEligibility(
+    practitionerId,
+    applicationId,
+    stateCode,
+    reason,
+  );
 
   return (
     <>
-      {problem === "empty" && (
+      {problem === "noReason" && (
         <ErrorSummary
           heading={t("rescind.errorHeading")}
-          items={[{ id: REASON_ID, message: t("rescind.reasonRequired") }]}
+          items={[
+            { id: REASON_FIELD_ID, message: t("rescind.reasonRequired") },
+          ]}
         />
       )}
-      {problem === "failed" && (
+      {problem === "refused" && (
         <AlertBanner type="error" heading={t("errorHeading")}>
-          {t("rescind.failed", { name })}
+          {t("rescind.failed", { name: practitionerName })}
         </AlertBanner>
       )}
-      <p>{t("rescind.text", { name, state: stateName })}</p>
+      <p>
+        {t("rescind.text", {
+          name: practitionerName,
+          state: decidingStateName,
+        })}
+      </p>
       <p className="text-base">{t("rescind.requiredNote")}</p>
-      <Form onSubmit={rescind} large noValidate>
-        <Label htmlFor={REASON_ID} requiredMarker>
+      <Form onSubmit={submitRescission} large noValidate>
+        <Label htmlFor={REASON_FIELD_ID} requiredMarker>
           {t("rescind.label")}
         </Label>
-        <div className="usa-hint" id={`${REASON_ID}Hint`}>
-          {t("rescind.hint", { name })}
+        <div className="usa-hint" id={`${REASON_FIELD_ID}Hint`}>
+          {t("rescind.hint", { name: practitionerName })}
         </div>
         <Textarea
-          id={REASON_ID}
-          name={REASON_ID}
-          aria-describedby={`${REASON_ID}Hint`}
+          id={REASON_FIELD_ID}
+          name={REASON_FIELD_ID}
+          aria-describedby={`${REASON_FIELD_ID}Hint`}
           maxLength={MAX_REASON_LENGTH}
           required
-          error={problem === "empty"}
+          error={problem === "noReason"}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
         />
@@ -114,10 +139,10 @@ function RescindForm({
 
 /** The question whether to rescind the PA's eligibility, or a note that the caller may not. */
 function RescindQuestion({
-  loaded: { record, decidingStateName },
+  recordWithStates: { record, decidingStateName },
   stateCode,
 }: {
-  loaded: RecordWithStates;
+  recordWithStates: RecordWithStates;
   stateCode: string;
 }) {
   const { t } = useTranslation("review");
@@ -136,8 +161,8 @@ function RescindQuestion({
         <RescindForm
           practitionerId={id}
           applicationId={application.id}
-          name={name}
-          stateName={decidingStateName}
+          practitionerName={name}
+          decidingStateName={decidingStateName}
           stateCode={stateCode}
         />
       ) : (
@@ -164,7 +189,7 @@ function RescindEligibilityPage() {
     <div className="usa-section">
       <div className="grid-container">
         <RescindQuestion
-          loaded={outcome.record}
+          recordWithStates={outcome.record}
           stateCode={outcome.stateCode}
         />
       </div>

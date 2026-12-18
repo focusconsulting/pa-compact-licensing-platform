@@ -1,6 +1,6 @@
 import { createOneTimeNotice } from "src/lib/oneTimeNotice";
 
-/** That a state's staff just rescinded a PA's eligibility, kept until the PA's record shows it once. */
+/** A note that a state's staff just rescinded a PA's eligibility. It is kept until the PA's record shows it once. */
 export interface RescissionNotice {
   practitionerId: string;
   /** The states where the PA held a privilege, which ended with their eligibility. */
