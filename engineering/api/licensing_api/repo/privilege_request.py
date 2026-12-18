@@ -30,7 +30,8 @@ OPEN_REQUEST_STATUSES = frozenset(
 )
 
 # A status not listed is final. A PA cannot withdraw a request they have paid for, because fees
-# are not refunded. It is withdrawn only when the state that found the PA eligible takes that back.
+# are not refunded. It is withdrawn only when the state that found the PA eligible withdraws
+# that eligibility.
 PRIVILEGE_REQUEST_TRANSITIONS: Mapping[
     PrivilegeRequestStatus, frozenset[PrivilegeRequestStatus]
 ] = {

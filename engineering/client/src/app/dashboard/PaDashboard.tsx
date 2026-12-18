@@ -143,6 +143,17 @@ function Withdrawn({ application, state }: ApplicationProps) {
   );
 }
 
+/** Shown when the state rescinded the PA's eligibility: that their privileges ended, and how to appeal. */
+function Rescinded({ state }: { state: string }) {
+  const { t } = useTranslation("application");
+  return (
+    <ul className="usa-list">
+      <li>{t("dashboard.rescindedPrivileges")}</li>
+      <li>{t("dashboard.rescindedAppeal", { state })}</li>
+    </ul>
+  );
+}
+
 /** Where the PA's application stands: under review, withdrawn, not eligible, no longer eligible, or waiting on information the state asked for. */
 function ApplicationSection({ application, state }: ApplicationProps) {
   const { t } = useTranslation("application");
@@ -211,10 +222,7 @@ function ApplicationSection({ application, state }: ApplicationProps) {
         <Withdrawn application={application} state={state} />
       )}
       {application.status === "eligibility_withdrawn" && (
-        <ul className="usa-list">
-          <li>{t("dashboard.rescindedPrivileges")}</li>
-          <li>{t("dashboard.rescindedAppeal", { state })}</li>
-        </ul>
+        <Rescinded state={state} />
       )}
       {application.status === "denied" && (
         <>

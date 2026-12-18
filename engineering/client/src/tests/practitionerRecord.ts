@@ -70,7 +70,7 @@ export function practitionerRecord(
   };
 }
 
-/** Jordan Sample's record after Kansas rescinded their eligibility, as Kansas staff see it. Staff of another state get no reason. */
+/** Jordan Sample's record after Kansas rescinded their eligibility, with the reason, as Kansas staff see it. Pass `eligibility_withdrawal_reason: null` for the record another state's staff see. */
 export function rescindedRecord(
   application: Partial<RecordApplication> = {},
 ): PractitionerRecord {

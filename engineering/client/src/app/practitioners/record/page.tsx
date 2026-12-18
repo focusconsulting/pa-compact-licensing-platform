@@ -170,11 +170,11 @@ function RescissionRecorded({
 
 /** One PA's record: the summary, then each section in the order staff read them. */
 function Record({
-  loaded: { record, decidingStateName, states },
+  recordWithStates: { record, decidingStateName, states },
   stateCode,
   notice,
 }: {
-  loaded: RecordWithStates;
+  recordWithStates: RecordWithStates;
   stateCode: string;
   notice: RescissionNotice | null;
 }) {
@@ -260,8 +260,8 @@ function PractitionerRecordPage() {
   useEffect(() => {
     // React runs an effect twice in development. The second run finds nothing, and must not
     // clear what the first one took.
-    const left = takeRescissionNotice();
-    if (left) setNotice(left);
+    const leftNotice = takeRescissionNotice();
+    if (leftNotice) setNotice(leftNotice);
   }, []);
 
   if (outcome?.kind !== "loaded") return <NoRecordToShow outcome={outcome} />;
@@ -269,7 +269,7 @@ function PractitionerRecordPage() {
     <div className="usa-section">
       <div className="grid-container">
         <Record
-          loaded={outcome.record}
+          recordWithStates={outcome.record}
           stateCode={outcome.stateCode}
           notice={notice}
         />

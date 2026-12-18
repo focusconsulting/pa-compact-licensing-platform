@@ -230,26 +230,49 @@ def test_withdrawing_eligibility_withdraws_the_unpaid_and_the_submitted_privileg
     ] * 2
 
 
-def test_withdrawing_eligibility_records_history_and_an_event_for_each_request_it_withdraws(
+def _withdraw_eligibility_of_a_pa_with_two_open_requests(
+    client, auth_header, session, staff
+) -> tuple[ParticipationApplication, PrivilegeRequest, PrivilegeRequest]:
+    """Withdraws the eligibility of a PA with an unpaid request in MO and a submitted one in OK.
+
+    Returns the application and the two requests, unpaid first.
+    """
+    _, application, _ = _make_eligible_pa(client, session)
+    unpaid = _make_unpaid_privilege_request(client, session, application, 'MO')
+    submitted = _make_privilege_request(client, session, application, remote_state_code='OK')
+    _post_eligibility_withdrawal(client, auth_header, staff, application)
+    return application, unpaid, submitted
+
+
+def _fetch_privilege_request_history(client, session) -> list[PrivilegeRequestHistory]:
+    async def _select_privilege_request_history() -> list[PrivilegeRequestHistory]:
+        statement = select(PrivilegeRequestHistory).order_by(col(PrivilegeRequestHistory.id))
+        return list((await session.scalars(statement)).all())
+
+    return _run_on_app_event_loop(client, _select_privilege_request_history)
+
+
+def test_withdrawing_eligibility_records_a_history_row_for_each_request_it_withdraws(
     client, auth_header, route_db_session, ks_staff_who_may_write
 ):
-    _, application, _ = _make_eligible_pa(client, route_db_session)
-    unpaid = _make_unpaid_privilege_request(client, route_db_session, application, 'MO')
-    submitted = _make_privilege_request(
-        client, route_db_session, application, remote_state_code='OK'
+    _, unpaid, submitted = _withdraw_eligibility_of_a_pa_with_two_open_requests(
+        client, auth_header, route_db_session, ks_staff_who_may_write
     )
 
-    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, application)
-
-    async def _select_request_history() -> list[PrivilegeRequestHistory]:
-        statement = select(PrivilegeRequestHistory).order_by(col(PrivilegeRequestHistory.id))
-        return list((await route_db_session.scalars(statement)).all())
-
-    history = _run_on_app_event_loop(client, _select_request_history)
+    history = _fetch_privilege_request_history(client, route_db_session)
     assert [(row.entity_id, row.changed_by) for row in history] == [
         (unpaid.id, ks_staff_who_may_write.id),
         (submitted.id, ks_staff_who_may_write.id),
     ]
+
+
+def test_withdrawing_eligibility_records_a_privilege_withdrawn_event_for_each_request_it_withdraws(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    application, unpaid, submitted = _withdraw_eligibility_of_a_pa_with_two_open_requests(
+        client, auth_header, route_db_session, ks_staff_who_may_write
+    )
+
     events = _fetch_events(client, route_db_session)
     assert [(event.type, event.aggregate_id, event.payload) for event in events] == [
         (EventType.APPLICATION_ELIGIBILITY_WITHDRAWN, application.id, {}),
