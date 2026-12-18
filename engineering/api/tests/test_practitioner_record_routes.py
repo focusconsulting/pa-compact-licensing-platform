@@ -459,19 +459,21 @@ def _fetch_email_of_user(client, session, user_id: int) -> str:
     return _run_on_app_event_loop(client, lambda: session.get_one(User, user_id)).email
 
 
-def test_a_verified_pa_s_address_change_is_in_the_history_and_kansas_s_stamp_stays(
-    client, auth_header, pa_auth_header, route_db_session, taylor
-):
-    verified_at = datetime(2026, 6, 1, tzinfo=UTC)
+_KANSAS_VERIFIED_AT = datetime(2026, 6, 1, tzinfo=UTC)
+
+
+def _move_kansas_verified_jordan_to_a_new_address(
+    client, session, pa_auth_header, taylor
+) -> Practitioner:
+    """Jordan's address was entered by Taylor and verified by Kansas; Jordan changes it through their own profile."""
     practitioner = _make_jordan_with_kansas_license(
         client,
-        route_db_session,
+        session,
         residence_verified_by_state='KS',
-        residence_verified_at=verified_at,
+        residence_verified_at=_KANSAS_VERIFIED_AT,
         residence_entered_by=taylor.id,
     )
-    pa_email = _fetch_email_of_user(client, route_db_session, practitioner.user_id)
-
+    pa_email = _fetch_email_of_user(client, session, practitioner.user_id)
     changed = client.patch(
         '/api/me/profile',
         json={
@@ -485,41 +487,82 @@ def test_a_verified_pa_s_address_change_is_in_the_history_and_kansas_s_stamp_sta
         },
         headers=pa_auth_header(pa_email),
     )
+    assert changed.status_code == 200, changed.text
+    return practitioner
+
+
+def test_a_verified_pa_s_address_change_is_in_the_history_as_made_by_the_pa(
+    client, auth_header, pa_auth_header, route_db_session, taylor
+):
+    practitioner = _move_kansas_verified_jordan_to_a_new_address(
+        client, route_db_session, pa_auth_header, taylor
+    )
+
     record = _read_record(client, auth_header, taylor, practitioner).json()['data']
 
-    assert changed.status_code == 200, changed.text
     assert [(row['what'], row['by']) for row in record['history']] == [
         ('address_changed', 'Jordan Sample')
     ]
+
+
+def test_a_verified_pa_s_address_change_keeps_kansas_s_stamp_and_names_the_pa_as_who_entered_it(
+    client, auth_header, pa_auth_header, route_db_session, taylor
+):
+    practitioner = _move_kansas_verified_jordan_to_a_new_address(
+        client, route_db_session, pa_auth_header, taylor
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
     assert record['personal']['verified'] == {
         'residence': {
             'state_code': 'KS',
-            'verified_at': _to_json_time(verified_at),
+            'verified_at': _to_json_time(_KANSAS_VERIFIED_AT),
             'entered_by': 'Jordan Sample',
         }
     }
 
 
-def test_filling_in_an_empty_address_or_phone_is_not_in_the_history_but_a_first_correspondence_email_is(
+_EMPTY_ADDRESS = {
+    'residence_line1': None,
+    'residence_city': None,
+    'residence_region': None,
+    'residence_postal_code': None,
+}
+
+
+@pytest.mark.parametrize(
+    ('empty_fields', 'filled_in_fields'),
+    [
+        (_EMPTY_ADDRESS, {'residence_line1': '100 Sample Street', 'residence_city': 'Sample City'}),
+        ({'phone': None}, {'phone': '7855550100'}),
+    ],
+    ids=['address', 'phone'],
+)
+def test_filling_in_an_empty_address_or_phone_is_not_in_the_history(
+    client, auth_header, route_db_session, taylor, empty_fields, filled_in_fields
+):
+    practitioner = _make_jordan_with_kansas_license(client, route_db_session, **empty_fields)
+    _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, **filled_in_fields
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['history'] == []
+
+
+def test_setting_a_first_correspondence_email_is_in_the_history(
     client, auth_header, route_db_session, taylor
 ):
     practitioner = _make_jordan_with_kansas_license(
-        client,
-        route_db_session,
-        correspondence_email=None,
-        residence_line1=None,
-        residence_city=None,
-        residence_region=None,
-        residence_postal_code=None,
+        client, route_db_session, correspondence_email=None
     )
     changed_at = _change_profile_as(
         client,
         route_db_session,
         practitioner.user_id,
         practitioner,
-        residence_line1='100 Sample Street',
-        residence_city='Sample City',
-        phone='7855550100',
         correspondence_email='jordan@sample-pa.example',
     )
 

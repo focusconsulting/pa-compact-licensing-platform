@@ -46,6 +46,7 @@ from licensing_api.repo.credential_lookup import (
 )
 from licensing_api.repo.eligibility_decision import (
     PROFILE_FIELD_GROUPS,
+    ProfileFieldGroup,
     list_eligibility_denial_reasons,
 )
 from licensing_api.repo.pagination import paginate
@@ -295,8 +296,8 @@ class PersonalInformationOut(BaseModel):
     nccpa_certification_expires_on: date | None
     pa_program_name: str | None
     pa_program_graduation_year: int | None
-    # Each group a state has verified: identity, residence, contact, education, or certification.
-    verified: dict[str, GroupVerification]
+    # Only the groups a state has verified.
+    verified: dict[ProfileFieldGroup, GroupVerification]
 
 
 class CertificationLookupOut(BaseModel):
@@ -717,9 +718,9 @@ async def build_personal_information(
 
 async def _get_group_verifications(
     session: AsyncSession, practitioner: Practitioner
-) -> dict[str, GroupVerification]:
+) -> dict[ProfileFieldGroup, GroupVerification]:
     """Return the verification of each group a state has verified, keyed by group."""
-    verified_groups = [
+    verified_groups: list[ProfileFieldGroup] = [
         group
         for group in PROFILE_FIELD_GROUPS
         if getattr(practitioner, f'{group}_verified_at') is not None
