@@ -9,6 +9,7 @@ that group.
 
 from __future__ import annotations
 
+import string
 from datetime import date, datetime
 from typing import Annotated
 
@@ -97,10 +98,10 @@ _GROUPS_FIXED_ONCE_VERIFIED = ('identity', 'education', 'certification')
 
 def _digits_of_us_phone_number(value: str) -> str:
     """Return the 10 digits of a US phone number written with or without punctuation or a leading 1."""
-    digits = ''.join(c for c in value if c.isdigit())
+    digits = ''.join(c for c in value if c in string.digits)
     if len(digits) == 11 and digits.startswith('1'):
         digits = digits[1:]
-    if len(digits) != 10 or not all(c.isdigit() or c in ' +-().' for c in value):
+    if len(digits) != 10 or not all(c in string.digits or c in ' +-().' for c in value):
         raise ValueError('Enter a US phone number with 10 digits')
     return digits
 
@@ -236,6 +237,13 @@ class ProfileUpdate(BaseModel):
     nccpa_certification_status: CertificationStatus | None = None
     nccpa_certification_expires_on: date | None = None
     other_names: list[OtherName] | None = None
+
+    @field_validator('legal_first_name')
+    @classmethod
+    def _keep_a_legal_first_name(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError('A legal first name cannot be removed')
+        return value
 
     @field_validator('legal_last_name')
     @classmethod

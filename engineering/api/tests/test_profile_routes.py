@@ -303,7 +303,9 @@ def test_saving_a_phone_number_with_punctuation_or_a_leading_1_stores_its_10_dig
     assert response.json()['data']['phone'] == '7855550100'
 
 
-@pytest.mark.parametrize('written', ['555-0100', '27855550100', 'call 7855550100'])
+@pytest.mark.parametrize(
+    'written', ['555-0100', '27855550100', 'call 7855550100', '７８５５５５０１００']
+)
 def test_saving_a_phone_number_that_is_not_10_us_digits_returns_422(
     client, pa_auth_header, pa, written
 ):
@@ -591,19 +593,23 @@ def test_saving_an_other_name_without_a_last_name_returns_422(client, pa_auth_he
     )
 
 
-def test_removing_the_legal_last_name_returns_422(client, pa_auth_header, pa):
+@pytest.mark.parametrize(
+    ('field', 'message'),
+    [
+        ('legal_first_name', 'A legal first name cannot be removed'),
+        ('legal_last_name', 'A legal last name cannot be removed'),
+    ],
+)
+def test_removing_the_legal_first_or_last_name_returns_422(
+    client, pa_auth_header, pa, field, message
+):
     email, _ = pa
 
-    response = client.patch(
-        _PROFILE_ENDPOINT, json={'legal_last_name': None}, headers=pa_auth_header(email)
-    )
+    response = client.patch(_PROFILE_ENDPOINT, json={field: None}, headers=pa_auth_header(email))
 
     assert (response.status_code, response.json()) == (
         422,
-        {
-            'code': 'VALIDATION_ERROR',
-            'details': ['body.legal_last_name: Value error, A legal last name cannot be removed'],
-        },
+        {'code': 'VALIDATION_ERROR', 'details': [f'body.{field}: Value error, {message}']},
     )
 
 
