@@ -673,7 +673,8 @@ Every page visited runs `expectAccessible`.
   have data to show.
 - The staff tests use the spare Commission admins: `casey.admin` changes
   their password, so the README lists it among the tests that need a
-  reset; `devon.admin` mistypes theirs.
+  reset; `devon.admin` mistypes theirs. The profile itself is checked
+  as `oklahoma.staff`, so each staff test signs in as a different user.
 - The suite found two bugs from earlier parts, fixed in their own
   branches: the header's name link was empty for a PA with no name
   (part 5), and part 6's "Street address line 2" label broke

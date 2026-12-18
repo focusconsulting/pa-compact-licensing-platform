@@ -209,7 +209,7 @@ class _DemoBuilder:
         return row
 
     async def mark_profile_verified(self, practitioner: Practitioner, state_code: str) -> None:
-        """Mark each group of ``practitioner``'s details verified by ``state_code`` on the day it found them eligible, as its decision does."""
+        """Mark each group of ``practitioner``'s details verified by ``state_code`` on the day that state found them eligible."""
         verified_at = self.datetime_from_today(_DECIDED_ELIGIBLE_OFFSET)
         before = history.snapshot_entity(practitioner)
         for group in PROFILE_FIELD_GROUPS:

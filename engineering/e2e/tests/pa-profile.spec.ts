@@ -101,7 +101,7 @@ test.describe("A PA's profile", () => {
       await expect(residence).toContainText(`200 Moved Avenue, ${secondLine}, Topeka, KS, 66603`);
       await expect(residence).toContainText(/Entered by Avery Active\. Verified by Kansas on/);
       const history = main.getByRole("table", { name: "History" });
-      await expect(history.getByRole("row", { name: /Address changed/ }).last()).toContainText(
+      await expect(history.getByRole("row", { name: /Address changed/ }).first()).toContainText(
         "Avery Active",
       );
       await expectAccessible(page);
