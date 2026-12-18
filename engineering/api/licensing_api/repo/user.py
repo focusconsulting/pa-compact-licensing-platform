@@ -93,9 +93,16 @@ async def get_user_emails_by_id(session: AsyncSession, user_ids: Iterable[int]) 
     return dict((await session.execute(statement)).tuples().all())
 
 
-async def email_taken(session: AsyncSession, email: str) -> bool:
-    """Whether any user, in any role, has ``email``, whatever its letter case."""
+async def email_taken(
+    session: AsyncSession, email: str, *, except_user_id: int | None = None
+) -> bool:
+    """Whether any user, in any role, has ``email``, whatever its letter case.
+
+    ``except_user_id`` leaves that user out, for a user asking whether someone else has it.
+    """
     statement = select(col(User.id)).where(func.lower(col(User.email)) == email.lower())
+    if except_user_id is not None:
+        statement = statement.where(col(User.id) != except_user_id)
     return (await session.execute(statement)).first() is not None
 
 

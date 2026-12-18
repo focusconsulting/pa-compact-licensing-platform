@@ -101,7 +101,9 @@ async def request_email_change(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[EmailChangeOut]:
     """Record the request and emit ``practitioner.email_change_requested``, whose handler sends the code."""
-    practitioner = await get_own_practitioner(session, caller)
+    # Locking the practitioner first makes two requests from one PA wait for each other, so the
+    # second finds and cancels the first instead of also adding an open request.
+    practitioner = await get_own_practitioner(session, caller, for_update=True)
     if body.email == caller.email and practitioner.correspondence_email in (None, body.email):
         raise AppError(422, ErrorCode.ValidationError, ['This is already your email'])
     an_hour_ago = utc_now() - timedelta(hours=1)
@@ -141,26 +143,40 @@ async def confirm_email_change(
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[ProfileOut]:
-    """Check the code, then change the email on the user and the practitioner record.
+    """Check the code, then change the email on the practitioner record and, when it differs, the user.
 
-    Writes the practitioner's history and an audit entry for the sign-in email, and emits
-    ``practitioner.profile_changed`` and ``practitioner.email_changed``, whose handler changes
-    the sign-in account.
+    Writes the practitioner's history and emits ``practitioner.profile_changed``. A new sign-in
+    email also gets an audit entry and ``practitioner.email_changed``, whose handler changes the
+    sign-in account.
     """
+    # Locked in the same order as a new request locks them, so the two cannot deadlock.
+    practitioner = await get_own_practitioner(session, caller, for_update=True)
     request = await lock_open_request(session, caller.id)
     if request is None:
         raise AppError(404, ErrorCode.NotFound, ['Ask for a new code'])
     if not _code_is_current_and_matches(request, body.code):
         await _record_failed_attempt(session, ctx, request)
         raise AppError(422, ErrorCode.CodeInvalid, ['The code is wrong or has expired'])
-    if await users.email_taken(session, request.new_email):
+    if await users.email_taken(session, request.new_email, except_user_id=caller.id):
         raise AppError(409, ErrorCode.UserExists, ['Another account uses this email'])
-    practitioner = await get_own_practitioner(session, caller, for_update=True)
     before = history.snapshot_entity(practitioner)
     practitioner.correspondence_email = request.new_email
     practitioner.contact_entered_by = ctx.user_id
     practitioner.updated_by = ctx.user_id
     await history.write_history(session, ctx, practitioner, before=before)
+    request.confirmed_at = utc_now()
+    request.updated_by = ctx.user_id
+    await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
+    if request.new_email != caller.email:
+        await _change_sign_in_email(session, ctx, caller, request)
+    await session.commit()
+    return Data(data=await build_profile_response(session, caller, practitioner))
+
+
+async def _change_sign_in_email(
+    session: AsyncSession, ctx: ChangeContext, caller: User, request: EmailChangeRequest
+) -> None:
+    """Change the caller's sign-in email, audit it, and emit the event that changes the sign-in account."""
     await write_audit_entry(
         session,
         ctx,
@@ -171,12 +187,7 @@ async def confirm_email_change(
     )
     caller.email = request.new_email
     caller.updated_by = ctx.user_id
-    request.confirmed_at = utc_now()
-    request.updated_by = ctx.user_id
-    await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
     await emit_event(session, ctx, EventType.PRACTITIONER_EMAIL_CHANGED, request)
-    await session.commit()
-    return Data(data=await build_profile_response(session, caller, practitioner))
 
 
 def _code_is_current_and_matches(request: EmailChangeRequest, code: str) -> bool:

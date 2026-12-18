@@ -11,7 +11,7 @@ from licensing_api.events import Handler
 from licensing_api.fsmb import FsmbClient
 from licensing_api.identity import IdentityProvider
 from licensing_api.nccpa import NccpaClient
-from licensing_api.notifications.accounts import ACCOUNT_EMAIL_HANDLERS
+from licensing_api.notifications.accounts import account_email_handlers
 from licensing_api.notifications.applications import APPLICATION_HANDLERS
 from licensing_api.notifications.discipline import DISCIPLINE_HANDLERS
 from licensing_api.notifications.privileges import PRIVILEGE_HANDLERS
@@ -26,14 +26,15 @@ def worker_handlers(
     """Return every handler the Worker runs.
 
     The account handlers make their changes in the staff user pool, ``staff_identity``, and the
-    PA user pool, ``pa_identity``. ``nccpa`` and ``fsmb`` are the clients the credential check
-    handlers call NCCPA and FSMB through.
+    PA user pool, ``pa_identity``, where the account email handlers also look up addresses.
+    ``nccpa`` and ``fsmb`` are the clients the credential check handlers call NCCPA and FSMB
+    through.
     """
     return (
         *APPLICATION_HANDLERS,
         *PRIVILEGE_HANDLERS,
         *DISCIPLINE_HANDLERS,
-        *ACCOUNT_EMAIL_HANDLERS,
+        *account_email_handlers(pa_identity),
         *account_handlers(staff_identity, pa_identity),
         *credential_check_handlers(nccpa, fsmb),
     )

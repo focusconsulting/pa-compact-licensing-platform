@@ -33,5 +33,8 @@ CREATE TABLE email_change_requests (
 );
 
 CREATE INDEX idx_email_change_requests_user_id ON email_change_requests (user_id, created_at DESC);
+CREATE UNIQUE INDEX uq_email_change_requests_one_open
+    ON email_change_requests (user_id)
+    WHERE confirmed_at IS NULL AND cancelled_at IS NULL;
 
 SELECT add_audit_columns_trigger('email_change_requests');

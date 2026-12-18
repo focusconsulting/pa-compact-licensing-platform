@@ -1,5 +1,6 @@
 """A request to change a PA's email sends a code to the new address and a notice to the old one."""
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -7,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.context import get_system_context
 from licensing_api.email_change import code_matches
+from licensing_api.events import Handler
+from licensing_api.identity import Account, IdentityProvider
 from licensing_api.notifications import accounts
 from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.email_change import EmailChangeRequest
@@ -17,6 +20,22 @@ from tests.notification_helpers import run_handler
 
 _NEW_EMAIL = 'pat.new@demo.example'
 _NOW = datetime(2026, 12, 16, 15, 0, tzinfo=timezone.utc)
+
+
+class _PaUserPool(IdentityProvider):
+    """Stands in for the PA user pool: has the account it is given for each email, and reaches nothing."""
+
+    def __init__(self, accounts_by_email: dict[str, Account] | None = None) -> None:
+        self._accounts_by_email = accounts_by_email or {}
+
+    async def find_account(self, email: str) -> Account | None:
+        return self._accounts_by_email.get(email)
+
+
+def _send_email_change_code_handler(pa_user_pool: _PaUserPool | None = None) -> Handler:
+    """Return the handler that sends the code, looking addresses up in ``pa_user_pool``, empty by default."""
+    (send_email_change_code,) = accounts.account_email_handlers(pa_user_pool or _PaUserPool())
+    return send_email_change_code
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +67,7 @@ async def test_the_code_goes_to_the_new_address_and_a_notice_to_the_current_one(
 
     queued = await run_handler(
         db_session,
-        accounts.send_email_change_code,
+        _send_email_change_code_handler(),
         EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
         request,
     )
@@ -64,7 +83,7 @@ async def test_the_request_keeps_only_the_codes_hash_and_when_it_expires(db_sess
 
     ((_, _, context), _) = await run_handler(
         db_session,
-        accounts.send_email_change_code,
+        _send_email_change_code_handler(),
         EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
         request,
     )
@@ -81,12 +100,12 @@ async def test_running_the_handler_a_second_time_sends_no_second_code(db_session
     event = await emit_event(
         db_session, ctx, EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED, request
     )
-    await accounts.send_email_change_code.run(db_session, ctx, event)
+    await _send_email_change_code_handler().run(db_session, ctx, event)
     first_hash = request.code_hash
 
     queued = await run_handler(
         db_session,
-        accounts.send_email_change_code,
+        _send_email_change_code_handler(),
         EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
         request,
     )
@@ -103,7 +122,7 @@ async def test_a_request_cancelled_before_the_code_was_sent_gets_no_email(db_ses
 
     queued = await run_handler(
         db_session,
-        accounts.send_email_change_code,
+        _send_email_change_code_handler(),
         EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
         request,
     )
@@ -119,10 +138,69 @@ async def test_an_address_another_account_has_is_told_so_without_a_code_and_the_
 
     queued = await run_handler(
         db_session,
-        accounts.send_email_change_code,
+        _send_email_change_code_handler(),
         EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
         request,
     )
 
     assert queued == [('email_change_address_in_use', _NEW_EMAIL, {'first_name': None})]
     assert (request.code_hash, request.cancelled_at) == (None, _NOW)
+
+
+async def test_an_address_only_the_pa_user_pool_has_confirmed_is_told_so_without_a_code_and_the_request_is_cancelled(
+    db_session,
+):
+    """A PA who registered but never signed in has an account in the pool and no user row yet."""
+    request = await _make_request_for_pat(db_session)
+    confirmed_account = Account(id=str(uuid.uuid4()), email_confirmed=True)
+
+    queued = await run_handler(
+        db_session,
+        _send_email_change_code_handler(_PaUserPool({_NEW_EMAIL: confirmed_account})),
+        EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
+        request,
+    )
+
+    assert queued == [('email_change_address_in_use', _NEW_EMAIL, {'first_name': None})]
+    assert (request.code_hash, request.cancelled_at) == (None, _NOW)
+
+
+async def test_asking_for_the_pas_own_sign_in_email_sends_the_code(db_session):
+    """The PA's own user row and own account in the pool have the address, and neither counts as another account."""
+    request = await _make_request_for_pat(db_session)
+    user = await db_session.get_one(User, request.user_id)
+    user.email, user.public_id = _NEW_EMAIL, uuid.uuid4()
+    await db_session.flush()
+
+    queued = await run_handler(
+        db_session,
+        _send_email_change_code_handler(
+            _PaUserPool({_NEW_EMAIL: Account(id=str(user.public_id), email_confirmed=True)})
+        ),
+        EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
+        request,
+    )
+
+    assert [template for template, _, _ in queued] == [
+        'email_change_code',
+        'email_change_requested_notice',
+    ]
+
+
+async def test_an_address_whose_account_in_the_pa_user_pool_never_confirmed_it_gets_the_code(
+    db_session,
+):
+    request = await _make_request_for_pat(db_session)
+    unconfirmed_account = Account(id=str(uuid.uuid4()), email_confirmed=False)
+
+    queued = await run_handler(
+        db_session,
+        _send_email_change_code_handler(_PaUserPool({_NEW_EMAIL: unconfirmed_account})),
+        EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
+        request,
+    )
+
+    assert [template for template, _, _ in queued] == [
+        'email_change_code',
+        'email_change_requested_notice',
+    ]

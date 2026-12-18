@@ -16,7 +16,7 @@ from licensing_api.repo.history import PractitionerHistory
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.user import User
 from licensing_api.routes import email_change as email_change_routes
-from tests.factories import make_practitioner, make_user
+from tests.factories import assert_database_rejects, make_practitioner, make_user
 
 _REQUEST_ENDPOINT = '/api/me/email-change'
 _CONFIRM_ENDPOINT = '/api/me/email-change/confirm'
@@ -196,6 +196,21 @@ def test_asking_for_one_of_two_different_emails_returns_202_so_both_become_the_s
     assert response.status_code == 202
 
 
+def test_the_database_refuses_a_second_open_request_for_one_user(client, route_db_session, pa):
+    email, practitioner = pa
+    _insert_request(client, route_db_session, practitioner, email)
+
+    async def _insert_a_second_open_request() -> None:
+        await assert_database_rejects(
+            route_db_session,
+            'INSERT INTO email_change_requests (user_id, previous_email, new_email, '
+            'created_by, updated_by) VALUES (:user_id, :email, :email, :user_id, :user_id)',
+            {'user_id': practitioner.user_id, 'email': 'second@example.com'},
+        )
+
+    _run_on_app_event_loop(client, _insert_a_second_open_request)
+
+
 @pytest.mark.parametrize('email', ['not-an-email', 'two@at@example.com', ''])
 def test_asking_for_something_that_is_not_an_email_returns_422(
     client, pa_auth_header, route_db_session, pa, email
@@ -325,6 +340,64 @@ def test_confirming_records_history_an_audit_entry_and_both_events(
     assert _fetch_event_types(client, route_db_session) == [
         (EventType.PRACTITIONER_PROFILE_CHANGED.value, 'practitioners'),
         (EventType.PRACTITIONER_EMAIL_CHANGED.value, 'email_change_requests'),
+    ]
+
+
+def _insert_pa_with_correspondence_email(
+    client: TestClient, session: AsyncSession, correspondence_email: str
+) -> tuple[str, Practitioner]:
+    """Insert a PA whose correspondence email is ``correspondence_email``. Return their sign-in email and practitioner record."""
+
+    async def _insert() -> tuple[str, Practitioner]:
+        practitioner = await make_practitioner(session, correspondence_email=correspondence_email)
+        user = await session.get_one(User, practitioner.user_id)
+        return user.email, practitioner
+
+    return _run_on_app_event_loop(client, _insert)
+
+
+def test_confirming_the_sign_in_email_makes_it_the_correspondence_email_and_keeps_the_sign_in(
+    client, pa_auth_header, route_db_session, monkeypatch
+):
+    email, practitioner = _insert_pa_with_correspondence_email(
+        client, route_db_session, 'other@example.com'
+    )
+    _insert_request(client, route_db_session, practitioner, email, new_email=email)
+    _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
+
+    response = client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
+
+    async def _fetch() -> tuple[str, str | None]:
+        route_db_session.expunge_all()
+        user = await route_db_session.get_one(User, practitioner.user_id)
+        record = await route_db_session.get_one(Practitioner, practitioner.id)
+        return user.email, record.correspondence_email
+
+    assert response.status_code == 200
+    assert _run_on_app_event_loop(client, _fetch) == (email, email)
+
+
+def test_confirming_the_sign_in_email_records_no_sign_in_change(
+    client, pa_auth_header, route_db_session, monkeypatch
+):
+    email, practitioner = _insert_pa_with_correspondence_email(
+        client, route_db_session, 'other@example.com'
+    )
+    _insert_request(client, route_db_session, practitioner, email, new_email=email)
+    _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
+
+    client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
+
+    async def _fetch_sign_in_email_audit_entries() -> list[int]:
+        statement = select(col(AuditLogEntry.id)).where(
+            col(AuditLogEntry.action) == 'user.email_changed',
+            col(AuditLogEntry.entity_id) == practitioner.user_id,
+        )
+        return list((await route_db_session.scalars(statement)).all())
+
+    assert _run_on_app_event_loop(client, _fetch_sign_in_email_audit_entries) == []
+    assert _fetch_event_types(client, route_db_session) == [
+        (EventType.PRACTITIONER_PROFILE_CHANGED.value, 'practitioners')
     ]
 
 

@@ -50,6 +50,9 @@ def account_handlers(
     async def change_email(session: AsyncSession, ctx: ChangeContext, event: DomainEvent) -> None:
         """Change the PA's sign-in email in Cognito to the address they confirmed."""
         request = await get_record_for_event(session, EmailChangeRequest, event)
-        await pa_identity.change_email(request.previous_email, request.new_email)
+        user = await session.get_one(User, request.user_id)
+        await pa_identity.change_email(
+            request.previous_email, request.new_email, account_id=str(user.public_id)
+        )
 
     return (invite_staff_user, remove_authenticator, change_email)
