@@ -141,6 +141,9 @@ function EmailCode({
       <TextField
         id="code"
         autoComplete="one-time-code"
+        inputMode="numeric"
+        pattern="[0-9]{6}"
+        maxLength={6}
         label={t("email.code")}
         error={change.fix ? t(`fix.${change.fix}`) : undefined}
       />

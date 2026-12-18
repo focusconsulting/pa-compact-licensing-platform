@@ -38,9 +38,15 @@ async function changeFrom(current: string, next: string, confirm = next) {
 }
 
 describe("Change your password", () => {
-  it("changes the password and goes back to the profile", async () => {
+  it("passes the accessibility scan", async () => {
     const { container } = render(<Page />);
+
+    await screen.findByLabelText(/^Current password/);
     await expectNoAxeViolations(container);
+  });
+
+  it("changes the password and goes back to the profile", async () => {
+    render(<Page />);
 
     await changeFrom("OldPassw0rd!", "NewPassw0rd!");
 

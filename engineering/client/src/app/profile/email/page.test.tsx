@@ -53,10 +53,9 @@ async function enterCode(code: string) {
 }
 
 describe("Change your email address", () => {
-  it("sends a code to the new address, confirms it, and goes back to the profile", async () => {
+  it("sends the new address and asks for the code emailed to it", async () => {
     const spy = routeEmailPage();
-    const { container } = render(<Page />);
-    await expectNoAxeViolations(container);
+    render(<Page />);
 
     await enterEmail(NEW_EMAIL);
 
@@ -70,23 +69,71 @@ describe("Change your email address", () => {
         `We've emailed a 6-digit code to ${NEW_EMAIL}. The code works for 15 minutes.`,
       ),
     ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+    expect(await requestBodiesSentTo(spy, REQUEST)).toEqual([
+      { email: NEW_EMAIL },
+    ]);
+  });
+
+  it("asks for the code on a number keypad, with at most 6 digits", async () => {
+    routeEmailPage();
+    render(<Page />);
+
+    await enterEmail(NEW_EMAIL);
+
+    const field = await screen.findByRole("textbox", {
+      name: "Enter your 6-digit code *",
+    });
+    expect({
+      inputMode: field.getAttribute("inputmode"),
+      autoComplete: field.getAttribute("autocomplete"),
+      pattern: field.getAttribute("pattern"),
+      maxLength: field.getAttribute("maxlength"),
+    }).toEqual({
+      inputMode: "numeric",
+      autoComplete: "one-time-code",
+      pattern: "[0-9]{6}",
+      maxLength: "6",
+    });
+  });
+
+  it("offers Cancel back to the profile at the code step", async () => {
+    routeEmailPage();
+    render(<Page />);
+
+    await enterEmail(NEW_EMAIL);
+
+    expect(await screen.findByRole("link", { name: "Cancel" })).toHaveAttribute(
       "href",
       "/profile",
     );
-    await expectNoAxeViolations(container);
+  });
+
+  it("confirms the code and goes back to the profile", async () => {
+    const spy = routeEmailPage();
+    render(<Page />);
+    await enterEmail(NEW_EMAIL);
 
     await enterCode("042917");
 
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/profile?saved=email"),
     );
-    expect(await requestBodiesSentTo(spy, REQUEST)).toEqual([
-      { email: NEW_EMAIL },
-    ]);
     expect(await requestBodiesSentTo(spy, CONFIRM)).toEqual([
       { code: "042917" },
     ]);
+  });
+
+  it("passes the accessibility scan at the address step and the code step", async () => {
+    routeEmailPage();
+    const { container } = render(<Page />);
+    await expectNoAxeViolations(container);
+
+    await enterEmail(NEW_EMAIL);
+
+    await screen.findByRole("heading", {
+      name: "Confirm your new email address",
+    });
+    await expectNoAxeViolations(container);
   });
 
   it("asks for an address when the field is empty, and sends nothing", async () => {

@@ -26,6 +26,8 @@ export interface TextFieldProps {
   error?: string;
   /** What the field asks for, such as `postal-code` or `current-password`, so the browser can fill it in. */
   autoComplete?: string;
+  /** Which keyboard a phone shows, such as `numeric` for a code. */
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
 }
 
 /**
@@ -50,6 +52,7 @@ export function TextField({
   value,
   error,
   autoComplete,
+  inputMode,
 }: TextFieldProps) {
   const { t } = useTranslation("common");
   const register = useFormContext()?.register;
@@ -89,6 +92,7 @@ export function TextField({
         maxLength={maxLength}
         autoComplete={autoComplete}
         autoCorrect="off"
+        inputMode={inputMode}
         autoCapitalize="on"
         required={!optional}
         disabled={disabled}
