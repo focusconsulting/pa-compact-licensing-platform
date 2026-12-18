@@ -98,7 +98,7 @@ describe("AppShell", () => {
     ).toHaveTextContent("Page");
   });
 
-  it("shows a PA the Dashboard and Application links, and their name", () => {
+  it("shows a PA the Dashboard, Application, and Your profile links, and their name linked to their profile", () => {
     setCurrentUser({
       role: "licensee",
       state_code: null,
@@ -107,8 +107,32 @@ describe("AppShell", () => {
 
     renderShell();
 
-    expect(primaryNavLinkTexts()).toEqual(["Dashboard", "Application"]);
-    expect(screen.getByText("Taylor Sample")).toBeInTheDocument();
+    expect(primaryNavLinkTexts()).toEqual([
+      "Dashboard",
+      "Application",
+      "Your profile",
+      "Taylor Sample",
+    ]);
+    expect(screen.getByRole("link", { name: "Taylor Sample" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+  });
+
+  it("shows a PA with no name their email, linked to their profile", () => {
+    setCurrentUser({
+      given_name: null,
+      family_name: null,
+      role: "licensee",
+      state_code: null,
+      permissions: ["manage_own_record"],
+    });
+
+    renderShell();
+
+    expect(
+      screen.getByRole("link", { name: "taylor@example.com" }),
+    ).toHaveAttribute("href", "/profile");
   });
 
   it("shows state staff the state links, and their name with their state", () => {

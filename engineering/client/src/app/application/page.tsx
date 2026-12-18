@@ -30,18 +30,16 @@ import { TextField } from "src/components/TextField";
 import {
   Application,
   ApplicationError,
-  Profile,
   State,
   loadApplications,
-  loadProfile,
   loadStates,
   loadUnattachedDocuments,
   nameOfState,
   findEditableApplication,
   saveApplication,
-  saveProfile,
   startApplication,
 } from "src/lib/application";
+import { Profile, loadProfile, saveProfile } from "src/lib/profile";
 import { formatDate } from "src/lib/dates";
 
 interface LicenseAndDetailsValues {
