@@ -135,7 +135,7 @@ describe("AppShell", () => {
     ).toHaveAttribute("href", "/profile");
   });
 
-  it("shows state staff the state links, and their name with their state", () => {
+  it("shows state staff the state links and Your profile, and their name with their state", () => {
     setCurrentUser({});
 
     renderShell();
@@ -147,11 +147,12 @@ describe("AppShell", () => {
       "Past uploads",
       "PA records",
       "State contacts",
+      "Your profile",
     ]);
     expect(screen.getByText("Taylor Sample, KS")).toBeInTheDocument();
   });
 
-  it("shows Commission staff the Home, PA records, and Settings links", () => {
+  it("shows Commission staff the Home, PA records, Settings, State contacts, and Your profile links", () => {
     setCurrentUser({
       role: "compact_admin",
       state_code: null,
@@ -165,6 +166,7 @@ describe("AppShell", () => {
       "PA records",
       "Settings",
       "State contacts",
+      "Your profile",
     ]);
     expect(screen.getByText("Taylor Sample")).toBeInTheDocument();
   });

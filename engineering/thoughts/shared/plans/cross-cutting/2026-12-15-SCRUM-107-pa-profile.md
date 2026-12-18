@@ -603,17 +603,37 @@ SP1, and the staff record page shows phase 3's history and stamps.
   `i18n/en/review.json`: labels for `address_changed`, `email_changed`,
   `phone_changed`.
 
+*Changed while building*:
+
+- SP1's wording is "To change your name or email address, contact your
+  administrator.", one line for state and Commission staff alike.
+- Staff get "Your profile" in the header's links, as SP1 shows. The page
+  waits for `/api/me` and shows the PA or the staff view by the user's
+  permissions; the staff view needs no API call.
+- The stamp is a line under the value of each item in a verified group,
+  "Entered by {name}. Verified by {state} on {date}.", rather than a
+  heading per group, because the table lists items, not groups. Items
+  are ordered by group. `useRecordFromAddress` returns the states it
+  already loads, so a group another state verified names that state.
+- When the PA changed an address, phone, or email after a state verified
+  it, the stamp says when, so it doesn't read as the state verifying the
+  new value. The API's `verified` stamps gain `changed_at` for this.
+- The history labels were added in phase 3; "Phone changed" is now
+  "Telephone number changed", matching the PA's pages.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
-- [ ] `cd engineering/client && pnpm test:coverage`
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
+- [x] `cd engineering/client && pnpm test:coverage`
 
 #### Manual Verification
 
-- [ ] SP1 matches its frame; a verified PA's address change shows on
-  the record beside the stamp
+- [x] SP1 matches its frame: checked against the Figma frame on
+  2026-12-16. A verified PA's address change shows on the record beside
+  the stamp: the record page test covers the page, and phase 3's manual
+  check covers the API's answer.
 
 ---
 

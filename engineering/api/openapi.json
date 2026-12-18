@@ -2575,8 +2575,20 @@
         "type": "object"
       },
       "GroupVerification": {
-        "description": "The state that verified a group of the PA's fields, when, and who last entered them.\n\n``entered_by`` is the PA's legal name or a state staff member's name. It is null when the\nsystem entered the fields, such as when loading a state's records.",
+        "description": "The state that verified a group of the PA's fields, when, and who last entered them.\n\n``entered_by`` is the PA's legal name or a state staff member's name. It is null when the\nsystem entered the fields, such as when loading a state's records.\n\n``changed_at`` is when the group's fields last changed after the state verified them, so the\nstate never saw what they hold now. It is null when they have not changed since.",
         "properties": {
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
           "entered_by": {
             "anyOf": [
               {
@@ -2601,7 +2613,8 @@
         "required": [
           "state_code",
           "verified_at",
-          "entered_by"
+          "entered_by",
+          "changed_at"
         ],
         "title": "GroupVerification",
         "type": "object"
