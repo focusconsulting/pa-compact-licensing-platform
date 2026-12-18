@@ -1,7 +1,8 @@
 "use client";
 
 import { Button } from "@trussworks/react-uswds";
-import { Suspense, useState } from "react";
+import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -9,44 +10,27 @@ import {
   PersonalInformation,
   Requirements,
 } from "src/app/applications/case/CaseSections";
+import NoRecordToShow from "src/app/practitioners/record/NoRecordToShow";
 import RecordSummary from "src/app/practitioners/record/RecordSummary";
 import AlertBanner from "src/components/AlertBanner";
 import CaseLayout, { CaseSection } from "src/components/CaseLayout";
 import DataTable from "src/components/DataTable";
 import ProtectedRoute from "src/components/ProtectedRoute";
-import { loadStates, nameOfState } from "src/lib/application";
+import { nameOfState } from "src/lib/application";
 import { downloadDocument } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 import {
-  type PractitionerRecord,
   type RecordApplication,
   type RecordEvent,
-  loadPractitionerRecord,
+  type RecordWithStates,
+  loadRecordWithStates,
+  rescindHref,
 } from "src/lib/practitionerRecord";
+import {
+  type RescissionNotice,
+  takeRescissionNotice,
+} from "src/lib/rescissionNotice";
 import { useRecordFromAddress } from "src/lib/useRecordFromAddress";
-
-/** A PA's record and the name of the state that decided its latest application. */
-interface RecordWithStates {
-  record: PractitionerRecord;
-  /** Empty when the PA has sent no application. */
-  decidingStateName: string;
-}
-
-/** Loads the record, and the name of the state that decided its application, which may not be the reader's own state. */
-async function loadRecordWithStates(
-  stateCode: string,
-  practitionerId: string,
-): Promise<RecordWithStates> {
-  const [record, states] = await Promise.all([
-    loadPractitionerRecord(stateCode, practitionerId),
-    loadStates(),
-  ]);
-  const decidingState = record.application?.state_code;
-  return {
-    record,
-    decidingStateName: decidingState ? nameOfState(states, decidingState) : "",
-  };
-}
 
 /** The files the deciding state attached to its decision. Each opens in a new tab. */
 function StateDocuments({
@@ -148,7 +132,8 @@ function ClosedRequirements({
     <Requirements
       stateName={decidingStateName}
       intro={
-        application.status === "denied"
+        application.status === "denied" ||
+        application.status === "eligibility_withdrawn"
           ? t("record.eligibility.reviewed", decided)
           : t("record.eligibility.checked", decided)
       }
@@ -156,12 +141,43 @@ function ClosedRequirements({
   );
 }
 
+/** Says that the reader just rescinded the PA's eligibility, who was emailed, and which privileges ended. */
+function RescissionRecorded({
+  notice,
+  name,
+  states,
+}: {
+  notice: RescissionNotice;
+  name: string;
+  states: RecordWithStates["states"];
+}) {
+  const { t } = useTranslation("review");
+  const stateNames = notice.privilegeStateCodes.map((code) =>
+    nameOfState(states, code),
+  );
+  return (
+    <AlertBanner type="success" heading={t("record.rescinded.heading")}>
+      {stateNames.length === 0
+        ? t("record.rescinded.noPrivileges", { name })
+        : t("record.rescinded.privileges", {
+            name,
+            count: stateNames.length,
+            states: new Intl.ListFormat("en").format(stateNames),
+          })}
+    </AlertBanner>
+  );
+}
+
 /** One PA's record: the summary, then each section in the order staff read them. */
 function Record({
-  record,
-  decidingStateName,
+  recordWithStates: { record, decidingStateName, states },
   stateCode,
-}: RecordWithStates & { stateCode: string }) {
+  notice,
+}: {
+  recordWithStates: RecordWithStates;
+  stateCode: string;
+  notice: RescissionNotice | null;
+}) {
   const { t } = useTranslation("review");
   const { application } = record;
   return (
@@ -171,14 +187,35 @@ function Record({
         // The list of PA records is not built yet, so this is not a link.
         { label: t("record.breadcrumb") },
       ]}
+      notice={
+        notice?.practitionerId === record.id && (
+          <RescissionRecorded
+            notice={notice}
+            name={record.name}
+            states={states}
+          />
+        )
+      }
       title={record.name}
       banner={
         application ? (
-          <RecordSummary
-            name={record.name}
-            application={application}
-            decidingStateName={decidingStateName}
-          />
+          <>
+            <RecordSummary
+              name={record.name}
+              application={application}
+              decidingStateName={decidingStateName}
+            />
+            {application.may_withdraw_eligibility && (
+              <p>
+                <Link
+                  className="usa-button usa-button--outline"
+                  href={rescindHref(record.id)}
+                >
+                  {t("record.rescind")}
+                </Link>
+              </p>
+            )}
+          </>
         ) : (
           <AlertBanner type="info" slim>
             {t("record.noApplication", { name: record.name })}
@@ -217,28 +254,25 @@ function Record({
 
 /** Loads the record of the PA named in the address for the signed-in user's state. */
 function PractitionerRecordPage() {
-  const { t } = useTranslation("review");
   const outcome = useRecordFromAddress(loadRecordWithStates);
+  const [notice, setNotice] = useState<RescissionNotice | null>(null);
+
+  useEffect(() => {
+    // React runs an effect twice in development. The second run finds nothing, and must not
+    // clear what the first one took.
+    const leftNotice = takeRescissionNotice();
+    if (leftNotice) setNotice(leftNotice);
+  }, []);
+
+  if (outcome?.kind !== "loaded") return <NoRecordToShow outcome={outcome} />;
   return (
     <div className="usa-section">
       <div className="grid-container">
-        {outcome?.kind === "loaded" && (
-          <Record
-            record={outcome.record.record}
-            decidingStateName={outcome.record.decidingStateName}
-            stateCode={outcome.stateCode}
-          />
-        )}
-        {outcome?.kind === "notFound" && (
-          <AlertBanner type="info" slim>
-            {t("record.notFound")}
-          </AlertBanner>
-        )}
-        {outcome?.kind === "failed" && (
-          <AlertBanner type="error" heading={t("errorHeading")}>
-            {t("record.loadFailed")}
-          </AlertBanner>
-        )}
+        <Record
+          recordWithStates={outcome.record}
+          stateCode={outcome.stateCode}
+          notice={notice}
+        />
       </div>
     </div>
   );

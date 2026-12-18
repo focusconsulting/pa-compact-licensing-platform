@@ -211,9 +211,9 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 #### Automated Verification
 
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
-- [ ] `cd engineering/client && pnpm test:coverage`
-- [ ] `cd engineering/client && pnpm build`
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
+- [x] `cd engineering/client && pnpm test:coverage`
+- [x] `cd engineering/client && pnpm build`
 
 #### Manual Verification
 

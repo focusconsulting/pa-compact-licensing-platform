@@ -69,3 +69,29 @@ export function practitionerRecord(
     ...overrides,
   };
 }
+
+/** Jordan Sample's record after Kansas rescinded their eligibility, with the reason, as Kansas staff see it. Pass `eligibility_withdrawal_reason: null` for the record another state's staff see. */
+export function rescindedRecord(
+  application: Partial<RecordApplication> = {},
+): PractitionerRecord {
+  const eligible = practitionerRecord();
+  return {
+    ...eligible,
+    application: recordApplication({
+      status: "eligibility_withdrawn",
+      eligibility_withdrawn_at: "2026-11-02T17:00:00Z",
+      eligibility_withdrawal_reason:
+        "No longer holds a full and unrestricted license in Kansas.",
+      ...application,
+    }),
+    history: [
+      { at: "2026-11-02T17:00:09Z", what: "email_sent", by: "PA Compact" },
+      {
+        at: "2026-11-02T17:00:00Z",
+        what: "eligibility_withdrawn",
+        by: "Taylor Sample",
+      },
+      ...eligible.history,
+    ],
+  };
+}

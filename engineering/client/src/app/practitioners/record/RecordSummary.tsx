@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { RecordApplication } from "src/lib/practitionerRecord";
 import { formatDate } from "src/lib/dates";
 
-/** The lines under the heading: what the decision rests on, why the application was withdrawn, or where an undecided one stands. Each is left out when the record lacks what it says. */
+/** The lines under the heading: what the decision rests on, why the application was withdrawn or the eligibility rescinded, or where an undecided one stands. Each is left out when the record lacks what it says. */
 function useSummaryLines(
   name: string,
   application: RecordApplication,
@@ -59,6 +59,22 @@ function useSummaryLines(
       t("record.summary.incomplete", { name, state: decidingStateName }),
       applyAgain,
     ];
+  }
+  if (application.status === "eligibility_withdrawn") {
+    return [
+      t("record.summary.rescinded", {
+        name,
+        state: decidingStateName,
+        // The API gives the day of rescission whenever eligibility was rescinded.
+        date: formatDate(String(application.eligibility_withdrawn_at)),
+      }),
+      // The API gives the reason only to staff of the state that wrote it.
+      application.eligibility_withdrawal_reason &&
+        t("record.summary.rescissionReason", {
+          reason: application.eligibility_withdrawal_reason,
+        }),
+      t("record.summary.appeal", { name, state: decidingStateName }),
+    ].filter((line) => typeof line === "string");
   }
   return [
     t("record.summary.applied", {

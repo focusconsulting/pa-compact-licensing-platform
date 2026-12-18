@@ -292,25 +292,44 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows when a state withdrew eligibility", async () => {
+  it("tells a PA when a state rescinded their eligibility, that their privileges ended, and how to appeal", async () => {
     routeDashboardRequests(
       makeDashboard({
         applications: [
           makeApplicationSummary({
             status: "eligibility_withdrawn",
             decided_at: "2026-10-20T15:00:00Z",
+            eligibility_withdrawn_at: "2026-11-02T15:00:00Z",
+            timeline: [
+              {
+                kind: "eligibility_withdrawn",
+                status: "eligibility_withdrawn",
+                at: "2026-11-02T15:00:00Z",
+              },
+            ],
           }),
         ],
       }),
     );
-    render(<PaDashboard />);
+    const { container } = render(<PaDashboard />);
 
     expect(
-      await screen.findByText("Eligibility withdrawn"),
-    ).toBeInTheDocument();
+      (await screen.findByText("Eligibility rescinded")).closest("p"),
+    ).toHaveTextContent(
+      "Eligibility rescinded Kansas rescinded your PA Compact eligibility on Nov 2, 2026",
+    );
     expect(
-      screen.getByText(/Kansas decided on Oct 20, 2026/),
+      screen.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual([
+      "Any Compact Privileges you held are terminated.",
+      "You can appeal to Kansas under its law. To find out how and by when, contact Kansas.",
+    ]);
+    expect(
+      screen.getByRole("cell", {
+        name: "Kansas rescinded your PA Compact eligibility.",
+      }),
     ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
   });
 
   it("shows an eligible PA their verified license, and that they have no privileges yet", async () => {
