@@ -18,7 +18,7 @@ import {
 import { type Profile, loadProfile } from "src/lib/profile";
 
 /** The details a change page saved, which it names in `?saved=` on its way back here. */
-const SAVED_DETAILS = ["address", "phone"] as const;
+const SAVED_DETAILS = ["address", "phone", "email", "password"] as const;
 
 function SavedAlert() {
   const { t } = useTranslation("profile");

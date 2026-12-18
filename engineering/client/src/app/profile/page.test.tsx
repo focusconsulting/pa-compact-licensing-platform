@@ -54,7 +54,7 @@ function rowsUnder(heading: string) {
 }
 
 describe("Your profile", () => {
-  it("shows a verified PA their details, with Change only beside their address and phone", async () => {
+  it("shows a verified PA their details, with Change only beside their email, password, address, and phone", async () => {
     routeProfile(successResponse(makeVerifiedProfile()));
     const { container } = render(<Page />);
 
@@ -64,8 +64,9 @@ describe("Your profile", () => {
       [
         "Email address",
         "jordan.sample@example.comYou sign in with this email address, and the PA Compact Commission emails you here.",
+        "Change Email address",
       ],
-      ["Password", "••••••••"],
+      ["Password", "••••••••", "Change Password"],
       [
         "Sign-in code",
         "From the authenticator app on your phone",
@@ -108,6 +109,12 @@ describe("Your profile", () => {
     expect(
       screen.getByRole("link", { name: "Change Telephone" }),
     ).toHaveAttribute("href", "/profile/phone");
+    expect(
+      screen.getByRole("link", { name: "Change Email address" }),
+    ).toHaveAttribute("href", "/profile/email");
+    expect(
+      screen.getByRole("link", { name: "Change Password" }),
+    ).toHaveAttribute("href", "/profile/password");
     await expectNoAxeViolations(container);
   });
 
@@ -161,16 +168,23 @@ describe("Your profile", () => {
     ).toBeVisible();
   });
 
-  it("says the address was saved after the address page", async () => {
-    query = "saved=address";
+  it.each([
+    ["address", "Your address is saved."],
+    [
+      "email",
+      "Your email address is changed. Use it the next time you sign in.",
+    ],
+    ["password", "Your password is changed."],
+  ])("says what was saved after the %s page", async (detail, message) => {
+    query = `saved=${detail}`;
     routeProfile(successResponse(makeProfile()));
     render(<Page />);
 
-    expect(await screen.findByText("Your address is saved.")).toBeVisible();
+    expect(await screen.findByText(message)).toBeVisible();
   });
 
   it("shows no saved alert for a detail it does not know", async () => {
-    query = "saved=password";
+    query = "saved=name";
     routeProfile(successResponse(makeProfile()));
     render(<Page />);
 

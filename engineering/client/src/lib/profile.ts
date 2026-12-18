@@ -17,3 +17,13 @@ export const saveProfile = (profileUpdate: ProfileUpdate) =>
 export function formatPhone(digits: string): string {
   return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
 }
+
+/** Asks for a code to be emailed to the new address. A new request replaces one still waiting. */
+export const requestEmailChange = (email: string) =>
+  responseDataOrThrow(api.POST("/api/me/email-change", { body: { email } }));
+
+/** Changes the PA's email to the waiting request's address, given the code emailed to it. */
+export const confirmEmailChange = (code: string) =>
+  responseDataOrThrow(
+    api.POST("/api/me/email-change/confirm", { body: { code } }),
+  );

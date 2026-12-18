@@ -3,6 +3,9 @@
   "addressTitle": "Change your primary residence address",
   "addressIntro": "You agree that the PA Compact Commission and participating states can send service of process and legal documents about your compact participation and practice privileges by mail to this address.",
   "phoneTitle": "Change your telephone number",
+  "emailTitle": "Change your email address",
+  "emailConfirmTitle": "Confirm your new email address",
+  "passwordTitle": "Change your password",
   "signIn": {
     "heading": "Signing in",
     "email": "Email address",
@@ -18,7 +21,6 @@
     "address": "Primary residence address",
     "phone": "Telephone",
     "notEntered": "Not entered",
-    "change": "Change",
     "moving": "If you move, change your primary residence address here within 30 days of the change."
   },
   "verified": {
@@ -39,24 +41,57 @@
   "changeSql": "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
   "saved": {
     "address": "Your address is saved.",
-    "phone": "Your telephone number is saved."
+    "phone": "Your telephone number is saved.",
+    "email": "Your email address is changed. Use it the next time you sign in.",
+    "password": "Your password is changed."
   },
   "phone": {
     "label": "Telephone",
     "hint": "A US number, such as (785) 555-0100."
   },
   "required": "A red asterisk (*) indicates a required field.",
+  "change": "Change",
   "save": "Save",
   "cancel": "Cancel",
   "fix": {
     "heading": "Complete these items to save:",
     "phone": "Enter your telephone number.",
-    "phoneInvalid": "Enter a US telephone number with 10 digits, such as (785) 555-0100."
+    "phoneInvalid": "Enter a US telephone number with 10 digits, such as (785) 555-0100.",
+    "email": "Enter your new email address.",
+    "emailInvalid": "Enter an email address like name@example.com, other than the one you use now.",
+    "emailRateLimited": "You've asked for 5 codes in the last hour. Try again in an hour.",
+    "emailTaken": "Another account now uses this email address. Use a different one.",
+    "code": "Enter the code from the email.",
+    "codeInvalid": "That code is incorrect or has expired. Check the email, or request a new code.",
+    "codeCancelled": "That code no longer works. Request a new code.",
+    "currentPassword": "Enter your current password.",
+    "currentPasswordIncorrect": "The current password is incorrect.",
+    "newPassword": "Enter a new password.",
+    "newPasswordRejected": "The password does not meet the requirements.",
+    "passwordsDoNotMatch": "The passwords do not match.",
+    "tooManyAttempts": "Too many attempts. Wait a few minutes and try again."
   },
   "errors": {
     "heading": "There is a problem",
     "load": "We couldn't load your profile. Try again later.",
     "addressRefused": "We couldn't save this address. Check each line and save again.",
     "save": "We couldn't save your changes. Try again."
+  },
+  "email": {
+    "intro": "You sign in with your email address. We'll email a code to the new email address to confirm it, and send notification of the change to the previous email address.",
+    "label": "New email address",
+    "sendCode": "Send code",
+    "codeSent": "We've emailed a 6-digit code to {{email}}. The code works for 15 minutes.",
+    "code": "Enter your 6-digit code",
+    "confirm": "Confirm",
+    "resend": "Request a new code",
+    "resent": "We've emailed a new 6-digit code to {{email}}. The code works for 15 minutes.",
+    "useDifferent": "Use a different email address"
+  },
+  "password": {
+    "current": "Current password",
+    "new": "New password",
+    "hint": "At least 12 characters, with an uppercase letter, a lowercase letter, and a number.",
+    "confirm": "Confirm new password"
   }
 }
