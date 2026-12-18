@@ -55,7 +55,8 @@ ELIGIBILITY_OUTCOMES = ('not_barred', 'barred', 'barred_until', 'bar_ended')
 STAFF_USERS = (
     ('kansas.staff@demo.example', 'Kim', 'Kansas', 'state_staff', 'KS', ['read_private', 'write']),
     # Signs in to the end-to-end tests of a withdrawal and a rescission. A sign-in code works
-    # once, so tests that run at the same time as the same user wait for each other.
+    # once, so two tests that sign in as the same user at the same time can refuse each other's
+    # code.
     (
         'kansas.reviewer@demo.example',
         'Kay',

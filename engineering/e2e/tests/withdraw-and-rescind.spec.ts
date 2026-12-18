@@ -5,7 +5,7 @@ import { demoPa, demoStaff, expect, signIn, test } from "./fixtures";
 // are off because a retry would start from wherever the failed run left the PA.
 test.describe.configure({ retries: 0 });
 
-const REASON = "The Kansas license was suspended.";
+const RESCISSION_REASON = "The Kansas license was suspended.";
 
 test("State staff withdraw an application whose PA didn't reply in 60 days", async ({
   page,
@@ -87,7 +87,7 @@ test("State staff rescind a PA's eligibility, and the PA's dashboard says so", a
   });
 
   await test.step("They give a reason, and the record shows it and the privilege that ended", async () => {
-    await main.getByRole("textbox", { name: /Reason/ }).fill(REASON);
+    await main.getByRole("textbox", { name: /Reason/ }).fill(RESCISSION_REASON);
     await main.getByRole("button", { name: "Rescind eligibility" }).click();
 
     await expect(main.getByRole("heading", { name: "Rescission recorded" })).toBeVisible();
@@ -95,7 +95,7 @@ test("State staff rescind a PA's eligibility, and the PA's dashboard says so", a
       main.getByText(/Remy Rescind's Compact Privilege in Oklahoma was terminated/),
     ).toBeVisible();
     await expect(main.getByRole("heading", { name: "Eligibility rescinded" })).toBeVisible();
-    await expect(main.getByText(`Reason: ${REASON}`)).toBeVisible();
+    await expect(main.getByText(`Reason: ${RESCISSION_REASON}`)).toBeVisible();
     await expect(main.getByRole("link", { name: "Rescind eligibility" })).toHaveCount(0);
     await expectAccessible(page);
   });
@@ -105,7 +105,7 @@ test("State staff rescind a PA's eligibility, and the PA's dashboard says so", a
     await signIn(page, demoPa("remy.rescind"));
     await expect(main.getByText(/Kansas rescinded your PA Compact eligibility on/)).toBeVisible();
     await expect(main.getByText(/You can appeal to Kansas under its law/)).toBeVisible();
-    await expect(main.getByText(REASON)).toHaveCount(0);
+    await expect(main.getByText(RESCISSION_REASON)).toHaveCount(0);
     await expectAccessible(page);
   });
 });
