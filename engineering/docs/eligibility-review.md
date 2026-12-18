@@ -173,10 +173,11 @@ A state that found a PA eligible withdraws that eligibility when the PA no
 longer meets the requirements. Staff give a `reason`, up to 4,000 characters.
 
 1. The application moves to `eligibility_withdrawn`.
-2. Every active privilege the PA holds, in every state, is deactivated, and each
-   privilege request that awaits payment or a state's decision is withdrawn, in
-   the same transaction (Rule 3 §3.9(b)). Either all of this is saved or none of
-   it. Fees the PA has paid are not refunded.
+2. Every active privilege the PA holds, in every state, is deactivated
+   (Rule 3 §3.9(b)). Each privilege request that awaits payment or a state's
+   decision is withdrawn, and fees the PA has paid for it are not refunded.
+   All of this happens in the same transaction, so either all of it is saved
+   or none of it.
 3. The PA gets one email, which says they can appeal to the state. Each state
    whose privilege ended gets one too. A withdrawn request sends no email.
 
