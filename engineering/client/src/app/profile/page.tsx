@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import PaProfile from "src/app/profile/PaProfile";
@@ -15,6 +16,21 @@ import {
   loadStates,
 } from "src/lib/application";
 import { type Profile, loadProfile } from "src/lib/profile";
+
+/** The details a change page saved, which it names in `?saved=` on its way back here. */
+const SAVED_DETAILS = ["address", "phone"] as const;
+
+function SavedAlert() {
+  const { t } = useTranslation("profile");
+  const savedParameter = useSearchParams().get("saved");
+  const saved = SAVED_DETAILS.find((detail) => detail === savedParameter);
+  if (!saved) return null;
+  return (
+    <AlertBanner type="success" slim>
+      {t(`saved.${saved}`)}
+    </AlertBanner>
+  );
+}
 
 function ProfilePage() {
   const { t } = useTranslation("profile");
@@ -36,6 +52,7 @@ function ProfilePage() {
   return (
     <ProfilePageFrame>
       <PageHeading title={t("title")} />
+      <SavedAlert />
       {failed && (
         <AlertBanner type="error" heading={t("errors.heading")}>
           {t("errors.load")}
@@ -56,7 +73,9 @@ function ProfilePage() {
 export default function Page() {
   return (
     <ProtectedRoute>
-      <ProfilePage />
+      <Suspense>
+        <ProfilePage />
+      </Suspense>
     </ProtectedRoute>
   );
 }
