@@ -58,6 +58,15 @@ describe("Change your telephone number", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("tells the browser the field asks for a telephone number, so it can fill it in", async () => {
+    routePhonePage();
+    render(<Page />);
+
+    expect(
+      await screen.findByRole("textbox", { name: "Telephone *" }),
+    ).toHaveAttribute("autocomplete", "tel");
+  });
+
   it("starts empty for a PA with no phone number", async () => {
     routePhonePage({ "GET /api/me/profile": successResponse(makeProfile()) });
     render(<Page />);

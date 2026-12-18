@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
-import ChangeForm from "src/app/profile/ChangeForm";
+import ChangeForm, { type ChangeFailure } from "src/app/profile/ChangeForm";
 import ProfilePageFrame from "src/app/profile/ProfilePageFrame";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import { TextField } from "src/components/TextField";
@@ -20,7 +20,7 @@ function PhoneChange() {
   const router = useRouter();
   const form = useForm<{ phone: string }>();
   const [loaded, setLoaded] = useState(false);
-  const [failure, setFailure] = useState<"load" | "save" | null>(null);
+  const [failure, setFailure] = useState<ChangeFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const [fix, setFix] = useState<PhoneFix | null>(null);
 
@@ -63,6 +63,7 @@ function PhoneChange() {
       <TextField
         id="phone"
         type="tel"
+        autoComplete="tel"
         label={t("phone.label")}
         hint={t("phone.hint")}
         error={fix ? t(`fix.${fix}`) : undefined}

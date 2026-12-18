@@ -56,6 +56,7 @@
   "errors": {
     "heading": "There is a problem",
     "load": "We couldn't load your profile. Try again later.",
+    "addressRefused": "We couldn't save this address. Check each line and save again.",
     "save": "We couldn't save your changes. Try again."
   }
 }

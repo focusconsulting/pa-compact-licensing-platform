@@ -133,6 +133,42 @@ describe("Change your primary residence address", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("asks the PA to check the address when the API refuses it, and stays on the page", async () => {
+    routeAddressPage({
+      "PATCH /api/me/profile": errorResponse("VALIDATION_ERROR", 422),
+    });
+    render(<Page />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    expect(
+      await screen.findByText(
+        "We couldn't save this address. Check each line and save again.",
+      ),
+    ).toBeVisible();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("tells the browser what each field asks for, so it can fill them in", async () => {
+    routeAddressPage();
+    render(<Page />);
+
+    await screen.findByRole("textbox", { name: "Street address *" });
+    expect(
+      Object.fromEntries(
+        [...screen.getAllByRole("textbox"), screen.getByRole("combobox")].map(
+          (field) => [field.id, field.getAttribute("autocomplete")],
+        ),
+      ),
+    ).toEqual({
+      residenceLine1: "address-line1",
+      residenceLine2: "address-line2",
+      residenceCity: "address-level2",
+      residenceRegion: "address-level1",
+      residenceZip: "postal-code",
+    });
+  });
+
   it("says when the address couldn't be loaded, with no form", async () => {
     routeAddressPage({
       "GET /api/me/profile": errorResponse("NOT_FOUND", 404),

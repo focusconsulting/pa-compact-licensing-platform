@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
-import ChangeForm from "src/app/profile/ChangeForm";
+import ChangeForm, { type ChangeFailure } from "src/app/profile/ChangeForm";
 import ProfilePageFrame from "src/app/profile/ProfilePageFrame";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import ResidenceFields, {
@@ -15,6 +15,7 @@ import ResidenceFields, {
   residenceToSave,
   residenceValues,
 } from "src/components/ResidenceFields";
+import { ApiError } from "src/lib/apiError";
 import { type State, loadStates } from "src/lib/application";
 import { loadProfile, saveProfile } from "src/lib/profile";
 
@@ -23,7 +24,7 @@ function AddressChange() {
   const router = useRouter();
   const form = useForm<ResidenceValues>();
   const [states, setStates] = useState<State[] | null>(null);
-  const [failure, setFailure] = useState<"load" | "save" | null>(null);
+  const [failure, setFailure] = useState<ChangeFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const [fieldsToFix, setFieldsToFix] = useState<RequiredResidenceField[]>([]);
 
@@ -47,8 +48,13 @@ function AddressChange() {
     setSaving(true);
     saveProfile({ residence: residenceToSave(values) })
       .then(() => router.push("/profile?saved=address"))
-      .catch(() => {
-        setFailure("save");
+      .catch((error: unknown) => {
+        // The API answers 422 for an address it doesn't take, which trying again won't change.
+        setFailure(
+          error instanceof ApiError && error.code === "VALIDATION_ERROR"
+            ? "addressRefused"
+            : "save",
+        );
         setSaving(false);
       });
   };

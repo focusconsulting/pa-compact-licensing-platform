@@ -24,6 +24,9 @@ export const REQUIRED_RESIDENCE_FIELDS = [
 ] as const;
 export type RequiredResidenceField = (typeof REQUIRED_RESIDENCE_FIELDS)[number];
 
+/** The most characters the API takes in each address field. */
+const MAX_ADDRESS_LINE_LENGTH = 200;
+
 /** The form's values for the PA's saved address, or empty ones when they have none. */
 export function residenceValues(profile: Profile): ResidenceValues {
   return {
@@ -78,12 +81,22 @@ export default function ResidenceFields({
         label={t("residence.street")}
         hint={t("residence.streetHint")}
         error={errors.residenceLine1}
+        autoComplete="address-line1"
+        maxLength={MAX_ADDRESS_LINE_LENGTH}
       />
-      <TextField id="residenceLine2" label={t("residence.line2")} optional />
+      <TextField
+        id="residenceLine2"
+        label={t("residence.line2")}
+        optional
+        autoComplete="address-line2"
+        maxLength={MAX_ADDRESS_LINE_LENGTH}
+      />
       <TextField
         id="residenceCity"
         label={t("residence.city")}
         error={errors.residenceCity}
+        autoComplete="address-level2"
+        maxLength={MAX_ADDRESS_LINE_LENGTH}
       />
       <SelectField
         id="residenceRegion"
@@ -91,11 +104,14 @@ export default function ResidenceFields({
         options={states.map((state) => [state.code, state.name])}
         required
         error={errors.residenceRegion}
+        autoComplete="address-level1"
       />
       <TextField
         id="residenceZip"
         label={t("residence.zip")}
         error={errors.residenceZip}
+        autoComplete="postal-code"
+        maxLength={MAX_ADDRESS_LINE_LENGTH}
       />
     </Fieldset>
   );
