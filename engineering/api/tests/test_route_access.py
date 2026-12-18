@@ -33,6 +33,8 @@ _NAMESPACE_RULES: dict[str, Callable[[RouteAccess], str | None]] = {
     '/admin': lambda access: (
         None if access.permission == Permission.SYSTEM_ADMIN else 'must require system_admin'
     ),
+    # The route checks the sender's signature instead.
+    '/webhooks': lambda access: None if not access.signed_in else 'must be public()',
 }
 
 

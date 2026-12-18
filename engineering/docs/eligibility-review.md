@@ -161,6 +161,31 @@ state of qualifying license sees them; the PA does not.
 
 A refused decision saves nothing.
 
+## Withdrawing a PA's eligibility
+
+Staff see this as "Rescind eligibility".
+
+| Route | Needs | Does |
+|---|---|---|
+| `POST /states/{state_code}/applications/{id}/withdraw-eligibility` | `write` | Withdraws the eligibility of a PA the state found eligible. Returns the application as the lists show it, and `privilege_state_codes`, the states whose privileges ended |
+
+A state that found a PA eligible withdraws that eligibility when the PA no
+longer meets the requirements. Staff give a `reason`, up to 4,000 characters.
+
+1. The application moves to `eligibility_withdrawn`.
+2. Every active privilege the PA holds, in every state, is deactivated
+   (Rule 3 §3.9(b)). Each privilege request that awaits payment or a state's
+   decision is withdrawn, and fees the PA has paid for it are not refunded.
+   All of this happens in the same transaction, so either all of it is saved
+   or none of it.
+3. The PA gets one email, which says they can appeal to the state. Each state
+   whose privilege ended gets one too. A withdrawn request sends no email.
+
+Only staff of the state that gave the reason can read it. The PA, the other
+states, and the emails say that eligibility was withdrawn, not why.
+
+An application that is not `eligible` is refused with `409 INVALID_TRANSITION`.
+
 ## A PA's record
 
 | Route | Needs | Returns |
@@ -178,6 +203,10 @@ Each read is written to the audit log as `practitioner.read`.
 - **The state's documents.** The files the state attached to its decision.
   Only the state that decided sees them; a state the PA asked for a privilege
   sees none.
+- **Withdrawn eligibility.** When the state withdrew it, and the reason, which
+  only that state sees. `may_withdraw_eligibility` says whether the reader may
+  withdraw it now: the PA is eligible through their state, and they hold
+  `write`.
 - **Personal information.** As on the application.
 - **History.** What happened to the application, newest first, each row with
   the name of who did it:

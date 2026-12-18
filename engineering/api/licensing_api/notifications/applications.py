@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col, or_, select
+from sqlmodel import and_, col, or_, select
 
 from licensing_api.context import ChangeContext
 from licensing_api.days import compact_date_at, get_reference_time_zone
@@ -235,8 +235,8 @@ async def send_eligibility_withdrawn(
     """Tell the PA, and each remote state where they hold a privilege, that compact eligibility was withdrawn.
 
     Withdrawing eligibility deactivates the PA's privileges, which may already have happened, so
-    a remote state is told if its privilege is active or was deactivated for this reason
-    (Rule 3 §3.9).
+    a remote state is told if its privilege is active or was deactivated by this withdrawal
+    (Rule 3 §3.9). A privilege that an earlier withdrawal deactivated was reported then.
     """
     application = await _get_application_for_event(session, event)
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
@@ -253,7 +253,10 @@ async def send_eligibility_withdrawn(
         col(Privilege.practitioner_id) == application.practitioner_id,
         or_(
             col(Privilege.administrator_status) == AdministratorStatus.ACTIVE,
-            col(Privilege.deactivation_reason) == DeactivationReason.ELIGIBILITY_WITHDRAWN,
+            and_(
+                col(Privilege.deactivation_reason) == DeactivationReason.ELIGIBILITY_WITHDRAWN,
+                col(Privilege.deactivated_at) == application.eligibility_withdrawn_at,
+            ),
         ),
     )
     for remote_state in sorted(set((await session.scalars(remote_states)).all())):

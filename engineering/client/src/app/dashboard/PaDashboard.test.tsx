@@ -49,6 +49,7 @@ function makeApplicationSummary(
     opened_at: "2026-10-14T15:00:00Z",
     decided_at: null,
     withdrawn_at: null,
+    eligibility_withdrawn_at: null,
     denial_reason: null,
     denial_reason_detail: null,
     resubmit_by: null,

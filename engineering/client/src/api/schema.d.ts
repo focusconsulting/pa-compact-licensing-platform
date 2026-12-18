@@ -656,6 +656,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/me/payments/checkout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Pay For My Privilege Requests
+     * @description Creates a checkout on Stripe's page for each request's remote state fee and the Commission's fee in force today, and answers with the page to send the PA to. An earlier checkout for any of the requests that is still open is ended first. A request that is not the caller's is `404 NOT_FOUND`; one not awaiting payment is `409 INVALID_TRANSITION`; one already paid for in a checkout Stripe has not yet reported is `409 CHECKOUT_ALREADY_PAID`. When Stripe cannot be reached nothing is saved: `503 PAYMENT_PROVIDER_UNAVAILABLE`.
+     */
+    post: operations["Pay_for_my_privilege_requests_api_me_payments_checkout_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/me/profile": {
     parameters: {
       query?: never;
@@ -876,6 +896,26 @@ export interface paths {
      * @description Withdraws an application whose PA did not send what the state asked for within 60 days of the state receiving it (Rule 3 §3.7(a)(1)). The PA is emailed and may apply again. Refused with `409 INVALID_TRANSITION` through the last day to answer, and for an application that is not waiting on the PA.
      */
     post: operations["Withdraw_an_incomplete_application_api_states__state_code__applications__application_id__withdraw_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/applications/{application_id}/withdraw-eligibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Withdraw A Pa'S Eligibility
+     * @description For a PA the state found eligible who no longer meets the requirements. Every active privilege the PA holds, in every state, is deactivated with it (Rule 3 §3.9(b)). The PA and each of those states are emailed, without the reason. Refused with `409 INVALID_TRANSITION` for an application that is not `eligible`.
+     */
+    post: operations["Withdraw_a_PA_s_eligibility_api_states__state_code__applications__application_id__withdraw_eligibility_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1140,6 +1180,26 @@ export interface paths {
      * @description Removes the user's authenticator app, so at their next sign-in they set up a new one. Check the person's identity some other way before calling this.
      */
     post: operations["Reset_a_state_s_staff_member_s_authenticator_api_states__state_code__staff_reset_mfa_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/webhooks/stripe": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Receive A Stripe Event
+     * @description Stripe calls this when a checkout is paid or expires. The `Stripe-Signature` header is checked over the body exactly as sent, so the route needs no sign-in. An event with a signature that does not check, or signed more than five minutes ago, is `400 INVALID_SIGNATURE` and changes nothing. An event sent again changes nothing.
+     */
+    post: operations["Receive_a_Stripe_event_api_webhooks_stripe_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1596,6 +1656,11 @@ export interface components {
       /** Denial Reason Detail */
       denial_reason_detail: string | null;
       /**
+       * Eligibility Withdrawn At
+       * @description When the state withdrew your eligibility after finding you eligible
+       */
+      eligibility_withdrawn_at: string | null;
+      /**
        * Id
        * Format: uuid
        */
@@ -1755,6 +1820,39 @@ export interface components {
     CertificationStatus:
       "Certified" | "Not Certified" | "Not Certified - Revoked";
     /**
+     * CheckoutCreate
+     * @description The PA's privilege requests to pay for in one checkout.
+     * @example {
+     *       "privilege_request_ids": [
+     *         "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f"
+     *       ]
+     *     }
+     */
+    CheckoutCreate: {
+      /** Privilege Request Ids */
+      privilege_request_ids: string[];
+    };
+    /**
+     * CheckoutOut
+     * @description A checkout the PA pays on Stripe's page.
+     * @example {
+     *       "amount_cents": 22500,
+     *       "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_a1b2c3",
+     *       "transaction_id": "3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4"
+     *     }
+     */
+    CheckoutOut: {
+      /** Amount Cents */
+      amount_cents: number;
+      /** Checkout Url */
+      checkout_url: string;
+      /**
+       * Transaction Id
+       * Format: uuid
+       */
+      transaction_id: string;
+    };
+    /**
      * CommissionStateSettingsIn
      * @description A state's settings form as the Commission sees it, with what only the Commission sets.
      */
@@ -1909,6 +2007,10 @@ export interface components {
     Data_ApplicationRowOut_: {
       data: components["schemas"]["ApplicationRowOut"];
     };
+    /** Data[CheckoutOut] */
+    Data_CheckoutOut_: {
+      data: components["schemas"]["CheckoutOut"];
+    };
     /** Data[CompactSettingsOut] */
     Data_CompactSettingsOut_: {
       data: components["schemas"]["CompactSettingsOut"];
@@ -1932,6 +2034,10 @@ export interface components {
     /** Data[DocumentUpload] */
     Data_DocumentUpload_: {
       data: components["schemas"]["DocumentUpload"];
+    };
+    /** Data[EligibilityWithdrawalOut] */
+    Data_EligibilityWithdrawalOut_: {
+      data: components["schemas"]["EligibilityWithdrawalOut"];
     };
     /** Data[LicenseDetailOut] */
     Data_LicenseDetailOut_: {
@@ -1964,6 +2070,10 @@ export interface components {
     /** Data[StatusOut] */
     Data_StatusOut_: {
       data: components["schemas"]["StatusOut"];
+    };
+    /** Data[StripeEventReceipt] */
+    Data_StripeEventReceipt_: {
+      data: components["schemas"]["StripeEventReceipt"];
     };
     /** Data[list[ApplicationOut]] */
     Data_list_ApplicationOut__: {
@@ -2178,6 +2288,77 @@ export interface components {
       document_ids?: string[];
     };
     /**
+     * EligibilityWithdrawalCreate
+     * @description Why the PA no longer meets the compact's requirements. Only staff of the state that gives it can read it.
+     * @example {
+     *       "reason": "The NCCPA certification lapsed and was not renewed."
+     *     }
+     */
+    EligibilityWithdrawalCreate: {
+      /** Reason */
+      reason: string;
+    };
+    /**
+     * EligibilityWithdrawalOut
+     * @description The application after the PA's eligibility was withdrawn.
+     *
+     *     ``privilege_state_codes`` are the states where the PA held an active privilege, which
+     *     ended with it, in alphabetical order.
+     * @example {
+     *       "age_days": 6,
+     *       "days_left": null,
+     *       "decided_at": "2026-10-20T16:00:00Z",
+     *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+     *       "is_incomplete": false,
+     *       "name": "Jordan Sample",
+     *       "opened_at": "2026-10-14T15:04:05Z",
+     *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+     *       "privilege_state_codes": [
+     *         "OK"
+     *       ],
+     *       "requested_at": null,
+     *       "resubmit_by": null,
+     *       "status": "eligibility_withdrawn",
+     *       "withdrawn_at": null
+     *     }
+     */
+    EligibilityWithdrawalOut: {
+      /** Age Days */
+      age_days: number;
+      /** Days Left */
+      days_left: number | null;
+      /** Decided At */
+      decided_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Incomplete */
+      is_incomplete: boolean;
+      /** Name */
+      name: string;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      /**
+       * Practitioner Id
+       * Format: uuid
+       */
+      practitioner_id: string;
+      /** Privilege State Codes */
+      privilege_state_codes: string[];
+      /** Requested At */
+      requested_at: string | null;
+      /** Resubmit By */
+      resubmit_by: string | null;
+      status: components["schemas"]["ApplicationStatus"];
+      /** Withdrawn At */
+      withdrawn_at: string | null;
+    };
+    /**
      * ErrorCode
      * @description The machine-readable ``code`` in every error response.
      * @enum {string}
@@ -2197,6 +2378,9 @@ export interface components {
       | "LINKED_TO_ANOTHER_PA"
       | "LICENSE_NOT_ON_RECORD"
       | "INVALID_TRANSITION"
+      | "CHECKOUT_ALREADY_PAID"
+      | "PAYMENT_PROVIDER_UNAVAILABLE"
+      | "INVALID_SIGNATURE"
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"
       | "VALIDATION_ERROR"
@@ -2754,6 +2938,7 @@ export interface components {
      *         "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
      *         "license_expires_on": "2027-06-30",
      *         "license_number": "PA-000123",
+     *         "may_withdraw_eligibility": true,
      *         "opened_at": "2026-10-14T15:04:05Z",
      *         "state_code": "KS",
      *         "statements": [
@@ -2916,7 +3101,8 @@ export interface components {
      * @description A privilege request's states.
      *
      *     A request the PA does not complete becomes ``withdrawn``: Rule 3 §3.7(b)(1) says an
-     *     incomplete request is "deemed incomplete and to have been withdrawn".
+     *     incomplete request is "deemed incomplete and to have been withdrawn". So does a request
+     *     still in progress when the PA stops being eligible.
      * @enum {string}
      */
     PrivilegeRequestStatus:
@@ -3107,6 +3293,11 @@ export interface components {
      *     ``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the
      *     state withdrew it, because the PA did not send what it asked for in time. Otherwise the PA
      *     withdrew it themselves.
+     *
+     *     ``eligibility_withdrawn_at`` is when the state withdrew the PA's eligibility after finding
+     *     them eligible. Its reason is null for staff of any other state. ``may_withdraw_eligibility``
+     *     says whether the reader may do so now: the PA is eligible through the reader's state, and the
+     *     reader holds ``write`` there.
      */
     RecordApplicationOut: {
       /** Background Check Completed On */
@@ -3119,6 +3310,10 @@ export interface components {
       denial_reason: string | null;
       /** Documents */
       documents: components["schemas"]["DocumentOut"][];
+      /** Eligibility Withdrawal Reason */
+      eligibility_withdrawal_reason: string | null;
+      /** Eligibility Withdrawn At */
+      eligibility_withdrawn_at: string | null;
       /**
        * Id
        * Format: uuid
@@ -3128,6 +3323,8 @@ export interface components {
       license_expires_on: string | null;
       /** License Number */
       license_number: string | null;
+      /** May Withdraw Eligibility */
+      may_withdraw_eligibility: boolean;
       /**
        * Opened At
        * Format: date-time
@@ -3446,6 +3643,17 @@ export interface components {
       uptime_seconds: number;
       /** Version */
       version: string;
+    };
+    /**
+     * StripeEventReceipt
+     * @description Whether a Stripe event changed a transaction. Stripe reads only the status code.
+     * @example {
+     *       "recorded": true
+     *     }
+     */
+    StripeEventReceipt: {
+      /** Recorded */
+      recorded: boolean;
     };
     /**
      * UnavailableReason
@@ -4705,6 +4913,39 @@ export interface operations {
       };
     };
   };
+  Pay_for_my_privilege_requests_api_me_payments_checkout_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CheckoutCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_CheckoutOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   Get_my_profile_api_me_profile_get: {
     parameters: {
       query?: never;
@@ -5155,6 +5396,62 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_ApplicationRowOut_"];
+        };
+      };
+      /** @description No such application in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `INVALID_TRANSITION` */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Withdraw_a_PA_s_eligibility_api_states__state_code__applications__application_id__withdraw_eligibility_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        /** @description The application's ID */
+        application_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EligibilityWithdrawalCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_EligibilityWithdrawalOut_"];
         };
       };
       /** @description No such application in this state */
@@ -5696,6 +5993,35 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_StaffOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Receive_a_Stripe_event_api_webhooks_stripe_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_StripeEventReceipt_"];
         };
       };
       /** @description Unprocessable Content */

@@ -30,14 +30,26 @@ install:
     cd engineering/api && uv sync
     cd engineering/client && pnpm install
 
-# Start the local services in the background (Postgres, maildev, RustFS, the malware scanner, Cognito mock, FSMB mock, NCCPA mock) and wait until ready
+# Start the local services in the background (Postgres, maildev, RustFS, the malware scanner, Cognito mock, FSMB mock, NCCPA mock, Stripe mock) and wait until ready
 services:
     {{ compose }} --profile scanner up -d --wait --build
     {{ compose }} run --rm rustfs-init >/dev/null
 
 # Stop the local services
 down:
-    {{ compose }} --profile scanner down
+    {{ compose }} --profile scanner --profile stripe-sandbox down
+
+# `just up` with a Stripe sandbox in place of the mock, so payments use Stripe's own page (engineering/docs/stripe.md); set STRIPE_SECRET_KEY to the sandbox's key first
+up-stripe:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${STRIPE_SECRET_KEY:?Set STRIPE_SECRET_KEY to a key for your Stripe sandbox}"
+    export STRIPE_API_URL=https://api.stripe.com
+    STRIPE_WEBHOOK_SECRET=$({{ compose }} run --rm stripe-cli listen --print-secret)
+    export STRIPE_WEBHOOK_SECRET
+    {{ compose }} --profile stripe-sandbox up -d stripe-cli
+    trap '{{ compose }} --profile stripe-sandbox stop stripe-cli' EXIT
+    just up
 
 # Load local seed data from engineering/api/seed/: `users` (safe to rerun), or `demo` (docs/demo.md)
 seed name="users":

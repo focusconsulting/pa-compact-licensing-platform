@@ -343,7 +343,7 @@ A PA's request for a compact privilege in one remote state. Tier: private.
 | `participation_application_id`, `practitioner_id` | FKs | The eligible application it rests on |
 | `remote_state_code` | FK `states` | |
 | `qualifying_license_id` | FK | The license used to apply (Rule 3 §3.5(a)) |
-| `status` | TEXT CHECK | `pending_payment`, `submitted`, `issued`, `denied`, `withdrawn`. `withdrawn` is the status Rule 3 §3.7(b)(1) gives a request that is abandoned |
+| `status` | TEXT CHECK | `pending_payment`, `submitted`, `issued`, `denied`, `withdrawn`. `withdrawn` is the status Rule 3 §3.7(b)(1) gives a request that is abandoned, and the status of a request still in progress when the PA's eligibility is withdrawn |
 | `ql_expires_on_snapshot` | DATE | The license expiry in effect when the PA applied; becomes the privilege's expiry (Rule 3 §3.5(a)). Required once submitted |
 | `submitted_at` | TIMESTAMPTZ | Received by the remote state (Rule 3 §3.7(b)); required once submitted |
 | `decided_at`, `decided_by` | | Required for `issued` and `denied` |
@@ -371,6 +371,35 @@ A compact privilege issued by a remote state (Rule 4 §4.3(d)). Tier: the state,
 The status a user sees (active, expired, encumbered, inactive) is computed, never stored.
 
 `privilege_number_sequences` holds the last number issued per remote state. Take the next with `next_privilege_number(state_code, actor_user_id)`, which returns e.g. `PA-KS-000123`; its upsert locks only that state's row, so issuances in different states never wait on each other.
+
+### `transactions`
+
+One card payment a PA started for one or more of their `pending_payment` privilege requests. Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `practitioner_id` | FK | The PA who paid |
+| `status` | TEXT CHECK | `initiated`, then `paid` or `expired` when the payment provider says so |
+| `amount_cents` | INTEGER | Above zero; the sum of its line items |
+| `provider_ref` | TEXT, unique | The provider's ID for the checkout, such as a Stripe Checkout Session ID |
+| `idempotency_key` | UUID, unique | Sent with the call that creates the checkout, so a retried call cannot create a second one |
+| `paid_at` | TIMESTAMPTZ | Required for `paid` |
+| `expired_at` | TIMESTAMPTZ | Required for `expired` |
+
+The row is written in the same database transaction as the call that creates the checkout, so every row has its `provider_ref`. `public_id` is the reference the provider sends back with each event about the checkout. A request is in at most one `initiated` transaction: starting again expires the earlier checkout first. Transactions are never deleted; changes are kept in `transactions_history`.
+
+### `transaction_line_items`
+
+One fee a transaction charged for one privilege request. Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id`, `privilege_request_id` | FKs | |
+| `state_code` | FK `states`, NULL | The state the fee is paid to; NULL for the Commission's fee |
+| `fee_type` | TEXT CHECK | The `fees` type; `privilege` for a privilege request |
+| `amount_cents` | INTEGER | Above zero: the amount in force when the checkout was created. A fee of $0 has no line |
+
+Written once with the transaction and never changed, so there is no history table. One line per transaction, request, payee, and fee type. A state's payments are its lines, indexed by `state_code`.
 
 ### `adverse_actions` and `adverse_action_npdb_categories`
 
@@ -408,7 +437,7 @@ A report that significant investigative information exists (Rule 4 §4.4(c)–(d
 
 ### History tables
 
-`practitioners_history`, `qualifying_licenses_history`, `participation_applications_history`, `fees_history`, `privilege_requests_history`, `privileges_history`, `adverse_actions_history`, and `sii_reports_history`, plus `states_history`, which has `state_code` in place of `entity_id`. Columns: `entity_id`, `changed_at`, `changed_by`, `effective_at`, and `previous`, `updated`, `removed` as JSONB. Append-only (ADR-0008). Written with `history.write_history` ([platform contract](platform-contract.md)). Tier: the same as the entity's, since history copies its values.
+`practitioners_history`, `qualifying_licenses_history`, `participation_applications_history`, `fees_history`, `privilege_requests_history`, `privileges_history`, `transactions_history`, `adverse_actions_history`, and `sii_reports_history`, plus `states_history`, which has `state_code` in place of `entity_id`. Columns: `entity_id`, `changed_at`, `changed_by`, `effective_at`, and `previous`, `updated`, `removed` as JSONB. Append-only (ADR-0008). Written with `history.write_history` ([platform contract](platform-contract.md)). Tier: the same as the entity's, since history copies its values.
 
 ## Computed status
 

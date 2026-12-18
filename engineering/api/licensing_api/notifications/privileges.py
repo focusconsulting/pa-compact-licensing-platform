@@ -56,22 +56,6 @@ async def send_privilege_requested(
     )
 
 
-@handler('notifications.send_payment_declined', EventType.PAYMENT_DECLINED)
-async def send_payment_declined(
-    session: AsyncSession, ctx: ChangeContext, event: DomainEvent
-) -> None:
-    """Tell the PA their payment was declined, so they can try again."""
-    request = await get_record_for_event(session, PrivilegeRequest, event)
-    pa = await get_practitioner_recipient_from_id(session, request.practitioner_id)
-    context = {
-        'first_name': pa.first_name,
-        'remote_state_name': await get_state_name(session, request.remote_state_code),
-    }
-    await queue_email_to_recipients(
-        session, ctx, event, 'payment_declined', [pa.recipient], context
-    )
-
-
 @handler('notifications.send_privilege_issued', EventType.PRIVILEGE_ISSUED)
 async def send_privilege_issued(
     session: AsyncSession, ctx: ChangeContext, event: DomainEvent
@@ -125,8 +109,14 @@ async def send_privilege_denied(
 async def send_privilege_deactivated(
     session: AsyncSession, ctx: ChangeContext, event: DomainEvent
 ) -> None:
-    """Tell the PA, with the deactivating state's note, and the remote state that issued the privilege."""
+    """Tell the PA, with the deactivating state's note, and the remote state that issued the privilege.
+
+    Nothing is sent for a privilege that ended because the PA's eligibility was withdrawn: the
+    email about the withdrawal already tells them both.
+    """
     privilege = await get_record_for_event(session, Privilege, event)
+    if privilege.deactivation_reason == DeactivationReason.ELIGIBILITY_WITHDRAWN:
+        return
     pa = await get_practitioner_recipient_from_id(session, privilege.practitioner_id)
     context = {
         'remote_state_name': await get_state_name(session, privilege.remote_state_code),
@@ -218,7 +208,6 @@ async def _get_qualifying_license_state_contacts(
 
 PRIVILEGE_HANDLERS = (
     send_privilege_requested,
-    send_payment_declined,
     send_privilege_issued,
     send_privilege_denied,
     send_privilege_deactivated,
