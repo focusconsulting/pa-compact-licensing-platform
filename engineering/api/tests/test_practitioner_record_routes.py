@@ -241,7 +241,12 @@ def test_the_record_of_a_pa_found_eligible_returns_the_decision_and_a_history_ne
     _refresh_from_database(client, route_db_session, application)
     decided_at = _to_json_time(application.decided_at)
     # The factory records no one as having entered the PA's fields.
-    kansas_stamp = {'state_code': 'KS', 'verified_at': decided_at, 'entered_by': None}
+    kansas_stamp = {
+        'state_code': 'KS',
+        'verified_at': decided_at,
+        'entered_by': None,
+        'changed_at': None,
+    }
     submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
         client, route_db_session, application
     )
@@ -519,8 +524,54 @@ def test_a_verified_pa_s_address_change_keeps_kansas_s_stamp_and_names_the_pa_as
             'state_code': 'KS',
             'verified_at': _to_json_time(_KANSAS_VERIFIED_AT),
             'entered_by': 'Jordan Sample',
+            'changed_at': record['history'][0]['at'],
         }
     }
+
+
+def test_a_phone_and_an_email_changed_after_kansas_verified_them_give_the_time_of_the_later_change(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_kansas_license(
+        client,
+        route_db_session,
+        phone='7855550100',
+        contact_verified_by_state='KS',
+        contact_verified_at=datetime(2026, 6, 1, tzinfo=UTC),
+    )
+    _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, phone='7855550199'
+    )
+    email_changed_at = _change_profile_as(
+        client,
+        route_db_session,
+        practitioner.user_id,
+        practitioner,
+        correspondence_email='jordan.new@sample-pa.example',
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['personal']['verified']['contact']['changed_at'] == email_changed_at
+
+
+def test_an_address_changed_before_kansas_verified_it_has_no_time_of_change(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_kansas_license(client, route_db_session)
+    _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, residence_line2='Unit 2'
+    )
+    _run_on_app_event_loop(
+        client,
+        lambda: _verify_groups(
+            route_db_session, practitioner, utc_now(), residence=practitioner.user_id
+        ),
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['personal']['verified']['residence']['changed_at'] is None
 
 
 _EMPTY_ADDRESS = {
@@ -612,7 +663,7 @@ def test_each_verified_group_shows_the_state_and_who_entered_it_and_an_unverifie
 
     record = _read_record(client, auth_header, taylor, practitioner).json()['data']
 
-    stamp = {'state_code': 'KS', 'verified_at': _to_json_time(verified_at)}
+    stamp = {'state_code': 'KS', 'verified_at': _to_json_time(verified_at), 'changed_at': None}
     assert record['personal']['verified'] == {
         'identity': {**stamp, 'entered_by': 'Jordan Sample'},
         'education': {**stamp, 'entered_by': 'Taylor Sample'},

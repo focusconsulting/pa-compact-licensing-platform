@@ -113,11 +113,13 @@ describe("the PA record page", () => {
             state_code: "KS",
             verified_at: "2026-10-20T17:00:00Z",
             entered_by: "Jordan Sample",
+            changed_at: null,
           },
           residence: {
             state_code: "OK",
             verified_at: "2026-09-01T17:00:00Z",
             entered_by: null,
+            changed_at: null,
           },
         },
       },
@@ -179,6 +181,35 @@ describe("the PA record page", () => {
         .slice(1)
         .map((row) => row.children[1].textContent),
     ).toEqual(["Address changed", "Telephone number changed", "Email changed"]);
+  });
+
+  it("says under an address the PA changed after Kansas verified it when it changed", async () => {
+    const record = practitionerRecord();
+    await renderRecord({
+      ...record,
+      personal: {
+        ...record.personal,
+        verified: {
+          residence: {
+            state_code: "KS",
+            verified_at: "2026-10-20T17:00:00Z",
+            entered_by: "Jordan Sample",
+            changed_at: "2026-11-02T17:00:00Z",
+          },
+        },
+      },
+    });
+
+    const addressRow = within(
+      screen.getByRole("table", {
+        name: "What the PA entered about themselves",
+      }),
+    )
+      .getByRole("rowheader", { name: "Primary residence address" })
+      .closest("tr") as HTMLElement;
+    expect(addressRow.children[1].textContent).toBe(
+      "100 Sample Street, Sample City, KS, 66002Entered by Jordan Sample. Changed on Nov 2, 2026, after Kansas verified it on Oct 20, 2026.",
+    );
   });
 
   it("leaves out of an eligible PA's summary each line the record has nothing for", async () => {

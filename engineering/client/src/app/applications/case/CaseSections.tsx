@@ -169,7 +169,11 @@ interface PersonalItem {
   group?: VerifiedGroup;
 }
 
-/** The line under an item in a verified group: who entered it, if not the system, and which state verified it and when. */
+/**
+ * The line under an item in a verified group: who entered it, if not the system, and which state
+ * verified it and when. When the item changed after that, the line says so, because the state
+ * never saw what it holds now.
+ */
 function VerificationStamp({
   verification,
   states,
@@ -182,18 +186,21 @@ function VerificationStamp({
     <span className="display-block usa-hint">
       {verification.entered_by &&
         `${t("case.personal.enteredBy", { name: verification.entered_by })} `}
-      {t("case.personal.verifiedBy", {
-        state: nameOfState(states, verification.state_code),
-        date: formatDate(verification.verified_at),
-      })}
+      {verification.changed_at
+        ? t("case.personal.changedAfterVerification", {
+            changed: formatDate(verification.changed_at),
+            state: nameOfState(states, verification.state_code),
+            verified: formatDate(verification.verified_at),
+          })
+        : t("case.personal.verifiedBy", {
+            state: nameOfState(states, verification.state_code),
+            date: formatDate(verification.verified_at),
+          })}
     </span>
   );
 }
 
-/**
- * What the PA entered about themselves, one row for each item. A PA can change their address,
- * phone, and email after the state verified them, so the record's history shows any such change.
- */
+/** What the PA entered about themselves, one row for each item. */
 export function PersonalInformation({
   personal,
   states,

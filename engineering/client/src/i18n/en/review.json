@@ -167,7 +167,8 @@
       "program": "PA program and year",
       "none": "None",
       "enteredBy": "Entered by {{name}}.",
-      "verifiedBy": "Verified by {{state}} on {{date}}."
+      "verifiedBy": "Verified by {{state}} on {{date}}.",
+      "changedAfterVerification": "Changed on {{changed}}, after {{state}} verified it on {{verified}}."
     },
     "attestations": {
       "heading": "Attestations, attested to on {{date}}",

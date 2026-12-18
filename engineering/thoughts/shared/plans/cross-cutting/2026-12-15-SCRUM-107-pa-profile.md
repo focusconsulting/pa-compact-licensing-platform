@@ -615,6 +615,9 @@ SP1, and the staff record page shows phase 3's history and stamps.
   heading per group, because the table lists items, not groups. Items
   are ordered by group. `useRecordFromAddress` returns the states it
   already loads, so a group another state verified names that state.
+- When the PA changed an address, phone, or email after a state verified
+  it, the stamp says when, so it doesn't read as the state verifying the
+  new value. The API's `verified` stamps gain `changed_at` for this.
 - The history labels were added in phase 3; "Phone changed" is now
   "Telephone number changed", matching the PA's pages.
 

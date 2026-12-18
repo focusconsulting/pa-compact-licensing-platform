@@ -13,6 +13,7 @@ from sqlmodel import col, select
 
 from licensing_api.repo.document import Document, DocumentOwnerType
 from licensing_api.repo.domain_event import DomainEvent
+from licensing_api.repo.eligibility_decision import ProfileFieldGroup
 from licensing_api.repo.history import ParticipationApplicationHistory, PractitionerHistory
 from licensing_api.repo.notification import Notification
 from licensing_api.repo.participation_application import (
@@ -75,6 +76,14 @@ _FIELDS_BY_PROFILE_CHANGE: dict[RecordEventKind, tuple[str, ...]] = {
     ),
     RecordEventKind.PHONE_CHANGED: ('phone',),
     RecordEventKind.EMAIL_CHANGED: ('correspondence_email',),
+}
+
+# The group of fields a state verifies that each change belongs to. The address, phone, and
+# email are the only fields a PA can change after a state verifies them.
+_GROUP_OF_PROFILE_CHANGE: dict[RecordEventKind, ProfileFieldGroup] = {
+    RecordEventKind.ADDRESS_CHANGED: 'residence',
+    RecordEventKind.PHONE_CHANGED: 'contact',
+    RecordEventKind.EMAIL_CHANGED: 'contact',
 }
 
 
@@ -159,18 +168,13 @@ async def _list_profile_changes(
     Filling in an empty address or phone is not a change. Setting the correspondence email for
     the first time is, because until then the PA's email was their sign-in email.
     """
-    history = (
-        await session.scalars(
-            select(PractitionerHistory).where(col(PractitionerHistory.entity_id) == practitioner.id)
-        )
-    ).all()
     events: list[RecordEvent] = []
-    for row in history:
+    for row in await _list_practitioner_history(session, practitioner):
         # The row that records the practitioner's creation has no earlier values.
         if row.previous is None:
             continue
         previous = row.previous
-        changed = {*(row.updated or {}), *(row.removed or {})}
+        changed = _fields_changed_in(row)
         for kind, fields in _FIELDS_BY_PROFILE_CHANGE.items():
             had_a_value = any(previous.get(field) is not None for field in fields)
             if changed.intersection(fields) and (
@@ -178,6 +182,45 @@ async def _list_profile_changes(
             ):
                 events.append(RecordEvent(row.took_effect_at, kind, row.changed_by))
     return events
+
+
+async def find_changes_since_verification(
+    session: AsyncSession, practitioner: Practitioner
+) -> dict[ProfileFieldGroup, datetime]:
+    """Return when the PA's address and contact details last changed after a state verified them, keyed by group.
+
+    A group is left out when it has not changed since a state last verified it.
+    """
+    changed_at: dict[ProfileFieldGroup, datetime] = {}
+    for row in await _list_practitioner_history(session, practitioner):
+        changed = _fields_changed_in(row)
+        for kind, fields in _FIELDS_BY_PROFILE_CHANGE.items():
+            group = _GROUP_OF_PROFILE_CHANGE[kind]
+            verified_at = getattr(practitioner, f'{group}_verified_at')
+            if (
+                verified_at is not None
+                and row.took_effect_at > verified_at
+                and changed.intersection(fields)
+            ):
+                changed_at[group] = max(
+                    changed_at.get(group, row.took_effect_at), row.took_effect_at
+                )
+    return changed_at
+
+
+async def _list_practitioner_history(
+    session: AsyncSession, practitioner: Practitioner
+) -> Sequence[PractitionerHistory]:
+    """Return every change to the practitioner, including the row that records its creation."""
+    statement = select(PractitionerHistory).where(
+        col(PractitionerHistory.entity_id) == practitioner.id
+    )
+    return (await session.scalars(statement)).all()
+
+
+def _fields_changed_in(row: PractitionerHistory) -> set[str]:
+    """Return the fields one change to the practitioner set or cleared."""
+    return {*(row.updated or {}), *(row.removed or {})}
 
 
 async def _list_status_changes(
