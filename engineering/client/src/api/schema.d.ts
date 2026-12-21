@@ -3190,7 +3190,7 @@ export interface components {
       eligible_since: string;
       /**
        * Held Or Applied To
-       * @description States where the PA holds a privilege or has a request awaiting payment or a decision
+       * @description States where the PA holds a privilege or has a paid request awaiting a decision
        */
       held_or_applied_to: string[];
       /**

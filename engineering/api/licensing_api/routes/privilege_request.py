@@ -78,7 +78,7 @@ class PrivilegeOptionsOut(BaseModel):
     qualifying_license_expires_on: date
     states: list[StateChoiceOut] = Field(description='In name order')
     held_or_applied_to: list[str] = Field(
-        description='States where the PA holds a privilege or has a request awaiting payment or a decision'
+        description='States where the PA holds a privilege or has a paid request awaiting a decision'
     )
     not_open: list[str] = Field(description='Member states that do not take applications yet')
     max_states: int = Field(description='The most states one application can choose')

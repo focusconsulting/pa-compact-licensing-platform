@@ -655,20 +655,14 @@ def test_options_list_the_live_states_with_a_fee_except_the_license_state_and_th
 ):
     application = _get_eligible_application(client, route_db_session, eligible_pa)
 
-    async def _hold_nebraska_and_apply_to_colorado() -> None:
+    async def _hold_nebraska_and_pay_for_colorado() -> None:
         await make_privilege(
             route_db_session,
             await make_submitted_request(route_db_session, application, remote_state_code='NE'),
         )
-        await make_submitted_request(
-            route_db_session,
-            application,
-            remote_state_code='CO',
-            status=PrivilegeRequestStatus.PENDING_PAYMENT,
-            submitted_at=None,
-        )
+        await make_submitted_request(route_db_session, application, remote_state_code='CO')
 
-    _run_on_app_event_loop(client, _hold_nebraska_and_apply_to_colorado)
+    _run_on_app_event_loop(client, _hold_nebraska_and_pay_for_colorado)
 
     response = client.get(_OPTIONS_ENDPOINT, headers=pa_auth_header(eligible_pa.email))
 
@@ -699,6 +693,31 @@ def test_options_list_the_live_states_with_a_fee_except_the_license_state_and_th
         'not_open': ['IA', 'TX'],
         'max_states': 20,
     }
+
+
+def test_options_list_a_state_where_the_pa_has_only_an_unpaid_request(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    application = _get_eligible_application(client, route_db_session, eligible_pa)
+    _run_on_app_event_loop(
+        client,
+        lambda: make_submitted_request(
+            route_db_session,
+            application,
+            remote_state_code='CO',
+            status=PrivilegeRequestStatus.PENDING_PAYMENT,
+            submitted_at=None,
+        ),
+    )
+
+    options = client.get(_OPTIONS_ENDPOINT, headers=pa_auth_header(eligible_pa.email)).json()[
+        'data'
+    ]
+
+    assert ([state['code'] for state in options['states']], options['held_or_applied_to']) == (
+        ['CO', 'MO', 'NE', 'OK'],
+        [],
+    )
 
 
 def test_awaiting_payment_lists_each_unpaid_request_with_its_fees_and_the_total(
