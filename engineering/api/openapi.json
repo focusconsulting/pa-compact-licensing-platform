@@ -1774,7 +1774,7 @@
             "$ref": "#/components/schemas/Action"
           },
           "privilege_requests": {
-            "description": "Requests awaiting payment or submitted, in state code order",
+            "description": "Requests awaiting payment, and requests the PA paid for whether or not the state has decided them, in state code order",
             "items": {
               "$ref": "#/components/schemas/PrivilegeRequestSummary"
             },

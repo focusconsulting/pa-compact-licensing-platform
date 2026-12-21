@@ -375,6 +375,67 @@ describe("the PA dashboard", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("shows a denied request with its status, and keeps when the PA applied in the history", async () => {
+    routeDashboardRequests(
+      {
+        ...ELIGIBLE_PA_DASHBOARD,
+        privilege_requests: [
+          {
+            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+            remote_state_code: "OK",
+            status: "denied",
+            submitted_at: "2026-10-22T16:00:00Z",
+          },
+        ],
+      },
+      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+    );
+    const { container } = render(<PaDashboard />);
+
+    expect(
+      await screen.findByRole("region", { name: "Oklahoma" }),
+    ).toHaveTextContent(/^OklahomaDenied$/);
+    expect(
+      screen.getByRole("row", {
+        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You don't have any Compact Privileges yet/),
+    ).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("lists no section for a request that is not awaiting payment, sent, or denied, but keeps when the PA applied", async () => {
+    routeDashboardRequests(
+      {
+        ...ELIGIBLE_PA_DASHBOARD,
+        privilege_requests: [
+          {
+            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+            remote_state_code: "OK",
+            status: "withdrawn",
+            submitted_at: "2026-10-22T16:00:00Z",
+          },
+        ],
+      },
+      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+    );
+    render(<PaDashboard />);
+
+    expect(
+      await screen.findByText(/You don't have any Compact Privileges yet/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Oklahoma" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("row", {
+        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("shows a submitted request, what to do while it is reviewed, and when the PA applied", async () => {
     routeDashboardRequests(
       {

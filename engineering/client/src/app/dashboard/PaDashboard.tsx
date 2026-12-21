@@ -3,7 +3,7 @@
 import { CardGroup } from "@trussworks/react-uswds";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
@@ -227,38 +227,60 @@ function ApplicationSection({ application, state }: ApplicationProps) {
   );
 }
 
+// An issued request is left out of the list: the privilege it granted has its own card.
+const LISTED_REQUEST_STATUSES: PrivilegeRequest["status"][] = [
+  "pending_payment",
+  "submitted",
+  "denied",
+];
+
+const listsARequest = (requests: PrivilegeRequest[]) =>
+  requests.some((request) => LISTED_REQUEST_STATUSES.includes(request.status));
+
+function RequestSection({
+  request,
+  state,
+  children,
+}: {
+  request: PrivilegeRequest;
+  state: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={`request-${request.id}`}
+      className="margin-bottom-3"
+    >
+      <h3 id={`request-${request.id}`} className="text-normal">
+        {state}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 interface PrivilegeRequestsProps {
   requests: PrivilegeRequest[];
   stateName: (code: string) => string;
 }
 
-/** Each privilege request awaiting payment, with one button to pay them all, then each submitted request. */
+/** Each privilege request awaiting payment, with one button to pay them all, then each submitted request, then each denied one. */
 function PrivilegeRequests({ requests, stateName }: PrivilegeRequestsProps) {
   const { t } = useTranslation("application");
-  const awaiting = requests.filter(
-    (request) => request.status === "pending_payment",
-  );
-  const submitted = requests.filter(
-    (request) => request.status === "submitted",
-  );
+  const inStatus = (status: PrivilegeRequest["status"]) =>
+    requests.filter((request) => request.status === status);
+  const awaiting = inStatus("pending_payment");
   return (
     <>
       {awaiting.map((request) => {
         const state = stateName(request.remote_state_code);
         return (
-          <section
-            key={request.id}
-            aria-labelledby={`request-${request.id}`}
-            className="margin-bottom-3"
-          >
-            <h3 id={`request-${request.id}`} className="text-normal">
-              {state}
-            </h3>
+          <RequestSection key={request.id} request={request} state={state}>
             <p>
               <StatusTag kind="privilegeRequest" status="pending_payment" />{" "}
               {t("dashboard.awaitingPayment", { state })}
             </p>
-          </section>
+          </RequestSection>
         );
       })}
       {awaiting.length > 0 && (
@@ -269,17 +291,10 @@ function PrivilegeRequests({ requests, stateName }: PrivilegeRequestsProps) {
           {t("dashboard.reviewAndPay")}
         </Link>
       )}
-      {submitted.map((request) => {
+      {inStatus("submitted").map((request) => {
         const state = stateName(request.remote_state_code);
         return (
-          <section
-            key={request.id}
-            aria-labelledby={`request-${request.id}`}
-            className="margin-bottom-3"
-          >
-            <h3 id={`request-${request.id}`} className="text-normal">
-              {state}
-            </h3>
+          <RequestSection key={request.id} request={request} state={state}>
             <p>
               <StatusTag kind="privilegeRequest" status="submitted" />{" "}
               {t("dashboard.requestSent", {
@@ -299,9 +314,20 @@ function PrivilegeRequests({ requests, stateName }: PrivilegeRequestsProps) {
               </li>
               <li>{t("dashboard.mayContact", { state })}</li>
             </ul>
-          </section>
+          </RequestSection>
         );
       })}
+      {inStatus("denied").map((request) => (
+        <RequestSection
+          key={request.id}
+          request={request}
+          state={stateName(request.remote_state_code)}
+        >
+          <p>
+            <StatusTag kind="privilegeRequest" status="denied" />
+          </p>
+        </RequestSection>
+      ))}
     </>
   );
 }
@@ -345,7 +371,7 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
         })}
       </p>
       <h2>{t("dashboard.privilegesHeading")}</h2>
-      {dashboard.privileges.length === 0 && requests.length === 0 && (
+      {dashboard.privileges.length === 0 && !listsARequest(requests) && (
         <p>{t("dashboard.noPrivileges")}</p>
       )}
       <PrivilegeRequests requests={requests} stateName={stateName} />

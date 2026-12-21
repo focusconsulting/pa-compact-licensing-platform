@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -37,7 +38,6 @@ from licensing_api.repo.participation_application import (
 )
 from licensing_api.repo.privilege import AdministratorStatus, Privilege
 from licensing_api.repo.privilege_request import (
-    OPEN_REQUEST_STATUSES,
     PrivilegeRequest,
     PrivilegeRequestStatus,
 )
@@ -218,7 +218,8 @@ class Dashboard(BaseModel):
     applications: list[ApplicationSummary] = Field(description='Newest first')
     privileges: list[PrivilegeSummary]
     privilege_requests: list[PrivilegeRequestSummary] = Field(
-        description='Requests awaiting payment or submitted, in state code order'
+        description='Requests awaiting payment, and requests the PA paid for whether or not '
+        'the state has decided them, in state code order'
     )
     primary_action: Action
 
@@ -262,7 +263,7 @@ async def get_my_dashboard(
                 for i, a in enumerate(applications)
             ],
             privileges=await _get_privilege_summaries(session, practitioner_id),
-            privilege_requests=await _get_open_privilege_requests(session, practitioner_id),
+            privilege_requests=await _get_privilege_requests_to_show(session, practitioner_id),
             primary_action=_decide_primary_action(
                 applications, barred is not None and barred.is_barred
             ),
@@ -464,17 +465,24 @@ def _classify_timeline_event(
     return EventKind(status.value)
 
 
-async def _get_open_privilege_requests(
+async def _get_privilege_requests_to_show(
     session: AsyncSession, practitioner_id: int
 ) -> list[PrivilegeRequestSummary]:
-    """Return the practitioner's privilege requests that are awaiting payment or submitted."""
+    """Return the practitioner's privilege requests awaiting payment, and those they paid for.
+
+    A paid request stays after its state decides it, so the PA keeps a record of what they paid
+    for. An unpaid request that was withdrawn is left out.
+    """
     requests = await session.scalars(
         select(PrivilegeRequest)
         .where(
             col(PrivilegeRequest.practitioner_id) == practitioner_id,
-            col(PrivilegeRequest.status).in_(OPEN_REQUEST_STATUSES),
+            or_(
+                col(PrivilegeRequest.status) == PrivilegeRequestStatus.PENDING_PAYMENT,
+                col(PrivilegeRequest.submitted_at).is_not(None),
+            ),
         )
-        .order_by(col(PrivilegeRequest.remote_state_code))
+        .order_by(col(PrivilegeRequest.remote_state_code), col(PrivilegeRequest.id))
     )
     return [
         PrivilegeRequestSummary(

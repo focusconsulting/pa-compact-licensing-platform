@@ -2061,7 +2061,7 @@ export interface components {
       primary_action: components["schemas"]["Action"];
       /**
        * Privilege Requests
-       * @description Requests awaiting payment or submitted, in state code order
+       * @description Requests awaiting payment, and requests the PA paid for whether or not the state has decided them, in state code order
        */
       privilege_requests: components["schemas"]["PrivilegeRequestSummary"][];
       /** Privileges */

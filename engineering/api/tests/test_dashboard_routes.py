@@ -761,14 +761,16 @@ def test_a_privilege_is_expired_from_the_day_after_its_expiry_date(
     ]
 
 
-def test_requests_awaiting_payment_or_submitted_show_in_state_order_and_issued_ones_do_not(
+def test_requests_awaiting_payment_or_paid_for_show_in_state_order_and_unpaid_withdrawn_ones_do_not(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
-    async def _insert_requests() -> tuple[PrivilegeRequest, PrivilegeRequest]:
+    async def _insert_requests() -> list[PrivilegeRequest]:
         application = await make_eligible_application(route_db_session, practitioner)
-        submitted = await make_submitted_request(route_db_session, application)
+        system_id = await get_system_user_id(route_db_session)
+        issued = await make_submitted_request(route_db_session, application, remote_state_code='CO')
+        await make_privilege(route_db_session, issued)
         awaiting = await make_submitted_request(
             route_db_session,
             application,
@@ -776,20 +778,46 @@ def test_requests_awaiting_payment_or_submitted_show_in_state_order_and_issued_o
             status=PrivilegeRequestStatus.PENDING_PAYMENT,
             submitted_at=None,
         )
-        await make_privilege(
+        denied = await make_submitted_request(
             route_db_session,
-            await make_submitted_request(route_db_session, application, remote_state_code='CO'),
+            application,
+            remote_state_code='NE',
+            status=PrivilegeRequestStatus.DENIED,
+            decided_at=datetime(2026, 6, 4, tzinfo=timezone.utc),
+            decided_by=system_id,
+            denial_reason_code='jurisprudence_not_met',
         )
-        return awaiting, submitted
+        submitted = await make_submitted_request(route_db_session, application)
+        await make_submitted_request(
+            route_db_session,
+            application,
+            remote_state_code='TX',
+            status=PrivilegeRequestStatus.WITHDRAWN,
+            submitted_at=None,
+            withdrawn_at=datetime(2026, 6, 5, tzinfo=timezone.utc),
+        )
+        return [issued, awaiting, denied, submitted]
 
-    awaiting, submitted = _run_on_app_event_loop(client, _insert_requests)
+    issued, awaiting, denied, submitted = _run_on_app_event_loop(client, _insert_requests)
 
     assert _read_dashboard(client, pa_auth_header, email)['privilege_requests'] == [
+        {
+            'id': str(issued.public_id),
+            'remote_state_code': 'CO',
+            'status': 'issued',
+            'submitted_at': '2026-06-02T00:00:00Z',
+        },
         {
             'id': str(awaiting.public_id),
             'remote_state_code': 'MO',
             'status': 'pending_payment',
             'submitted_at': None,
+        },
+        {
+            'id': str(denied.public_id),
+            'remote_state_code': 'NE',
+            'status': 'denied',
+            'submitted_at': '2026-06-02T00:00:00Z',
         },
         {
             'id': str(submitted.public_id),
