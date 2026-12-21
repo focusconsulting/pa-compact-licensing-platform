@@ -175,12 +175,19 @@ def test_a_live_key_is_refused_outside_prod(monkeypatch):
         read_stripe_key('staging')
 
 
+def test_a_sandbox_key_is_refused_in_prod(monkeypatch):
+    monkeypatch.setenv('STRIPE_API_KEY', 'rk_test_abc')
+
+    with pytest.raises(SystemExit, match='sandbox key; prod takes a live-mode key'):
+        read_stripe_key('prod')
+
+
 @pytest.mark.parametrize(
     ('environment', 'key'),
     [('prod', 'rk_live_abc'), ('staging', 'rk_test_abc')],
     ids=['live key in prod', 'sandbox key in staging'],
 )
-def test_a_live_key_in_prod_or_a_sandbox_key_anywhere_is_returned(monkeypatch, environment, key):
+def test_a_live_key_in_prod_or_a_sandbox_key_elsewhere_is_returned(monkeypatch, environment, key):
     monkeypatch.setenv('STRIPE_API_KEY', key)
 
     assert read_stripe_key(environment) == key

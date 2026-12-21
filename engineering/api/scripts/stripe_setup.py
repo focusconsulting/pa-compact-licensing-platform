@@ -141,9 +141,12 @@ def _correct_webhook_endpoint(
 
 
 def read_stripe_key(environment: str) -> str:
-    """Take the key from STRIPE_API_KEY, or ask for it, and refuse a live key outside prod."""
+    """Take the key from STRIPE_API_KEY, or ask for it: prod takes only a live key, and every other environment a sandbox key."""
     key = os.environ.get('STRIPE_API_KEY') or getpass.getpass('Stripe key: ')
-    if key.startswith(LIVE_KEY_PREFIXES) and environment != 'prod':
+    is_live = key.startswith(LIVE_KEY_PREFIXES)
+    if environment == 'prod' and not is_live:
+        sys.exit('That is a sandbox key; prod takes a live-mode key.')
+    if environment != 'prod' and is_live:
         sys.exit(f'That is a live-mode key; {environment} takes a sandbox key.')
     return key
 

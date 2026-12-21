@@ -36,8 +36,8 @@ two-step authentication.
 
 Both are restricted keys, created in **Developers > API keys > Create
 restricted key**, in the sandbox or mode they are for. A sandbox key starts
-`rk_test_`, a live key `rk_live_`. The script refuses a live key for any
-environment but `prod`.
+`rk_test_`, a live key `rk_live_`. The script takes only a live key for
+`prod`, and only a sandbox key for any other environment.
 
 ## Setting up an environment
 
