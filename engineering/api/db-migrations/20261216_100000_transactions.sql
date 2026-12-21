@@ -3,10 +3,11 @@
 -- Conventions: engineering/adrs/0005-data-model-conventions.md
 -- Dictionary:  engineering/docs/data-model.md
 
--- One payment a PA started for one or more privilege requests. A row is written in the
--- same database transaction as the call that creates the provider's checkout, so every
--- row has the provider's reference. The provider's signed event later marks it paid or
--- expired. A PA who starts again gets a new row.
+-- One payment a PA started for one or more privilege requests. The API makes the row's
+-- public_id and idempotency_key before it calls the provider to create the checkout, then
+-- writes the row and its line items once the call returns, so every row has the
+-- provider's reference. The provider's signed event later marks it paid or expired. A PA
+-- who starts again gets a new row.
 CREATE TABLE transactions (
     id               BIGSERIAL   PRIMARY KEY,
     public_id        UUID        NOT NULL DEFAULT gen_random_uuid() UNIQUE,

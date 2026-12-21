@@ -106,12 +106,12 @@ Starting a checkout:
    with `expire_checkout` and mark the transaction `expired`. If the
    provider says it was already paid, answer 409: its event will submit the
    requests.
-3. Write a line for each request's remote state fee and the Commission's
-   fee in force today, leaving out a fee of $0, and a transaction for their
-   sum.
-4. Call `create_checkout` with the transaction's `public_id` as the
-   reference and its `idempotency_key`, store the `provider_ref`, commit,
-   and answer with the URL.
+3. Price a line for each request's remote state fee and the Commission's
+   fee in force today, leaving out a fee of $0, and make the transaction's
+   `public_id` and `idempotency_key` in code.
+4. Call `create_checkout` with the `public_id` as the reference and the
+   `idempotency_key`. Then write the transaction, with the `provider_ref`
+   the provider returned, and its lines, commit, and answer with the URL.
 
 If the provider fails, nothing is committed and the PA is asked to try
 again. This is the one route that calls another service before it answers,

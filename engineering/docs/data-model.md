@@ -386,7 +386,7 @@ One card payment a PA started for one or more of their `pending_payment` privile
 | `paid_at` | TIMESTAMPTZ | Required for `paid` |
 | `expired_at` | TIMESTAMPTZ | Required for `expired` |
 
-The row is written in the same database transaction as the call that creates the checkout, so every row has its `provider_ref`. `public_id` is the reference the provider sends back with each event about the checkout. A request is in at most one `initiated` transaction: starting again expires the earlier checkout first. Transactions are never deleted; changes are kept in `transactions_history`.
+The API makes `public_id` and `idempotency_key` before it calls the provider to create the checkout, and writes the row and its line items once the call returns, so every row has its `provider_ref`. `public_id` is the reference the provider sends back with each event about the checkout. A request is in at most one `initiated` transaction: starting again expires the earlier checkout first. Transactions are never deleted; changes are kept in `transactions_history`.
 
 ### `transaction_line_items`
 
