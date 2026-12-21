@@ -1,6 +1,8 @@
 """Applying for privileges: the states an eligible PA can choose, and one request for each state they choose.
 
 A request starts awaiting payment. Paying for it (``checkout.py``) sends it to the remote state.
+Applying again to a state withdraws the PA's unpaid request there, so the PA can correct what they
+sent.
 """
 
 from __future__ import annotations
@@ -14,8 +16,10 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.checkout import expire_open_checkouts
 from licensing_api.days import get_compact_today
 from licensing_api.errors import AppError, ErrorCode
+from licensing_api.payments import PaymentProvider
 from licensing_api.repo import history
 from licensing_api.repo.attestation import (
     JURISPRUDENCE_ATTESTATION_CODE,
@@ -34,10 +38,17 @@ from licensing_api.repo.participation_application import (
     ParticipationApplication,
 )
 from licensing_api.repo.privilege import Privilege
-from licensing_api.repo.privilege_request import OPEN_REQUEST_STATUSES, PrivilegeRequest
+from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
+from licensing_api.repo.privilege_request_transition import move_privilege_request_to_status
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.state import ProofRequirement, State
-from licensing_api.repo.status import CompactEligibility, PrivilegeComputedStatus, PrivilegeStatus
+from licensing_api.repo.status import (
+    CompactEligibility,
+    LicenseComputedStatus,
+    PrivilegeComputedStatus,
+    PrivilegeStatus,
+    QualifyingLicenseStatus,
+)
 from licensing_api.repo.user import User
 from licensing_api.uploads import get_clean_unattached_uploads
 
@@ -79,14 +90,17 @@ async def read_privilege_options(
     """Return the states the PA can apply to now, in name order.
 
     A live member state is on the list unless it issued the PA's qualifying license, the PA
-    holds a privilege there, or the PA has a request there awaiting payment or a decision. A
-    member state that is not live, or has no privilege fee set, is not open yet. ``lock``
-    holds the PA's eligible application until the transaction ends, so two requests to apply
-    run one after the other. Raises ``409 NOT_ELIGIBLE_FOR_PRIVILEGES``, also when the
-    state has not recorded when the license expires.
+    holds a privilege there, or the PA has a paid request there awaiting a decision. A member
+    state that is not live, or has no privilege fee set, is not open yet. ``lock`` holds the
+    PA's eligible application until the transaction ends, so two requests to apply run one
+    after the other. Raises ``409 NOT_ELIGIBLE_FOR_PRIVILEGES``, also when the license is not
+    active today or the state has not recorded when it expires.
     """
     application = await _get_eligible_application(session, practitioner_id, lock=lock)
     qualifying_license = await session.get_one(QualifyingLicense, application.qualifying_license_id)
+    license_status = await session.get(QualifyingLicenseStatus, qualifying_license.id)
+    if license_status is None or license_status.status != LicenseComputedStatus.ACTIVE:
+        raise AppError(409, ErrorCode.NotEligibleForPrivileges, ['Your license is not active'])
     expires_on = qualifying_license.expires_on
     if expires_on is None:
         raise AppError(
@@ -127,6 +141,7 @@ async def apply_for_privileges(
     session: AsyncSession,
     ctx: ChangeContext,
     caller: User,
+    provider: PaymentProvider,
     *,
     practitioner_id: int,
     state_codes: Collection[str],
@@ -137,9 +152,12 @@ async def apply_for_privileges(
     """Create a request awaiting payment in each state, in the caller's transaction.
 
     Each request records the attestations the PA accepted for it, the sworn statement, and the
-    license expiry it would expire on, and owns the proof its state asked for. Raises
+    license expiry it would expire on, and owns the proof its state asked for. The PA's unpaid
+    request in each state, if any, is withdrawn, and a checkout open for it is ended. Raises
     ``AppError`` when the PA is not eligible, a state is not one they can choose, an
-    attestation is missing or out of date, or a proof is missing, extra, or not clean.
+    attestation is missing or out of date, a proof is missing, extra, or not clean, or an
+    unpaid request was paid for in a checkout the provider has not yet reported, and
+    ``PaymentProviderError``.
     """
     options = await read_privilege_options(session, practitioner_id, lock=True)
     choices = {choice.state.code: choice.state for choice in options.choices}
@@ -153,6 +171,7 @@ async def apply_for_privileges(
     states = [choices[code] for code in sorted(state_codes)]
     attestations = await _get_attestations_accepted(session, states, accepted_versions)
     proofs = await _get_proofs_sent(session, caller, states, proof_document_ids)
+    await _withdraw_unpaid_requests(session, ctx, provider, practitioner_id, state_codes)
     sworn_at = utc_now()
     requests = []
     for state in states:
@@ -217,12 +236,45 @@ async def _get_eligible_application(
     return application
 
 
+async def _withdraw_unpaid_requests(
+    session: AsyncSession,
+    ctx: ChangeContext,
+    provider: PaymentProvider,
+    practitioner_id: int,
+    state_codes: Collection[str],
+) -> None:
+    """Withdraw the PA's requests awaiting payment in ``state_codes``, ending any checkout still open for them first."""
+    unpaid = (
+        await session.scalars(
+            select(PrivilegeRequest)
+            .where(
+                col(PrivilegeRequest.practitioner_id) == practitioner_id,
+                col(PrivilegeRequest.remote_state_code).in_(state_codes),
+                col(PrivilegeRequest.status) == PrivilegeRequestStatus.PENDING_PAYMENT,
+            )
+            .order_by(col(PrivilegeRequest.id))
+            .with_for_update()
+        )
+    ).all()
+    await expire_open_checkouts(session, ctx, provider, unpaid)
+    withdrawn_at = utc_now()
+    for request in unpaid:
+        await move_privilege_request_to_status(
+            session,
+            ctx,
+            request,
+            PrivilegeRequestStatus.WITHDRAWN,
+            EventType.PRIVILEGE_WITHDRAWN,
+            withdrawn_at=withdrawn_at,
+        )
+
+
 async def _get_states_held_or_applied_to(session: AsyncSession, practitioner_id: int) -> set[str]:
-    """Return the states where the PA holds a privilege or has a request awaiting payment or a decision."""
+    """Return the states where the PA holds a privilege or has a paid request awaiting a decision."""
     requested = await session.scalars(
         select(PrivilegeRequest.remote_state_code).where(
             col(PrivilegeRequest.practitioner_id) == practitioner_id,
-            col(PrivilegeRequest.status).in_(OPEN_REQUEST_STATUSES),
+            col(PrivilegeRequest.status) == PrivilegeRequestStatus.SUBMITTED,
         )
     )
     held = await session.scalars(

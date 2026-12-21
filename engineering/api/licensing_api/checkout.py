@@ -128,7 +128,7 @@ async def start_checkout(
     take, and ``PaymentProviderError``.
     """
     requests = await _lock_requests_awaiting_payment(session, practitioner_id, request_ids)
-    await _expire_open_checkouts(session, ctx, provider, requests)
+    await expire_open_checkouts(session, ctx, provider, requests)
     fees = await _price_fees(session, requests)
     amount_cents = sum(fee.amount_cents for fee in fees)
     if amount_cents == 0:
@@ -240,7 +240,7 @@ async def _lock_requests_awaiting_payment(
     return requests
 
 
-async def _expire_open_checkouts(
+async def expire_open_checkouts(
     session: AsyncSession,
     ctx: ChangeContext,
     provider: PaymentProvider,

@@ -6,11 +6,14 @@ from datetime import date
 from uuid import uuid4
 
 import pytest
+import stripe
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.__main__ import app
+from licensing_api.dependencies import get_payment_provider
 from licensing_api.repo.adverse_action import AdverseActionTarget
 from licensing_api.repo.attestation import PrivilegeRequestAttestation
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
@@ -18,10 +21,13 @@ from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.fee import Fee, FeeType
 from licensing_api.repo.participation_application import ParticipationApplication
 from licensing_api.repo.practitioner import Practitioner
-from licensing_api.repo.privilege_request import PrivilegeRequest
-from licensing_api.repo.qualifying_license import QualifyingLicense
+from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
+from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.state import ProofRequirement, State
+from licensing_api.repo.transaction import Transaction, TransactionStatus
 from licensing_api.repo.user import User
+from licensing_api.stripe_payments import StripePayments, create_stripe_payments
+from tests.conftest import TEST_SETTINGS
 from tests.factories import (
     get_system_user_id,
     make_adverse_action,
@@ -188,7 +194,39 @@ def _read_requests(client: TestClient, session: AsyncSession, pa: _Pa) -> list[P
                 await session.scalars(
                     select(PrivilegeRequest)
                     .where(col(PrivilegeRequest.practitioner_id) == pa.practitioner.id)
-                    .order_by(col(PrivilegeRequest.remote_state_code))
+                    .order_by(col(PrivilegeRequest.remote_state_code), col(PrivilegeRequest.id))
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+        )
+
+    return _run_on_app_event_loop(client, _read)
+
+
+def _change_license(client: TestClient, session: AsyncSession, pa: _Pa, **values: object) -> None:
+    application = _get_eligible_application(client, session, pa)
+
+    async def _change() -> None:
+        await session.execute(
+            update(QualifyingLicense)
+            .where(col(QualifyingLicense.id) == application.qualifying_license_id)
+            .values(**values)
+        )
+
+    _run_on_app_event_loop(client, _change)
+
+
+def _read_event_types_about(client: TestClient, session: AsyncSession, aggregate_id: int) -> list:
+    async def _read() -> list:
+        return list(
+            (
+                await session.scalars(
+                    select(DomainEvent.type)
+                    .where(
+                        col(DomainEvent.aggregate_type) == 'privilege_requests',
+                        col(DomainEvent.aggregate_id) == aggregate_id,
+                    )
+                    .order_by(col(DomainEvent.id))
                 )
             ).all()
         )
@@ -243,6 +281,29 @@ def test_applying_returns_409_within_two_years_of_a_restriction_on_the_license(
             'details': ['Two years have not passed since a restriction on your license ended'],
         },
     )
+
+
+@pytest.mark.parametrize(
+    'license_change',
+    [
+        {'expires_on': date(2025, 12, 31)},
+        {'state_reported_status': LicenseStatus.INACTIVE},
+        {'terminated_on': date(2026, 1, 1)},
+    ],
+    ids=['expired', 'reported_inactive', 'terminated'],
+)
+def test_applying_returns_409_when_the_license_is_not_active(
+    client, pa_auth_header, route_db_session, eligible_pa, license_change
+):
+    _change_license(client, route_db_session, eligible_pa, **license_change)
+
+    response = _apply(client, pa_auth_header, eligible_pa)
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {'code': 'NOT_ELIGIBLE_FOR_PRIVILEGES', 'details': ['Your license is not active']},
+    )
+    assert _read_requests(client, route_db_session, eligible_pa) == []
 
 
 def test_applying_returns_409_when_the_license_has_no_expiry_date(
@@ -360,14 +421,67 @@ def test_applying_to_the_license_state_or_a_state_not_open_returns_409(
     assert _read_requests(client, route_db_session, eligible_pa) == []
 
 
-def test_applying_again_to_a_state_with_a_request_awaiting_payment_returns_409(
-    client, pa_auth_header, eligible_pa
+def test_applying_again_to_a_state_with_a_request_awaiting_payment_withdraws_it_and_returns_201(
+    client, pa_auth_header, route_db_session, eligible_pa
 ):
     _apply(client, pa_auth_header, eligible_pa, remote_state_codes=['CO'])
 
     response = _apply(client, pa_auth_header, eligible_pa, remote_state_codes=['CO'])
 
-    assert (response.status_code, response.json()['code']) == (409, 'STATE_NOT_AVAILABLE')
+    earlier, later = _read_requests(client, route_db_session, eligible_pa)
+    assert response.status_code == 201
+    assert [
+        (r.remote_state_code, r.status, r.withdrawn_at is not None) for r in (earlier, later)
+    ] == [
+        ('CO', PrivilegeRequestStatus.WITHDRAWN, True),
+        ('CO', PrivilegeRequestStatus.PENDING_PAYMENT, False),
+    ]
+    assert _read_event_types_about(client, route_db_session, earlier.id) == [
+        EventType.PRIVILEGE_SELECTED,
+        EventType.PRIVILEGE_WITHDRAWN,
+    ]
+
+
+def test_applying_again_to_a_state_ends_the_open_checkout_for_its_unpaid_request(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    [earlier] = _apply(client, pa_auth_header, eligible_pa, remote_state_codes=['CO']).json()[
+        'data'
+    ]
+    checkout = client.post(
+        '/api/me/payments/checkout',
+        json={'privilege_request_ids': [earlier['id']]},
+        headers=pa_auth_header(eligible_pa.email),
+    ).json()['data']
+
+    _apply(client, pa_auth_header, eligible_pa, remote_state_codes=['CO'])
+
+    async def _read_transaction_status() -> str:
+        transaction = await route_db_session.scalars(
+            select(Transaction.status)
+            .where(col(Transaction.public_id) == checkout['transaction_id'])
+            .execution_options(populate_existing=True)
+        )
+        return transaction.one()
+
+    assert _run_on_app_event_loop(client, _read_transaction_status) == TransactionStatus.EXPIRED
+
+
+def test_applying_again_to_a_state_with_a_paid_request_awaiting_a_decision_returns_409(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    application = _get_eligible_application(client, route_db_session, eligible_pa)
+    _run_on_app_event_loop(
+        client,
+        lambda: make_submitted_request(route_db_session, application, remote_state_code='CO'),
+    )
+
+    response = _apply(client, pa_auth_header, eligible_pa, remote_state_codes=['CO'])
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {'code': 'STATE_NOT_AVAILABLE', 'details': ['You cannot apply for a privilege in CO']},
+    )
 
 
 def test_applying_without_the_current_version_of_each_attestation_returns_409_naming_them(
@@ -465,3 +579,70 @@ def test_applying_with_a_proof_whose_scan_has_not_finished_returns_409(
         409,
         {'code': 'DOCUMENT_NOT_CLEAN', 'details': ['jurisprudence.pdf']},
     )
+
+
+def _apply_and_start_checkout_for_colorado(client, pa_auth_header, pa: _Pa) -> None:
+    [request] = _apply(client, pa_auth_header, pa, remote_state_codes=['CO']).json()['data']
+    client.post(
+        '/api/me/payments/checkout',
+        json={'privilege_request_ids': [request['id']]},
+        headers=pa_auth_header(pa.email),
+    )
+
+
+def _apply_again_with_payment_provider(client, pa_auth_header, pa: _Pa, provider):
+    app.dependency_overrides[get_payment_provider] = lambda: provider
+    try:
+        return _apply(client, pa_auth_header, pa, remote_state_codes=['CO'])
+    finally:
+        app.dependency_overrides.pop(get_payment_provider)
+
+
+def test_applying_again_when_stripe_cannot_be_reached_to_end_the_open_checkout_returns_503(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    _apply_and_start_checkout_for_colorado(client, pa_auth_header, eligible_pa)
+    http_client = stripe.HTTPXClient(timeout=1)
+    unreachable = StripePayments(
+        stripe.StripeClient(
+            TEST_SETTINGS.stripe_secret_key,
+            base_addresses={'api': 'http://localhost:1'},
+            http_client=http_client,
+        ),
+        http_client,
+        TEST_SETTINGS.stripe_webhook_secret,
+    )
+
+    response = _apply_again_with_payment_provider(client, pa_auth_header, eligible_pa, unreachable)
+
+    assert (response.status_code, response.json()) == (
+        503,
+        {
+            'code': 'PAYMENT_PROVIDER_UNAVAILABLE',
+            'details': [
+                'Your earlier payment page could not be closed. Try again in a few minutes.'
+            ],
+        },
+    )
+    assert [r.status for r in _read_requests(client, route_db_session, eligible_pa)] == [
+        PrivilegeRequestStatus.PENDING_PAYMENT
+    ]
+
+
+def test_applying_again_when_stripe_refuses_to_end_the_open_checkout_returns_500(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    _apply_and_start_checkout_for_colorado(client, pa_auth_header, eligible_pa)
+    refusing = create_stripe_payments(
+        TEST_SETTINGS.model_copy(update={'stripe_secret_key': 'sk_test_wrong'})
+    )
+
+    response = _apply_again_with_payment_provider(client, pa_auth_header, eligible_pa, refusing)
+
+    assert (response.status_code, response.json()) == (
+        500,
+        {'code': 'INTERNAL_ERROR', 'details': ['Internal server error']},
+    )
+    assert [r.status for r in _read_requests(client, route_db_session, eligible_pa)] == [
+        PrivilegeRequestStatus.PENDING_PAYMENT
+    ]

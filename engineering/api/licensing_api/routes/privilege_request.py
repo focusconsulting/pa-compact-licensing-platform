@@ -11,7 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.consts import StateCode
 from licensing_api.context import ChangeContext, get_change_context
-from licensing_api.dependencies import get_db_session
+from licensing_api.dependencies import get_db_session, get_payment_provider
+from licensing_api.errors import AppError, ErrorCode
+from licensing_api.payments import PaymentProvider, PaymentProviderError
 from licensing_api.permissions import Permission, require
 from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.privilege_application import (
@@ -78,28 +80,44 @@ class PrivilegeRequestOut(BaseModel):
     name='Apply for privileges',
     description='Creates a request awaiting payment in each state chosen, recording the '
     'attestations accepted, the sworn statement, and the proofs. Pay for them with '
-    '`POST /api/me/payments/checkout`. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES`, '
+    '`POST /api/me/payments/checkout`. An unpaid request the PA already has in a chosen state '
+    'is withdrawn, and its open checkout ended. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES` '
+    '(also when the license is not active), '
     '`409 STATE_NOT_AVAILABLE` (a state not in the options), `409 ATTESTATIONS_OUT_OF_DATE` '
     '(naming each attestation not accepted at its current version), `422 VALIDATION_ERROR` (a '
-    'proof missing or not asked for), `404 NOT_FOUND` (an unknown document), or '
-    '`409 DOCUMENT_NOT_CLEAN`.',
+    'proof missing or not asked for), `404 NOT_FOUND` (an unknown document), '
+    '`409 DOCUMENT_NOT_CLEAN`, `409 CHECKOUT_ALREADY_PAID` (an unpaid request was already paid '
+    'for in a checkout whose payment Stripe has not yet reported), or '
+    '`503 PAYMENT_PROVIDER_UNAVAILABLE` (Stripe could not be reached to end an open checkout).',
 )
 async def apply_for_my_privileges(
     body: PrivilegeApplicationCreate,
     caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
+    provider: Annotated[PaymentProvider, Depends(get_payment_provider)],
 ) -> Data[list[PrivilegeRequestOut]]:
     """Create the caller's requests, one per state, and commit."""
-    requests = await apply_for_privileges(
-        session,
-        ctx,
-        caller,
-        practitioner_id=await get_own_practitioner_id(session, caller),
-        state_codes=body.remote_state_codes,
-        accepted_versions={a.code: a.version for a in body.attestations},
-        sworn_name=body.sworn_name,
-        proof_document_ids=body.proof_document_ids,
-    )
+    try:
+        requests = await apply_for_privileges(
+            session,
+            ctx,
+            caller,
+            provider,
+            practitioner_id=await get_own_practitioner_id(session, caller),
+            state_codes=body.remote_state_codes,
+            accepted_versions={a.code: a.version for a in body.attestations},
+            sworn_name=body.sworn_name,
+            proof_document_ids=body.proof_document_ids,
+        )
+    except PaymentProviderError as error:
+        # Nothing was committed. A call Stripe refused as sent would fail again, so it answers 500.
+        if not error.retryable:
+            raise
+        raise AppError(
+            503,
+            ErrorCode.PaymentProviderUnavailable,
+            ['Your earlier payment page could not be closed. Try again in a few minutes.'],
+        ) from error
     await session.commit()
     return Data(data=[PrivilegeRequestOut.model_validate(r) for r in requests])

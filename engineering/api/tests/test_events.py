@@ -58,6 +58,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'payment.paid',
         'payment.expired',
         'privilege.selected',
+        'privilege.withdrawn',
     }
 )
 # Event types that have been removed from EventType by the steps in "Renaming or removing an
