@@ -18,9 +18,10 @@ import Page from "./page";
 
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-}));
+const replace = vi.fn();
+// Next.js returns the same router object on every render. A new one each time would rerun effects that depend on it.
+const router = { push: vi.fn(), replace };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const NOTHING_AWAITING = successResponse({ requests: [], total_cents: 0 });
 const STILL_AWAITING = successResponse(makeAwaitingPayment());
@@ -150,6 +151,18 @@ describe("the application submitted page", () => {
 
     await screen.findByRole("heading", { name: "Application submitted" });
     expect(screen.queryByText(/emailed your receipt/)).toBeNull();
+  });
+
+  it("sends a PA who has no payment to the dashboard", async () => {
+    routePaidPageRequests({
+      "GET /api/me/transactions": successResponse([]),
+    });
+    renderPage();
+
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/dashboard"));
+    expect(
+      screen.queryByText("We couldn't load your application. Try again later."),
+    ).toBeNull();
   });
 
   it("says the page cannot be loaded when the API fails", async () => {

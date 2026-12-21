@@ -63,6 +63,11 @@ function CheckoutForm({
   const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const nameOf = (code: string) => nameOfState(states, code);
+  // Requests record the license expiry from the day the PA applied, as the table shows.
+  // If no request recorded one, use the license's current expiry.
+  const expiresOn =
+    requests.find((request) => request.expires_on)?.expires_on ??
+    options.qualifying_license_expires_on;
 
   // The state's privilege fee is paid to the state; the administrative fee is paid to the compact.
   const lines: PaymentLine[] = requests.flatMap((request) =>
@@ -173,7 +178,7 @@ function CheckoutForm({
           states: listStateNames(
             requests.map((request) => nameOf(request.remote_state_code)),
           ),
-          date: formatDate(options.qualifying_license_expires_on),
+          date: formatDate(expiresOn),
           licenseState: nameOf(options.qualifying_license_state_code),
         }),
         expiryAccepted,

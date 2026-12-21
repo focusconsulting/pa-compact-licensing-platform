@@ -123,6 +123,39 @@ describe("the review and pay page", () => {
     ).toEqual(["", "$125.00"]);
   });
 
+  it("asks the PA to accept the expiry the requests recorded, not the license's expiry today", async () => {
+    routeCheckoutPageRequests({
+      "GET /api/me/privilege-requests/options": successResponse(
+        makeOptions({ qualifying_license_expires_on: "2028-06-30" }),
+      ),
+    });
+    render(<Page />);
+
+    expect(
+      await screen.findByLabelText(/it expires on Jun 30, 2027, the day/),
+    ).toBeInTheDocument();
+  });
+
+  it("asks the PA to accept the license's expiry today when no request recorded one", async () => {
+    const awaiting = makeAwaitingPayment();
+    awaiting.requests = awaiting.requests.map((request) => ({
+      ...request,
+      expires_on: null,
+    }));
+    routeCheckoutPageRequests({
+      "GET /api/me/privilege-requests/awaiting-payment":
+        successResponse(awaiting),
+      "GET /api/me/privilege-requests/options": successResponse(
+        makeOptions({ qualifying_license_expires_on: "2028-06-30" }),
+      ),
+    });
+    render(<Page />);
+
+    expect(
+      await screen.findByLabelText(/it expires on Jun 30, 2028, the day/),
+    ).toBeInTheDocument();
+  });
+
   it("asks for both acknowledgements before paying", async () => {
     const fetchSpy = routeCheckoutPageRequests();
     render(<Page />);

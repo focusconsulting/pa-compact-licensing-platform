@@ -6,6 +6,7 @@ import {
   ProcessListItem,
 } from "@trussworks/react-uswds";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -97,6 +98,7 @@ function PaymentReceipt({ confirmed }: PaymentReceiptProps) {
 /** Waits for the API to confirm the payment, then shows what the PA paid. */
 function PaidPage() {
   const { t } = useTranslation("privileges");
+  const router = useRouter();
   const [confirmed, setConfirmed] = useState<ConfirmedPayment | null>(null);
   const [isStillConfirming, setIsStillConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -114,6 +116,11 @@ function PaidPage() {
           loadStates(),
         ]);
         const [newest] = payments;
+        // A PA who opens this page without having paid has no payment to show.
+        if (!newest) {
+          router.replace("/dashboard");
+          return;
+        }
         // Each state has two fees; the Set keeps one name per state.
         const stateNames = [
           ...new Set(newest.fees.map((fee) => fee.remote_state_code)),
@@ -126,7 +133,7 @@ function PaidPage() {
     return () => {
       isLatestRequest = false;
     };
-  }, []);
+  }, [router]);
 
   return (
     <PrivilegePage failed={failed}>
