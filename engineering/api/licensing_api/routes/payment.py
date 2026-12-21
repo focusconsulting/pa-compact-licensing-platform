@@ -48,7 +48,7 @@ class CheckoutCreate(BaseModel):
 
 
 class CheckoutOut(BaseModel):
-    """A checkout the PA pays on Stripe's page."""
+    """A checkout the PA pays on Stripe's page, or, when nothing is owed, where to go instead."""
 
     model_config = ConfigDict(
         json_schema_extra=example(
@@ -58,9 +58,13 @@ class CheckoutOut(BaseModel):
         )
     )
 
-    transaction_id: UUID
+    transaction_id: UUID | None = Field(
+        description='Null when every fee was $0 and the requests were submitted without a payment.'
+    )
     amount_cents: int
-    checkout_url: str
+    checkout_url: str = Field(
+        description="Stripe's payment page, or the dashboard when nothing was owed."
+    )
 
 
 class StripeEventReceipt(BaseModel):
@@ -81,8 +85,11 @@ class StripeEventReceipt(BaseModel):
         'An earlier checkout for any of the requests that is still open is ended first. A request '
         "that is not the caller's is `404 NOT_FOUND`; one not awaiting payment is `409 "
         'INVALID_TRANSITION`; one already paid for in a checkout Stripe has not yet reported is '
-        '`409 CHECKOUT_ALREADY_PAID`. When Stripe cannot be reached nothing is saved: `503 '
-        'PAYMENT_PROVIDER_UNAVAILABLE`.'
+        '`409 CHECKOUT_ALREADY_PAID`. When every fee is $0 the requests are submitted at once and '
+        'the answer sends the PA to the dashboard; a total under the 50 cents Stripe can take is '
+        '`422 CHECKOUT_TOTAL_TOO_SMALL`. When Stripe cannot be reached nothing is saved: `503 '
+        "PAYMENT_PROVIDER_UNAVAILABLE`. When Stripe refuses the call it is the API's fault, and "
+        'nothing is saved: `500`.'
     ),
 )
 async def pay_for_my_privilege_requests(
@@ -96,7 +103,7 @@ async def pay_for_my_privilege_requests(
     """Start a checkout for the caller's requests. Stripe is called before the answer, because the PA needs the page to pay on."""
     practitioner_id = await get_own_practitioner_id(session, caller)
     try:
-        transaction, redirect = await start_checkout(
+        started = await start_checkout(
             session,
             ctx,
             provider,
@@ -106,18 +113,22 @@ async def pay_for_my_privilege_requests(
             client_base_url=settings.client_base_url,
         )
     except PaymentProviderError as error:
-        # Nothing was committed: the session's work is discarded when the request ends.
+        # Nothing was committed: the session's work is discarded when the request ends. A call
+        # Stripe refused would fail again, so it is the API's error, not one to try again later.
+        if not error.retryable:
+            raise
         raise AppError(
             503,
             ErrorCode.PaymentProviderUnavailable,
             ['The payment page could not be opened. Try again in a few minutes.'],
         ) from error
     await session.commit()
+    transaction = started.transaction
     return Data(
         data=CheckoutOut(
-            transaction_id=transaction.public_id,
-            amount_cents=transaction.amount_cents,
-            checkout_url=redirect.url,
+            transaction_id=transaction.public_id if transaction else None,
+            amount_cents=transaction.amount_cents if transaction else 0,
+            checkout_url=started.url,
         )
     )
 

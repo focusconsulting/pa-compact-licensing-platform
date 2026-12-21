@@ -25,7 +25,7 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.transaction import Transaction, TransactionLineItem, TransactionStatus
 from licensing_api.repo.user import User
-from licensing_api.stripe_payments import StripePayments
+from licensing_api.stripe_payments import StripePayments, create_stripe_payments
 from tests.conftest import TEST_SETTINGS
 from tests.factories import (
     get_system_user_id,
@@ -62,13 +62,18 @@ def _run_on_app_event_loop[T](
     return client.portal.call(coroutine_function)
 
 
-async def _add_privilege_fee(session: AsyncSession, state_code: str | None, cents: int) -> None:
+async def _add_privilege_fee(
+    session: AsyncSession,
+    state_code: str | None,
+    cents: int,
+    effective_from: date = date(2020, 1, 1),
+) -> None:
     session.add(
         Fee(
             state_code=state_code,
             fee_type=FeeType.PRIVILEGE,
             amount_cents=cents,
-            effective_from=date(2020, 1, 1),
+            effective_from=effective_from,
             created_by=await get_system_user_id(session),
         )
     )
@@ -377,6 +382,93 @@ def test_paying_when_stripe_cannot_be_reached_returns_503_and_saves_nothing(
             'code': 'PAYMENT_PROVIDER_UNAVAILABLE',
             'details': ['The payment page could not be opened. Try again in a few minutes.'],
         },
+    )
+    assert _fetch_transactions(client, route_db_session, pa) == []
+
+
+def _change_state_fees(client, session: AsyncSession, cents_by_state: dict[str, int]) -> None:
+    """Put a new privilege fee in force for each state, replacing the one the ``pa`` fixture set."""
+
+    async def _change() -> None:
+        for state_code, cents in cents_by_state.items():
+            await _add_privilege_fee(session, state_code, cents, date(2021, 1, 1))
+
+    _run_on_app_event_loop(client, _change)
+
+
+def test_paying_when_every_fee_is_zero_returns_201_with_the_dashboard_and_no_transaction(
+    client, route_db_session, pa_auth_header, pa
+):
+    _change_state_fees(client, route_db_session, {'OK': 0, 'MO': 0})
+
+    response = _start_checkout(client, pa_auth_header, pa)
+
+    assert (response.status_code, response.json()) == (
+        201,
+        {
+            'data': {
+                'transaction_id': None,
+                'amount_cents': 0,
+                'checkout_url': f'{TEST_SETTINGS.client_base_url}/dashboard',
+            }
+        },
+    )
+    assert _fetch_transactions(client, route_db_session, pa) == []
+
+
+def test_paying_when_every_fee_is_zero_submits_each_request_with_its_license_expiry(
+    client, route_db_session, pa_auth_header, pa
+):
+    _change_state_fees(client, route_db_session, {'OK': 0, 'MO': 0})
+
+    _start_checkout(client, pa_auth_header, pa)
+
+    requests = _fetch_requests(client, route_db_session, pa)
+    assert [(r.status, r.submitted_at is not None, r.ql_expires_on_snapshot) for r in requests] == [
+        (PrivilegeRequestStatus.SUBMITTED, True, date(2027, 12, 31)),
+        (PrivilegeRequestStatus.SUBMITTED, True, date(2027, 12, 31)),
+    ]
+    assert _fetch_event_types(
+        client, route_db_session, 'privilege_requests', [pa.oklahoma.id, pa.missouri.id]
+    ) == [EventType.PRIVILEGE_REQUESTED, EventType.PRIVILEGE_REQUESTED]
+
+
+def test_paying_a_total_under_stripe_s_50_cent_minimum_returns_422_and_saves_nothing(
+    client, route_db_session, pa_auth_header, pa
+):
+    _change_state_fees(client, route_db_session, {'OK': 25, 'MO': 0})
+
+    response = _start_checkout(client, pa_auth_header, pa)
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {
+            'code': 'CHECKOUT_TOTAL_TOO_SMALL',
+            'details': ['The total of 25 cents is less than the 50 cents a card payment can be.'],
+        },
+    )
+    assert _fetch_transactions(client, route_db_session, pa) == []
+    assert [r.status for r in _fetch_requests(client, route_db_session, pa)] == [
+        PrivilegeRequestStatus.PENDING_PAYMENT,
+        PrivilegeRequestStatus.PENDING_PAYMENT,
+    ]
+
+
+def test_paying_when_stripe_refuses_the_call_returns_500_and_saves_nothing(
+    client, route_db_session, pa_auth_header, pa
+):
+    refusing = create_stripe_payments(
+        TEST_SETTINGS.model_copy(update={'stripe_secret_key': 'sk_test_wrong'})
+    )
+    app.dependency_overrides[get_payment_provider] = lambda: refusing
+    try:
+        response = _start_checkout(client, pa_auth_header, pa)
+    finally:
+        app.dependency_overrides.pop(get_payment_provider)
+
+    assert (response.status_code, response.json()) == (
+        500,
+        {'code': 'INTERNAL_ERROR', 'details': ['Internal server error']},
     )
     assert _fetch_transactions(client, route_db_session, pa) == []
 

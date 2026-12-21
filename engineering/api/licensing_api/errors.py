@@ -26,6 +26,7 @@ class ErrorCode(StrEnum):
     InvalidTransition = 'INVALID_TRANSITION'
     CheckoutAlreadyPaid = 'CHECKOUT_ALREADY_PAID'
     PaymentProviderUnavailable = 'PAYMENT_PROVIDER_UNAVAILABLE'
+    CheckoutTotalTooSmall = 'CHECKOUT_TOTAL_TOO_SMALL'
     InvalidSignature = 'INVALID_SIGNATURE'
     StateNotLive = 'STATE_NOT_LIVE'
     AttestationsOutOfDate = 'ATTESTATIONS_OUT_OF_DATE'

@@ -667,7 +667,7 @@ export interface paths {
     put?: never;
     /**
      * Pay For My Privilege Requests
-     * @description Creates a checkout on Stripe's page for each request's remote state fee and the Commission's fee in force today, and answers with the page to send the PA to. An earlier checkout for any of the requests that is still open is ended first. A request that is not the caller's is `404 NOT_FOUND`; one not awaiting payment is `409 INVALID_TRANSITION`; one already paid for in a checkout Stripe has not yet reported is `409 CHECKOUT_ALREADY_PAID`. When Stripe cannot be reached nothing is saved: `503 PAYMENT_PROVIDER_UNAVAILABLE`.
+     * @description Creates a checkout on Stripe's page for each request's remote state fee and the Commission's fee in force today, and answers with the page to send the PA to. An earlier checkout for any of the requests that is still open is ended first. A request that is not the caller's is `404 NOT_FOUND`; one not awaiting payment is `409 INVALID_TRANSITION`; one already paid for in a checkout Stripe has not yet reported is `409 CHECKOUT_ALREADY_PAID`. When every fee is $0 the requests are submitted at once and the answer sends the PA to the dashboard; a total under the 50 cents Stripe can take is `422 CHECKOUT_TOTAL_TOO_SMALL`. When Stripe cannot be reached nothing is saved: `503 PAYMENT_PROVIDER_UNAVAILABLE`. When Stripe refuses the call it is the API's fault, and nothing is saved: `500`.
      */
     post: operations["Pay_for_my_privilege_requests_api_me_payments_checkout_post"];
     delete?: never;
@@ -1770,7 +1770,7 @@ export interface components {
     };
     /**
      * CheckoutOut
-     * @description A checkout the PA pays on Stripe's page.
+     * @description A checkout the PA pays on Stripe's page, or, when nothing is owed, where to go instead.
      * @example {
      *       "amount_cents": 22500,
      *       "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_a1b2c3",
@@ -1780,13 +1780,16 @@ export interface components {
     CheckoutOut: {
       /** Amount Cents */
       amount_cents: number;
-      /** Checkout Url */
+      /**
+       * Checkout Url
+       * @description Stripe's payment page, or the dashboard when nothing was owed.
+       */
       checkout_url: string;
       /**
        * Transaction Id
-       * Format: uuid
+       * @description Null when every fee was $0 and the requests were submitted without a payment.
        */
-      transaction_id: string;
+      transaction_id: string | null;
     };
     /**
      * CommissionStateSettingsIn
@@ -2241,6 +2244,7 @@ export interface components {
       | "INVALID_TRANSITION"
       | "CHECKOUT_ALREADY_PAID"
       | "PAYMENT_PROVIDER_UNAVAILABLE"
+      | "CHECKOUT_TOTAL_TOO_SMALL"
       | "INVALID_SIGNATURE"
       | "STATE_NOT_LIVE"
       | "ATTESTATIONS_OUT_OF_DATE"

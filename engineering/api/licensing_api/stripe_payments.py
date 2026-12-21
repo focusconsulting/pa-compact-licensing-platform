@@ -37,10 +37,15 @@ class StripePaymentsError(PaymentProviderError):
     def __init__(self, message: str, *, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
+        # A 4xx other than 429 (too many requests) means Stripe refused what was sent.
+        self.retryable = status_code is None or status_code == 429 or status_code >= 500
 
 
 class StripePayments:
     """The payment provider, Stripe. It holds the HTTP connection pool, so a process shares one instance."""
+
+    # Stripe's smallest charge in US dollars.
+    minimum_charge_cents = 50
 
     def __init__(
         self, client: stripe.StripeClient, http_client: stripe.HTTPXClient, webhook_secret: str

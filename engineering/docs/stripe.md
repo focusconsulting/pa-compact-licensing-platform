@@ -116,14 +116,18 @@ Starting a checkout:
    requests.
 3. Price a line for each request's remote state fee and the Commission's
    fee in force today, leaving out a fee of $0, and make the transaction's
-   `public_id` and `idempotency_key` in code.
+   `public_id` and `idempotency_key` in code. If every fee is $0, submit
+   the requests, with no transaction, and answer with the dashboard's URL.
+   If the total is under the 50 cents Stripe can charge, answer 422.
 4. Call `create_checkout` with the `public_id` as the reference and the
    `idempotency_key`. Then write the transaction, with the `provider_ref`
    the provider returned, and its lines, record `payment.initiated`,
    commit, and answer with the URL.
 
-If the provider fails, nothing is committed and the PA is asked to try
-again. This is the one route that calls another service before it answers,
+If the provider fails, nothing is committed. When it could not be reached,
+or failed on its side, the PA is asked to try again. When it refused the
+call as sent, trying again would fail the same way, so the API answers 500
+and logs it. This is the one route that calls another service before it answers,
 because the PA cannot pay until they have the checkout's URL. The call has
 a 10-second timeout.
 
