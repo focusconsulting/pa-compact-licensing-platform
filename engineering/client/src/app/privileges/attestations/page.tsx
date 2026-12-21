@@ -79,6 +79,8 @@ interface AttestationsFormProps {
   attestations: Attestation[];
   /** True when the attestations changed after the page first loaded them. The form then shows a notice. */
   reloadedAfterChange: boolean;
+  /** True when a state the PA chose is no longer one they can apply to. The form then shows a notice. */
+  lostAChosenState: boolean;
   /** Called when the API reports that the attestations changed after the page loaded them. */
   onAttestationsChanged: () => void;
 }
@@ -89,6 +91,7 @@ function AttestationsForm({
   selection,
   attestations,
   reloadedAfterChange,
+  lostAChosenState,
   onAttestationsChanged,
 }: AttestationsFormProps) {
   const { t } = useTranslation("privileges");
@@ -97,9 +100,10 @@ function AttestationsForm({
     defaultValues: { swornName: "" },
   });
   const [problems, setProblems] = useState<Problem[]>([]);
-  const [errorKey, setErrorKey] = useState<ErrorKey | null>(
-    reloadedAfterChange ? "statementsChanged" : null,
-  );
+  const [errorKey, setErrorKey] = useState<ErrorKey | null>(() => {
+    if (reloadedAfterChange) return "statementsChanged";
+    return lostAChosenState ? "stateNotAvailable" : null;
+  });
   const general = attestations.filter(
     (attestation) => attestation.code !== JURISPRUDENCE_ATTESTATION_CODE,
   );
@@ -112,6 +116,8 @@ function AttestationsForm({
       )
     : undefined;
   const accepted = jurisprudence ? [...general, jurisprudence] : general;
+  // The error summary has one link for all the general attestations. It goes to the first checkbox.
+  const generalId = general.length > 0 ? attestationId(general[0].code) : "";
 
   async function apply(swornName: string) {
     setErrorKey(null);
@@ -122,10 +128,13 @@ function AttestationsForm({
         sworn: true,
         sworn_name: swornName,
         proof_document_ids: Object.fromEntries(
-          Object.entries(selection.proofs).map(([code, proof]) => [
-            code,
-            proof.id,
-          ]),
+          chosen
+            .filter(
+              (choice) =>
+                choice.jurisprudence_requirement === "proof_upload" &&
+                selection.proofs[choice.code],
+            )
+            .map((choice) => [choice.code, selection.proofs[choice.code].id]),
         ),
       });
       clearSelection();
@@ -147,10 +156,7 @@ function AttestationsForm({
     if (
       !general.every((attestation) => values[attestationId(attestation.code)])
     ) {
-      found.push({
-        id: attestationId(general[0].code),
-        message: t("fix.attestations"),
-      });
+      found.push({ id: generalId, message: t("fix.attestations") });
     }
     // A state's box shows only while the jurisprudence attestation is current.
     (jurisprudence ? askingForJurisprudence : [])
@@ -170,7 +176,7 @@ function AttestationsForm({
 
   const problemFor = (id: string) =>
     problems.find((problem) => problem.id === id)?.message;
-  const generalProblem = problemFor(attestationId(general[0].code));
+  const generalProblem = problemFor(generalId);
   return (
     <FormProvider {...form}>
       <Form onSubmit={validateThenApply} large noValidate>
@@ -279,6 +285,7 @@ interface AttestationsPageData {
   chosen: StateChoice[];
   selection: PrivilegeSelection;
   attestations: Attestation[];
+  lostAChosenState: boolean;
 }
 
 /** Loads the states the PA chose and the attestations, then shows step 2. A PA who has not chosen states is sent back to step 1. */
@@ -304,7 +311,12 @@ function AttestationsPage() {
         if (chosen.length === 0) {
           router.replace("/privileges/states");
         } else if (isLatestRequest) {
-          setLoaded({ chosen, selection, attestations });
+          setLoaded({
+            chosen,
+            selection,
+            attestations,
+            lostAChosenState: chosen.length < selection.stateCodes.length,
+          });
         }
       })
       .catch(() => {
@@ -324,7 +336,13 @@ function AttestationsPage() {
           selection={loaded.selection}
           attestations={loaded.attestations}
           reloadedAfterChange={reloadCount > 0}
-          onAttestationsChanged={() => setReloadCount((count) => count + 1)}
+          lostAChosenState={loaded.lostAChosenState}
+          onAttestationsChanged={() => {
+            // The page shows no form until the new wording loads, so the PA cannot accept the old wording.
+            setLoaded(null);
+            setFailed(false);
+            setReloadCount((count) => count + 1);
+          }}
         />
       )}
     </PrivilegePage>

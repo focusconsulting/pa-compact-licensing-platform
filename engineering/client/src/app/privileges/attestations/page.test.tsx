@@ -186,6 +186,111 @@ describe("the attestations page", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("shows nothing while the changed attestations load, then the new form", async () => {
+    choose(["NE"]);
+    let answerReload: (response: Response) => void = () => {};
+    routeAttestationsPageRequests({
+      "GET /api/public/attestations": [
+        successResponse(PRIVILEGE_ATTESTATIONS),
+        () =>
+          new Promise<Response>((resolve) => {
+            answerReload = resolve;
+          }),
+      ],
+      "POST /api/me/privilege-requests": errorResponse(
+        "ATTESTATIONS_OUT_OF_DATE",
+      ),
+    });
+    render(<Page />);
+
+    await tickEverythingAndContinue();
+
+    await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
+    answerReload(successResponse(PRIVILEGE_ATTESTATIONS));
+    expect(await screen.findAllByRole("checkbox")).toHaveLength(2);
+  });
+
+  it("says the page cannot be loaded, with no form under it, when the changed attestations fail to load", async () => {
+    choose(["NE"]);
+    routeAttestationsPageRequests({
+      "GET /api/public/attestations": [
+        successResponse(PRIVILEGE_ATTESTATIONS),
+        errorResponse("INTERNAL_ERROR", 500),
+      ],
+      "POST /api/me/privilege-requests": errorResponse(
+        "ATTESTATIONS_OUT_OF_DATE",
+      ),
+    });
+    render(<Page />);
+
+    await tickEverythingAndContinue();
+
+    expect(
+      await screen.findByText(
+        "We couldn't load your application. Try again later.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+
+  it("sends a proof only for a chosen state that still asks for one", async () => {
+    choose(["MO", "NE"], {
+      MO: PROOF,
+      NE: { id: "0b4f8c2e-6d1a-4e3b-9c5f-2a7d8e1f3b4c", fileName: "ne.pdf" },
+    });
+    const fetchSpy = routeAttestationsPageRequests();
+    render(<Page />);
+
+    await tickEverythingAndContinue();
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(
+      (
+        await requestBodiesSentTo(fetchSpy, "POST /api/me/privilege-requests")
+      )[0].proof_document_ids,
+    ).toEqual({ MO: PROOF.id });
+  });
+
+  it("says a chosen state is no longer open, and applies only to the states still listed", async () => {
+    choose(["NE", "CO"]);
+    const fetchSpy = routeAttestationsPageRequests();
+    render(<Page />);
+
+    expect(
+      await screen.findByText(
+        "You can no longer apply in one of the states you chose. Go back and choose again.",
+      ),
+    ).toBeInTheDocument();
+    await tickEverythingAndContinue();
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(
+      (
+        await requestBodiesSentTo(fetchSpy, "POST /api/me/privilege-requests")
+      )[0].remote_state_codes,
+    ).toEqual(["NE"]);
+  });
+
+  it("asks only for the jurisprudence confirmation and the name when no other attestation is current", async () => {
+    choose(["OK"]);
+    routeAttestationsPageRequests({
+      "GET /api/public/attestations": successResponse(
+        PRIVILEGE_ATTESTATIONS.filter(
+          (attestation) => attestation.code === "jurisprudence",
+        ),
+      ),
+    });
+    render(<Page />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Continue" }),
+    );
+
+    expect(await errorSummaryLinks("Fix these before you continue")).toEqual([
+      "Confirm Oklahoma's jurisprudence requirement",
+      "Type your full legal name",
+    ]);
+  });
+
   it.each([
     [
       "STATE_NOT_AVAILABLE",
