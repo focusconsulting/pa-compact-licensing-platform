@@ -246,7 +246,11 @@ function PrivilegeRequests({ requests, stateName }: PrivilegeRequestsProps) {
       {awaiting.map((request) => {
         const state = stateName(request.remote_state_code);
         return (
-          <section key={request.id} aria-labelledby={`request-${request.id}`}>
+          <section
+            key={request.id}
+            aria-labelledby={`request-${request.id}`}
+            className="margin-bottom-3"
+          >
             <h3 id={`request-${request.id}`} className="text-normal">
               {state}
             </h3>
@@ -258,14 +262,21 @@ function PrivilegeRequests({ requests, stateName }: PrivilegeRequestsProps) {
         );
       })}
       {awaiting.length > 0 && (
-        <Link href="/privileges/checkout" className="usa-button">
+        <Link
+          href="/privileges/checkout"
+          className="usa-button margin-bottom-4"
+        >
           {t("dashboard.reviewAndPay")}
         </Link>
       )}
       {submitted.map((request) => {
         const state = stateName(request.remote_state_code);
         return (
-          <section key={request.id} aria-labelledby={`request-${request.id}`}>
+          <section
+            key={request.id}
+            aria-labelledby={`request-${request.id}`}
+            className="margin-bottom-3"
+          >
             <h3 id={`request-${request.id}`} className="text-normal">
               {state}
             </h3>
