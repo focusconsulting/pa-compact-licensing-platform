@@ -32,7 +32,8 @@ from seed.demo import (
 _EVERY_STATUS_BY_KIND = {
     'application': set(ApplicationStatus),
     'privilege_request': set(PrivilegeRequestStatus),
-    'transaction': set(TransactionStatus),
+    # A seeded checkout could never be paid, since the payment provider has never seen it.
+    'transaction': set(TransactionStatus) - {TransactionStatus.INITIATED},
     'privilege': set(PrivilegeComputedStatus),
     'license': set(LicenseComputedStatus),
     'eligibility': set(ELIGIBILITY_OUTCOMES),

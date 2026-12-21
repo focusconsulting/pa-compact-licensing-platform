@@ -409,9 +409,12 @@ class _DemoBuilder:
     ) -> Transaction:
         """Add a card payment, in ``status``, of the privilege fees for ``requests``.
 
-        A paid one was paid when the requests were submitted. The line items are the remote
-        state's and the Commission's fees in force that day, leaving out a fee of $0.
+        A paid one was started and paid on the day the requests were submitted. An expired
+        one was started three days ago and expired a day later, as a Stripe Checkout Session
+        does. The line items are the remote state's and the Commission's fees in force on the
+        day it started, leaving out a fee of $0.
         """
+        started_on = self.day_from_today(-40 if status == TransactionStatus.PAID else -3)
         fees = [
             (request, state_code, amount)
             for request in requests
@@ -421,7 +424,7 @@ class _DemoBuilder:
                     self.session,
                     state_code=state_code,
                     fee_type=FeeType.PRIVILEGE,
-                    on=self.day_from_today(-40),
+                    on=started_on,
                 )
             )
         ]
@@ -436,6 +439,7 @@ class _DemoBuilder:
                 expired_at=self.datetime_from_today(-2)
                 if status == TransactionStatus.EXPIRED
                 else None,
+                created_at=datetime.combine(started_on, time(14), tzinfo=timezone.utc),
                 created_by=self.ctx.user_id,
             )
         )
@@ -677,12 +681,12 @@ async def _seed_privileges(demo: _DemoBuilder) -> None:
         avery_app, avery_license, 'MO', PrivilegeRequestStatus.SUBMITTED
     )
     await demo.add_transaction([avery_ok, avery_mo], paid)
-    # Avery left one checkout for CO unpaid until it expired, and is on Stripe's page in another.
+    # No open checkout is seeded for CO: the payment provider has never seen seeded data,
+    # so Avery could not pay for it.
     avery_co = await demo.add_privilege_request(
         avery_app, avery_license, 'CO', PrivilegeRequestStatus.PENDING_PAYMENT
     )
     await demo.add_transaction([avery_co], TransactionStatus.EXPIRED)
-    await demo.add_transaction([avery_co], TransactionStatus.INITIATED)
     await demo.add_sii_report(avery, 'MO', closed=True)
     demo.expect_status('eligibility', avery, 'not_barred')
 
