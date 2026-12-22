@@ -17,7 +17,11 @@ import { confirmEmailChange, requestEmailChange } from "src/lib/profile";
 type EmailFix = "email" | "emailInvalid" | "emailRateLimited";
 
 /** What is wrong with the code, or why the change can't be finished with it. */
-type CodeFix = "code" | "codeInvalid" | "codeCancelled" | "emailTaken";
+type CodeFix =
+  "code" | "codeFormat" | "codeInvalid" | "codeCancelled" | "emailTaken";
+
+// The API refuses a code that is not six digits with 422 VALIDATION_ERROR, so the page checks first.
+const SIX_DIGITS = /^\d{6}$/;
 
 // The API answers 422 both for an address that isn't one and for the PA's current address.
 const emailFixFor = apiErrorFix<EmailFix>({
@@ -25,11 +29,18 @@ const emailFixFor = apiErrorFix<EmailFix>({
   RATE_LIMITED: "emailRateLimited",
 });
 
-// A 404 means no request is waiting: the fifth wrong code cancelled it.
-const codeFixFor = apiErrorFix<CodeFix | "emailRateLimited">({
+// A 404 means no request is waiting: the fifth wrong code or a newer request cancelled it. When
+// another account has the new address, no code is sent and every code gets CODE_INVALID, so the
+// page says the same for a taken address as for a wrong code, and points the PA to the email.
+const codeFixFor = apiErrorFix<CodeFix>({
+  VALIDATION_ERROR: "codeFormat",
   CODE_INVALID: "codeInvalid",
   NOT_FOUND: "codeCancelled",
   USER_EXISTS: "emailTaken",
+});
+
+// Asking for a new code goes to the same address the API already accepted, so only the limit applies.
+const resendFixFor = apiErrorFix<"emailRateLimited">({
   RATE_LIMITED: "emailRateLimited",
 });
 
@@ -85,12 +96,17 @@ function EmailCode({
   const router = useRouter();
   const form = useForm<{ code: string }>();
   const change = useChange<CodeFix | "emailRateLimited">();
+  const fixMessage = change.fix ? t(`fix.${change.fix}`, { email }) : undefined;
   const [resent, setResent] = useState(false);
 
   const confirm = () => {
     const code = form.getValues("code").trim();
     if (!code) {
       change.setFix("code");
+      return;
+    }
+    if (!SIX_DIGITS.test(code)) {
+      change.setFix("codeFormat");
       return;
     }
     change.send(
@@ -107,7 +123,7 @@ function EmailCode({
     form.reset({ code: "" });
     change.send(
       () => requestEmailChange(email).then(() => setResent(true)),
-      codeFixFor,
+      resendFixFor,
     );
   };
 
@@ -131,9 +147,7 @@ function EmailCode({
           </p>
         </>
       }
-      fixes={
-        change.fix ? [{ id: "code", message: t(`fix.${change.fix}`) }] : []
-      }
+      fixes={fixMessage ? [{ id: "code", message: fixMessage }] : []}
       failure={change.failure}
       saving={change.saving}
       onSave={confirm}
@@ -145,7 +159,7 @@ function EmailCode({
         pattern="[0-9]{6}"
         maxLength={6}
         label={t("email.code")}
-        error={change.fix ? t(`fix.${change.fix}`) : undefined}
+        error={fixMessage}
       />
     </ChangeForm>
   );

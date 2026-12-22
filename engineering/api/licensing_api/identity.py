@@ -1,7 +1,8 @@
 """Sign-in accounts in a Cognito user pool, for staff or for PAs: the Cognito mock locally, Cognito in AWS.
 
-The Worker calls these when a staff member is created, anyone's authenticator is reset, or a PA
-changes their email; a request never does. ``boto3`` blocks, so each call runs in a thread.
+The Worker calls these when a staff member is created or anyone's authenticator is reset. The
+API calls ``change_email`` itself when a PA confirms a new email, so that a refused address is
+refused before anything is saved. ``boto3`` blocks, so each call runs in a thread.
 """
 
 from __future__ import annotations
@@ -28,6 +29,10 @@ logger = logging.getLogger(__name__)
 _NEVER_SIGNED_IN_STATUS = 'FORCE_CHANGE_PASSWORD'
 # A user who signed up and has not yet entered the code Cognito emailed to confirm their address.
 _UNCONFIRMED_STATUS = 'UNCONFIRMED'
+
+
+class EmailInUseError(Exception):
+    """Cognito refused a new email because another account that confirmed it already has it."""
 
 
 @dataclass(frozen=True)
@@ -105,14 +110,14 @@ class IdentityProvider:
             email_confirmed=user.get('UserStatus') != _UNCONFIRMED_STATUS,
         )
 
-    async def change_email(self, current_email: str, new_email: str, account_id: str) -> None:
+    async def change_email(self, account_id: str, new_email: str) -> None:
         """Change the sign-in email of the user whose ID is ``account_id``, and mark it verified.
 
-        Safe to repeat: when that user already has ``new_email``, nothing more happens. An
-        account that has ``new_email`` and never confirmed it is deleted first; the PA has
-        confirmed the address with the code sent to it. Cognito refuses the change when a
-        confirmed account has ``new_email``, and raises ``UserNotFoundException`` when no
-        user has ``current_email``.
+        The user is found by their ID, which never changes, rather than by their email. Safe to
+        repeat: when that user already has ``new_email``, nothing more happens. An account that
+        has ``new_email`` and never confirmed it is deleted first; the PA has confirmed the
+        address with the code sent to it. Raises ``EmailInUseError`` when an account that
+        confirmed ``new_email`` has it.
         """
         holder = await self.find_account(new_email)
         if holder is not None and holder.id == account_id:
@@ -124,17 +129,22 @@ class IdentityProvider:
                     UserPoolId=self._user_pool_id, Username=new_email
                 ),
             )
-        await self._call_cognito(
-            'admin_update_user_attributes',
-            lambda: self._client.admin_update_user_attributes(
-                UserPoolId=self._user_pool_id,
-                Username=current_email,
-                UserAttributes=[
-                    {'Name': 'email', 'Value': new_email},
-                    {'Name': 'email_verified', 'Value': 'true'},
-                ],
-            ),
-        )
+        try:
+            await self._call_cognito(
+                'admin_update_user_attributes',
+                lambda: self._client.admin_update_user_attributes(
+                    UserPoolId=self._user_pool_id,
+                    Username=account_id,
+                    UserAttributes=[
+                        {'Name': 'email', 'Value': new_email},
+                        {'Name': 'email_verified', 'Value': 'true'},
+                    ],
+                ),
+            )
+        except ClientError as error:
+            if _error_code(error) == 'AliasExistsException':
+                raise EmailInUseError from error
+            raise
 
     def _create_user(self, email: str, *, resend: bool = False) -> object:
         """Create the user in Cognito, or with ``resend`` email an existing user a new temporary password."""

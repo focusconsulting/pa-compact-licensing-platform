@@ -14,6 +14,7 @@ from tests.conftest import TEST_SETTINGS
 # without a handler is added here; a type with a handler needs no entry.
 _EVENT_TYPES_WITH_NO_HANDLER = {
     EventType.PRACTITIONER_PROFILE_CHANGED: 'the change is copied to every state the PA is in',
+    EventType.PRACTITIONER_EMAIL_CHANGED: 'history only; confirming the change changes Cognito',
     EventType.QUALIFYING_LICENSE_RECORDED: 'history only',
     EventType.QUALIFYING_LICENSE_RENEWED: 'history only',
     EventType.DOCUMENT_UPLOADED: 'history only',
