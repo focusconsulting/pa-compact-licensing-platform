@@ -446,9 +446,9 @@ Postgres. Adding a cache requires an ADR showing the measured need.
   [`react-i18next`](https://react.i18next.com/)
 - Component catalogue: Storybook
 
-**Payments**: processor not yet selected; card data never reaches our
-systems. Locally and in CI, a mock server outside the app stands in
-for the processor ([Principle IV](#iv-no-mock-code-in-production)).
+**Payments**: Stripe Checkout, a payment page Stripe hosts; card data
+never reaches our systems. Locally and in CI, a mock server outside the
+app stands in for Stripe ([Principle IV](#iv-no-mock-code-in-production)).
 
 **Email**: SES; maildev locally
 

@@ -20,6 +20,7 @@ from licensing_api.repo.status import (
     PrivilegeStatus,
     QualifyingLicenseStatus,
 )
+from licensing_api.repo.transaction import Transaction, TransactionStatus
 from licensing_api.repo.user import User
 from licensing_api.routes.dashboard import get_my_dashboard
 from seed.demo import (
@@ -33,6 +34,8 @@ from seed.demo import (
 _EVERY_STATUS_BY_KIND = {
     'application': set(ApplicationStatus),
     'privilege_request': set(PrivilegeRequestStatus),
+    # A seeded checkout could never be paid, since the payment provider has never seen it.
+    'transaction': set(TransactionStatus) - {TransactionStatus.INITIATED},
     'privilege': set(PrivilegeComputedStatus),
     'license': set(LicenseComputedStatus),
     'eligibility': set(ELIGIBILITY_OUTCOMES),
@@ -47,11 +50,13 @@ def _eligibility_outcome(is_barred: bool, eligible_again_on: date | None) -> str
 
 
 async def _fetch_actual_status(session: AsyncSession, item: ExpectedStatus) -> str:
-    """Return the status the database shows for ``item``: stored for applications and requests, computed otherwise."""
+    """Return the status the database shows for ``item``: stored for applications, requests, and transactions, computed otherwise."""
     if item.kind == 'application':
         return (await session.get_one(ParticipationApplication, item.id)).status
     if item.kind == 'privilege_request':
         return (await session.get_one(PrivilegeRequest, item.id)).status
+    if item.kind == 'transaction':
+        return (await session.get_one(Transaction, item.id)).status
     if item.kind == 'privilege':
         return (await session.get_one(PrivilegeStatus, item.id)).status
     if item.kind == 'license':
