@@ -5,15 +5,12 @@
 -- One row for each time a PA asks to change their email. The Worker emails a code to the new
 -- address and stores only the code's hash. The PA confirms with the code within 15 minutes,
 -- and five wrong codes cancel the request. A newer request cancels an open one.
--- previous_email is the sign-in email when the PA asked: the Worker changes the account in the
--- sign-in service from it to new_email once the PA confirms.
 -- The row is working state, like a queued email, so it has no history table: the change it
 -- leads to is recorded in the practitioner's history.
 CREATE TABLE email_change_requests (
     id               BIGSERIAL   PRIMARY KEY,
     public_id        UUID        NOT NULL DEFAULT gen_random_uuid(),
     user_id          BIGINT      NOT NULL,
-    previous_email   TEXT        NOT NULL,
     new_email        TEXT        NOT NULL,
     code_hash        TEXT,
     code_expires_at  TIMESTAMPTZ,

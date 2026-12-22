@@ -11,13 +11,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from licensing_api.config import settings
+from licensing_api.config import UserPool, settings
 from licensing_api.errors import (
     AppError,
     app_error_handler,
     http_exception_handler,
     validation_error_handler,
 )
+from licensing_api.identity import create_identity_provider
 from licensing_api.logging_config import LOG_CONFIG, configure_logging
 from licensing_api.migrations import run_migrations
 from licensing_api.repo.base import utc_now
@@ -97,6 +98,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
     app.state.db_engine = engine
     app.state.storage = create_storage(settings)
+    app.state.pa_identity = create_identity_provider(settings, UserPool.PA)
     app.state.started_at = utc_now()
     # Uptime counts on the monotonic clock, which a wall-clock adjustment cannot move.
     app.state.started_monotonic = time.monotonic()
