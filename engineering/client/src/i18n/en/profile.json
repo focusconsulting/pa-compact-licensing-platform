@@ -27,6 +27,12 @@
     "heading": "Verified by {{state}} on {{date}}",
     "changeWithState": "To change any of these, update them with {{state}}."
   },
+  "staff": {
+    "name": "Name",
+    "noName": "Not entered",
+    "emailUse": "You sign in with this email address.",
+    "askAdministrator": "To change your name or email address, contact your administrator."
+  },
   "fields": {
     "legalName": "Full legal name",
     "dateOfBirth": "Date of birth",

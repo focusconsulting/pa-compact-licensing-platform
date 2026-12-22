@@ -157,11 +157,18 @@
       "legalName": "Full legal name",
       "dateOfBirth": "Date of birth",
       "email": "Email for compact messages",
+      "phone": "Telephone",
       "residence": "Primary residence address",
       "otherNames": "Other names used",
       "nccpaNumber": "Current NCCPA certification number",
+      "nccpaStatus": "NCCPA certification status",
+      "nccpaExpires": "NCCPA certification expiration date",
+      "npi": "National Provider Identifier (NPI)",
       "program": "PA program and year",
-      "none": "None"
+      "none": "None",
+      "enteredBy": "Entered by {{name}}.",
+      "verifiedBy": "Verified by {{state}} on {{date}}.",
+      "changedAfterVerification": "Changed on {{changed}}, after {{state}} verified it on {{verified}}."
     },
     "attestations": {
       "heading": "Attestations, attested to on {{date}}",
@@ -250,7 +257,7 @@
         "eligibility_withdrawn": "Eligibility withdrawn",
         "email_sent": "Email sent to the PA",
         "address_changed": "Address changed",
-        "phone_changed": "Phone changed",
+        "phone_changed": "Telephone number changed",
         "email_changed": "Email changed"
       }
     }

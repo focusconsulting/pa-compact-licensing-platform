@@ -18,7 +18,7 @@ const meta: Meta<typeof Profile> = {
 export default meta;
 type Story = StoryObj<typeof Profile>;
 
-/** A PA whose details Kansas verified. Only the address and phone have "Change". */
+/** A PA whose details Kansas verified. Only the email, password, address, and phone have "Change". */
 export const VerifiedByTheirState: Story = {
   beforeEach: () =>
     stubApi({
@@ -47,4 +47,19 @@ export const NotYetVerified: Story = {
 export const AddressSaved: Story = {
   ...VerifiedByTheirState,
   parameters: { nextjs: { navigation: { query: { saved: "address" } } } },
+};
+
+/** A state's staff member, who changes only their password here. */
+export const Staff: Story = {
+  beforeEach: () =>
+    stubApi({
+      "GET /api/me": currentUser({
+        email: "taylor.sample@samplestate.example",
+        given_name: "Taylor",
+        family_name: "Sample",
+        role: "state_staff",
+        state_code: "KS",
+        permissions: ["read_general", "write"],
+      }),
+    }),
 };

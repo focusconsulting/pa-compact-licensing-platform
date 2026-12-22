@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,6 +12,8 @@ import {
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import { signInAsPa } from "src/tests/profile";
+import { meResponse, renderSignedIn, signInAsStaff } from "src/tests/staff";
+import { currentUser } from "src/tests/stubApi";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
@@ -33,6 +35,7 @@ function routeProfile(
   dashboard = successResponse(makeDashboardWithLicense()),
 ) {
   routeFetch({
+    "GET /api/me": successResponse(currentUser()),
     "GET /api/me/profile": profile,
     "GET /api/me/dashboard": dashboard,
     "GET /api/public/states": successResponse(STATES),
@@ -56,7 +59,7 @@ function rowsUnder(heading: string) {
 describe("Your profile", () => {
   it("shows a verified PA their details, with Change only beside their email, password, address, and phone", async () => {
     routeProfile(successResponse(makeVerifiedProfile()));
-    const { container } = render(<Page />);
+    const { container } = renderSignedIn(<Page />);
 
     const verifiedHeading = "Verified by Kansas on Oct 20, 2026";
     await screen.findByRole("heading", { name: verifiedHeading });
@@ -125,7 +128,7 @@ describe("Your profile", () => {
       verified_at: "2026-11-02T15:00:00Z",
     };
     routeProfile(successResponse(profile));
-    render(<Page />);
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByRole("heading", {
@@ -147,7 +150,7 @@ describe("Your profile", () => {
         }),
       ),
     );
-    render(<Page />);
+    renderSignedIn(<Page />);
 
     await screen.findByRole("heading", { name: "Your contact details" });
     expect(rowsUnder("Your contact details")).toEqual([
@@ -178,7 +181,7 @@ describe("Your profile", () => {
   ])("says what was saved after the %s page", async (detail, message) => {
     query = `saved=${detail}`;
     routeProfile(successResponse(makeProfile()));
-    render(<Page />);
+    renderSignedIn(<Page />);
 
     expect(await screen.findByText(message)).toBeVisible();
   });
@@ -186,7 +189,7 @@ describe("Your profile", () => {
   it("shows no saved alert for a detail it does not know", async () => {
     query = "saved=name";
     routeProfile(successResponse(makeProfile()));
-    render(<Page />);
+    renderSignedIn(<Page />);
 
     await screen.findByRole("heading", { name: "Your contact details" });
     expect(screen.queryByText(/is saved/)).toBeNull();
@@ -194,7 +197,78 @@ describe("Your profile", () => {
 
   it("says when the profile couldn't be loaded", async () => {
     routeProfile(errorResponse("NOT_FOUND", 404));
-    render(<Page />);
+    renderSignedIn(<Page />);
+
+    expect(
+      await screen.findByText(
+        "We couldn't load your profile. Try again later.",
+      ),
+    ).toBeVisible();
+  });
+});
+
+describe("Your profile, for staff", () => {
+  beforeEach(() => signInAsStaff());
+
+  it("shows their name and email, says an administrator changes them, and offers Change only beside the password", async () => {
+    routeFetch({ "GET /api/me": meResponse("KS") });
+    const { container } = renderSignedIn(<Page />);
+
+    await screen.findByText("Taylor Sample");
+    expect(
+      screen.getAllByRole("term").map((term) => [
+        term.textContent,
+        ...within(term.parentElement as HTMLElement)
+          .getAllByRole("definition")
+          .map((cell) => cell.textContent),
+      ]),
+    ).toEqual([
+      ["Name", "Taylor Sample"],
+      [
+        "Email address",
+        "staff@example.orgYou sign in with this email address.",
+      ],
+      ["Password", "••••••••", "Change Password"],
+    ]);
+    expect(
+      screen.getByText(
+        "To change your name or email address, contact your administrator.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Change Password" }),
+    ).toHaveAttribute("href", "/profile/password");
+    await expectNoAxeViolations(container);
+  });
+
+  it("says a staff member with no name on file has none entered", async () => {
+    routeFetch({
+      "GET /api/me": successResponse({
+        ...currentUser(),
+        given_name: null,
+        family_name: null,
+        role: "state_staff",
+        state_code: "KS",
+        permissions: ["read_general"],
+      }),
+    });
+    renderSignedIn(<Page />);
+
+    expect(await screen.findByText("Not entered")).toBeVisible();
+  });
+
+  it("says their password is changed after the password page", async () => {
+    query = "saved=password";
+    routeFetch({ "GET /api/me": meResponse(null) });
+    renderSignedIn(<Page />);
+
+    expect(await screen.findByText("Your password is changed.")).toBeVisible();
+    expect(await screen.findByText("Taylor Sample")).toBeVisible();
+  });
+
+  it("says when the signed-in user couldn't be loaded", async () => {
+    routeFetch({ "GET /api/me": errorResponse("INTERNAL_ERROR", 500) });
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(

@@ -55,7 +55,11 @@ from licensing_api.repo.participation_application import (
     ParticipationApplication,
 )
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
-from licensing_api.repo.practitioner_record import get_names_of_users
+from licensing_api.repo.practitioner_record import (
+    ProfileDetail,
+    find_changes_since_verification,
+    get_names_of_users,
+)
 from licensing_api.repo.qualifying_license import LicenseSource, QualifyingLicense
 from licensing_api.repo.state import State
 from licensing_api.repo.status import LicenseComputedStatus, QualifyingLicenseStatus
@@ -100,6 +104,7 @@ PERSONAL_INFORMATION_EXAMPLE: dict[str, Any] = {
             'state_code': 'KS',
             'verified_at': '2026-10-20T16:00:00Z',
             'entered_by': 'Jordan Sample',
+            'changed_at': {},
         }
     },
 }
@@ -270,11 +275,16 @@ class GroupVerification(BaseModel):
 
     ``entered_by`` is the PA's legal name or a state staff member's name. It is null when the
     system entered the fields, such as when loading a state's records.
+
+    ``changed_at`` maps ``address``, ``phone``, and ``email`` to when each last changed after the
+    state verified the group, so the state never saw its current value. A detail that has not
+    changed since is left out.
     """
 
     state_code: str
     verified_at: datetime
     entered_by: str | None
+    changed_at: dict[ProfileDetail, datetime]
 
 
 class PersonalInformationOut(BaseModel):
@@ -727,6 +737,7 @@ async def _get_group_verifications(
     ]
     entered_by = {getattr(practitioner, f'{group}_entered_by') for group in verified_groups}
     names = await get_names_of_users(session, entered_by - {None})
+    changed_at = await find_changes_since_verification(session, practitioner)
     if practitioner.user_id in names:
         names[practitioner.user_id] = join_names(
             practitioner.legal_first_name, practitioner.legal_last_name
@@ -736,6 +747,7 @@ async def _get_group_verifications(
             state_code=getattr(practitioner, f'{group}_verified_by_state'),
             verified_at=getattr(practitioner, f'{group}_verified_at'),
             entered_by=names.get(getattr(practitioner, f'{group}_entered_by')),
+            changed_at=changed_at.get(group, {}),
         )
         for group in verified_groups
     }
