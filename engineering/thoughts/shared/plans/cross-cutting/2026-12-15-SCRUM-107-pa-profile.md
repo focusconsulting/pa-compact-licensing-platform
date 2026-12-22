@@ -559,7 +559,7 @@ PR1 and PR2, with the menu item and the name link.
 
 #### Manual Verification
 
-- [ ] With `just up`, demo PA Avery Active (stamped verified by Kansas
+- [x] With `just up`, demo PA Avery Active (stamped verified by Kansas
   in the local database) opened "Your profile" from the menu, changed
   the address and phone, and saw each saved, in Playwright with the
   axe scan passing on every page; a 7-digit phone showed the field

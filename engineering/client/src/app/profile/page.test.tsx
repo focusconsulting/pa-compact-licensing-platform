@@ -16,12 +16,15 @@ import Page from "./page";
 
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
+let query = "";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(query),
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  query = "";
   signInAsPa();
 });
 
@@ -51,7 +54,7 @@ function rowsUnder(heading: string) {
 }
 
 describe("Your profile", () => {
-  it("shows a verified PA how they sign in, their contact details, and what Kansas verified", async () => {
+  it("shows a verified PA their details, with Change only beside their address and phone", async () => {
     routeProfile(successResponse(makeVerifiedProfile()));
     const { container } = render(<Page />);
 
@@ -76,8 +79,9 @@ describe("Your profile", () => {
       [
         "Primary residence address",
         "100 Sample StreetApt 2Sample City, KS 66601",
+        "Change Primary residence address",
       ],
-      ["Telephone", "(785) 555-0100"],
+      ["Telephone", "(785) 555-0100", "Change Telephone"],
     ]);
     expect(
       screen.getByText(
@@ -98,6 +102,12 @@ describe("Your profile", () => {
     expect(
       screen.getByText("To change any of these, update them with Kansas."),
     ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Change Primary residence address" }),
+    ).toHaveAttribute("href", "/profile/address");
+    expect(
+      screen.getByRole("link", { name: "Change Telephone" }),
+    ).toHaveAttribute("href", "/profile/phone");
     await expectNoAxeViolations(container);
   });
 
@@ -134,8 +144,12 @@ describe("Your profile", () => {
 
     await screen.findByRole("heading", { name: "Your contact details" });
     expect(rowsUnder("Your contact details")).toEqual([
-      ["Primary residence address", "Not entered"],
-      ["Telephone", "Not entered"],
+      [
+        "Primary residence address",
+        "Not entered",
+        "Change Primary residence address",
+      ],
+      ["Telephone", "Not entered", "Change Telephone"],
     ]);
     expect(screen.queryByText(/^Verified by/)).toBeNull();
     expect(screen.queryByText("1234567")).toBeNull();
@@ -145,6 +159,23 @@ describe("Your profile", () => {
         "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
       ),
     ).toBeVisible();
+  });
+
+  it("says the address was saved after the address page", async () => {
+    query = "saved=address";
+    routeProfile(successResponse(makeProfile()));
+    render(<Page />);
+
+    expect(await screen.findByText("Your address is saved.")).toBeVisible();
+  });
+
+  it("shows no saved alert for a detail it does not know", async () => {
+    query = "saved=password";
+    routeProfile(successResponse(makeProfile()));
+    render(<Page />);
+
+    await screen.findByRole("heading", { name: "Your contact details" });
+    expect(screen.queryByText(/is saved/)).toBeNull();
   });
 
   it("says when the profile couldn't be loaded", async () => {
