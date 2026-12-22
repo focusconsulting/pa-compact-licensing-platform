@@ -278,6 +278,28 @@ async def expire_open_checkouts(
         )
 
 
+async def expire_open_checkouts_for_practitioner(
+    session: AsyncSession, ctx: ChangeContext, provider: PaymentProvider, practitioner_id: int
+) -> None:
+    """Expire every checkout that could still be paid for the PA's requests awaiting payment.
+
+    Locks those requests first, in ID order, as recording a payment does. Raises ``AppError``
+    as ``expire_open_checkouts`` does, and ``PaymentProviderError``.
+    """
+    awaiting_payment = (
+        await session.scalars(
+            select(PrivilegeRequest)
+            .where(
+                col(PrivilegeRequest.practitioner_id) == practitioner_id,
+                col(PrivilegeRequest.status) == PrivilegeRequestStatus.PENDING_PAYMENT,
+            )
+            .order_by(col(PrivilegeRequest.id))
+            .with_for_update()
+        )
+    ).all()
+    await expire_open_checkouts(session, ctx, provider, awaiting_payment)
+
+
 async def price_fees(
     session: AsyncSession, requests: Sequence[PrivilegeRequest]
 ) -> list[PricedFee]:
