@@ -94,6 +94,15 @@ nccpa-openapi:
 nccpa-check pa-id env-file=".env":
     uv run --env-file {{ env-file }} python -m scripts.nccpa_check {{ pa-id }}
 
+# Set up an environment's Stripe account: its webhook endpoint, and the signing secret in Secrets Manager (docs/stripe.md)
+stripe-setup env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export AWS_REGION="${AWS_REGION:-us-east-1}"
+    tfvars=../infrastructure/iac/environments/{{ env }}/$AWS_REGION/app.tfvars
+    dns_name=$(sed -n 's/^dns_name *= *"\(.*\)"/\1/p' "$tfvars")
+    uv run python -m scripts.stripe_setup {{ env }} "https://$dns_name"
+
 # Run tests (pass additional args with: just test -k test_name)
 test env-file=".env" *args:
     uv run --env-file {{ env-file }} pytest {{ args }}
