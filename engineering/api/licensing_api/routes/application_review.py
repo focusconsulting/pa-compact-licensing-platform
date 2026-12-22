@@ -56,6 +56,7 @@ from licensing_api.repo.participation_application import (
 )
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
 from licensing_api.repo.practitioner_record import (
+    ProfileDetail,
     find_changes_since_verification,
     get_names_of_users,
 )
@@ -103,7 +104,7 @@ PERSONAL_INFORMATION_EXAMPLE: dict[str, Any] = {
             'state_code': 'KS',
             'verified_at': '2026-10-20T16:00:00Z',
             'entered_by': 'Jordan Sample',
-            'changed_at': None,
+            'changed_at': {},
         }
     },
 }
@@ -275,14 +276,15 @@ class GroupVerification(BaseModel):
     ``entered_by`` is the PA's legal name or a state staff member's name. It is null when the
     system entered the fields, such as when loading a state's records.
 
-    ``changed_at`` is when the group's fields last changed after the state verified them, so the
-    state never saw what they hold now. It is null when they have not changed since.
+    ``changed_at`` maps ``address``, ``phone``, and ``email`` to when each last changed after the
+    state verified the group, so the state never saw its current value. A detail that has not
+    changed since is left out.
     """
 
     state_code: str
     verified_at: datetime
     entered_by: str | None
-    changed_at: datetime | None
+    changed_at: dict[ProfileDetail, datetime]
 
 
 class PersonalInformationOut(BaseModel):
@@ -745,7 +747,7 @@ async def _get_group_verifications(
             state_code=getattr(practitioner, f'{group}_verified_by_state'),
             verified_at=getattr(practitioner, f'{group}_verified_at'),
             entered_by=names.get(getattr(practitioner, f'{group}_entered_by')),
-            changed_at=changed_at.get(group),
+            changed_at=changed_at.get(group, {}),
         )
         for group in verified_groups
     }
