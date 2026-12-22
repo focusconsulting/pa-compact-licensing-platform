@@ -9,11 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import AutoString, SQLModel
 
 import licensing_api.repo  # noqa: F401 -- registers every table model on SQLModel.metadata
+from licensing_api.repo.fee import FeeType
 from licensing_api.repo.participation_application import ApplicationStatus
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
 from licensing_api.repo.privilege_request import PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import LicenseStatus
 from licensing_api.repo.status import LicenseComputedStatus
+from licensing_api.repo.transaction import TransactionStatus
 
 _POSTGRES_TYPES_BY_PYTHON_TYPE = {
     int: {'smallint', 'integer', 'bigint'},
@@ -105,6 +107,8 @@ _STATUS_ENUM_BY_CHECK_CONSTRAINT = {
     'chk_privileges_administrator_status': AdministratorStatus,
     'chk_privileges_deactivation_reason': DeactivationReason,
     'chk_qualifying_licenses_state_reported_status': LicenseStatus,
+    'chk_transactions_status': TransactionStatus,
+    'chk_transaction_line_items_fee_type': FeeType,
 }
 
 

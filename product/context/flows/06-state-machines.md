@@ -4,7 +4,7 @@ flow-id: FLOW-06
 title: State machines — participation application, privilege request, privilege
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-10-05
+last-revised: 2026-12-16
 sources:
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
 rules-cited: [R3r §3.4, R3r §3.5, R3r §3.6, R3r §3.8, ML §4.B]
@@ -52,7 +52,7 @@ A draft never expires and the PA can keep editing it: the SQL has not received i
 - **History starts when the SQL receives it.** Starting and saving a draft, and the PA's edits while `info_requested`, record no history. Each submit and resubmit records the whole application as sent, so history keeps every version the SQL saw.
 - **Documents attach at submit.** Each must be the PA's own unattached upload whose malware scan came back clean; one still being scanned waits.
 
-`tests/test_application_transitions.py` keeps this diagram equal to `APPLICATION_TRANSITIONS`.
+`tests/flows/test_flows_match_the_code.py` keeps this diagram equal to `APPLICATION_TRANSITIONS`.
 
 ## Privilege request (P-01 / P-03)
 
@@ -61,13 +61,15 @@ stateDiagram-v2
     direction LR
     [*] --> pending_payment: PA selects state
     pending_payment --> submitted: payment approved
-    pending_payment --> abandoned: 60 days / PA cancels
+    pending_payment --> withdrawn: 60 days / PA cancels
     submitted --> issued: RS issues (privilege created)
     submitted --> denied: RS denies
     issued --> [*]
     denied --> [*]
-    abandoned --> [*]
+    withdrawn --> [*]
 ```
+
+`tests/flows/test_flows_match_the_code.py` keeps this diagram equal to `PRIVILEGE_REQUEST_TRANSITIONS`. An unpaid request is `withdrawn`, not abandoned: Rule 3 §3.7(b)(1) says an incomplete request is "deemed incomplete and to have been withdrawn". Applying again to the same state also withdraws it, so the PA can correct what they sent. A declined card or an expired checkout leaves the request in `pending_payment`, and the 60-day job skips a request while it is in an `initiated` transaction (FLOW-03). Fees are non-refundable, so a `submitted` request cannot be withdrawn.
 
 There is no `info_requested` on a privilege request at pilot: a remote state with a question contacts the PA from the case view (D15). Deferred (§5.1): `info_requested` returns with the case message thread; if ACH is enabled (Q-02c), `pending_payment` gains a `submitted_payment_pending` successor and issuance is gated on settlement.
 
@@ -85,7 +87,7 @@ stateDiagram-v2
     inactive --> [*]: no reactivation, PA re-applies
 ```
 
-`deactivation_reason` enum: `qualifying_license_adverse_action | eligibility_withdrawn | qualifying_license_inactive | qualifying_license_terminated | state_deactivated`.
+`deactivation_reason` enum: `qualifying_license_adverse_action | eligibility_withdrawn | qualifying_license_inactive | qualifying_license_terminated | sql_changed | state_deactivated | commission_deactivated`.
 
 The status vocabulary shown to the PA and the public follows CompactConnect's privilege card and history: "Active (Expires: date)", "Inactive (Expired: date)", "Inactive (Deactivated)", and one event vocabulary for the timeline (issued, renewed, expired, deactivated, disciplinary action, disciplinary action lifted). CompactConnect's "Privilege purchased" becomes "Privilege issued" (crosswalk §3.4).
 
