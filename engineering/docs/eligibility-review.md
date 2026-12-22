@@ -175,7 +175,9 @@ longer meets the requirements. Staff give a `reason`, up to 4,000 characters.
 1. The application moves to `eligibility_withdrawn`.
 2. Every active privilege the PA holds, in every state, is deactivated
    (Rule 3 §3.9(b)). Each privilege request that awaits payment or a state's
-   decision is withdrawn, and fees the PA has paid for it are not refunded.
+   decision is withdrawn, and fees the PA has paid for it are not refunded. Any
+   checkout still open at Stripe for a request awaiting payment is ended first,
+   so the PA cannot pay for a request that is withdrawn.
    All of this happens in the same transaction, so either all of it is saved
    or none of it.
 3. The PA gets one email, which says they can appeal to the state. Each state
@@ -185,6 +187,11 @@ Only staff of the state that gave the reason can read it. The PA, the other
 states, and the emails say that eligibility was withdrawn, not why.
 
 An application that is not `eligible` is refused with `409 INVALID_TRANSITION`.
+When the PA has paid in a checkout whose payment Stripe has not yet reported, the
+rescission is refused with `409 CHECKOUT_ALREADY_PAID`; once the payment is
+recorded, the request is submitted and staff can rescind again. When Stripe
+cannot be reached to end a checkout, it is refused with
+`503 PAYMENT_PROVIDER_UNAVAILABLE`. Nothing is saved in either case.
 
 ## A PA's record
 

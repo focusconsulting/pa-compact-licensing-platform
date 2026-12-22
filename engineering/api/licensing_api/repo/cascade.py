@@ -90,8 +90,8 @@ async def withdraw_open_privilege_requests(
     Runs in the caller's transaction, and writes one history row and one ``privilege.withdrawn``
     event for each request. Returns the requests withdrawn. Fees already paid are not refunded.
 
-    A checkout the PA has open at the payment provider stays open. If they still pay there, the
-    payment is recorded and logged, and the request stays withdrawn.
+    The caller first ends any checkout still open for these requests, with
+    ``expire_open_checkouts_for_practitioner``, so the PA cannot pay for a request withdrawn here.
     """
     requests = list(
         (

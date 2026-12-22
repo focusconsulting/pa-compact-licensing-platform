@@ -9832,7 +9832,7 @@
     },
     "/api/states/{state_code}/applications/{application_id}/withdraw-eligibility": {
       "post": {
-        "description": "For a PA the state found eligible who no longer meets the requirements. Every active privilege the PA holds, in every state, is deactivated with it (Rule 3 \u00a73.9(b)). The PA and each of those states are emailed, without the reason. Refused with `409 INVALID_TRANSITION` for an application that is not `eligible`.",
+        "description": "For a PA the state found eligible who no longer meets the requirements. Every active privilege the PA holds, in every state, is deactivated with it (Rule 3 \u00a73.9(b)), and each request awaiting payment or a decision is withdrawn, after any checkout still open for it is ended. The PA and each of those states are emailed, without the reason. Refused with `409 INVALID_TRANSITION` for an application that is not `eligible`, `409 CHECKOUT_ALREADY_PAID` (the PA paid in a checkout whose payment Stripe has not yet reported), or `503 PAYMENT_PROVIDER_UNAVAILABLE` (Stripe could not be reached to end an open checkout).",
         "operationId": "Withdraw_a_PA_s_eligibility_api_states__state_code__applications__application_id__withdraw_eligibility_post",
         "parameters": [
           {
@@ -9899,7 +9899,7 @@
                 }
               }
             },
-            "description": "`INVALID_TRANSITION`"
+            "description": "`INVALID_TRANSITION` or `CHECKOUT_ALREADY_PAID`"
           },
           "422": {
             "content": {
@@ -9910,6 +9910,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`PAYMENT_PROVIDER_UNAVAILABLE`"
           }
         },
         "security": [
