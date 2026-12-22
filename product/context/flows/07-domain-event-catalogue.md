@@ -4,7 +4,7 @@ flow-id: FLOW-07
 title: Domain event catalogue (F-05 contract)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-08
+last-revised: 2026-12-16
 sources:
   - product/context/research-corpus/sources/pa-draft-rules-2_3_5.md
   - product/context/research-corpus/sources/minutes-august-25-2025-rules-committee-amended-approved.md
@@ -36,8 +36,11 @@ The producer writes the event in the same transaction as the change (transaction
 | `application.eligible` / `.denied` | L-05 | notify PA (denial carries the appeal text); notify Commission ops; metrics (time_to_decision) |
 | `application.withdrawn` | L-06 job / PA | notify PA, SQL ops |
 | `application.eligibility_withdrawn` | L-06 | cascade cancel privileges; notify PA, RS ops |
-| `privilege.requested` | P-02 (on payment) | notify PA receipt (itemised), RS ops |
-| `payment.declined` | P-02 | notify PA |
+| `privilege.selected` | P-01 (the PA applies; one per state chosen, awaiting payment) | history only |
+| `privilege.requested` | P-02 (on payment, one per request paid for) | notify RS ops |
+| `privilege.withdrawn` | P-01 (the PA applies again to a state where a request awaits payment; the earlier request is withdrawn and its open checkout expired) | history only |
+| `payment.paid` | P-02 (a checkout paid; the transaction is the aggregate) | notify PA receipt, one per payment: each fee, the total, the payment reference |
+| `payment.initiated` / `.expired` | P-02 (a checkout started or expired; the transaction is the aggregate) | history only |
 | `privilege.issued` / `.denied` | P-03 | notify PA; SQL ops; Commission ops; metrics (time_to_issue) |
 | `privilege.deactivated` | A-01 / A-02 / L-06 | notify PA (with the state's note), issuing RS |
 | `privilege.expiring` (60 / 30 / 7) | A-04 job | notify PA |
@@ -57,6 +60,8 @@ The producer writes the event in the same transaction as the change (transaction
 Every producer above also writes a history row, except the `user.*` events, whose change is a security event recorded in `audit_log` with before and after; history is the consumer that makes the record "include all changes" (R5 §5.3(e)) and feeds the dashboard timelines (L-04, D-01), which are rendered from history rows, not from stored events.
 
 The PA-facing emails this table produces are, in order of the PA's journey: welcome, application received, information requested (link only), eligible or denied (with appeal text), payment receipt, privilege issued or denied per state, deactivated, adverse action reported or lifted, expiring at 60 / 30 / 7 days, expired, email-change code (crosswalk §3.7). SII is never mentioned to the PA.
+
+A declined card emits no event. `payment.declined` was retired on 2026-12-16 because Stripe Checkout reports no decline: the PA sees it on Stripe's page and tries again. An expired checkout emits `payment.expired`, which only history reads, so the PA is sent nothing (FLOW-03).
 
 ## Deferred events (§5.1)
 

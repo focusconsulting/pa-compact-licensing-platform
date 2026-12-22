@@ -53,9 +53,20 @@ SAMPLE_CONTEXTS: dict[str, dict[str, object]] = {
         'state_name': 'Kansas',
         'remote_state_name': 'Oklahoma',
     },
-    'privilege_requested': _REMOTE_STATE_CONTEXT,
     'privilege_requested_state': {'remote_state_name': 'Oklahoma'},
-    'payment_declined': _REMOTE_STATE_CONTEXT,
+    'payment_paid': {
+        'first_name': 'Avery',
+        'remote_state_names': ['Oklahoma', 'Missouri'],
+        'paid_on': '2026-12-16',
+        'payment_reference': '3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4',
+        'fees': [
+            {'description': 'Oklahoma Compact Privilege fee', 'amount_cents': 10_000},
+            {'description': 'PA Compact Administrative Fee (Oklahoma)', 'amount_cents': 2_500},
+            {'description': 'Missouri Compact Privilege fee', 'amount_cents': 12_500},
+            {'description': 'PA Compact Administrative Fee (Missouri)', 'amount_cents': 2_500},
+        ],
+        'total_cents': 27_500,
+    },
     'privilege_issued': _REMOTE_STATE_CONTEXT | _PRIVILEGE_CONTEXT,
     'privilege_issued_staff': {'remote_state_name': 'Oklahoma'},
     'privilege_denied': _REMOTE_STATE_CONTEXT

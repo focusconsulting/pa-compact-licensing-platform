@@ -4,7 +4,7 @@ flow-id: FLOW-03
 title: Payment and remote-state issuance (Phase 2)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-07
+last-revised: 2026-12-16
 sources:
   - product/context/research-corpus/sources/pa-compact-model-legislation.md
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
@@ -34,7 +34,7 @@ sequenceDiagram
     participant Web
     participant API
     participant DB
-    participant Pay as Authorize.net
+    participant Pay as Stripe
     participant Worker
     participant Email
     participant RS as Remote State staff
@@ -49,20 +49,24 @@ sequenceDiagram
     API-->>Web: order summary (server-computed): one line per state, "Administrative fee (× N)", total
 
     Web->>API: POST /me/payments/checkout {request_ids}
-    API->>DB: transaction(status=initiated, idempotency_key)
-    API->>Pay: getHostedPaymentPageRequest(amount, line items tagged by state, refId=transaction_id)
-    Pay-->>API: token
-    API-->>Web: token
-    Web->>Pay: Accept UI lightbox — card and billing address entered on Authorize.net, never touch us
+    API->>Pay: expire the requests' open Checkout Session, if any (409 if Stripe says it was paid)
+    API->>DB: transaction(status=initiated, idempotency_key) + line items tagged by state, in one DB transaction with the call below
+    API->>Pay: create Checkout Session(price_data per line, client_reference_id=transaction public_id)
+    Pay-->>API: session id, url
+    API->>DB: transaction.provider_ref = session id; commit
+    API-->>Web: url
+    Web->>Pay: PA's browser goes to Stripe's hosted page — card entered on Stripe, never touches us
+    note over Pay: a declined card stays on Stripe's page; the PA tries another card, and no event is sent
 
-    alt Approved
-        Pay->>API: webhook net.authorize.payment.authcapture.created (HMAC verified)
-        API->>DB: transaction(status=paid, provider_ref), requests→submitted, event privilege.requested ×2
-        Worker->>Email: PA receipt (itemised), KS ops, OK ops
-    else Declined / abandoned
-        Pay->>API: webhook declined (or nothing)
-        API->>DB: transaction(status=declined|abandoned) — requests stay pending_payment
-        note over API: inline error, PA can retry — drafts expire with the 60-day rule (L-06)
+    alt Paid
+        Pay->>API: webhook checkout.session.completed (Stripe-Signature verified)
+        API->>DB: transaction(status=paid), event payment.paid; requests→submitted, event privilege.requested ×2
+        Pay-->>Web: return to the success page
+        Worker->>Email: one PA receipt (each fee, total, payment reference), KS ops, OK ops
+    else Not paid within the session's life
+        Pay->>API: webhook checkout.session.expired
+        API->>DB: transaction(status=expired) — requests stay pending_payment, nothing is sent
+        note over API: PA can start again — unpaid requests are withdrawn by the 60-day rule (L-06), which skips a request in an initiated transaction
     end
 
     RS->>Web: queue for KS: request age vs 72h target (operational, not SLA)
@@ -96,15 +100,9 @@ The order summary prices each state at the fee in force on the day of checkout: 
 
 ## Payment integration shape (Q-02b)
 
-Authorize.net is not hosted-only. The Accept suite offers three shapes; the trade is PCI scope against control of the payment form's accessibility:
+**Stripe Checkout**, card only: the API creates a Checkout Session and the PA's browser goes to Stripe's hosted page, so card data never reaches the system (SAQ A). Prices are inline `price_data`, one line per fee, from the `fees` row in force; a fee of $0 has no line. Stripe's page is not ours to make accessible; the Payment Element (a Stripe form inside our page) or our own form would change that, and the client and the adapter behind the `PaymentProvider` protocol, not the routes or tables. The decisions, and the one call to another service inside a request, are recorded in [ADR-0031](../../../engineering/adrs/0031-card-payments-through-stripe-checkout.md).
 
-| Shape | Where the card form lives | PCI scope | WCAG control |
-|---|---|---|---|
-| Accept Hosted | Authorize.net page (redirect or iframe) | SAQ A | none |
-| Accept.js + built-in form (Accept UI lightbox) | Authorize.net lightbox on our page | SAQ A | none |
-| Accept.js + our own form | our USWDS form; only an opaque nonce reaches the API | SAQ A-EP | full |
-
-**MVP: Accept UI lightbox** (D6, CompactConnect parity), accessibility limitation documented as a known exception in H-01. The `PaymentProvider` protocol allows a later move to our own form (deferred, §5.1: pulled back if H-01 cannot document the lightbox as an acceptable exception).
+A PA cannot pay twice for one request: starting a checkout, or withdrawing a request, first expires the request's open session at Stripe.
 
 ## State financial view and reconciliation (SOW §2.1)
 
@@ -116,11 +114,11 @@ The redline response v2 moves "Payment reconciliation and financial reporting" o
 
 ## Deferred (§5.1): ACH and settlement
 
-Card only at pilot. eCheck.Net is reachable through the same Accept.js path (`bankData`), but there is no settlement or returned-item webhook: an eCheck sits in `capturedPendingSettlement` for several business days, then `settledSuccessfully` or `returnedItem`, discoverable only by polling `getTransactionDetails`. That is incompatible with the 72-hour target unless remote states issue at risk. If the Commission requires bank payment (Q-02c), the request gains a `submitted_payment_pending` status, issuance is gated on settlement, and a `reconcile_transactions` job polls settlement state and emits `payment.settled` / `payment.returned`. The settlement job also returns on its own if the Commission asks for settlement status in C-02.
+Card only at pilot. Stripe Checkout also takes US bank accounts (ACH Direct Debit), which settle after several business days: the session completes unpaid and Stripe later sends `checkout.session.async_payment_succeeded` or `.async_payment_failed`. That is incompatible with the 72-hour target unless remote states issue at risk. If the Commission requires bank payment (Q-02c), the request gains a `submitted_payment_pending` status, issuance is gated on settlement, and a `reconcile_transactions` job polls settlement state and emits `payment.settled` / `payment.returned`. The settlement job also returns on its own if the Commission asks for settlement status in C-02.
 
 ## Local development
 
-Locally and in CI, `PAYMENT_PROVIDER__URL` and `PAYMENT_PROVIDER__SECRET` point at a mock provider container in Docker Compose; the API runs the same code path as in production (constitution Principle IV). The mock renders a stub card page that approves or declines by the amount's cents (`.00` approve, `.99` decline) and posts the same webhook payload shape. (`.50` pending-settlement arrives with ACH.)
+Locally and in CI, `STRIPE_API_URL`, `STRIPE_SECRET_KEY`, and `STRIPE_WEBHOOK_SECRET` point at the Stripe mock in Docker Compose; the API runs the same code path as in production (constitution Principle IV). The mock serves a stub payment page that declines a total ending in `.99`, as Stripe does, with no event, and pays any other, posting a signed `checkout.session.completed`. Expiring a session posts `checkout.session.expired`. `just up-stripe` uses a Stripe sandbox and its test cards instead.
 
 ## Evidence
 

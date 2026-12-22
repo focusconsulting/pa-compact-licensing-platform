@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     nccpa_client_id: str = ''
     nccpa_client_secret: str = ''
 
+    # Stripe, which takes card payments (docs/stripe.md): the mock locally, a Stripe sandbox in
+    # staging. The webhook secret checks the signature on each event Stripe sends the API.
+    stripe_api_url: str = 'http://localhost:8081'
+    stripe_secret_key: str = ''
+    stripe_webhook_secret: str = ''
+
     @property
     def db_url(self) -> str:
         """The asyncpg URL the app's database engine connects with."""

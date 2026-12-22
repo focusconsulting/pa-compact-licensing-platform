@@ -24,7 +24,13 @@ class ErrorCode(StrEnum):
     LinkedToAnotherPa = 'LINKED_TO_ANOTHER_PA'
     LicenseNotOnRecord = 'LICENSE_NOT_ON_RECORD'
     InvalidTransition = 'INVALID_TRANSITION'
+    CheckoutAlreadyPaid = 'CHECKOUT_ALREADY_PAID'
+    PaymentProviderUnavailable = 'PAYMENT_PROVIDER_UNAVAILABLE'
+    CheckoutTotalTooSmall = 'CHECKOUT_TOTAL_TOO_SMALL'
+    InvalidSignature = 'INVALID_SIGNATURE'
     StateNotLive = 'STATE_NOT_LIVE'
+    NotEligibleForPrivileges = 'NOT_ELIGIBLE_FOR_PRIVILEGES'
+    StateNotAvailable = 'STATE_NOT_AVAILABLE'
     AttestationsOutOfDate = 'ATTESTATIONS_OUT_OF_DATE'
     ValidationError = 'VALIDATION_ERROR'
     # Sent by the web firewall past its rate limit (waf.tf); the API never raises it.

@@ -4,7 +4,7 @@ flow-id: FLOW-01
 title: End-to-end compact privilege issuance
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-11
+last-revised: 2026-12-16
 sources:
   - product/context/research-corpus/sources/pa-compact-model-legislation.md
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
@@ -35,7 +35,7 @@ sequenceDiagram
     participant Worker
     participant Email
     participant SQL as SQL staff
-    participant Pay as Authorize.net
+    participant Pay as Stripe
     participant RS as Remote State staff
 
     rect rgba(120,120,120,0.14)
@@ -73,10 +73,10 @@ sequenceDiagram
     Web->>API: POST /me/privilege-requests (draft, status=pending_payment)
     API->>DB: one privilege_request per state — fee calc server-side
     Web->>API: POST /me/payments/checkout
-    API->>Pay: getHostedPaymentPageRequest (line items per state + commission fee)
-    Pay-->>Web: hosted payment token → Accept UI lightbox
+    API->>Pay: create Checkout Session (line items per state + commission fee)
+    Pay-->>Web: session URL → PA's browser goes to Stripe's hosted page
     PA->>Pay: Enter card
-    Pay->>API: webhook: transaction approved
+    Pay->>API: webhook: checkout.session.completed
     API->>DB: transaction + line items, requests status=submitted, event privilege.requested (×N)
     Worker->>Email: "Payment received, requests sent to your selected states" → PA
     Worker->>Email: "New privilege request" → each RS ops list
@@ -133,7 +133,7 @@ CompactConnect is the reference for the shape of every screen in this flow (cros
 | How the PA gets an account | must match an uploaded license | self-signup; identity is established by the SQL's review |
 | Whose data it is | the state's; the PA attests it is correct | the PA's, SQL-verified, with history (R4 §4.3) |
 
-Everything else in the diagram follows CompactConnect: card checkout through the Authorize.net lightbox with fees itemised per state, versioned attestations accepted by checkbox, a privilege that expires with the license, email as the only channel, two-factor login for everyone.
+Everything else in the diagram follows CompactConnect: card checkout with fees itemised per state (on Stripe's hosted page, where CompactConnect uses the Authorize.net lightbox), versioned attestations accepted by checkbox, a privilege that expires with the license, email as the only channel, two-factor login for everyone.
 
 ## Invariants this flow must hold
 
