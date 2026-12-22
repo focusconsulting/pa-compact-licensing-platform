@@ -60,9 +60,9 @@ sequenceDiagram
 
     alt Paid
         Pay->>API: webhook checkout.session.completed (Stripe-Signature verified)
-        API->>DB: transaction(status=paid), requests→submitted, event privilege.requested ×2
+        API->>DB: transaction(status=paid), event payment.paid; requests→submitted, event privilege.requested ×2
         Pay-->>Web: return to the success page
-        Worker->>Email: PA receipt (itemised), KS ops, OK ops
+        Worker->>Email: one PA receipt (each fee, total, payment reference), KS ops, OK ops
     else Not paid within the session's life
         Pay->>API: webhook checkout.session.expired
         API->>DB: transaction(status=expired) — requests stay pending_payment, nothing is sent

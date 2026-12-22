@@ -74,7 +74,7 @@ payments = create_stripe_payments(settings)  # one per process: it holds the con
 checkout = await payments.create_checkout(
     reference=transaction.public_id,
     idempotency_key=transaction.idempotency_key,
-    lines=[CheckoutLine('Colorado privilege fee', 10_000), CheckoutLine('PA Compact fee (Colorado)', 5_000)],
+    lines=[CheckoutLine('Colorado Compact Privilege fee', 10_000), CheckoutLine('PA Compact Administrative Fee (Colorado)', 5_000)],
     customer_email=pa_email,
     success_url='https://<site>/privileges/paid?session_id={CHECKOUT_SESSION_ID}',
     cancel_url='https://<site>/privileges/checkout',
@@ -135,13 +135,17 @@ The provider's event, read with `parse_webhook`:
 
 | Outcome | What the API does |
 |---|---|
-| `paid` | Marks the transaction `paid` with `payment.paid`, moves each of its requests to `submitted`, and records `privilege.requested` for each |
+| `paid` | Marks the transaction `paid` with `payment.paid`, which sends the PA one receipt listing each fee. Moves each of its requests to `submitted`, and records `privilege.requested` for each, which tells the remote state |
 | `expired` | Marks the transaction `expired` with `payment.expired`, which no handler reads. The requests stay `pending_payment`, and nothing is sent |
 | None, an unknown reference, or a transaction already `paid` or `expired` | Changes nothing and answers 200, so the provider stops sending it |
 | A signature that doesn't check | Answers 400 |
 
 A declined card sends no event: the PA sees the decline on the provider's
 page and can try another card until the checkout expires.
+
+`GET /api/me/transactions` lists the PA's paid checkouts with each fee they
+charged, named as on the provider's page. A checkout that was never paid is
+left out.
 
 ## Setting up an environment
 

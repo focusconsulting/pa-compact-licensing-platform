@@ -23,7 +23,6 @@ _EVENT_TYPES_WITH_NO_HANDLER = {
     EventType.STATE_WENT_LIVE: 'history only',
     EventType.COMPACT_FEE_SET: 'history only',
     EventType.PAYMENT_INITIATED: 'history only',
-    EventType.PAYMENT_PAID: 'history only; privilege.requested sends the receipt',
     EventType.PAYMENT_EXPIRED: 'history only',
 }
 
