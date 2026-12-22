@@ -9,13 +9,13 @@ Stripe itself in AWS (engineering/docs/stripe.md).
 import logging
 import time
 from collections.abc import Awaitable, Sequence
-from dataclasses import dataclass
 
 import stripe
 from stripe.checkout import Session
 from stripe.params.checkout import SessionCreateParams
 
 from licensing_api.config import Settings
+from licensing_api.payments import CheckoutLine
 
 logger = logging.getLogger(__name__)
 
@@ -28,14 +28,6 @@ class StripePaymentsError(Exception):
     def __init__(self, message: str, *, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
-
-
-@dataclass(frozen=True)
-class CheckoutLine:
-    """One fee on the Checkout page: what it is for, and its amount in cents."""
-
-    description: str
-    amount_cents: int
 
 
 class StripePayments:
