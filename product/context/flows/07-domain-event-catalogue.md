@@ -30,15 +30,18 @@ The producer writes the event in the same transaction as the change (transaction
 | `practitioner.registered` | U-01 | notify PA (welcome) |
 | `practitioner.profile_changed` | U-03 | history; propagate the change to every state where the PA has an application, QL, or privilege (`ATOM-GOV-M0825-02`); D-01 shows the history |
 | `practitioner.email_change_requested` | U-03 | send the verification code to the new address (15-minute window), tell the old address (CompactConnect's pattern, crosswalk §3.2) |
+| `practitioner.email_changed` | U-03 | change the PA's sign-in email in Cognito to the confirmed address |
 | `application.submitted` | L-03 | notify PA, notify SQL ops |
 | `application.info_requested` | L-05 | notify PA (link only, never the note) |
 | `application.resubmitted` | L-03 | notify SQL ops; history keeps the note and the resubmission (D15) |
 | `application.eligible` / `.denied` | L-05 | notify PA (denial carries the appeal text); notify Commission ops; metrics (time_to_decision) |
 | `application.withdrawn` | L-06 (SQL staff, after 60 days) / PA | notify PA; SQL ops when the PA withdrew it |
 | `application.eligibility_withdrawn` | L-06 | notify PA, and the ops contact of each RS where a privilege ended. The privileges end in the same transaction, not in a handler |
-| `privilege.requested` | P-02 (on payment, one per request paid for) | notify PA receipt (itemised), RS ops |
-| `privilege.withdrawn` | L-06 (the SQL withdraws eligibility; one per request awaiting payment or a decision) | history only: the PA, and each remote state where a privilege ended, get the email `application.eligibility_withdrawn` sends |
-| `payment.initiated` / `.paid` / `.expired` | P-02 (a checkout started, paid, or expired; the transaction is the aggregate) | history only; `privilege.requested` sends the receipt |
+| `privilege.selected` | P-01 (the PA applies; one per state chosen, awaiting payment) | history only |
+| `privilege.requested` | P-02 (on payment, one per request paid for) | notify RS ops |
+| `privilege.withdrawn` | P-01 (the PA applies again to a state where a request awaits payment; the earlier request is withdrawn and its open checkout expired); L-06 (the SQL withdraws eligibility; one per request awaiting payment or a decision) | history only; on L-06 the PA, and each remote state where a privilege ended, get the email `application.eligibility_withdrawn` sends |
+| `payment.paid` | P-02 (a checkout paid; the transaction is the aggregate) | notify PA receipt, one per payment: each fee, the total, the payment reference |
+| `payment.initiated` / `.expired` | P-02 (a checkout started or expired; the transaction is the aggregate) | history only |
 | `privilege.issued` / `.denied` | P-03 | notify PA; SQL ops; Commission ops; metrics (time_to_issue) |
 | `privilege.deactivated` | A-01 / A-02 / L-06 | notify PA (with the state's note), issuing RS |
 | `privilege.expiring` (60 / 30 / 7) | A-04 job | notify PA |

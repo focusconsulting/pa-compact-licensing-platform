@@ -207,9 +207,13 @@ Each read is written to the audit log as `practitioner.read`.
   only that state sees. `may_withdraw_eligibility` says whether the reader may
   withdraw it now: the PA is eligible through their state, and they hold
   `write`.
-- **Personal information.** As on the application.
-- **History.** What happened to the application, newest first, each row with
-  the name of who did it:
+- **Personal information.** As on the application, with `verified`: for each
+  group of fields a state has verified (identity, residence, contact,
+  education, certification), the state, when, and who last entered the
+  fields. A PA's later change to their address, phone, or email keeps the
+  state's verification.
+- **History.** What happened to the application and to the PA's address,
+  phone, and email, newest first, each row with the name of who did it:
 
   | `what` | When |
   |---|---|
@@ -220,3 +224,4 @@ Each read is written to the audit log as `practitioner.read`.
   | `application_withdrawn_as_incomplete` | The state withdrew the application, because the PA did not answer in time |
   | `eligibility_withdrawn` | The PA's eligibility was withdrawn |
   | `email_sent` | An email about the application was sent to the PA. Its `by` is "PA Compact" |
+  | `address_changed`, `phone_changed`, `email_changed` | The address, phone, or email was changed. Filling in an empty address or phone is not a change; setting the first correspondence email is, because until then the PA's email was their sign-in email |

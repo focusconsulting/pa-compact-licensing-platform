@@ -16,6 +16,7 @@ from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.participation_application import ApplicationStatus, ParticipationApplication
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
+from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.user import User
 from tests.factories import (
@@ -118,6 +119,7 @@ def test_a_pa_with_no_application_is_offered_participation(client, pa_auth_heade
         'qualifying_license': None,
         'applications': [],
         'privileges': [],
+        'privilege_requests': [],
         'primary_action': {'kind': 'apply_for_participation', 'available': True, 'reasons': []},
     }
 
@@ -778,6 +780,73 @@ def test_a_privilege_is_expired_from_the_day_after_its_expiry_date(
     assert shown['history'] == [
         {'status': 'active', 'on': _ISSUED_ON, 'reason': None},
         {'status': 'expired', 'on': '2026-09-01', 'reason': None},
+    ]
+
+
+def test_requests_awaiting_payment_or_paid_for_show_in_state_order_and_unpaid_withdrawn_ones_do_not(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+
+    async def _insert_requests() -> list[PrivilegeRequest]:
+        application = await make_eligible_application(route_db_session, practitioner)
+        system_id = await get_system_user_id(route_db_session)
+        issued = await make_submitted_request(route_db_session, application, remote_state_code='CO')
+        await make_privilege(route_db_session, issued)
+        awaiting = await make_submitted_request(
+            route_db_session,
+            application,
+            remote_state_code='MO',
+            status=PrivilegeRequestStatus.PENDING_PAYMENT,
+            submitted_at=None,
+        )
+        denied = await make_submitted_request(
+            route_db_session,
+            application,
+            remote_state_code='NE',
+            status=PrivilegeRequestStatus.DENIED,
+            decided_at=datetime(2026, 6, 4, tzinfo=timezone.utc),
+            decided_by=system_id,
+            denial_reason_code='jurisprudence_not_met',
+        )
+        submitted = await make_submitted_request(route_db_session, application)
+        await make_submitted_request(
+            route_db_session,
+            application,
+            remote_state_code='TX',
+            status=PrivilegeRequestStatus.WITHDRAWN,
+            submitted_at=None,
+            withdrawn_at=datetime(2026, 6, 5, tzinfo=timezone.utc),
+        )
+        return [issued, awaiting, denied, submitted]
+
+    issued, awaiting, denied, submitted = _run_on_app_event_loop(client, _insert_requests)
+
+    assert _read_dashboard(client, pa_auth_header, email)['privilege_requests'] == [
+        {
+            'id': str(issued.public_id),
+            'remote_state_code': 'CO',
+            'status': 'issued',
+            'submitted_at': '2026-06-02T00:00:00Z',
+        },
+        {
+            'id': str(awaiting.public_id),
+            'remote_state_code': 'MO',
+            'status': 'pending_payment',
+            'submitted_at': None,
+        },
+        {
+            'id': str(denied.public_id),
+            'remote_state_code': 'NE',
+            'status': 'denied',
+            'submitted_at': '2026-06-02T00:00:00Z',
+        },
+        {
+            'id': str(submitted.public_id),
+            'remote_state_code': 'OK',
+            'status': 'submitted',
+            'submitted_at': '2026-06-02T00:00:00Z',
+        },
     ]
 
 

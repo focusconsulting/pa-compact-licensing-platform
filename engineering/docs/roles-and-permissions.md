@@ -115,7 +115,7 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | Route family | Declares | Rows the query returns | `licensee` | `state_staff` | `state_admin` | `compact_admin` | `admin` |
 |---|---|---|---|---|---|---|---|
 | `/me`: the caller's account | `require()` | The caller | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `/me/...`: profile, applications, privilege requests, payments | `manage_own_record` | The caller's practitioner | own | — | — | — | — |
+| `/me/...`: profile, email change, applications, privilege requests, payments | `manage_own_record` | The caller's practitioner | own | — | — | — | — |
 | `/public/...`: verification, live states, fees | `public()` | Public tier only | Anyone, signed in or not | | | | |
 | `/states/{st}/practitioners/...`: search, profile, history, documents | `read_general` | [`related_to(st)`](platform-contract.md#relationships) | — | ✓ | ✓ | — | — |
 | The private fields in those responses | `read_private` in `st` | Same | — | grant | grant | — | — |

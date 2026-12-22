@@ -2,8 +2,8 @@ import type { components } from "src/api/schema";
 
 /**
  * Answers a story's API calls with fixed data, by method and path, such as
- * `"GET /api/me"`. An answer is the response's `data`, or a whole `Response` for one that
- * carries more, such as a list's page. A call it doesn't list goes on to the Prism mock. Returns a
+ * `"GET /api/me"`. A `Response` is answered as given, such as an error; any other value is
+ * answered as the `data` of a success. A call it doesn't list goes on to the Prism mock. Returns a
  * function that restores `fetch`, for a story's `beforeEach`. Prism serves one example per
  * route, so a page that differs by who is signed in, or needs several rows, is
  * shown this way.
@@ -13,14 +13,20 @@ export function stubApi(routes: Record<string, unknown>): () => void {
   window.fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const route = `${request.method} ${new URL(request.url).pathname}`;
+    if (!(route in routes)) return original(input, init);
     const answer = routes[route];
+    // A Response's body can be read only once, so each call gets a copy.
     if (answer instanceof Response) return answer.clone();
-    if (route in routes) return Response.json({ data: answer });
-    return original(input, init);
+    return Response.json({ data: answer });
   };
   return () => {
     window.fetch = original;
   };
+}
+
+/** An API error, `{ code, details }`, for `stubApi` to answer a call with. */
+export function apiErrorResponse(code: string, status: number): Response {
+  return Response.json({ code, details: [] }, { status });
 }
 
 type CurrentUser = components["schemas"]["CurrentUser"];

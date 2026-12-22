@@ -358,6 +358,33 @@ export function signOut(): Promise<void> {
   });
 }
 
+/**
+ * Changes the signed-in user's password. Cognito answers `NotAuthorizedException` for a wrong
+ * current password and `InvalidPasswordException` for a new one that breaks the password rules.
+ */
+export function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const user = currentUser();
+    if (!user) {
+      reject(new Error("Not signed in"));
+      return;
+    }
+    // Cognito changes the password with the session's access token, which getSession loads onto the user.
+    user.getSession((sessionError: Error | null) => {
+      if (sessionError) {
+        reject(sessionError);
+        return;
+      }
+      user.changePassword(currentPassword, newPassword, (error) =>
+        error ? reject(error) : resolve(),
+      );
+    });
+  });
+}
+
 /** Returns the session stored in this browser if it is still valid, refreshing it first when it has expired. Returns null when there is none. */
 export function getCurrentSession(): Promise<CognitoUserSession | null> {
   return new Promise((resolve) => {

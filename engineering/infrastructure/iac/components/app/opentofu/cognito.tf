@@ -228,8 +228,10 @@ resource "aws_cognito_user_pool_client" "pa_web" {
 }
 
 # The Worker creates staff in the staff pool and removes a user's authenticator, in either pool,
-# when it is reset. It never creates a PA. The API, the Worker, and the jobs share this task role,
-# but only the Worker makes these calls.
+# when it is reset. It never creates a PA. In the PA pool, the Worker also looks up who has an
+# address before it emails a code to change a PA's email, and the API changes the PA's email
+# when they confirm it, deleting an account that signed up with the address and never confirmed
+# it. The API, the Worker, and the jobs share this task role.
 resource "aws_iam_role_policy" "ecs_task_cognito" {
   name = "${var.environment_name}-${local.application_name}-cognito-policy"
   role = aws_iam_role.ecs_task_role.id
@@ -247,8 +249,13 @@ resource "aws_iam_role_policy" "ecs_task_cognito" {
         Resource = aws_cognito_user_pool.main.arn
       },
       {
-        Effect   = "Allow"
-        Action   = "cognito-idp:AdminDeleteSoftwareToken"
+        Effect = "Allow"
+        Action = [
+          "cognito-idp:AdminGetUser",
+          "cognito-idp:AdminDeleteUser",
+          "cognito-idp:AdminUpdateUserAttributes",
+          "cognito-idp:AdminDeleteSoftwareToken",
+        ]
         Resource = aws_cognito_user_pool.pa.arn
       },
     ]

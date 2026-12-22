@@ -36,7 +36,7 @@ from licensing_api.repo.attestation import (
     get_out_of_date_attestation_codes,
 )
 from licensing_api.repo.base import utc_now
-from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
+from licensing_api.repo.document import Document, DocumentOwnerType
 from licensing_api.repo.document_owner import attach_document_to_owner
 from licensing_api.repo.domain_event import EventType
 from licensing_api.repo.history import ParticipationApplicationHistory
@@ -50,6 +50,7 @@ from licensing_api.repo.state import State
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.document import DocumentOut
+from licensing_api.uploads import get_clean_unattached_uploads
 
 me = APIRouter(prefix='/applications')
 
@@ -390,7 +391,7 @@ async def submit_my_application(
     )
     if stale:
         raise AppError(409, ErrorCode.AttestationsOutOfDate, list(stale))
-    documents = await _get_clean_unattached_uploads(session, caller, body.document_ids)
+    documents = await get_clean_unattached_uploads(session, caller, body.document_ids)
     now = utc_now()
     fields = {'sworn_name': body.sworn_name, 'sworn_at': now}
     if not resubmitting:
@@ -510,32 +511,6 @@ async def _require_state_accepts_applications(session: AsyncSession, state_code:
     state = await session.get(State, state_code)
     if state is None or not (state.is_member and state.is_live):
         raise AppError(409, ErrorCode.StateNotLive, [f'{state_code} is not accepting applications'])
-
-
-async def _get_clean_unattached_uploads(
-    session: AsyncSession, caller: User, document_ids: list[UUID]
-) -> list[Document]:
-    """Return the caller's documents with these IDs, which the application is about to attach.
-
-    Raises ``404 NOT_FOUND`` unless every ID is a document the caller uploaded that is not
-    attached to a record yet, and ``409 DOCUMENT_NOT_CLEAN`` when the malware scan of any of
-    them has not finished or did not find it clean.
-    """
-    if not document_ids:
-        return []
-    statement = select(Document).where(
-        col(Document.public_id).in_(document_ids),
-        col(Document.created_by) == caller.id,
-        col(Document.owner_type).is_(None),
-        col(Document.uploaded_in_state).is_(None),
-    )
-    documents = list((await session.scalars(statement)).all())
-    if len(documents) != len(set(document_ids)):
-        raise AppError(404, ErrorCode.NotFound, ['No such document'])
-    unclean = [d.file_name for d in documents if d.scan_status != ScanStatus.CLEAN]
-    if unclean:
-        raise AppError(409, ErrorCode.DocumentNotClean, unclean)
-    return documents
 
 
 async def _application_response(

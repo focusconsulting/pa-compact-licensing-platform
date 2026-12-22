@@ -17,14 +17,15 @@ describe("portalFor", () => {
 });
 
 describe("navItemsFor", () => {
-  it("gives a PA the dashboard and the application", () => {
+  it("gives a PA the dashboard, the application, and their profile", () => {
     expect(navItemKeysFor(["manage_own_record"])).toEqual([
       "dashboard",
       "application",
+      "profile",
     ]);
   });
 
-  it("gives state staff who can write every state item", () => {
+  it("gives state staff who can write every state item, and their profile", () => {
     expect(navItemKeysFor(["read_general", "write"])).toEqual([
       "home",
       "applications",
@@ -32,6 +33,7 @@ describe("navItemsFor", () => {
       "uploads",
       "practitioners",
       "contacts",
+      "profile",
     ]);
   });
 
@@ -41,6 +43,7 @@ describe("navItemsFor", () => {
       "practitioners",
       "settings",
       "contacts",
+      "profile",
     ]);
   });
 
@@ -49,13 +52,14 @@ describe("navItemsFor", () => {
       "home",
       "practitioners",
       "contacts",
+      "profile",
     ]);
   });
 
   it("gives the Commission its items", () => {
     expect(
       navItemKeysFor(["read_general", "read_private", "compact_admin"]),
-    ).toEqual(["home", "practitioners", "settings", "contacts"]);
+    ).toEqual(["home", "practitioners", "settings", "contacts", "profile"]);
   });
 
   it("gives a user with no permissions no items", () => {

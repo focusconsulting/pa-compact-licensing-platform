@@ -4,11 +4,11 @@ import { ApiError } from "src/lib/apiError";
 
 export type Application = components["schemas"]["ApplicationOut"];
 export type Attestation = components["schemas"]["AttestationOut"];
-export type Profile = components["schemas"]["ProfileOut"];
-export type ProfileUpdate = components["schemas"]["ProfileUpdate"];
 export type ApplicationUpdate = components["schemas"]["ApplicationUpdate"];
 export type State = components["schemas"]["StateOut"];
 export type Dashboard = components["schemas"]["Dashboard"];
+export type QualifyingLicense =
+  components["schemas"]["QualifyingLicenseSummary"];
 
 /** A failed application call; the same as any API call's error. */
 export const ApplicationError = ApiError;
@@ -29,14 +29,6 @@ export function findEditableApplication(applications: Application[]) {
 /** Loads the signed-in PA's applications, newest first. */
 export const loadApplications = () =>
   responseDataOrThrow(api.GET("/api/me/applications"));
-
-/** Loads the signed-in PA's profile. */
-export const loadProfile = () =>
-  responseDataOrThrow(api.GET("/api/me/profile"));
-
-/** Saves the profile fields given; a field left out keeps its value. */
-export const saveProfile = (profileUpdate: ProfileUpdate) =>
-  responseDataOrThrow(api.PATCH("/api/me/profile", { body: profileUpdate }));
 
 /** Loads every state, each with whether it takes applications. */
 export const loadStates = () =>
