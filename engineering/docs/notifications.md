@@ -32,8 +32,8 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | `application.eligible` / `.denied` | `send_application_decided` | `application_eligible` (how applying for privileges works) / `application_denied` (reason and appeal route) | | `application_decided_commission` |
 | `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` | SQL `applications`: `application_withdrawn_state` | |
 | `application.eligibility_withdrawn` | `send_eligibility_withdrawn` | `application_eligibility_withdrawn` | `privileges` of each remote state where the PA's privilege is active or was deactivated for this: `application_eligibility_withdrawn_state` | |
-| `privilege.requested` | `send_privilege_requested` | `privilege_requested` (receipt) | RS `privileges`: `privilege_requested_state` | |
-| `payment.declined` | `send_payment_declined` | `payment_declined` | | |
+| `payment.paid` | `send_payment_receipt` | `payment_paid` (one receipt per payment: each fee, the total, the payment reference) | | |
+| `privilege.requested` | `send_privilege_requested` | | RS `privileges`: `privilege_requested_state` | |
 | `privilege.issued` | `send_privilege_issued` | `privilege_issued` (number and expiry) | SQL `applications`: `privilege_issued_staff` | `privilege_issued_staff` |
 | `privilege.denied` | `send_privilege_denied` | `privilege_denied` (reason) | SQL `applications`: `privilege_denied_staff` | `privilege_denied_staff` |
 | `privilege.deactivated` | `send_privilege_deactivated` | `privilege_deactivated` (with the state's note) | RS `privileges`: `privilege_deactivated_state` | |

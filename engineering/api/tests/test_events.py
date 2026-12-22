@@ -55,11 +55,16 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'compact.fee_set',
         'user.invited',
         'user.mfa_reset',
+        'payment.initiated',
+        'payment.paid',
+        'payment.expired',
+        'privilege.selected',
+        'privilege.withdrawn',
     }
 )
 # Event types that have been removed from EventType by the steps in "Renaming or removing an
 # event type" in engineering/docs/platform-contract.md.
-_RETIRED_EVENT_TYPES: frozenset[str] = frozenset()
+_RETIRED_EVENT_TYPES: frozenset[str] = frozenset({'payment.declined'})
 
 
 def _current_event_types() -> set[str]:
