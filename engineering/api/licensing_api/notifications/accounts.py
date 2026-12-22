@@ -37,16 +37,16 @@ def account_email_handlers(pa_identity: IdentityProvider) -> tuple[Handler, ...]
 
         The code is made here, not in the request, so that only its hash is kept on the
         request. A request that already has a code, or is no longer open, gets nothing. When
-        another account already has the new address, the request is cancelled and that address
-        is told so instead, without the PA's name.
+        another account already has the new address, that address is told so instead, without
+        the PA's name. The request stays open with no code, so every code the PA enters is
+        refused as wrong, as it is for a free address, and the PA cannot learn whether the
+        address has an account.
         """
         request = await get_record_for_event(session, EmailChangeRequest, event)
         if not request.is_open or request.code_hash is not None:
             return
         new_address = [Recipient(request.new_email)]
         if await _another_account_has_new_email(session, pa_identity, request):
-            request.cancelled_at = utc_now()
-            request.updated_by = ctx.user_id
             await queue_email_to_recipients(
                 session,
                 ctx,

@@ -155,7 +155,7 @@ A PA's request to change their email, confirmed with a code sent to the new addr
 |---|---|---|
 | `public_id` | UUID | Mixed into the code's hash |
 | `user_id` | FK `users` | The PA who asked |
-| `previous_email`, `new_email` | TEXT | The sign-in email when the PA asked, and the address they want |
+| `new_email` | TEXT | The address the PA wants |
 | `code_hash`, `code_expires_at` | TEXT, TIMESTAMPTZ, NULL | Set when the Worker emails the code; the code itself is not kept here |
 | `failed_attempts` | SMALLINT | Wrong or expired codes entered; the fifth cancels the request |
 | `confirmed_at`, `cancelled_at` | TIMESTAMPTZ, NULL | At most one is set. A request with neither is open, and a user has at most one open |
