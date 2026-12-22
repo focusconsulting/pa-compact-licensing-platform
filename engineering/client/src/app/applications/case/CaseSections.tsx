@@ -162,23 +162,29 @@ export function Eligibility({
 type VerifiedGroup =
   "identity" | "residence" | "contact" | "education" | "certification";
 
+/** The items the PA can change after a state verifies them, as the API names them in `changed_at`. */
+type ChangeableDetail = "address" | "phone" | "email";
+
 interface PersonalItem {
   label: string;
   details: string;
   /** The group the item belongs to. The NPI belongs to none, because no state verifies it. */
   group?: VerifiedGroup;
+  detail?: ChangeableDetail;
 }
 
 /**
  * The line under an item in a verified group: who entered it, if not the system, and which state
- * verified it and when. When the item changed after that, the line says so, because the state
- * never saw what it holds now.
+ * verified it and when. When the item itself changed after that, the line says so, because the
+ * state never saw what it holds now. Another item of the group changing leaves the line as it is.
  */
 function VerificationStamp({
   verification,
+  changedAt,
   states,
 }: {
   verification: GroupVerification;
+  changedAt: string | undefined;
   states: State[];
 }) {
   const { t } = useTranslation("review");
@@ -186,9 +192,9 @@ function VerificationStamp({
     <span className="display-block usa-hint">
       {verification.entered_by &&
         `${t("case.personal.enteredBy", { name: verification.entered_by })} `}
-      {verification.changed_at
+      {changedAt
         ? t("case.personal.changedAfterVerification", {
-            changed: formatDate(verification.changed_at),
+            changed: formatDate(changedAt),
             state: nameOfState(states, verification.state_code),
             verified: formatDate(verification.verified_at),
           })
@@ -239,16 +245,19 @@ export function PersonalInformation({
         personal.residence_postal_code,
       ]),
       group: "residence",
+      detail: "address",
     },
     {
       label: t("case.personal.email"),
       details: personal.correspondence_email ?? none,
       group: "contact",
+      detail: "email",
     },
     {
       label: t("case.personal.phone"),
       details: personal.phone ? formatPhone(personal.phone) : none,
       group: "contact",
+      detail: "phone",
     },
     {
       label: t("case.personal.program"),
@@ -283,6 +292,10 @@ export function PersonalInformation({
         {item.group && personal.verified[item.group] && (
           <VerificationStamp
             verification={personal.verified[item.group]}
+            changedAt={
+              item.detail &&
+              personal.verified[item.group].changed_at[item.detail]
+            }
             states={states}
           />
         )}

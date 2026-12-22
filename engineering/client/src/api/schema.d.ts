@@ -1461,6 +1461,7 @@ export interface components {
      *         "residence_region": "KS",
      *         "verified": {
      *           "identity": {
+     *             "changed_at": {},
      *             "entered_by": "Jordan Sample",
      *             "state_code": "KS",
      *             "verified_at": "2026-10-20T16:00:00Z"
@@ -2608,12 +2609,15 @@ export interface components {
      *     ``entered_by`` is the PA's legal name or a state staff member's name. It is null when the
      *     system entered the fields, such as when loading a state's records.
      *
-     *     ``changed_at`` is when the group's fields last changed after the state verified them, so the
-     *     state never saw what they hold now. It is null when they have not changed since.
+     *     ``changed_at`` maps ``address``, ``phone``, and ``email`` to when each last changed after the
+     *     state verified the group, so the state never saw its current value. A detail that has not
+     *     changed since is left out.
      */
     GroupVerification: {
       /** Changed At */
-      changed_at: string | null;
+      changed_at: {
+        [key: string]: string;
+      };
       /** Entered By */
       entered_by: string | null;
       /** State Code */
@@ -3147,6 +3151,7 @@ export interface components {
      *         "residence_region": "KS",
      *         "verified": {
      *           "identity": {
+     *             "changed_at": {},
      *             "entered_by": "Jordan Sample",
      *             "state_code": "KS",
      *             "verified_at": "2026-10-20T16:00:00Z"

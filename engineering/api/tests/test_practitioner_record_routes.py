@@ -245,7 +245,7 @@ def test_the_record_of_a_pa_found_eligible_returns_the_decision_and_a_history_ne
         'state_code': 'KS',
         'verified_at': decided_at,
         'entered_by': None,
-        'changed_at': None,
+        'changed_at': {},
     }
     submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
         client, route_db_session, application
@@ -524,22 +524,39 @@ def test_a_verified_pa_s_address_change_keeps_kansas_s_stamp_and_names_the_pa_as
             'state_code': 'KS',
             'verified_at': _to_json_time(_KANSAS_VERIFIED_AT),
             'entered_by': 'Jordan Sample',
-            'changed_at': record['history'][0]['at'],
+            'changed_at': {'address': record['history'][0]['at']},
         }
     }
 
 
-def test_a_phone_and_an_email_changed_after_kansas_verified_them_give_the_time_of_the_later_change(
-    client, auth_header, route_db_session, taylor
-):
-    practitioner = _make_jordan_with_kansas_license(
+def _make_jordan_with_contact_details_kansas_verified(client, route_db_session):
+    return _make_jordan_with_kansas_license(
         client,
         route_db_session,
         phone='7855550100',
         contact_verified_by_state='KS',
         contact_verified_at=datetime(2026, 6, 1, tzinfo=UTC),
     )
-    _change_profile_as(
+
+
+def test_a_phone_changed_after_kansas_verified_it_gives_a_time_of_change_for_the_phone_only(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_contact_details_kansas_verified(client, route_db_session)
+    phone_changed_at = _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, phone='7855550199'
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['personal']['verified']['contact']['changed_at'] == {'phone': phone_changed_at}
+
+
+def test_a_phone_and_an_email_changed_after_kansas_verified_them_give_each_its_own_time_of_change(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_contact_details_kansas_verified(client, route_db_session)
+    phone_changed_at = _change_profile_as(
         client, route_db_session, practitioner.user_id, practitioner, phone='7855550199'
     )
     email_changed_at = _change_profile_as(
@@ -552,7 +569,26 @@ def test_a_phone_and_an_email_changed_after_kansas_verified_them_give_the_time_o
 
     record = _read_record(client, auth_header, taylor, practitioner).json()['data']
 
-    assert record['personal']['verified']['contact']['changed_at'] == email_changed_at
+    assert record['personal']['verified']['contact']['changed_at'] == {
+        'phone': phone_changed_at,
+        'email': email_changed_at,
+    }
+
+
+def test_a_phone_changed_twice_after_kansas_verified_it_gives_the_time_of_the_later_change(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner = _make_jordan_with_contact_details_kansas_verified(client, route_db_session)
+    _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, phone='7855550199'
+    )
+    second_change_at = _change_profile_as(
+        client, route_db_session, practitioner.user_id, practitioner, phone='7855550188'
+    )
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert record['personal']['verified']['contact']['changed_at'] == {'phone': second_change_at}
 
 
 def test_an_address_changed_before_kansas_verified_it_has_no_time_of_change(
@@ -571,7 +607,7 @@ def test_an_address_changed_before_kansas_verified_it_has_no_time_of_change(
 
     record = _read_record(client, auth_header, taylor, practitioner).json()['data']
 
-    assert record['personal']['verified']['residence']['changed_at'] is None
+    assert record['personal']['verified']['residence']['changed_at'] == {}
 
 
 _EMPTY_ADDRESS = {
@@ -663,7 +699,7 @@ def test_each_verified_group_shows_the_state_and_who_entered_it_and_an_unverifie
 
     record = _read_record(client, auth_header, taylor, practitioner).json()['data']
 
-    stamp = {'state_code': 'KS', 'verified_at': _to_json_time(verified_at), 'changed_at': None}
+    stamp = {'state_code': 'KS', 'verified_at': _to_json_time(verified_at), 'changed_at': {}}
     assert record['personal']['verified'] == {
         'identity': {**stamp, 'entered_by': 'Jordan Sample'},
         'education': {**stamp, 'entered_by': 'Taylor Sample'},

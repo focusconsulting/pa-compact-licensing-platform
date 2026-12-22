@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,6 +85,16 @@ _GROUP_OF_PROFILE_CHANGE: dict[RecordEventKind, ProfileFieldGroup] = {
     RecordEventKind.ADDRESS_CHANGED: 'residence',
     RecordEventKind.PHONE_CHANGED: 'contact',
     RecordEventKind.EMAIL_CHANGED: 'contact',
+}
+
+# The details a PA can change after a state verifies them. A state verifies email and phone as one
+# group, so each one keeps its own time of change.
+ProfileDetail = Literal['address', 'phone', 'email']
+
+_DETAIL_OF_PROFILE_CHANGE: dict[RecordEventKind, ProfileDetail] = {
+    RecordEventKind.ADDRESS_CHANGED: 'address',
+    RecordEventKind.PHONE_CHANGED: 'phone',
+    RecordEventKind.EMAIL_CHANGED: 'email',
 }
 
 
@@ -186,12 +197,13 @@ async def _list_profile_changes(
 
 async def find_changes_since_verification(
     session: AsyncSession, practitioner: Practitioner
-) -> dict[ProfileFieldGroup, datetime]:
-    """Return when the PA's address and contact details last changed after a state verified them, keyed by group.
+) -> dict[ProfileFieldGroup, dict[ProfileDetail, datetime]]:
+    """Return when each of the PA's address, phone, and email last changed after a state verified it, keyed by group.
 
-    A group is left out when it has not changed since a state last verified it.
+    A detail is left out when it has not changed since a state last verified its group, and a
+    group is left out when none of its details has.
     """
-    changed_at: dict[ProfileFieldGroup, datetime] = {}
+    changed_at: dict[ProfileFieldGroup, dict[ProfileDetail, datetime]] = {}
     for row in await _list_practitioner_history(session, practitioner):
         changed = _fields_changed_in(row)
         for kind, fields in _FIELDS_BY_PROFILE_CHANGE.items():
@@ -202,9 +214,9 @@ async def find_changes_since_verification(
                 and row.took_effect_at > verified_at
                 and changed.intersection(fields)
             ):
-                changed_at[group] = max(
-                    changed_at.get(group, row.took_effect_at), row.took_effect_at
-                )
+                details = changed_at.setdefault(group, {})
+                detail = _DETAIL_OF_PROFILE_CHANGE[kind]
+                details[detail] = max(details.get(detail, row.took_effect_at), row.took_effect_at)
     return changed_at
 
 

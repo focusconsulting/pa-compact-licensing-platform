@@ -57,7 +57,9 @@ the time, and `pa_can_change`.
   field in it is known.
 - **The PA can still change** their address, phone, and email, because the PA is
   the one who reports those changes (Rule 4 §4.3(e)(1)–(2)). The state's
-  verification stays on the record beside the new value.
+  verification stays on the record beside the new value. A state's staff see
+  which of the three changed after the verification, and when; the others
+  still show as verified.
 
 ## What a change records
 

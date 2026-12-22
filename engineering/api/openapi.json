@@ -247,6 +247,7 @@
               "residence_region": "KS",
               "verified": {
                 "identity": {
+                  "changed_at": {},
                   "entered_by": "Jordan Sample",
                   "state_code": "KS",
                   "verified_at": "2026-10-20T16:00:00Z"
@@ -2840,19 +2841,22 @@
         "type": "object"
       },
       "GroupVerification": {
-        "description": "The state that verified a group of the PA's fields, when, and who last entered them.\n\n``entered_by`` is the PA's legal name or a state staff member's name. It is null when the\nsystem entered the fields, such as when loading a state's records.\n\n``changed_at`` is when the group's fields last changed after the state verified them, so the\nstate never saw what they hold now. It is null when they have not changed since.",
+        "description": "The state that verified a group of the PA's fields, when, and who last entered them.\n\n``entered_by`` is the PA's legal name or a state staff member's name. It is null when the\nsystem entered the fields, such as when loading a state's records.\n\n``changed_at`` maps ``address``, ``phone``, and ``email`` to when each last changed after the\nstate verified the group, so the state never saw its current value. A detail that has not\nchanged since is left out.",
         "properties": {
           "changed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Changed At"
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "address",
+                "phone",
+                "email"
+              ]
+            },
+            "title": "Changed At",
+            "type": "object"
           },
           "entered_by": {
             "anyOf": [
@@ -4190,6 +4194,7 @@
               "residence_region": "KS",
               "verified": {
                 "identity": {
+                  "changed_at": {},
                   "entered_by": "Jordan Sample",
                   "state_code": "KS",
                   "verified_at": "2026-10-20T16:00:00Z"
