@@ -1,6 +1,6 @@
 """A PA asks to change their email, and confirms the change with the code sent to the new address."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -8,7 +8,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api import email_change
+from licensing_api.__main__ import app
+from licensing_api.dependencies import get_pa_identity
 from licensing_api.email_change import hash_code
+from licensing_api.identity import Account, EmailInUseError, IdentityProvider
+from licensing_api.notifications.accounts import account_email_handlers
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.email_change import EmailChangeRequest
@@ -17,6 +22,7 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.user import User
 from licensing_api.routes import email_change as email_change_routes
 from tests.factories import assert_database_rejects, make_practitioner, make_user
+from tests.notification_helpers import run_handler
 
 _REQUEST_ENDPOINT = '/api/me/email-change'
 _CONFIRM_ENDPOINT = '/api/me/email-change/confirm'
@@ -31,6 +37,35 @@ def _run_on_app_event_loop[T](
     """Run ``coroutine_function`` on the event loop the app runs on, where ``route_db_session`` lives, and return its result."""
     assert client.portal is not None
     return client.portal.call(coroutine_function)
+
+
+class RecordingPaIdentity(IdentityProvider):
+    """Stands in for the PA user pool: records each email change as (account ID, new email) and reaches nothing.
+
+    With ``address_in_use`` it refuses every change, as Cognito does when another account
+    confirmed the address.
+    """
+
+    def __init__(self) -> None:
+        self.email_changes: list[tuple[str, str]] = []
+        self.address_in_use = False
+
+    async def find_account(self, email: str) -> Account | None:
+        return None
+
+    async def change_email(self, account_id: str, new_email: str) -> None:
+        if self.address_in_use:
+            raise EmailInUseError
+        self.email_changes.append((account_id, new_email))
+
+
+@pytest.fixture(autouse=True)
+def pa_identity(client) -> Iterator[RecordingPaIdentity]:
+    """Put a ``RecordingPaIdentity`` in place of the API's client for the PA user pool for one test."""
+    identity = RecordingPaIdentity()
+    app.dependency_overrides[get_pa_identity] = lambda: identity
+    yield identity
+    del app.dependency_overrides[get_pa_identity]
 
 
 @pytest.fixture
@@ -50,7 +85,6 @@ def _insert_request(
     client: TestClient,
     session: AsyncSession,
     practitioner: Practitioner,
-    previous_email: str,
     **overrides: object,
 ) -> EmailChangeRequest:
     """Insert an open request to change the PA's email to ``_NEW_EMAIL``, whose code ``_CODE`` was sent at ``_CODE_SENT_AT``."""
@@ -58,7 +92,6 @@ def _insert_request(
     async def _insert() -> EmailChangeRequest:
         request = EmailChangeRequest(
             user_id=practitioner.user_id,
-            previous_email=previous_email,
             new_email=_NEW_EMAIL,
             created_by=practitioner.created_by,
         )
@@ -118,8 +151,7 @@ def test_asking_to_change_email_returns_202_with_the_new_address_lowercased(
     assert response.status_code == 202
     assert response.json()['data']['new_email'] == _NEW_EMAIL
     (request,) = _fetch_requests(client, route_db_session, practitioner.user_id)
-    assert (request.previous_email, request.new_email, request.is_open, request.code_hash) == (
-        email,
+    assert (request.new_email, request.is_open, request.code_hash) == (
         _NEW_EMAIL,
         True,
         None,
@@ -198,13 +230,13 @@ def test_asking_for_one_of_two_different_emails_returns_202_so_both_become_the_s
 
 def test_the_database_refuses_a_second_open_request_for_one_user(client, route_db_session, pa):
     email, practitioner = pa
-    _insert_request(client, route_db_session, practitioner, email)
+    _insert_request(client, route_db_session, practitioner)
 
     async def _insert_a_second_open_request() -> None:
         await assert_database_rejects(
             route_db_session,
-            'INSERT INTO email_change_requests (user_id, previous_email, new_email, '
-            'created_by, updated_by) VALUES (:user_id, :email, :email, :user_id, :user_id)',
+            'INSERT INTO email_change_requests (user_id, new_email, created_by, updated_by) '
+            'VALUES (:user_id, :email, :user_id, :user_id)',
             {'user_id': practitioner.user_id, 'email': 'second@example.com'},
         )
 
@@ -263,7 +295,6 @@ def test_requests_more_than_an_hour_old_do_not_count_toward_the_limit(
             client,
             route_db_session,
             practitioner,
-            email,
             created_at=an_hour_and_a_minute_ago,
             cancelled_at=an_hour_and_a_minute_ago,
         )
@@ -289,7 +320,7 @@ def test_confirming_with_the_right_code_changes_the_sign_in_and_correspondence_e
     client, pa_auth_header, route_db_session, pa, monkeypatch
 ):
     email, practitioner = pa
-    _insert_request(client, route_db_session, practitioner, email)
+    _insert_request(client, route_db_session, practitioner)
     _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
 
     response = client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
@@ -309,11 +340,54 @@ def test_confirming_with_the_right_code_changes_the_sign_in_and_correspondence_e
     assert request.confirmed_at == _CODE_SENT_AT + timedelta(minutes=5)
 
 
+def test_confirming_a_new_sign_in_email_changes_it_in_cognito_for_the_pas_account_id(
+    client, pa_auth_header, route_db_session, pa, pa_identity, monkeypatch
+):
+    email, practitioner = pa
+    _insert_request(client, route_db_session, practitioner)
+    _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
+
+    client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
+
+    async def _fetch_account_id() -> str:
+        user = await route_db_session.get_one(User, practitioner.user_id)
+        return str(user.public_id)
+
+    assert pa_identity.email_changes == [
+        (_run_on_app_event_loop(client, _fetch_account_id), _NEW_EMAIL)
+    ]
+
+
+def test_confirming_an_address_cognito_refuses_returns_409_and_changes_no_email(
+    client, pa_auth_header, route_db_session, pa, pa_identity, monkeypatch
+):
+    email, practitioner = pa
+    _insert_request(client, route_db_session, practitioner)
+    _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
+    pa_identity.address_in_use = True
+
+    response = client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
+
+    async def _fetch() -> tuple[str, str | None]:
+        route_db_session.expunge_all()
+        user = await route_db_session.get_one(User, practitioner.user_id)
+        record = await route_db_session.get_one(Practitioner, practitioner.id)
+        return user.email, record.correspondence_email
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {'code': 'USER_EXISTS', 'details': ['Another account uses this email']},
+    )
+    assert _run_on_app_event_loop(client, _fetch) == (email, None)
+    (request,) = _fetch_requests(client, route_db_session, practitioner.user_id)
+    assert request.is_open
+
+
 def test_confirming_records_history_an_audit_entry_and_both_events(
     client, pa_auth_header, route_db_session, pa, monkeypatch
 ):
     email, practitioner = pa
-    _insert_request(client, route_db_session, practitioner, email)
+    _insert_request(client, route_db_session, practitioner)
     _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
 
     client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
@@ -362,7 +436,7 @@ def test_confirming_the_sign_in_email_makes_it_the_correspondence_email_and_keep
     email, practitioner = _insert_pa_with_correspondence_email(
         client, route_db_session, 'other@example.com'
     )
-    _insert_request(client, route_db_session, practitioner, email, new_email=email)
+    _insert_request(client, route_db_session, practitioner, new_email=email)
     _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
 
     response = client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
@@ -377,13 +451,27 @@ def test_confirming_the_sign_in_email_makes_it_the_correspondence_email_and_keep
     assert _run_on_app_event_loop(client, _fetch) == (email, email)
 
 
+def test_confirming_the_sign_in_email_makes_no_cognito_call(
+    client, pa_auth_header, route_db_session, pa_identity, monkeypatch
+):
+    email, practitioner = _insert_pa_with_correspondence_email(
+        client, route_db_session, 'other@example.com'
+    )
+    _insert_request(client, route_db_session, practitioner, new_email=email)
+    _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
+
+    client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
+
+    assert pa_identity.email_changes == []
+
+
 def test_confirming_the_sign_in_email_records_no_sign_in_change(
     client, pa_auth_header, route_db_session, monkeypatch
 ):
     email, practitioner = _insert_pa_with_correspondence_email(
         client, route_db_session, 'other@example.com'
     )
-    _insert_request(client, route_db_session, practitioner, email, new_email=email)
+    _insert_request(client, route_db_session, practitioner, new_email=email)
     _freeze_time_at(monkeypatch, _CODE_SENT_AT + timedelta(minutes=5))
 
     client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
@@ -412,7 +500,7 @@ def test_the_code_works_for_15_minutes_after_it_is_sent(
     client, pa_auth_header, route_db_session, pa, monkeypatch, after_sending, expected_status
 ):
     email, practitioner = pa
-    _insert_request(client, route_db_session, practitioner, email)
+    _insert_request(client, route_db_session, practitioner)
     _freeze_time_at(monkeypatch, _CODE_SENT_AT + after_sending)
 
     response = client.post(_CONFIRM_ENDPOINT, json={'code': _CODE}, headers=pa_auth_header(email))
@@ -431,7 +519,7 @@ def test_a_wrong_code_or_one_not_yet_sent_returns_422_code_invalid_and_counts_on
     client, pa_auth_header, route_db_session, pa, monkeypatch, request_fields
 ):
     email, practitioner = pa
-    _insert_request(client, route_db_session, practitioner, email, **request_fields)
+    _insert_request(client, route_db_session, practitioner, **request_fields)
     _freeze_time_at(monkeypatch, _CODE_SENT_AT)
     code = '999999' if not request_fields else _CODE
 
@@ -446,11 +534,50 @@ def test_a_wrong_code_or_one_not_yet_sent_returns_422_code_invalid_and_counts_on
     assert (request.failed_attempts, request.is_open) == (1, True)
 
 
+@pytest.mark.parametrize(
+    'another_account_has_the_address',
+    [pytest.param(True, id='taken_address'), pytest.param(False, id='free_address')],
+)
+def test_a_wrong_code_returns_the_same_422_whether_or_not_another_account_has_the_address(
+    client,
+    pa_auth_header,
+    route_db_session,
+    pa,
+    pa_identity,
+    monkeypatch,
+    another_account_has_the_address,
+):
+    email, practitioner = pa
+    if another_account_has_the_address:
+        _run_on_app_event_loop(client, lambda: make_user(route_db_session, email=_NEW_EMAIL))
+    monkeypatch.setattr(email_change, 'generate_code', lambda: _CODE)
+    headers = pa_auth_header(email)
+    client.post(_REQUEST_ENDPOINT, json={'email': _NEW_EMAIL}, headers=headers)
+    (request,) = _fetch_requests(client, route_db_session, practitioner.user_id)
+    (send_email_change_code,) = account_email_handlers(pa_identity)
+    _run_on_app_event_loop(
+        client,
+        lambda: run_handler(
+            route_db_session,
+            send_email_change_code,
+            EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
+            request,
+        ),
+    )
+
+    response = client.post(_CONFIRM_ENDPOINT, json={'code': '999999'}, headers=headers)
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {'code': 'CODE_INVALID', 'details': ['The code is wrong or has expired']},
+    )
+
+
 def test_the_fifth_wrong_code_cancels_the_request_so_even_the_right_code_then_returns_404(
     client, pa_auth_header, route_db_session, pa, monkeypatch
 ):
     email, practitioner = pa
-    _insert_request(client, route_db_session, practitioner, email, failed_attempts=4)
+    _insert_request(client, route_db_session, practitioner, failed_attempts=4)
     _freeze_time_at(monkeypatch, _CODE_SENT_AT)
     headers = pa_auth_header(email)
 
@@ -466,7 +593,7 @@ def test_confirming_an_address_another_account_took_since_the_request_returns_40
     client, pa_auth_header, route_db_session, pa, monkeypatch
 ):
     email, practitioner = pa
-    _insert_request(client, route_db_session, practitioner, email)
+    _insert_request(client, route_db_session, practitioner)
     _run_on_app_event_loop(client, lambda: make_user(route_db_session, email=_NEW_EMAIL))
     _freeze_time_at(monkeypatch, _CODE_SENT_AT)
 

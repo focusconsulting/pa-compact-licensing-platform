@@ -1,8 +1,9 @@
 """Routes for a PA to change their email address, confirmed with a code sent to the new address.
 
 The PA's email is both where the Commission and states write to them and what they sign in
-with, so confirming changes both. The Worker emails the code, tells the old address that a
-change was asked for, and changes the sign-in account once the PA confirms.
+with, so confirming changes both. The Worker emails the code and tells the old address that a
+change was asked for. Confirming changes the sign-in account in Cognito before anything is
+saved, so an address Cognito refuses leaves the PA's email as it was.
 """
 
 from __future__ import annotations
@@ -16,8 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api import email_change
 from licensing_api.context import ChangeContext, get_change_context
-from licensing_api.dependencies import get_db_session
+from licensing_api.dependencies import get_db_session, get_pa_identity
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
+from licensing_api.identity import EmailInUseError, IdentityProvider
 from licensing_api.permissions import Permission, require
 from licensing_api.practitioners import get_own_practitioner
 from licensing_api.repo import history
@@ -117,7 +119,6 @@ async def request_email_change(
         replaced.updated_by = ctx.user_id
     request = EmailChangeRequest(
         user_id=caller.id,
-        previous_email=caller.email,
         new_email=body.email,
         created_by=ctx.user_id,
     )
@@ -142,12 +143,14 @@ async def confirm_email_change(
     caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    pa_identity: Annotated[IdentityProvider, Depends(get_pa_identity)],
 ) -> Data[ProfileOut]:
     """Check the code, then change the email on the practitioner record and, when it differs, the user.
 
     Writes the practitioner's history and emits ``practitioner.profile_changed``. A new sign-in
-    email also gets an audit entry and ``practitioner.email_changed``, whose handler changes the
-    sign-in account.
+    email is changed in Cognito first, then gets an audit entry and ``practitioner.email_changed``.
+    If the commit fails after Cognito has changed, the PA signs in with the new email, is found
+    by their account ID, and confirming again completes the change.
     """
     # Locked in the same order as a new request locks them, so the two cannot deadlock.
     practitioner = await get_own_practitioner(session, caller, for_update=True)
@@ -159,6 +162,13 @@ async def confirm_email_change(
         raise AppError(422, ErrorCode.CodeInvalid, ['The code is wrong or has expired'])
     if await users.email_taken(session, request.new_email, except_user_id=caller.id):
         raise AppError(409, ErrorCode.UserExists, ['Another account uses this email'])
+    if request.new_email != caller.email:
+        try:
+            await pa_identity.change_email(str(caller.public_id), request.new_email)
+        except EmailInUseError as error:
+            raise AppError(
+                409, ErrorCode.UserExists, ['Another account uses this email']
+            ) from error
     before = history.snapshot_entity(practitioner)
     practitioner.correspondence_email = request.new_email
     practitioner.contact_entered_by = ctx.user_id
@@ -176,7 +186,7 @@ async def confirm_email_change(
 async def _change_sign_in_email(
     session: AsyncSession, ctx: ChangeContext, caller: User, request: EmailChangeRequest
 ) -> None:
-    """Change the caller's sign-in email, audit it, and emit the event that changes the sign-in account."""
+    """Record the caller's new sign-in email, which Cognito already has, audit it, and emit ``practitioner.email_changed``."""
     await write_audit_entry(
         session,
         ctx,

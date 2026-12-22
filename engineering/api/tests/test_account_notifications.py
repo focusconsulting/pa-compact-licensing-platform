@@ -52,7 +52,6 @@ async def _make_request_for_pat(session: AsyncSession, **overrides: object) -> E
     assert user is not None
     request = EmailChangeRequest(
         user_id=user.id,
-        previous_email=user.email,
         new_email=_NEW_EMAIL,
         created_by=practitioner.created_by,
         **overrides,
@@ -130,7 +129,7 @@ async def test_a_request_cancelled_before_the_code_was_sent_gets_no_email(db_ses
     assert (queued, request.code_hash) == ([], None)
 
 
-async def test_an_address_another_account_has_is_told_so_without_a_code_and_the_request_is_cancelled(
+async def test_an_address_another_account_has_is_told_so_and_the_request_stays_open_with_no_code(
     db_session,
 ):
     await make_user(db_session, email=_NEW_EMAIL)
@@ -144,10 +143,10 @@ async def test_an_address_another_account_has_is_told_so_without_a_code_and_the_
     )
 
     assert queued == [('email_change_address_in_use', _NEW_EMAIL, {'first_name': None})]
-    assert (request.code_hash, request.cancelled_at) == (None, _NOW)
+    assert (request.code_hash, request.is_open) == (None, True)
 
 
-async def test_an_address_only_the_pa_user_pool_has_confirmed_is_told_so_without_a_code_and_the_request_is_cancelled(
+async def test_an_address_only_the_pa_user_pool_has_confirmed_is_told_so_and_the_request_stays_open_with_no_code(
     db_session,
 ):
     """A PA who registered but never signed in has an account in the pool and no user row yet."""
@@ -162,7 +161,7 @@ async def test_an_address_only_the_pa_user_pool_has_confirmed_is_told_so_without
     )
 
     assert queued == [('email_change_address_in_use', _NEW_EMAIL, {'first_name': None})]
-    assert (request.code_hash, request.cancelled_at) == (None, _NOW)
+    assert (request.code_hash, request.is_open) == (None, True)
 
 
 async def test_asking_for_the_pas_own_sign_in_email_sends_the_code(db_session):
