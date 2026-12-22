@@ -247,14 +247,14 @@ of them belongs to the application work, not here.
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just infra`
-- [ ] `cd engineering/api && just test-coverage`
-- [ ] `cd engineering/api && just lint`
-- [ ] OpenAPI document regenerated; `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
+- [x] `cd engineering/api && just infra`
+- [x] `cd engineering/api && just test-coverage`
+- [x] `cd engineering/api && just lint`
+- [x] OpenAPI document regenerated; `cd engineering/client && pnpm generate && pnpm exec tsc --noEmit`
 
 #### Manual Verification
 
-- [ ] With `just dev`, a PATCH of each new field returns it, and a PATCH
+- [x] With `just dev`, a PATCH of each new field returns it, and a PATCH
   of a verified legal name returns `409 VERIFIED_BY_STATE`
 
 **Implementation Note**: pause for manual confirmation before the next
