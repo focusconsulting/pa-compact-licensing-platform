@@ -38,9 +38,21 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
 - **The email change changes the sign-in email.** Confirming the code
   sets both `users.email` and `practitioners.correspondence_email`. The
   PA pool signs in by email (`username_attributes = ["email"]`,
-  `cognito.tf:154`), so the Worker then sets the new email on the
-  Cognito user. No ADR: the reasoning is here and in
+  `cognito.tf:154`), so confirm also sets the new email on the Cognito
+  user, before it commits. No ADR: the reasoning is here and in
   `engineering/docs/`.
+- **Confirm calls Cognito itself, not through the Worker.** If Cognito
+  refuses the address, confirm returns `409 USER_EXISTS` and saves
+  nothing, so the database never says one address while Cognito signs
+  the PA in with another. The reverse (Cognito changes, the commit
+  fails) leaves the PA signing in with the new address; sign-in finds
+  them by `sub` (`context.py:65`), and confirming again succeeds,
+  because the Cognito update is safe to repeat. Raised in review of PR
+  #346.
+- **Cognito is addressed by the user's `sub`, not their email.** The
+  Cognito call passes `users.public_id` as `Username`, which never
+  changes, so it does not depend on the old address. Cognito accepts
+  `sub` as the username in a pool that signs in by email.
 - **The API issues the code, not Cognito.** Cognito's attribute codes
   last 24 hours and come from Cognito's sender; the spec asks for 15
   minutes, a notice to the old address, and our templates.
@@ -70,26 +82,30 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
 - **III.** Every endpoint tested through the API against Postgres;
   Cognito mocked at the `IdentityProvider` boundary in handler tests.
   100% branch coverage on both components.
-- **IV.** The Worker calls the same Cognito client against Floci
+- **IV.** The API calls the same Cognito client against Floci
   locally. Phase 2 starts by confirming Floci supports
-  `AdminUpdateUserAttributes`; phase 5 confirms `ChangePassword`. If
+  `AdminUpdateUserAttributes` with `sub` as the username; phase 5
+  confirms `ChangePassword`. If
   either is missing, the gap is fixed in `engineering/mocks/cognito`,
   not with a switch in the app.
 - **V.** Phase 7 adds Playwright tests for the profile, address change,
   email change, password change, and staff profile, each with an error
   path and an accessibility scan.
 - **VI.** Each write is one transaction with history and an event. The
-  Cognito update runs in a Worker handler. The code email is sent by
-  the Worker. No hard deletes: a used or expired request row is kept
-  with `confirmed_at` or `cancelled_at`.
-- **VII.** The code is stored only as a keyed hash, is single-use,
-  expires after 15 minutes, and allows 5 tries. The hashing key comes
-  from Secrets Manager in AWS. Request bodies forbid unknown fields.
+  one exception is a wrong code: confirm commits the added failed
+  attempt (and the cancel on the fifth) before it returns `422`, or
+  the error would roll the count back and the limit would never apply.
+  The code email is sent by the Worker. No hard deletes: a used or
+  expired request row is kept with `confirmed_at` or `cancelled_at`.
+- **VII.** The request row stores the code only as a keyed hash. The
+  code is single-use, expires after 15 minutes, and allows 5 tries.
+  The code email's queued row holds the code in its `context` until
+  the email is sent or fails for good; the sender then removes it.
+  The hashing key comes from Secrets Manager in AWS. Request bodies
+  forbid unknown fields.
 - **VIII.** Log the email-change request, confirmation, and failure
   (no addresses, no code), and the Cognito call's duration and outcome
-  (already in `IdentityProvider._call_cognito`). A dead-lettered
-  `accounts.change_email` delivery raises the existing dead-letter
-  alarm.
+  (already in `IdentityProvider._call_cognito`).
 - **IX.** Rule citations at the point each rule is encoded (lock
   constants, history reads, the copy about service of process).
 - **X.** USWDS components through the existing form components; new
@@ -122,7 +138,14 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
   as having no handler.
 - `IdentityProvider` (`identity.py`) has `invite_user` and
   `remove_authenticator`; no attribute update. `accounts.py` holds the
-  Worker handlers that call it.
+  Worker handlers that call it; the API has no `IdentityProvider` of
+  its own. The API, Worker, and jobs share one task role
+  (`cognito.tf:232`), which has no `AdminUpdateUserAttributes`.
+- `get_db_session` (`dependencies.py:14`) does not commit: a route
+  commits, and anything uncommitted is dropped when the route raises.
+- `queue_notification` saves its `context` on the `notifications` row,
+  and the sender (`notifications/sender.py`) never clears it. The
+  `notifications` table has no history table.
 - The staff record (`GET /states/{st}/practitioners/{id}`,
   `routes/practitioner.py:151`) builds history from applications and
   sent emails only (`repo/practitioner_record.py:118`), and
@@ -244,16 +267,17 @@ phase.
 ### Overview
 
 A PA asks to change their email, gets a 15-minute code at the new
-address, and confirms it. The Worker sends the code and the notice, and
-updates Cognito after confirmation.
+address, and confirms it. The Worker sends the code and the notice;
+confirm updates Cognito itself, before it commits.
 
 ### Changes Required
 
 #### 0. Check Floci first
 
-Call `admin_update_user_attributes` against the local pool with
-`email` and `email_verified=true`, then sign in with the new email. If
-Floci lacks it, fix `engineering/mocks/cognito` in this PR.
+Call `admin_update_user_attributes` against the local pool with the
+user's `sub` as `Username` and `email` and `email_verified=true`, then
+sign in with the new email. If Floci lacks it, or does not accept `sub`
+as the username, fix `engineering/mocks/cognito` in this PR.
 
 #### 1. Migration
 
@@ -311,27 +335,39 @@ mounted under `/me` with `MANAGE_OWN_RECORD`.
 - `POST /me/email-change/confirm` `{code}` → `200`, `Data[ProfileOut]`.
   Locks the open request (`404` if none). An expired code or a wrong
   code returns `422 CODE_INVALID` (new `ErrorCode`, one code for both
-  so the reply leaks nothing), increments `failed_attempts`, and on the
-  fifth failure cancels the request. On a match, checks
-  `email_taken` again (`409 USER_EXISTS` if another user took it since),
-  sets `users.email` and `practitioners.correspondence_email` and
+  so the reply leaks nothing). Before raising, it increments
+  `failed_attempts`, cancels the request on the fifth failure, and
+  commits, so the count survives the error. On a match, checks
+  `email_taken` again (`409 USER_EXISTS` if another user took it
+  since), then calls `pa_identity.change_email(users.public_id,
+  new_email)`. If Cognito refuses the address, it returns
+  `409 USER_EXISTS` and changes nothing. Otherwise it sets
+  `users.email` and `practitioners.correspondence_email` and
   `contact_entered_by`, sets `confirmed_at`, writes history for all
-  three rows, and emits `practitioner.profile_changed` and a new
-  `practitioner.email_changed`.
+  three rows, emits `practitioner.profile_changed` and a new
+  `practitioner.email_changed`, and commits.
 
-#### 5. Worker handlers
+**File**: `engineering/api/licensing_api/dependencies.py`
 
-**Files**: `engineering/api/licensing_api/accounts.py` and
-`engineering/api/licensing_api/identity.py`
+- `get_pa_identity(request)`: the PA pool's `IdentityProvider`, which
+  the app creates at start-up as the Worker does. Tests replace it with
+  a fake.
 
-- `IdentityProvider.change_email(old_email, new_email)`:
-  `admin_update_user_attributes(Username=old_email, UserAttributes=[email,
-  email_verified=true])`. If the user already has the new email
-  (a retry after success), it reads the user by the new email and
-  returns.
-- Handler `accounts.change_email` on `practitioner.email_changed`:
-  reads the previous email from the request row and calls
-  `pa_identity.change_email`.
+#### 5. Cognito and the Worker
+
+**File**: `engineering/api/licensing_api/identity.py`
+
+- `IdentityProvider.change_email(public_id, new_email)`:
+  `admin_update_user_attributes(Username=str(public_id),
+  UserAttributes=[email, email_verified=true])`. Setting the same
+  values again does nothing, so a repeated confirm needs no check.
+  Cognito's `AliasExistsException` becomes `EmailInUseError`, which
+  confirm turns into `409 USER_EXISTS`.
+
+**File**: `engineering/infrastructure/iac/components/app/opentofu/cognito.tf`
+
+- `ecs_task_cognito` allows `cognito-idp:AdminUpdateUserAttributes` on
+  the PA pool; its comment says the API makes this call.
 
 **File**: `engineering/api/licensing_api/notifications/accounts.py` (new)
 
@@ -343,9 +379,16 @@ mounted under `/me` with `MANAGE_OWN_RECORD`.
   `code_expires_at = now + 15 minutes`, and queues `email_change_code`
   to the new address and `email_change_requested_notice` to the old
   one.
-- Remove both events from `_EVENT_TYPES_WITH_NO_HANDLER` in
-  `tests/test_event_catalogue.py`; add `practitioner.email_changed` to
-  `EventType` and to FLOW-07.
+- Remove `practitioner.email_change_requested` from
+  `_EVENT_TYPES_WITH_NO_HANDLER` in `tests/test_event_catalogue.py`.
+  Add `practitioner.email_changed` to `EventType`, to FLOW-07, and to
+  that list, since nothing handles it yet.
+
+**File**: `engineering/api/licensing_api/notifications/sender.py`
+
+- When an `email_change_code` email is sent, or fails for good, the
+  sender removes `code` from its `context` in the same update, so the
+  live code is not left in the table.
 
 #### 6. Templates
 
@@ -359,15 +402,21 @@ with snapshot tests in `tests/test_email_render.py`.
 #### Automated Verification
 
 - [ ] `cd engineering/api && just test-coverage` (includes the code at
-  14:59 and 15:00 after sending, five wrong codes, a second request
-  cancelling the first, a taken address, the handler run twice)
+  14:59 and 15:00 after sending; one wrong code leaves
+  `failed_attempts` at 1 when read back; five wrong codes cancel the
+  request and the right code then returns `404`; a second request
+  cancelling the first; a taken address; Cognito refusing the address
+  returns `409` and leaves `users.email` unchanged; confirm calls
+  Cognito with the user's `public_id`; a sent or failed code email no
+  longer holds the code; the handler run twice)
 - [ ] `cd engineering/api && just lint`
 - [ ] `just security` (repo root)
 
 #### Manual Verification
 
 - [ ] With `just dev` and `just worker`, the code arrives in maildev at
-  the new address and the notice at the old one
+  the new address and the notice at the old one, and the code email's
+  `notifications.context` no longer holds the code
 - [ ] After confirming, signing in with the new email works and the
   old email does not
 
@@ -481,7 +530,8 @@ PR3, PR3b, and a password change page used by PAs and staff.
   ("The code works for 15 minutes."), "Send a new code" (a new
   request); on success returns to `/profile` with "Your email address
   is changed. Use it the next time you sign in." `CODE_INVALID` shows
-  next to the field.
+  next to the field. `USER_EXISTS` says the address can't be used and
+  links back to PR3 to enter another; the PA's email is unchanged.
 - `client/src/lib/auth.ts`: `changePassword(current, next)` through
   `CognitoUser.changePassword` for the signed-in user; Cognito's
   errors mapped to field messages (wrong current password, password
@@ -602,7 +652,7 @@ As phase 7.
 - **Data**: legal names, phone, NPI, education, NCCPA details (private
   tier); the PA's email, which is also their sign-in; a one-time code.
 - **Flow**: browser → API (`/me/profile`, `/me/email-change`) →
-  Postgres → Worker → SMTP/SES and Cognito. Staff read the profile
+  Postgres and Cognito; Worker → SMTP/SES. Staff read the profile
   through the existing state-scoped record route, audit-logged as
   `practitioner.read`.
 - **Protection**: TLS on every hop; a PA reaches only their own record;
@@ -615,13 +665,16 @@ As phase 7.
   - Account takeover through the email change. A takeover needs the
     PA's session (password and TOTP); the old address is told at once,
     so the PA can act.
-  - The code sits in the queued notification's context until sent.
-    It is useless without the PA's session, and expires in 15 minutes.
+  - The code sits in the queued notification's context until the
+    email is sent or fails for good, then is removed. Until then it is
+    useless without the PA's session, and expires in 15 minutes.
   - Cognito refuses the new email (`AliasExistsException`, an
-    unconfirmed sign-up holding it). The delivery retries and then
-    dead-letters, raising the alarm; the database and Cognito disagree
-    until an engineer resolves it. `engineering/docs/profile.md` says
-    how.
+    unconfirmed sign-up holding it). Confirm returns `409` and saves
+    nothing; the PA keeps signing in with the old address.
+  - Cognito changes the email but the commit then fails. Confirming
+    again completes the change (see Decisions).
+  - Guessing the code. Each wrong guess is committed before the error
+    is returned, so the fifth cancels the request.
 
 ## Dates and Deadlines
 
@@ -639,8 +692,8 @@ rewritten or locked.
 ## Documentation Updates
 
 - New `engineering/docs/profile.md`: the fields a PA enters, which are
-  fixed once verified, the email change and its events, and what to do
-  when Cognito refuses an email.
+  fixed once verified, the email change and its events, and what the PA
+  sees when Cognito refuses an email.
 - `engineering/docs/data-model.md`: `email_change_requests`.
 - `engineering/docs/notifications.md`: the three new emails; line 44
   updated.
@@ -667,6 +720,6 @@ history rows, already indexed by `entity_id`.
 
 - Original issue: SCRUM-107
 - Part 1: PR #210; the field-group contract: PR #193
-- Similar implementation: `engineering/api/licensing_api/accounts.py`
-  (Worker → Cognito), `engineering/client/src/app/settings/page.tsx`
+- Similar implementation: `engineering/api/licensing_api/identity.py`
+  (the Cognito client), `engineering/client/src/app/settings/page.tsx`
   (settings form)
