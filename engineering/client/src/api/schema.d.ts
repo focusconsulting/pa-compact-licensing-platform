@@ -656,6 +656,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/me/email-change": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask To Change My Email
+     * @description Emails a code to the new address, good for 15 minutes, and tells your current address that a change was asked for. A new request replaces one still waiting. The answer is the same whether or not another account has the address. `429 RATE_LIMITED` after five requests in an hour.
+     */
+    post: operations["Ask_to_change_my_email_api_me_email_change_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/me/email-change/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirm My New Email
+     * @description Changes your email to the new address: where we write to you, and what you sign in with. `422 CODE_INVALID` for a code that is wrong or has expired; the fifth wrong code cancels the request, and you ask again.
+     */
+    post: operations["Confirm_my_new_email_api_me_email_change_confirm_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/me/payments/checkout": {
     parameters: {
       query?: never;
@@ -755,7 +795,7 @@ export interface paths {
     head?: never;
     /**
      * Save My Profile
-     * @description Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.
+     * @description Changes the fields sent; omitted fields keep their value. Once your state has verified a field it is listed in `verified`. Your names, date of birth, education, and NCCPA certification are then changed only by the state: `409 VERIFIED_BY_STATE`, though one that is still empty can be filled in. Your address and phone stay yours to change; the address is in the US only.
      */
     patch: operations["Save_my_profile_api_me_profile_patch"];
     trace?: never;
@@ -1051,7 +1091,7 @@ export interface paths {
     };
     /**
      * Get A Pa'S Record
-     * @description A PA's details, the application they sent most recently with the decision on it, and what has happened to it. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.
+     * @description A PA's details, the application they sent most recently with the decision on it, and what has happened to it and to their address, phone, and email. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.
      */
     get: operations["Get_a_PA_s_record_api_states__state_code__practitioners__practitioner_id__get"];
     put?: never;
@@ -1407,14 +1447,26 @@ export interface components {
      *         "correspondence_email": "jordan@sample-pa.example",
      *         "date_of_birth": "1988-03-14",
      *         "legal_name": "Jordan Alex Sample",
+     *         "nccpa_certification_expires_on": "2027-12-31",
      *         "nccpa_certification_number": "1234567",
+     *         "nccpa_certification_status": "Certified",
+     *         "npi": "1234567893",
      *         "other_names": [],
      *         "pa_program_graduation_year": 2015,
      *         "pa_program_name": "Sample University PA program",
+     *         "phone": "7855550100",
      *         "residence_city": "Sample City",
      *         "residence_line1": "100 Sample Street",
      *         "residence_postal_code": "66002",
-     *         "residence_region": "KS"
+     *         "residence_region": "KS",
+     *         "verified": {
+     *           "identity": {
+     *             "changed_at": {},
+     *             "entered_by": "Jordan Sample",
+     *             "state_code": "KS",
+     *             "verified_at": "2026-10-20T16:00:00Z"
+     *           }
+     *         }
      *       },
      *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
      *       "requested_at": null,
@@ -2113,6 +2165,10 @@ export interface components {
     Data_DocumentUpload_: {
       data: components["schemas"]["DocumentUpload"];
     };
+    /** Data[EmailChangeOut] */
+    Data_EmailChangeOut_: {
+      data: components["schemas"]["EmailChangeOut"];
+    };
     /** Data[LicenseDetailOut] */
     Data_LicenseDetailOut_: {
       data: components["schemas"]["LicenseDetailOut"];
@@ -2371,6 +2427,45 @@ export interface components {
       document_ids?: string[];
     };
     /**
+     * EmailChangeConfirmation
+     * @description The six-digit code emailed to the new address.
+     * @example {
+     *       "code": "042917"
+     *     }
+     */
+    EmailChangeConfirmation: {
+      /** Code */
+      code: string;
+    };
+    /**
+     * EmailChangeIn
+     * @description The address the PA wants to use from now on.
+     * @example {
+     *       "email": "jordan.new@example.com"
+     *     }
+     */
+    EmailChangeIn: {
+      /** Email */
+      email: string;
+    };
+    /**
+     * EmailChangeOut
+     * @description The request waiting for its code.
+     * @example {
+     *       "new_email": "jordan.new@example.com",
+     *       "requested_at": "2026-12-16T15:00:00Z"
+     *     }
+     */
+    EmailChangeOut: {
+      /** New Email */
+      new_email: string;
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string;
+    };
+    /**
      * ErrorCode
      * @description The machine-readable ``code`` in every error response.
      * @enum {string}
@@ -2399,6 +2494,7 @@ export interface components {
       | "STATE_NOT_AVAILABLE"
       | "ATTESTATIONS_OUT_OF_DATE"
       | "VALIDATION_ERROR"
+      | "CODE_INVALID"
       | "RATE_LIMITED"
       | "HTTP_ERROR"
       | "INTERNAL_ERROR";
@@ -2505,6 +2601,32 @@ export interface components {
       email: string;
       /** Grants */
       grants: components["schemas"]["Permission"][];
+    };
+    /**
+     * GroupVerification
+     * @description The state that verified a group of the PA's fields, when, and who last entered them.
+     *
+     *     ``entered_by`` is the PA's legal name or a state staff member's name. It is null when the
+     *     system entered the fields, such as when loading a state's records.
+     *
+     *     ``changed_at`` maps ``address``, ``phone``, and ``email`` to when each last changed after the
+     *     state verified the group, so the state never saw its current value. A detail that has not
+     *     changed since is left out.
+     */
+    GroupVerification: {
+      /** Changed At */
+      changed_at: {
+        [key: string]: string;
+      };
+      /** Entered By */
+      entered_by: string | null;
+      /** State Code */
+      state_code: string;
+      /**
+       * Verified At
+       * Format: date-time
+       */
+      verified_at: string;
     };
     /**
      * InformationRequestCreate
@@ -2933,14 +3055,22 @@ export interface components {
       date_of_birth: string | null;
       /** Legal Name */
       legal_name: string;
+      /** Nccpa Certification Expires On */
+      nccpa_certification_expires_on: string | null;
       /** Nccpa Certification Number */
       nccpa_certification_number: string | null;
+      /** Nccpa Certification Status */
+      nccpa_certification_status: string | null;
+      /** Npi */
+      npi: string | null;
       /** Other Names */
       other_names: string[];
       /** Pa Program Graduation Year */
       pa_program_graduation_year: number | null;
       /** Pa Program Name */
       pa_program_name: string | null;
+      /** Phone */
+      phone: string | null;
       /** Residence City */
       residence_city: string | null;
       /** Residence Line1 */
@@ -2951,6 +3081,10 @@ export interface components {
       residence_postal_code: string | null;
       /** Residence Region */
       residence_region: string | null;
+      /** Verified */
+      verified: {
+        [key: string]: components["schemas"]["GroupVerification"];
+      };
     };
     /**
      * PractitionerRecordOut
@@ -2982,6 +3116,11 @@ export interface components {
      *       },
      *       "history": [
      *         {
+     *           "at": "2026-11-02T09:30:00Z",
+     *           "by": "Jordan Sample",
+     *           "what": "address_changed"
+     *         },
+     *         {
      *           "at": "2026-10-20T16:00:00Z",
      *           "by": "Taylor Sample",
      *           "what": "decided_eligible"
@@ -2998,14 +3137,26 @@ export interface components {
      *         "correspondence_email": "jordan@sample-pa.example",
      *         "date_of_birth": "1988-03-14",
      *         "legal_name": "Jordan Alex Sample",
+     *         "nccpa_certification_expires_on": "2027-12-31",
      *         "nccpa_certification_number": "1234567",
+     *         "nccpa_certification_status": "Certified",
+     *         "npi": "1234567893",
      *         "other_names": [],
      *         "pa_program_graduation_year": 2015,
      *         "pa_program_name": "Sample University PA program",
+     *         "phone": "7855550100",
      *         "residence_city": "Sample City",
      *         "residence_line1": "100 Sample Street",
      *         "residence_postal_code": "66002",
-     *         "residence_region": "KS"
+     *         "residence_region": "KS",
+     *         "verified": {
+     *           "identity": {
+     *             "changed_at": {},
+     *             "entered_by": "Jordan Sample",
+     *             "state_code": "KS",
+     *             "verified_at": "2026-10-20T16:00:00Z"
+     *           }
+     *         }
      *       },
      *       "state_of_qualifying_license": "KS"
      *     }
@@ -3305,13 +3456,25 @@ export interface components {
     };
     /**
      * ProfileOut
-     * @description The profile fields the application's first step shows. ``residence`` is null until the PA enters one.
+     * @description The PA's uniform data set fields. ``residence`` is null until the PA enters one.
+     *
+     *     ``email`` is where the Commission and states write to the PA: their correspondence email, or
+     *     their sign-in email when they have not set one.
      * @example {
      *       "date_of_birth": "1988-03-14",
+     *       "email": "jordan.sample@example.com",
      *       "legal_first_name": "Jordan",
      *       "legal_last_name": "Sample",
+     *       "legal_middle_name": null,
+     *       "name_suffix": null,
+     *       "nccpa_certification_expires_on": "2027-12-31",
      *       "nccpa_certification_number": "1234567",
+     *       "nccpa_certification_status": "Certified",
+     *       "npi": "1234567893",
      *       "other_names": [],
+     *       "pa_program_graduation_year": 2014,
+     *       "pa_program_name": "Sample University PA Program",
+     *       "phone": "7855550100",
      *       "residence": {
      *         "city": "Sample City",
      *         "country_code": "US",
@@ -3321,6 +3484,7 @@ export interface components {
      *       },
      *       "verified": {
      *         "nccpa_certification_number": {
+     *           "pa_can_change": false,
      *           "state_code": "KS",
      *           "verified_at": "2026-10-20T15:00:00Z"
      *         }
@@ -3330,14 +3494,32 @@ export interface components {
     ProfileOut: {
       /** Date Of Birth */
       date_of_birth: string | null;
+      /** Email */
+      email: string;
       /** Legal First Name */
       legal_first_name: string | null;
       /** Legal Last Name */
       legal_last_name: string | null;
+      /** Legal Middle Name */
+      legal_middle_name: string | null;
+      /** Name Suffix */
+      name_suffix: string | null;
+      /** Nccpa Certification Expires On */
+      nccpa_certification_expires_on: string | null;
       /** Nccpa Certification Number */
       nccpa_certification_number: string | null;
+      /** Nccpa Certification Status */
+      nccpa_certification_status: string | null;
+      /** Npi */
+      npi: string | null;
       /** Other Names */
       other_names: components["schemas"]["OtherName"][];
+      /** Pa Program Graduation Year */
+      pa_program_graduation_year: number | null;
+      /** Pa Program Name */
+      pa_program_name: string | null;
+      /** Phone */
+      phone: string | null;
       residence: components["schemas"]["Residence"] | null;
       /** Verified */
       verified: {
@@ -3349,12 +3531,15 @@ export interface components {
      * @description Fields to change. Omitted fields keep their value; ``other_names`` replaces the whole list.
      * @example {
      *       "date_of_birth": "1988-03-14",
+     *       "legal_first_name": "Jordan",
+     *       "legal_last_name": "Sample",
      *       "nccpa_certification_number": "1234567",
      *       "other_names": [
      *         {
      *           "last_name": "Smith"
      *         }
      *       ],
+     *       "phone": "7855550100",
      *       "residence": {
      *         "city": "Sample City",
      *         "country_code": "US",
@@ -3367,10 +3552,30 @@ export interface components {
     ProfileUpdate: {
       /** Date Of Birth */
       date_of_birth?: string | null;
+      /** Legal First Name */
+      legal_first_name?: string | null;
+      /** Legal Last Name */
+      legal_last_name?: string | null;
+      /** Legal Middle Name */
+      legal_middle_name?: string | null;
+      /** Name Suffix */
+      name_suffix?: string | null;
+      /** Nccpa Certification Expires On */
+      nccpa_certification_expires_on?: string | null;
       /** Nccpa Certification Number */
       nccpa_certification_number?: string | null;
+      nccpa_certification_status?:
+        components["schemas"]["CertificationStatus"] | null;
+      /** Npi */
+      npi?: string | null;
       /** Other Names */
       other_names?: components["schemas"]["OtherName"][] | null;
+      /** Pa Program Graduation Year */
+      pa_program_graduation_year?: number | null;
+      /** Pa Program Name */
+      pa_program_name?: string | null;
+      /** Phone */
+      phone?: string | null;
       residence?: components["schemas"]["Residence"] | null;
     };
     /**
@@ -3504,7 +3709,10 @@ export interface components {
       | "decided_not_eligible"
       | "application_withdrawn"
       | "eligibility_withdrawn"
-      | "email_sent";
+      | "email_sent"
+      | "address_changed"
+      | "phone_changed"
+      | "email_changed";
     /**
      * RecordEventOut
      * @description One row of a PA's history: when, what happened, and the name of who did it.
@@ -3914,9 +4122,11 @@ export interface components {
     };
     /**
      * Verification
-     * @description The state that verified a field, and when.
+     * @description The state that verified a field, and when. ``pa_can_change`` is false once only the state may change it.
      */
     Verification: {
+      /** Pa Can Change */
+      pa_can_change: boolean;
       /** State Code */
       state_code: string;
       /**
@@ -5122,6 +5332,99 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_DocumentDownload_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Ask_to_change_my_email_api_me_email_change_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EmailChangeIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_EmailChangeOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `RATE_LIMITED`: five requests in the last hour */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Confirm_my_new_email_api_me_email_change_confirm_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EmailChangeConfirmation"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_ProfileOut_"];
+        };
+      };
+      /** @description No request is waiting for a code */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `USER_EXISTS`: another account has the address */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Unprocessable Content */

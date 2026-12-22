@@ -32,6 +32,7 @@ from licensing_api.repo.attestation import (
     accept_participation_attestation,
     select_current_attestations,
 )
+from licensing_api.repo.eligibility_decision import PROFILE_FIELD_GROUPS
 from licensing_api.repo.fee import Fee, FeeType, fee_cents_in_force
 from licensing_api.repo.participation_application import (
     ApplicationKind,
@@ -72,6 +73,9 @@ STAFF_USERS = (
         ['read_private', 'write'],
     ),
 )
+
+# Days before today that the state found each eligible practitioner eligible.
+_DECIDED_ELIGIBLE_OFFSET = -45
 
 
 class _HasId(Protocol):
@@ -215,6 +219,17 @@ class _DemoBuilder:
         self.expect_status('license', row, status)
         return row
 
+    async def mark_profile_verified(self, practitioner: Practitioner, state_code: str) -> None:
+        """Mark each group of ``practitioner``'s details verified by ``state_code`` on the day that state found them eligible."""
+        verified_at = self.datetime_from_today(_DECIDED_ELIGIBLE_OFFSET)
+        before = history.snapshot_entity(practitioner)
+        for group in PROFILE_FIELD_GROUPS:
+            setattr(practitioner, f'{group}_verified_by_state', state_code)
+            setattr(practitioner, f'{group}_verified_at', verified_at)
+        await history.write_history(
+            self.session, self.ctx, practitioner, before=before, effective_at=verified_at
+        )
+
     async def add_application(
         self,
         practitioner: Practitioner,
@@ -294,12 +309,12 @@ class _DemoBuilder:
         )
         eligible = (
             ApplicationStatus.ELIGIBLE,
-            -45,
+            _DECIDED_ELIGIBLE_OFFSET,
             {
                 'license_verified_at': self.datetime_from_today(-50),
                 'license_verified_by': self.ctx.user_id,
                 'cbc_completed_on': self.day_from_today(-55),
-                'decided_at': self.datetime_from_today(-45),
+                'decided_at': self.datetime_from_today(_DECIDED_ELIGIBLE_OFFSET),
                 'decided_by': self.ctx.user_id,
             },
         )
@@ -789,6 +804,7 @@ async def _add_eligible_practitioner(
     practitioner = await demo.add_practitioner(given, family, sql_state='KS')
     license = await demo.add_license(practitioner, license_status)
     application = await demo.add_application(practitioner, ApplicationStatus.ELIGIBLE, license)
+    await demo.mark_profile_verified(practitioner, 'KS')
     return practitioner, license, application
 
 

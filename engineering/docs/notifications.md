@@ -25,6 +25,7 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | Event | Handler | PA | State | Commission |
 |---|---|---|---|---|
 | `practitioner.registered` | `send_welcome` | `welcome` | | |
+| `practitioner.email_change_requested` | `send_email_change_code` | `email_change_code` to the new address; `email_change_requested_notice` to the current one. When another account has the new address, only `email_change_address_in_use`, to that address | | |
 | `application.submitted` | `send_application_submitted` | `application_submitted` | SQL `applications`: `application_submitted_state` (names the PA and links to the application) | |
 | `application.info_requested` | `send_application_info_requested` | `application_info_requested` (a link, never the note) | | |
 | `application.resubmitted` | `send_application_resubmitted` | | SQL `applications`: `application_resubmitted_state` | |
@@ -41,7 +42,7 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | `adverse_action.reported` / `.lifted` | `send_adverse_action` | `adverse_action_reported` / `_lifted` | `discipline` of every other state where the PA holds a license or privilege: `adverse_action_reported_staff` / `_lifted_staff` | same template (Rule 5 §5.6(b)) |
 | `sii.flagged` / `.closed` | `send_sii` | never (ML §8.C) | `discipline` of every other state where the PA holds a license or privilege: `sii_flagged_state` / `sii_closed_state` | |
 
-`practitioner.profile_changed` and `practitioner.email_change_requested` send no notification: other code acts on them, to copy a profile change to the records that hold it and to verify a new email address. `qualifying_license.recorded` and `qualifying_license.renewed` send none either: the PA's dashboard reads the license itself. They are emitted so that renewal and discipline handling can react to a license change without reading its history. `state.configured`, `state.went_live`, and `compact.fee_set` send none: the settings pages read the configuration itself. `tests/test_event_catalogue.py` fails when an event type has neither a handler nor a named owner, or no test.
+`practitioner.profile_changed` sends no notification: other code copies a profile change to the records that hold it. `practitioner.email_changed` sends none either, and has no handler: the API changes the PA's sign-in email in Cognito before it emits the event. `qualifying_license.recorded` and `qualifying_license.renewed` send none: the PA's dashboard reads the license itself. They are emitted so that renewal and discipline handling can react to a license change without reading its history. `state.configured`, `state.went_live`, and `compact.fee_set` send none: the settings pages read the configuration itself. `tests/test_event_catalogue.py` fails when an event type has neither a handler nor a named owner, or no test.
 
 Each handler's handler name is `notifications.<handler>`, which keys its delivery rows and must not change while they exist ([data model](data-model.md#domain_events-and-domain_event_deliveries)).
 

@@ -19,10 +19,11 @@ test("A PA applies to join, signs the statements, and sees their application und
   });
 
   await test.step("Step 1 shows the address already on their profile, and asks for their state and license", async () => {
-    await expect(page.getByRole("textbox", { name: /Street address/ })).toHaveValue(
+    await expect(page.getByRole("textbox", { name: /^Street address(?! line 2)/ })).toHaveValue(
       "100 Sample Street",
     );
-    await page.getByRole("combobox", { name: "State *", exact: true }).selectOption("KS");
+    // The address has a "State" list too, so the license's is found by its id.
+    await page.locator("#sqlStateCode").selectOption("KS");
     await page.getByRole("textbox", { name: /License number/ }).fill("KS-PA-12345");
     const expires = page.getByRole("group", { name: "License expiration date" });
     await expires.getByRole("combobox").selectOption("12");

@@ -30,6 +30,7 @@ The producer writes the event in the same transaction as the change (transaction
 | `practitioner.registered` | U-01 | notify PA (welcome) |
 | `practitioner.profile_changed` | U-03 | history; propagate the change to every state where the PA has an application, QL, or privilege (`ATOM-GOV-M0825-02`); D-01 shows the history |
 | `practitioner.email_change_requested` | U-03 | send the verification code to the new address (15-minute window), tell the old address (CompactConnect's pattern, crosswalk §3.2) |
+| `practitioner.email_changed` | U-03 | change the PA's sign-in email in Cognito to the confirmed address |
 | `application.submitted` | L-03 | notify PA, notify SQL ops |
 | `application.info_requested` | L-05 | notify PA (link only, never the note) |
 | `application.resubmitted` | L-03 | notify SQL ops; history keeps the note and the resubmission (D15) |

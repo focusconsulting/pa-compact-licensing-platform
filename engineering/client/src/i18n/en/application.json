@@ -7,10 +7,6 @@
   "start": {
     "title": "Apply to join the PA Compact",
     "intro": "Your state of qualifying license reviews your application. You'll get an email when it decides.",
-    "residence": "Primary residence address",
-    "residenceHint": "Where you live. It can be in a different state from your license. Legal papers can be sent to you here by mail.",
-    "streetAddress": "Street address",
-    "city": "City",
     "sqlHeading": "Your state of qualifying license",
     "state": "State",
     "stateHint": "A state in the compact where you hold a full and unrestricted PA license. If there's more than one, choose any of them.",
