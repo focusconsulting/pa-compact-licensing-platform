@@ -22,7 +22,9 @@ from licensing_api.routes import (
     document,
     email_change,
     health,
+    payment,
     practitioner,
+    privilege_request,
     profile,
     public_verification,
     qualifying_license,
@@ -41,6 +43,9 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
         profile.me,
         email_change.me,
         dashboard.me,
+        payment.me,
+        payment.transactions,
+        privilege_request.me,
     ],
     # Anyone, signed in or not: verification and published configuration.
     '/public': [catalogue.router, public_verification.router],
@@ -64,6 +69,8 @@ NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     ],
     # The system operator.
     '/admin': [status.router, staff.admin],
+    # Other services that call the API, each checked by its own signature rather than a sign-in.
+    '/webhooks': [payment.webhooks],
 }
 
 # A 422 carries ErrorResponse (errors.validation_error_handler), not FastAPI's default body.

@@ -87,6 +87,13 @@
     "verified": "Verified by {{state}}, {{date}}",
     "privilegesHeading": "Your Compact Privileges",
     "noPrivileges": "You don't have any Compact Privileges yet. A Compact Privilege lets you practice as a PA in another state in the compact, under that state's laws. To get one, you choose the states, meet any requirements they have, and pay their fees.",
+    "awaitingPayment": "You haven't paid for this application yet, so it hasn't been sent to {{state}}.",
+    "reviewAndPay": "Review and pay",
+    "requestSent": "Sent to {{state}} on {{date}}",
+    "notIssued": "Not issued yet.",
+    "dontPractice": "<bold>Don't practice</bold> in {{state}} until your Compact Privilege shows as active.",
+    "mayContact": "{{state}} may contact you directly for more information. If it does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn.",
+    "applyForPrivileges": "Apply for Compact Privileges",
     "barred": "You can't apply to join the PA Compact yet. A license or Compact Privilege of yours is limited or restricted by an adverse action, or was in the last 2 years.",
     "askedOn": "{{state}} asked on {{date}}",
     "readNote": "Read {{state, possessive}} note, then update your application.",
@@ -107,7 +114,8 @@
       "eligible": "{{state}} confirmed you're eligible.",
       "denied": "{{state}} decided you're not eligible.",
       "eligibility_withdrawn": "{{state}} withdrew your eligibility.",
-      "superseded": "A new state of qualifying license replaced this application."
+      "superseded": "A new state of qualifying license replaced this application.",
+      "privilege_requested": "You applied for a Compact Privilege in {{state}}."
     },
     "resubmittedOn": "Resubmitted on {{date}}"
   },

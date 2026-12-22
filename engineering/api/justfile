@@ -16,7 +16,7 @@ staff_env := if env == "local" { "" } else { 'exports=$(cd ../infrastructure && 
 install:
     uv sync
 
-# Start the local services (Postgres, maildev, RustFS, the malware scanner, Cognito mock, FSMB mock, NCCPA mock), resetting their data
+# Start the local services (Postgres, maildev, RustFS, the malware scanner, Cognito mock, FSMB mock, NCCPA mock, Stripe mock), resetting their data
 infra: infra-down
     docker compose -p pa-compact --profile scanner up -d --wait --build
     docker compose -p pa-compact run --rm rustfs-init >/dev/null
@@ -93,6 +93,15 @@ nccpa-openapi:
 # Look up one PA's NCCPA certification and say whether it fits the model, showing no PA data (`just nccpa-check 1234560`)
 nccpa-check pa-id env-file=".env":
     uv run --env-file {{ env-file }} python -m scripts.nccpa_check {{ pa-id }}
+
+# Set up an environment's Stripe account: its webhook endpoint, and the signing secret in Secrets Manager (docs/stripe.md)
+stripe-setup env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export AWS_REGION="${AWS_REGION:-us-east-1}"
+    tfvars=../infrastructure/iac/environments/{{ env }}/$AWS_REGION/app.tfvars
+    dns_name=$(sed -n 's/^dns_name *= *"\(.*\)"/\1/p' "$tfvars")
+    uv run python -m scripts.stripe_setup {{ env }} "https://$dns_name"
 
 # Run tests (pass additional args with: just test -k test_name)
 test env-file=".env" *args:

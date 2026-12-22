@@ -163,6 +163,7 @@ export function makeDashboardWithLicense(
     qualifying_license: qualifyingLicense,
     applications: [],
     privileges: [],
+    privilege_requests: [],
     primary_action: {
       kind: "apply_for_privileges",
       available: true,

@@ -10,9 +10,11 @@ day the seed runs. Rows get history but no events, so no email goes out.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from typing import Any, Protocol
+from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -24,11 +26,13 @@ from licensing_api.days import add_days, get_compact_today
 from licensing_api.repo import history
 from licensing_api.repo.adverse_action import AdverseAction, AdverseActionTarget
 from licensing_api.repo.attestation import (
+    JURISPRUDENCE_ATTESTATION_CODE,
     AttestationAppliesTo,
+    PrivilegeRequestAttestation,
     accept_participation_attestation,
     select_current_attestations,
 )
-from licensing_api.repo.fee import Fee, FeeType
+from licensing_api.repo.fee import Fee, FeeType, fee_cents_in_force
 from licensing_api.repo.participation_application import (
     ApplicationKind,
     ApplicationStatus,
@@ -39,12 +43,19 @@ from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import LicenseStatus, QualifyingLicense
 from licensing_api.repo.sii_report import SiiReport
-from licensing_api.repo.state import State
+from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 from licensing_api.repo.status import LicenseComputedStatus, PrivilegeComputedStatus
+from licensing_api.repo.transaction import Transaction, TransactionLineItem, TransactionStatus
 from licensing_api.repo.user import User
 
 LIVE_STATES = ('KS', 'OK', 'MO', 'CO')
+# What each live state asks a PA to show about its jurisprudence requirement, so the privilege
+# application shows an attestation (OK), an upload (MO), and neither (KS, CO).
+JURISPRUDENCE_REQUIREMENTS = {
+    'OK': ProofRequirement.ATTESTATION,
+    'MO': ProofRequirement.PROOF_UPLOAD,
+}
 # The four outcomes of the v_compact_eligibility view (ML §4.A.8).
 ELIGIBILITY_OUTCOMES = ('not_barred', 'barred', 'barred_until', 'bar_ended')
 # State staff who sign in through the Cognito mock (engineering/mocks/cognito/users.json):
@@ -370,17 +381,19 @@ class _DemoBuilder:
         status: PrivilegeRequestStatus,
         ql_expires_on: date | None = None,
     ) -> PrivilegeRequest:
-        """Add a privilege request to the state ``remote``, in ``status``.
+        """Add a privilege request to the state ``remote``, in ``status``, with the PA's sworn statement and the privilege attestations ``remote`` asks for.
 
         A request records the qualifying license's expiry date at the time it was made.
         ``ql_expires_on`` sets that date; by default it is the license's own.
         """
-        fields: dict[str, Any] = {}
+        practitioner = await self.session.get_one(Practitioner, application.practitioner_id)
+        fields: dict[str, Any] = {
+            'ql_expires_on_snapshot': ql_expires_on or license.expires_on,
+            'sworn_name': f'{practitioner.legal_first_name} {practitioner.legal_last_name}',
+            'sworn_at': self.datetime_from_today(-41),
+        }
         if status in ('submitted', 'issued', 'denied'):
-            fields |= {
-                'submitted_at': self.datetime_from_today(-40),
-                'ql_expires_on_snapshot': ql_expires_on or license.expires_on,
-            }
+            fields['submitted_at'] = self.datetime_from_today(-40)
         if status in ('issued', 'denied'):
             fields |= {'decided_at': self.datetime_from_today(-35), 'decided_by': self.ctx.user_id}
         if status == PrivilegeRequestStatus.DENIED:
@@ -398,8 +411,75 @@ class _DemoBuilder:
                 **fields,
             )
         )
+        self.session.add_all(
+            PrivilegeRequestAttestation(
+                privilege_request_id=_row_id(row),
+                attestation_code=attestation.code,
+                attestation_version=attestation.version,
+                created_by=self.ctx.user_id,
+            )
+            for attestation in await self.session.scalars(
+                select_current_attestations(AttestationAppliesTo.PRIVILEGE)
+            )
+            if attestation.code != JURISPRUDENCE_ATTESTATION_CODE
+            or JURISPRUDENCE_REQUIREMENTS.get(remote) == ProofRequirement.ATTESTATION
+        )
         self.expect_status('privilege_request', row, status)
         return row
+
+    async def add_transaction(
+        self, requests: Sequence[PrivilegeRequest], status: TransactionStatus
+    ) -> Transaction:
+        """Add a card payment, in ``status``, of the privilege fees for ``requests``.
+
+        A paid one was started and paid on the day the requests were submitted. An expired
+        one was started three days ago and expired a day later, as a Stripe Checkout Session
+        does. The line items are the remote state's and the Commission's fees in force on the
+        day it started, leaving out a fee of $0.
+        """
+        started_on = self.day_from_today(-40 if status == TransactionStatus.PAID else -3)
+        fees = [
+            (request, state_code, amount)
+            for request in requests
+            for state_code in (request.remote_state_code, None)
+            if (
+                amount := await fee_cents_in_force(
+                    self.session,
+                    state_code=state_code,
+                    fee_type=FeeType.PRIVILEGE,
+                    on=started_on,
+                )
+            )
+        ]
+        transaction = await self.add_with_history(
+            Transaction(
+                practitioner_id=requests[0].practitioner_id,
+                status=status,
+                amount_cents=sum(amount for _, _, amount in fees),
+                # A checkout the payment provider never saw, so no event about it ever arrives.
+                provider_ref=f'cs_demo_{uuid4().hex}',
+                paid_at=self.datetime_from_today(-40) if status == TransactionStatus.PAID else None,
+                expired_at=self.datetime_from_today(-2)
+                if status == TransactionStatus.EXPIRED
+                else None,
+                created_at=datetime.combine(started_on, time(14), tzinfo=timezone.utc),
+                created_by=self.ctx.user_id,
+            )
+        )
+        await self.session.flush()
+        self.session.add_all(
+            TransactionLineItem(
+                transaction_id=_row_id(transaction),
+                privilege_request_id=_row_id(request),
+                state_code=state_code,
+                fee_type=FeeType.PRIVILEGE,
+                amount_cents=amount,
+                created_by=self.ctx.user_id,
+            )
+            for request, state_code, amount in fees
+        )
+        self.expect_status('transaction', transaction, status)
+        return transaction
 
     async def add_privilege(
         self,
@@ -518,6 +598,11 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
             True,
         )
         state.can_be_sql = True
+        state.jurisprudence_requirement = JURISPRUDENCE_REQUIREMENTS.get(
+            code, ProofRequirement.NONE
+        )
+        if code == 'OK':
+            state.practice_requirements_url = 'https://ok.demo.example/pa-practice'
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
         await _seed_fee_and_contacts(demo, state)
@@ -616,17 +701,20 @@ async def _seed_applications(demo: _DemoBuilder) -> None:
 async def _seed_privileges(demo: _DemoBuilder) -> None:
     """Add eligible practitioners whose privilege requests and privileges cover every status of each."""
     issued = PrivilegeRequestStatus.ISSUED
+    paid = TransactionStatus.PAID
     avery, avery_license, avery_app = await _add_eligible_practitioner(demo, 'Avery', 'Active')
-    await demo.add_privilege(
-        await demo.add_privilege_request(avery_app, avery_license, 'OK', issued),
-        PrivilegeComputedStatus.ACTIVE,
-    )
-    await demo.add_privilege_request(
+    avery_ok = await demo.add_privilege_request(avery_app, avery_license, 'OK', issued)
+    await demo.add_privilege(avery_ok, PrivilegeComputedStatus.ACTIVE)
+    avery_mo = await demo.add_privilege_request(
         avery_app, avery_license, 'MO', PrivilegeRequestStatus.SUBMITTED
     )
-    await demo.add_privilege_request(
+    await demo.add_transaction([avery_ok, avery_mo], paid)
+    # No open checkout is seeded for CO: the payment provider has never seen seeded data,
+    # so Avery could not pay for it.
+    avery_co = await demo.add_privilege_request(
         avery_app, avery_license, 'CO', PrivilegeRequestStatus.PENDING_PAYMENT
     )
+    await demo.add_transaction([avery_co], TransactionStatus.EXPIRED)
     await demo.add_sii_report(avery, 'MO', closed=True)
     demo.expect_status('eligibility', avery, 'not_barred')
 
@@ -635,24 +723,26 @@ async def _seed_privileges(demo: _DemoBuilder) -> None:
         pia_app, pia_license, 'OK', issued, ql_expires_on=demo.day_from_today(-30)
     )
     await demo.add_privilege(lapsed, PrivilegeComputedStatus.EXPIRED)
-    await demo.add_privilege_request(pia_app, pia_license, 'MO', PrivilegeRequestStatus.DENIED)
+    pia_mo = await demo.add_privilege_request(
+        pia_app, pia_license, 'MO', PrivilegeRequestStatus.DENIED
+    )
+    await demo.add_transaction([lapsed, pia_mo], paid)
     await demo.add_privilege_request(pia_app, pia_license, 'CO', PrivilegeRequestStatus.WITHDRAWN)
 
     enzo, enzo_license, enzo_app = await _add_eligible_practitioner(demo, 'Enzo', 'Encumbered')
-    held = await demo.add_privilege(
-        await demo.add_privilege_request(enzo_app, enzo_license, 'OK', issued),
-        PrivilegeComputedStatus.ENCUMBERED,
-    )
+    enzo_ok = await demo.add_privilege_request(enzo_app, enzo_license, 'OK', issued)
+    await demo.add_transaction([enzo_ok], paid)
+    held = await demo.add_privilege(enzo_ok, PrivilegeComputedStatus.ENCUMBERED)
     await demo.add_adverse_action(enzo, 'OK', -20, privilege=held)
     await demo.add_sii_report(enzo, 'OK', closed=False)
 
     eli = await demo.add_practitioner('Eli', 'Withdrawn-Eligibility')
     eli_license = await demo.add_license(eli, LicenseComputedStatus.ACTIVE)
     eli_app = await demo.add_application(eli, ApplicationStatus.ELIGIBILITY_WITHDRAWN, eli_license)
+    eli_ok = await demo.add_privilege_request(eli_app, eli_license, 'OK', issued)
+    await demo.add_transaction([eli_ok], paid)
     await demo.add_privilege(
-        await demo.add_privilege_request(eli_app, eli_license, 'OK', issued),
-        PrivilegeComputedStatus.INACTIVE,
-        DeactivationReason.ELIGIBILITY_WITHDRAWN,
+        eli_ok, PrivilegeComputedStatus.INACTIVE, DeactivationReason.ELIGIBILITY_WITHDRAWN
     )
 
 
@@ -668,8 +758,12 @@ async def _seed_discipline(demo: _DemoBuilder) -> None:
     await demo.add_adverse_action(lex, 'KS', -15, license=lex_license)
     # The privilege is added already inactive, with the values deactivate_privileges would have
     # set. That function is not called because it emits events, and events send email.
+    lex_ok = await demo.add_privilege_request(
+        lex_app, lex_license, 'OK', PrivilegeRequestStatus.ISSUED
+    )
+    await demo.add_transaction([lex_ok], TransactionStatus.PAID)
     await demo.add_privilege(
-        await demo.add_privilege_request(lex_app, lex_license, 'OK', PrivilegeRequestStatus.ISSUED),
+        lex_ok,
         PrivilegeComputedStatus.INACTIVE,
         DeactivationReason.QUALIFYING_LICENSE_ADVERSE_ACTION,
     )
