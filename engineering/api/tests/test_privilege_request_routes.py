@@ -1,4 +1,4 @@
-"""Applying for privileges: one request awaiting payment per state chosen, and each reason applying is refused."""
+"""Applying for privileges: the states a PA can choose, applying, and what the requests awaiting payment cost."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -38,7 +38,9 @@ from tests.factories import (
     make_submitted_request,
 )
 
+_OPTIONS_ENDPOINT = '/api/me/privilege-requests/options'
 _APPLY_ENDPOINT = '/api/me/privilege-requests'
+_AWAITING_PAYMENT_ENDPOINT = '/api/me/privilege-requests/awaiting-payment'
 
 # Live members with a privilege fee: Oklahoma asks for the jurisprudence attestation, Missouri
 # for an uploaded proof, and Colorado and Nebraska for neither.
@@ -646,3 +648,111 @@ def test_applying_again_when_stripe_refuses_to_end_the_open_checkout_returns_500
     assert [r.status for r in _read_requests(client, route_db_session, eligible_pa)] == [
         PrivilegeRequestStatus.PENDING_PAYMENT
     ]
+
+
+def test_options_list_the_live_states_with_a_fee_except_the_license_state_and_those_held_or_applied_to(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    application = _get_eligible_application(client, route_db_session, eligible_pa)
+
+    async def _hold_nebraska_and_pay_for_colorado() -> None:
+        await make_privilege(
+            route_db_session,
+            await make_submitted_request(route_db_session, application, remote_state_code='NE'),
+        )
+        await make_submitted_request(route_db_session, application, remote_state_code='CO')
+
+    _run_on_app_event_loop(client, _hold_nebraska_and_pay_for_colorado)
+
+    response = client.get(_OPTIONS_ENDPOINT, headers=pa_auth_header(eligible_pa.email))
+
+    assert response.status_code == 200
+    assert response.json()['data'] == {
+        'eligible_since': '2026-06-01T00:00:00Z',
+        'qualifying_license_state_code': 'KS',
+        'qualifying_license_expires_on': '2027-12-31',
+        'states': [
+            {
+                'code': 'MO',
+                'name': 'Missouri',
+                'privilege_fee_cents': 12_500,
+                'administrative_fee_cents': 1_000,
+                'jurisprudence_requirement': 'proof_upload',
+                'practice_requirements_url': None,
+            },
+            {
+                'code': 'OK',
+                'name': 'Oklahoma',
+                'privilege_fee_cents': 10_000,
+                'administrative_fee_cents': 1_000,
+                'jurisprudence_requirement': 'attestation',
+                'practice_requirements_url': 'https://ok.example/pa-practice',
+            },
+        ],
+        'held_or_applied_to': ['CO', 'NE'],
+        'not_open': ['IA', 'TX'],
+        'max_states': 20,
+    }
+
+
+def test_options_list_a_state_where_the_pa_has_only_an_unpaid_request(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    application = _get_eligible_application(client, route_db_session, eligible_pa)
+    _run_on_app_event_loop(
+        client,
+        lambda: make_submitted_request(
+            route_db_session,
+            application,
+            remote_state_code='CO',
+            status=PrivilegeRequestStatus.PENDING_PAYMENT,
+            submitted_at=None,
+        ),
+    )
+
+    options = client.get(_OPTIONS_ENDPOINT, headers=pa_auth_header(eligible_pa.email)).json()[
+        'data'
+    ]
+
+    assert ([state['code'] for state in options['states']], options['held_or_applied_to']) == (
+        ['CO', 'MO', 'NE', 'OK'],
+        [],
+    )
+
+
+def test_awaiting_payment_lists_each_unpaid_request_with_its_fees_and_the_total(
+    client, pa_auth_header, route_db_session, eligible_pa
+):
+    application = _get_eligible_application(client, route_db_session, eligible_pa)
+    _run_on_app_event_loop(
+        client,
+        lambda: make_submitted_request(route_db_session, application, remote_state_code='NE'),
+    )
+    _apply(client, pa_auth_header, eligible_pa, remote_state_codes=['CO'])
+    [colorado, _] = _read_requests(client, route_db_session, eligible_pa)
+
+    response = client.get(_AWAITING_PAYMENT_ENDPOINT, headers=pa_auth_header(eligible_pa.email))
+
+    assert response.status_code == 200
+    assert response.json()['data'] == {
+        'requests': [
+            {
+                'id': str(colorado.public_id),
+                'remote_state_code': 'CO',
+                'expires_on': '2027-12-31',
+                'fees': [
+                    {
+                        'paid_to_state_code': 'CO',
+                        'description': 'Colorado Compact Privilege fee',
+                        'amount_cents': 9_000,
+                    },
+                    {
+                        'paid_to_state_code': None,
+                        'description': 'PA Compact Administrative Fee (Colorado)',
+                        'amount_cents': 1_000,
+                    },
+                ],
+            }
+        ],
+        'total_cents': 10_000,
+    }

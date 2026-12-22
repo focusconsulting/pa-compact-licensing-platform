@@ -1230,6 +1230,47 @@
         "title": "AuditEntryOut",
         "type": "object"
       },
+      "AwaitingPaymentOut": {
+        "description": "The PA's requests awaiting payment, and what paying for them all would cost today.",
+        "examples": [
+          {
+            "requests": [
+              {
+                "expires_on": "2027-06-30",
+                "fees": [
+                  {
+                    "amount_cents": 10000,
+                    "description": "Oklahoma Compact Privilege fee",
+                    "paid_to_state_code": "OK"
+                  }
+                ],
+                "id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+                "remote_state_code": "OK"
+              }
+            ],
+            "total_cents": 10000
+          }
+        ],
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RequestToPayOut"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "total_cents": {
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests",
+          "total_cents"
+        ],
+        "title": "AwaitingPaymentOut",
+        "type": "object"
+      },
       "CertificationLookupOut": {
         "description": "What NCCPA last answered about the certification number the PA gave.\n\n``outcome`` is ``found``, ``no_match`` when NCCPA has no such PA, or ``failed`` when NCCPA\ncould not be asked. The status and dates are null unless it is ``found``, and NCCPA leaves\nthe dates out for some PAs. ``last_name_differs`` says NCCPA's last name for the PA is not\nthe one the PA gave, compared without regard to capitals or surrounding spaces.",
         "properties": {
@@ -1794,6 +1835,18 @@
         "title": "Data[ApplicationRowOut]",
         "type": "object"
       },
+      "Data_AwaitingPaymentOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AwaitingPaymentOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[AwaitingPaymentOut]",
+        "type": "object"
+      },
       "Data_CheckoutOut_": {
         "properties": {
           "data": {
@@ -1912,6 +1965,18 @@
           "data"
         ],
         "title": "Data[PrivilegeHolder]",
+        "type": "object"
+      },
+      "Data_PrivilegeOptionsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PrivilegeOptionsOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[PrivilegeOptionsOut]",
         "type": "object"
       },
       "Data_ProfileOut_": {
@@ -2471,6 +2536,38 @@
         ],
         "title": "EventKind",
         "type": "string"
+      },
+      "FeeOut": {
+        "description": "One fee for one request.",
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "paid_to_state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The state the fee is paid to, or null for the Commission's fee.",
+            "title": "Paid To State Code"
+          }
+        },
+        "required": [
+          "paid_to_state_code",
+          "description",
+          "amount_cents"
+        ],
+        "title": "FeeOut",
+        "type": "object"
       },
       "FsmbLicenseOut": {
         "description": "A license this state's board reported to FSMB for the PA, compared with the one the PA gave.\n\n``status`` and ``license_type`` are the board's own words. ``reported_on`` is the day the\nboard last reported the license.",
@@ -4184,6 +4281,90 @@
         "title": "PrivilegeHolderSummary",
         "type": "object"
       },
+      "PrivilegeOptionsOut": {
+        "description": "What the PA can apply for, and the member states left off the list.",
+        "examples": [
+          {
+            "eligible_since": "2026-10-20T15:04:05Z",
+            "held_or_applied_to": [
+              "MO"
+            ],
+            "max_states": 20,
+            "not_open": [
+              "TX"
+            ],
+            "qualifying_license_expires_on": "2027-06-30",
+            "qualifying_license_state_code": "KS",
+            "states": [
+              {
+                "administrative_fee_cents": 1000,
+                "code": "OK",
+                "jurisprudence_requirement": "attestation",
+                "name": "Oklahoma",
+                "practice_requirements_url": "https://ok.example/pa-practice",
+                "privilege_fee_cents": 10000
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "eligible_since": {
+            "description": "When the state of qualifying license found the PA eligible",
+            "format": "date-time",
+            "title": "Eligible Since",
+            "type": "string"
+          },
+          "held_or_applied_to": {
+            "description": "States where the PA holds a privilege or has a paid request awaiting a decision",
+            "items": {
+              "type": "string"
+            },
+            "title": "Held Or Applied To",
+            "type": "array"
+          },
+          "max_states": {
+            "description": "The most states one application can choose",
+            "title": "Max States",
+            "type": "integer"
+          },
+          "not_open": {
+            "description": "Member states that do not take applications yet",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Open",
+            "type": "array"
+          },
+          "qualifying_license_expires_on": {
+            "format": "date",
+            "title": "Qualifying License Expires On",
+            "type": "string"
+          },
+          "qualifying_license_state_code": {
+            "title": "Qualifying License State Code",
+            "type": "string"
+          },
+          "states": {
+            "description": "In name order",
+            "items": {
+              "$ref": "#/components/schemas/StateChoiceOut"
+            },
+            "title": "States",
+            "type": "array"
+          }
+        },
+        "required": [
+          "eligible_since",
+          "qualifying_license_state_code",
+          "qualifying_license_expires_on",
+          "states",
+          "held_or_applied_to",
+          "not_open",
+          "max_states"
+        ],
+        "title": "PrivilegeOptionsOut",
+        "type": "object"
+      },
       "PrivilegeRequestOut": {
         "description": "A privilege request the PA made.",
         "examples": [
@@ -4843,6 +5024,48 @@
         "title": "RecordedLicenseOut",
         "type": "object"
       },
+      "RequestToPayOut": {
+        "description": "A request awaiting payment, the day a privilege issued for it would expire, and its fees.",
+        "properties": {
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The license expiry recorded when the PA applied. Null if none was recorded; the privilege then expires on the license's expiry date as of the day it is paid for.",
+            "title": "Expires On"
+          },
+          "fees": {
+            "items": {
+              "$ref": "#/components/schemas/FeeOut"
+            },
+            "title": "Fees",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "remote_state_code",
+          "expires_on",
+          "fees"
+        ],
+        "title": "RequestToPayOut",
+        "type": "object"
+      },
       "Residence": {
         "additionalProperties": false,
         "description": "The PA's primary residence, where legal papers can be served by mail (Rule 3 \u00a73.4(a)(3)).",
@@ -5025,6 +5248,54 @@
           "email"
         ],
         "title": "StaffRef",
+        "type": "object"
+      },
+      "StateChoiceOut": {
+        "description": "A state the PA can apply to, what it asks for, and what a request there costs today.",
+        "properties": {
+          "administrative_fee_cents": {
+            "description": "The Commission's fee",
+            "title": "Administrative Fee Cents",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "jurisprudence_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement",
+            "description": "`attestation`: the PA accepts the `jurisprudence` attestation. `proof_upload`: the PA uploads proof they met it."
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "practice_requirements_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Requirements Url"
+          },
+          "privilege_fee_cents": {
+            "description": "The state's own fee",
+            "title": "Privilege Fee Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "privilege_fee_cents",
+          "administrative_fee_cents",
+          "jurisprudence_requirement",
+          "practice_requirements_url"
+        ],
+        "title": "StateChoiceOut",
         "type": "object"
       },
       "StateOut": {
@@ -7592,6 +7863,80 @@
           }
         ],
         "summary": "Apply For Privileges",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/privilege-requests/awaiting-payment": {
+      "get": {
+        "description": "Your requests awaiting payment, each with its fees as a checkout would charge them today, and the total.",
+        "operationId": "List_my_requests_awaiting_payment_api_me_privilege_requests_awaiting_payment_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_AwaitingPaymentOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List My Requests Awaiting Payment",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/privilege-requests/options": {
+      "get": {
+        "description": "The states you can apply to for a privilege, with their fees and requirements. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES` unless your state of qualifying license found you eligible and you are not barred from applying for two years (Model Law \u00a74.A(8)).",
+        "operationId": "List_the_states_I_can_apply_to_api_me_privilege_requests_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_PrivilegeOptionsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List The States I Can Apply To",
         "tags": [
           "me"
         ]

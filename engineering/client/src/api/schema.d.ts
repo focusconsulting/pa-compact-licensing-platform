@@ -696,6 +696,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/me/privilege-requests/awaiting-payment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List My Requests Awaiting Payment
+     * @description Your requests awaiting payment, each with its fees as a checkout would charge them today, and the total.
+     */
+    get: operations["List_my_requests_awaiting_payment_api_me_privilege_requests_awaiting_payment_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/me/privilege-requests/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List The States I Can Apply To
+     * @description The states you can apply to for a privilege, with their fees and requirements. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES` unless your state of qualifying license found you eligible and you are not barred from applying for two years (Model Law §4.A(8)).
+     */
+    get: operations["List_the_states_I_can_apply_to_api_me_privilege_requests_options_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/me/profile": {
     parameters: {
       query?: never;
@@ -1765,6 +1805,33 @@ export interface components {
       request_id: string | null;
     };
     /**
+     * AwaitingPaymentOut
+     * @description The PA's requests awaiting payment, and what paying for them all would cost today.
+     * @example {
+     *       "requests": [
+     *         {
+     *           "expires_on": "2027-06-30",
+     *           "fees": [
+     *             {
+     *               "amount_cents": 10000,
+     *               "description": "Oklahoma Compact Privilege fee",
+     *               "paid_to_state_code": "OK"
+     *             }
+     *           ],
+     *           "id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+     *           "remote_state_code": "OK"
+     *         }
+     *       ],
+     *       "total_cents": 10000
+     *     }
+     */
+    AwaitingPaymentOut: {
+      /** Requests */
+      requests: components["schemas"]["RequestToPayOut"][];
+      /** Total Cents */
+      total_cents: number;
+    };
+    /**
      * CertificationLookupOut
      * @description What NCCPA last answered about the certification number the PA gave.
      *
@@ -2008,6 +2075,10 @@ export interface components {
     Data_ApplicationRowOut_: {
       data: components["schemas"]["ApplicationRowOut"];
     };
+    /** Data[AwaitingPaymentOut] */
+    Data_AwaitingPaymentOut_: {
+      data: components["schemas"]["AwaitingPaymentOut"];
+    };
     /** Data[CheckoutOut] */
     Data_CheckoutOut_: {
       data: components["schemas"]["CheckoutOut"];
@@ -2047,6 +2118,10 @@ export interface components {
     /** Data[PrivilegeHolder] */
     Data_PrivilegeHolder_: {
       data: components["schemas"]["PrivilegeHolder"];
+    };
+    /** Data[PrivilegeOptionsOut] */
+    Data_PrivilegeOptionsOut_: {
+      data: components["schemas"]["PrivilegeOptionsOut"];
     };
     /** Data[ProfileOut] */
     Data_ProfileOut_: {
@@ -2347,6 +2422,21 @@ export interface components {
       | "denied"
       | "eligibility_withdrawn"
       | "superseded";
+    /**
+     * FeeOut
+     * @description One fee for one request.
+     */
+    FeeOut: {
+      /** Amount Cents */
+      amount_cents: number;
+      /** Description */
+      description: string;
+      /**
+       * Paid To State Code
+       * @description The state the fee is paid to, or null for the Commission's fee.
+       */
+      paid_to_state_code: string | null;
+    };
     /**
      * FsmbLicenseOut
      * @description A license this state's board reported to FSMB for the PA, compared with the one the PA gave.
@@ -3066,6 +3156,67 @@ export interface components {
       state_of_qualifying_license: components["schemas"]["StateRef"];
     };
     /**
+     * PrivilegeOptionsOut
+     * @description What the PA can apply for, and the member states left off the list.
+     * @example {
+     *       "eligible_since": "2026-10-20T15:04:05Z",
+     *       "held_or_applied_to": [
+     *         "MO"
+     *       ],
+     *       "max_states": 20,
+     *       "not_open": [
+     *         "TX"
+     *       ],
+     *       "qualifying_license_expires_on": "2027-06-30",
+     *       "qualifying_license_state_code": "KS",
+     *       "states": [
+     *         {
+     *           "administrative_fee_cents": 1000,
+     *           "code": "OK",
+     *           "jurisprudence_requirement": "attestation",
+     *           "name": "Oklahoma",
+     *           "practice_requirements_url": "https://ok.example/pa-practice",
+     *           "privilege_fee_cents": 10000
+     *         }
+     *       ]
+     *     }
+     */
+    PrivilegeOptionsOut: {
+      /**
+       * Eligible Since
+       * Format: date-time
+       * @description When the state of qualifying license found the PA eligible
+       */
+      eligible_since: string;
+      /**
+       * Held Or Applied To
+       * @description States where the PA holds a privilege or has a paid request awaiting a decision
+       */
+      held_or_applied_to: string[];
+      /**
+       * Max States
+       * @description The most states one application can choose
+       */
+      max_states: number;
+      /**
+       * Not Open
+       * @description Member states that do not take applications yet
+       */
+      not_open: string[];
+      /**
+       * Qualifying License Expires On
+       * Format: date
+       */
+      qualifying_license_expires_on: string;
+      /** Qualifying License State Code */
+      qualifying_license_state_code: string;
+      /**
+       * States
+       * @description In name order
+       */
+      states: components["schemas"]["StateChoiceOut"][];
+    };
+    /**
      * PrivilegeRequestOut
      * @description A privilege request the PA made.
      * @example {
@@ -3372,6 +3523,26 @@ export interface components {
       linked_by_this_write: boolean;
     };
     /**
+     * RequestToPayOut
+     * @description A request awaiting payment, the day a privilege issued for it would expire, and its fees.
+     */
+    RequestToPayOut: {
+      /**
+       * Expires On
+       * @description The license expiry recorded when the PA applied. Null if none was recorded; the privilege then expires on the license's expiry date as of the day it is paid for.
+       */
+      expires_on: string | null;
+      /** Fees */
+      fees: components["schemas"]["FeeOut"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Remote State Code */
+      remote_state_code: string;
+    };
+    /**
      * Residence
      * @description The PA's primary residence, where legal papers can be served by mail (Rule 3 §3.4(a)(3)).
      */
@@ -3437,6 +3608,30 @@ export interface components {
     StaffRef: {
       /** Email */
       email: string;
+    };
+    /**
+     * StateChoiceOut
+     * @description A state the PA can apply to, what it asks for, and what a request there costs today.
+     */
+    StateChoiceOut: {
+      /**
+       * Administrative Fee Cents
+       * @description The Commission's fee
+       */
+      administrative_fee_cents: number;
+      /** Code */
+      code: string;
+      /** @description `attestation`: the PA accepts the `jurisprudence` attestation. `proof_upload`: the PA uploads proof they met it. */
+      jurisprudence_requirement: components["schemas"]["ProofRequirement"];
+      /** Name */
+      name: string;
+      /** Practice Requirements Url */
+      practice_requirements_url: string | null;
+      /**
+       * Privilege Fee Cents
+       * @description The state's own fee
+       */
+      privilege_fee_cents: number;
     };
     /**
      * StateOut
@@ -4968,6 +5163,64 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_list_PrivilegeRequestOut__"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  List_my_requests_awaiting_payment_api_me_privilege_requests_awaiting_payment_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_AwaitingPaymentOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  List_the_states_I_can_apply_to_api_me_privilege_requests_options_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_PrivilegeOptionsOut_"];
         };
       };
       /** @description Unprocessable Content */
