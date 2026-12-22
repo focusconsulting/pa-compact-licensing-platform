@@ -235,14 +235,26 @@
               "correspondence_email": "jordan@sample-pa.example",
               "date_of_birth": "1988-03-14",
               "legal_name": "Jordan Alex Sample",
+              "nccpa_certification_expires_on": "2027-12-31",
               "nccpa_certification_number": "1234567",
+              "nccpa_certification_status": "Certified",
+              "npi": "1234567893",
               "other_names": [],
               "pa_program_graduation_year": 2015,
               "pa_program_name": "Sample University PA program",
+              "phone": "7855550100",
               "residence_city": "Sample City",
               "residence_line1": "100 Sample Street",
               "residence_postal_code": "66002",
-              "residence_region": "KS"
+              "residence_region": "KS",
+              "verified": {
+                "identity": {
+                  "changed_at": {},
+                  "entered_by": "Jordan Sample",
+                  "state_code": "KS",
+                  "verified_at": "2026-10-20T16:00:00Z"
+                }
+              }
             },
             "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
             "requested_at": null,
@@ -1276,6 +1288,47 @@
         "title": "AuditEntryOut",
         "type": "object"
       },
+      "AwaitingPaymentOut": {
+        "description": "The PA's requests awaiting payment, and what paying for them all would cost today.",
+        "examples": [
+          {
+            "requests": [
+              {
+                "expires_on": "2027-06-30",
+                "fees": [
+                  {
+                    "amount_cents": 10000,
+                    "description": "Oklahoma Compact Privilege fee",
+                    "paid_to_state_code": "OK"
+                  }
+                ],
+                "id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+                "remote_state_code": "OK"
+              }
+            ],
+            "total_cents": 10000
+          }
+        ],
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RequestToPayOut"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "total_cents": {
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests",
+          "total_cents"
+        ],
+        "title": "AwaitingPaymentOut",
+        "type": "object"
+      },
       "CertificationLookupOut": {
         "description": "What NCCPA last answered about the certification number the PA gave.\n\n``outcome`` is ``found``, ``no_match`` when NCCPA has no such PA, or ``failed`` when NCCPA\ncould not be asked. The status and dates are null unless it is ``found``, and NCCPA leaves\nthe dates out for some PAs. ``last_name_differs`` says NCCPA's last name for the PA is not\nthe one the PA gave, compared without regard to capitals or surrounding spaces.",
         "properties": {
@@ -1346,6 +1399,118 @@
         ],
         "title": "CertificationStatus",
         "type": "string"
+      },
+      "ChargedFeeOut": {
+        "description": "One fee a payment charged, for one privilege request.",
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "paid_to_state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The state the fee is paid to, or null for the Commission's fee.",
+            "title": "Paid To State Code"
+          },
+          "privilege_request_id": {
+            "format": "uuid",
+            "title": "Privilege Request Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "privilege_request_id",
+          "remote_state_code",
+          "paid_to_state_code",
+          "description",
+          "amount_cents"
+        ],
+        "title": "ChargedFeeOut",
+        "type": "object"
+      },
+      "CheckoutCreate": {
+        "additionalProperties": false,
+        "description": "The PA's privilege requests to pay for in one checkout.",
+        "examples": [
+          {
+            "privilege_request_ids": [
+              "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f"
+            ]
+          }
+        ],
+        "properties": {
+          "privilege_request_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 60,
+            "minItems": 1,
+            "title": "Privilege Request Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "privilege_request_ids"
+        ],
+        "title": "CheckoutCreate",
+        "type": "object"
+      },
+      "CheckoutOut": {
+        "description": "A checkout the PA pays on Stripe's page, or, when nothing is owed, where to go instead.",
+        "examples": [
+          {
+            "amount_cents": 22500,
+            "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_a1b2c3",
+            "transaction_id": "3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4"
+          }
+        ],
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "checkout_url": {
+            "description": "Stripe's payment page, or the dashboard when nothing was owed.",
+            "title": "Checkout Url",
+            "type": "string"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when every fee was $0 and the requests were submitted without a payment.",
+            "title": "Transaction Id"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "amount_cents",
+          "checkout_url"
+        ],
+        "title": "CheckoutOut",
+        "type": "object"
       },
       "CommissionStateSettingsIn": {
         "additionalProperties": false,
@@ -1649,6 +1814,7 @@
                 "application_in_review"
               ]
             },
+            "privilege_requests": [],
             "privileges": [],
             "qualifying_license": null
           }
@@ -1664,6 +1830,14 @@
           },
           "primary_action": {
             "$ref": "#/components/schemas/Action"
+          },
+          "privilege_requests": {
+            "description": "Requests awaiting payment, and requests the PA paid for whether or not the state has decided them, in state code order",
+            "items": {
+              "$ref": "#/components/schemas/PrivilegeRequestSummary"
+            },
+            "title": "Privilege Requests",
+            "type": "array"
           },
           "privileges": {
             "items": {
@@ -1687,6 +1861,7 @@
           "qualifying_license",
           "applications",
           "privileges",
+          "privilege_requests",
           "primary_action"
         ],
         "title": "Dashboard",
@@ -1726,6 +1901,30 @@
           "data"
         ],
         "title": "Data[ApplicationRowOut]",
+        "type": "object"
+      },
+      "Data_AwaitingPaymentOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AwaitingPaymentOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[AwaitingPaymentOut]",
+        "type": "object"
+      },
+      "Data_CheckoutOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CheckoutOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[CheckoutOut]",
         "type": "object"
       },
       "Data_CompactSettingsOut_": {
@@ -1800,6 +1999,18 @@
         "title": "Data[DocumentUpload]",
         "type": "object"
       },
+      "Data_EmailChangeOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EmailChangeOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[EmailChangeOut]",
+        "type": "object"
+      },
       "Data_LicenseDetailOut_": {
         "properties": {
           "data": {
@@ -1834,6 +2045,18 @@
           "data"
         ],
         "title": "Data[PrivilegeHolder]",
+        "type": "object"
+      },
+      "Data_PrivilegeOptionsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PrivilegeOptionsOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[PrivilegeOptionsOut]",
         "type": "object"
       },
       "Data_ProfileOut_": {
@@ -1894,6 +2117,18 @@
           "data"
         ],
         "title": "Data[StatusOut]",
+        "type": "object"
+      },
+      "Data_StripeEventReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StripeEventReceipt"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[StripeEventReceipt]",
         "type": "object"
       },
       "Data_list_ApplicationOut__": {
@@ -1958,6 +2193,22 @@
           "data"
         ],
         "title": "Data[list[MemberContactOut]]",
+        "type": "object"
+      },
+      "Data_list_PrivilegeRequestOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PrivilegeRequestOut"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[list[PrivilegeRequestOut]]",
         "type": "object"
       },
       "Data_list_StateOut__": {
@@ -2294,6 +2545,75 @@
         "title": "EligibilityDecisionCreate",
         "type": "object"
       },
+      "EmailChangeConfirmation": {
+        "additionalProperties": false,
+        "description": "The six-digit code emailed to the new address.",
+        "examples": [
+          {
+            "code": "042917"
+          }
+        ],
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "EmailChangeConfirmation",
+        "type": "object"
+      },
+      "EmailChangeIn": {
+        "additionalProperties": false,
+        "description": "The address the PA wants to use from now on.",
+        "examples": [
+          {
+            "email": "jordan.new@example.com"
+          }
+        ],
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailChangeIn",
+        "type": "object"
+      },
+      "EmailChangeOut": {
+        "description": "The request waiting for its code.",
+        "examples": [
+          {
+            "new_email": "jordan.new@example.com",
+            "requested_at": "2026-12-16T15:00:00Z"
+          }
+        ],
+        "properties": {
+          "new_email": {
+            "title": "New Email",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_email",
+          "requested_at"
+        ],
+        "title": "EmailChangeOut",
+        "type": "object"
+      },
       "ErrorCode": {
         "description": "The machine-readable ``code`` in every error response.",
         "enum": [
@@ -2311,9 +2631,16 @@
           "LINKED_TO_ANOTHER_PA",
           "LICENSE_NOT_ON_RECORD",
           "INVALID_TRANSITION",
+          "CHECKOUT_ALREADY_PAID",
+          "PAYMENT_PROVIDER_UNAVAILABLE",
+          "CHECKOUT_TOTAL_TOO_SMALL",
+          "INVALID_SIGNATURE",
           "STATE_NOT_LIVE",
+          "NOT_ELIGIBLE_FOR_PRIVILEGES",
+          "STATE_NOT_AVAILABLE",
           "ATTESTATIONS_OUT_OF_DATE",
           "VALIDATION_ERROR",
+          "CODE_INVALID",
           "RATE_LIMITED",
           "HTTP_ERROR",
           "INTERNAL_ERROR"
@@ -2359,6 +2686,38 @@
         ],
         "title": "EventKind",
         "type": "string"
+      },
+      "FeeOut": {
+        "description": "One fee for one request.",
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "paid_to_state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The state the fee is paid to, or null for the Commission's fee.",
+            "title": "Paid To State Code"
+          }
+        },
+        "required": [
+          "paid_to_state_code",
+          "description",
+          "amount_cents"
+        ],
+        "title": "FeeOut",
+        "type": "object"
       },
       "FsmbLicenseOut": {
         "description": "A license this state's board reported to FSMB for the PA, compared with the one the PA gave.\n\n``status`` and ``license_type`` are the board's own words. ``reported_on`` is the day the\nboard last reported the license.",
@@ -2525,6 +2884,54 @@
           "grants"
         ],
         "title": "Grants",
+        "type": "object"
+      },
+      "GroupVerification": {
+        "description": "The state that verified a group of the PA's fields, when, and who last entered them.\n\n``entered_by`` is the PA's legal name or a state staff member's name. It is null when the\nsystem entered the fields, such as when loading a state's records.\n\n``changed_at`` maps ``address``, ``phone``, and ``email`` to when each last changed after the\nstate verified the group, so the state never saw its current value. A detail that has not\nchanged since is left out.",
+        "properties": {
+          "changed_at": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "address",
+                "phone",
+                "email"
+              ]
+            },
+            "title": "Changed At",
+            "type": "object"
+          },
+          "entered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered By"
+          },
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "title": "Verified At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state_code",
+          "verified_at",
+          "entered_by",
+          "changed_at"
+        ],
+        "title": "GroupVerification",
         "type": "object"
       },
       "InformationRequestCreate": {
@@ -3544,6 +3951,26 @@
         "title": "Paged[PrivilegeHolderSummary]",
         "type": "object"
       },
+      "Paged_TransactionOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/Page"
+          }
+        },
+        "required": [
+          "data",
+          "page"
+        ],
+        "title": "Paged[TransactionOut]",
+        "type": "object"
+      },
       "Permission": {
         "description": "What a caller may do: granted by role in every state (``ROLE_PERMISSIONS``), or per state in ``users.permissions``.",
         "enum": [
@@ -3589,6 +4016,18 @@
             "title": "Legal Name",
             "type": "string"
           },
+          "nccpa_certification_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Expires On"
+          },
           "nccpa_certification_number": {
             "anyOf": [
               {
@@ -3599,6 +4038,28 @@
               }
             ],
             "title": "Nccpa Certification Number"
+          },
+          "nccpa_certification_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Status"
+          },
+          "npi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npi"
           },
           "other_names": {
             "items": {
@@ -3628,6 +4089,17 @@
               }
             ],
             "title": "Pa Program Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "residence_city": {
             "anyOf": [
@@ -3683,21 +4155,42 @@
               }
             ],
             "title": "Residence Region"
+          },
+          "verified": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GroupVerification"
+            },
+            "propertyNames": {
+              "enum": [
+                "identity",
+                "residence",
+                "contact",
+                "education",
+                "certification"
+              ]
+            },
+            "title": "Verified",
+            "type": "object"
           }
         },
         "required": [
           "legal_name",
           "date_of_birth",
           "correspondence_email",
+          "phone",
           "residence_line1",
           "residence_line2",
           "residence_city",
           "residence_region",
           "residence_postal_code",
           "other_names",
+          "npi",
           "nccpa_certification_number",
+          "nccpa_certification_status",
+          "nccpa_certification_expires_on",
           "pa_program_name",
-          "pa_program_graduation_year"
+          "pa_program_graduation_year",
+          "verified"
         ],
         "title": "PersonalInformationOut",
         "type": "object"
@@ -3730,6 +4223,11 @@
             },
             "history": [
               {
+                "at": "2026-11-02T09:30:00Z",
+                "by": "Jordan Sample",
+                "what": "address_changed"
+              },
+              {
                 "at": "2026-10-20T16:00:00Z",
                 "by": "Taylor Sample",
                 "what": "decided_eligible"
@@ -3746,14 +4244,26 @@
               "correspondence_email": "jordan@sample-pa.example",
               "date_of_birth": "1988-03-14",
               "legal_name": "Jordan Alex Sample",
+              "nccpa_certification_expires_on": "2027-12-31",
               "nccpa_certification_number": "1234567",
+              "nccpa_certification_status": "Certified",
+              "npi": "1234567893",
               "other_names": [],
               "pa_program_graduation_year": 2015,
               "pa_program_name": "Sample University PA program",
+              "phone": "7855550100",
               "residence_city": "Sample City",
               "residence_line1": "100 Sample Street",
               "residence_postal_code": "66002",
-              "residence_region": "KS"
+              "residence_region": "KS",
+              "verified": {
+                "identity": {
+                  "changed_at": {},
+                  "entered_by": "Jordan Sample",
+                  "state_code": "KS",
+                  "verified_at": "2026-10-20T16:00:00Z"
+                }
+              }
             },
             "state_of_qualifying_license": "KS"
           }
@@ -3809,6 +4319,82 @@
           "history"
         ],
         "title": "PractitionerRecordOut",
+        "type": "object"
+      },
+      "PrivilegeApplicationCreate": {
+        "additionalProperties": false,
+        "description": "The states the PA chose, the attestations they accepted, their sworn statement, and the proofs states asked for.",
+        "examples": [
+          {
+            "attestations": [
+              {
+                "code": "supervision_compliance",
+                "version": 1
+              }
+            ],
+            "proof_document_ids": {},
+            "remote_state_codes": [
+              "OK"
+            ],
+            "sworn": true,
+            "sworn_name": "Pat Morgan"
+          }
+        ],
+        "properties": {
+          "attestations": {
+            "items": {
+              "$ref": "#/components/schemas/AttestationAccept"
+            },
+            "maxItems": 20,
+            "title": "Attestations",
+            "type": "array"
+          },
+          "proof_document_ids": {
+            "description": "For each chosen state whose jurisprudence requirement is `proof_upload`, the unattached upload that proves the PA met it",
+            "maxProperties": 20,
+            "patternProperties": {
+              "^[A-Z]{2}$": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "description": "Two-letter state code"
+            },
+            "title": "Proof Document Ids",
+            "type": "object"
+          },
+          "remote_state_codes": {
+            "items": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Z]{2}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Remote State Codes",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "sworn": {
+            "const": true,
+            "title": "Sworn",
+            "type": "boolean"
+          },
+          "sworn_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Sworn Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "remote_state_codes",
+          "attestations",
+          "sworn",
+          "sworn_name"
+        ],
+        "title": "PrivilegeApplicationCreate",
         "type": "object"
       },
       "PrivilegeComputedStatus": {
@@ -3994,6 +4580,121 @@
         "title": "PrivilegeHolderSummary",
         "type": "object"
       },
+      "PrivilegeOptionsOut": {
+        "description": "What the PA can apply for, and the member states left off the list.",
+        "examples": [
+          {
+            "eligible_since": "2026-10-20T15:04:05Z",
+            "held_or_applied_to": [
+              "MO"
+            ],
+            "max_states": 20,
+            "not_open": [
+              "TX"
+            ],
+            "qualifying_license_expires_on": "2027-06-30",
+            "qualifying_license_state_code": "KS",
+            "states": [
+              {
+                "administrative_fee_cents": 1000,
+                "code": "OK",
+                "jurisprudence_requirement": "attestation",
+                "name": "Oklahoma",
+                "practice_requirements_url": "https://ok.example/pa-practice",
+                "privilege_fee_cents": 10000
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "eligible_since": {
+            "description": "When the state of qualifying license found the PA eligible",
+            "format": "date-time",
+            "title": "Eligible Since",
+            "type": "string"
+          },
+          "held_or_applied_to": {
+            "description": "States where the PA holds a privilege or has a paid request awaiting a decision",
+            "items": {
+              "type": "string"
+            },
+            "title": "Held Or Applied To",
+            "type": "array"
+          },
+          "max_states": {
+            "description": "The most states one application can choose",
+            "title": "Max States",
+            "type": "integer"
+          },
+          "not_open": {
+            "description": "Member states that do not take applications yet",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Open",
+            "type": "array"
+          },
+          "qualifying_license_expires_on": {
+            "format": "date",
+            "title": "Qualifying License Expires On",
+            "type": "string"
+          },
+          "qualifying_license_state_code": {
+            "title": "Qualifying License State Code",
+            "type": "string"
+          },
+          "states": {
+            "description": "In name order",
+            "items": {
+              "$ref": "#/components/schemas/StateChoiceOut"
+            },
+            "title": "States",
+            "type": "array"
+          }
+        },
+        "required": [
+          "eligible_since",
+          "qualifying_license_state_code",
+          "qualifying_license_expires_on",
+          "states",
+          "held_or_applied_to",
+          "not_open",
+          "max_states"
+        ],
+        "title": "PrivilegeOptionsOut",
+        "type": "object"
+      },
+      "PrivilegeRequestOut": {
+        "description": "A privilege request the PA made.",
+        "examples": [
+          {
+            "id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+            "remote_state_code": "OK",
+            "status": "pending_payment"
+          }
+        ],
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrivilegeRequestStatus"
+          }
+        },
+        "required": [
+          "id",
+          "remote_state_code",
+          "status"
+        ],
+        "title": "PrivilegeRequestOut",
+        "type": "object"
+      },
       "PrivilegeRequestStatus": {
         "description": "A privilege request's states.\n\nA request the PA does not complete becomes ``withdrawn``: Rule 3 \u00a73.7(b)(1) says an\nincomplete request is \"deemed incomplete and to have been withdrawn\".",
         "enum": [
@@ -4005,6 +4706,44 @@
         ],
         "title": "PrivilegeRequestStatus",
         "type": "string"
+      },
+      "PrivilegeRequestSummary": {
+        "description": "A request for a privilege the PA has not been issued yet: awaiting payment, or paid and sent to the remote state.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrivilegeRequestStatus"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the request was sent to the state, after payment; null until then",
+            "title": "Submitted At"
+          }
+        },
+        "required": [
+          "id",
+          "remote_state_code",
+          "status",
+          "submitted_at"
+        ],
+        "title": "PrivilegeRequestSummary",
+        "type": "object"
       },
       "PrivilegeSummary": {
         "description": "A privilege as its holder sees it. ``history`` is oldest first.",
@@ -4069,14 +4808,23 @@
         "type": "object"
       },
       "ProfileOut": {
-        "description": "The profile fields the application's first step shows. ``residence`` is null until the PA enters one.",
+        "description": "The PA's uniform data set fields. ``residence`` is null until the PA enters one.\n\n``email`` is where the Commission and states write to the PA: their correspondence email, or\ntheir sign-in email when they have not set one.",
         "examples": [
           {
             "date_of_birth": "1988-03-14",
+            "email": "jordan.sample@example.com",
             "legal_first_name": "Jordan",
             "legal_last_name": "Sample",
+            "legal_middle_name": null,
+            "name_suffix": null,
+            "nccpa_certification_expires_on": "2027-12-31",
             "nccpa_certification_number": "1234567",
+            "nccpa_certification_status": "Certified",
+            "npi": "1234567893",
             "other_names": [],
+            "pa_program_graduation_year": 2014,
+            "pa_program_name": "Sample University PA Program",
+            "phone": "7855550100",
             "residence": {
               "city": "Sample City",
               "country_code": "US",
@@ -4086,6 +4834,7 @@
             },
             "verified": {
               "nccpa_certification_number": {
+                "pa_can_change": false,
                 "state_code": "KS",
                 "verified_at": "2026-10-20T15:00:00Z"
               }
@@ -4104,6 +4853,10 @@
               }
             ],
             "title": "Date Of Birth"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
           },
           "legal_first_name": {
             "anyOf": [
@@ -4127,6 +4880,40 @@
             ],
             "title": "Legal Last Name"
           },
+          "legal_middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Middle Name"
+          },
+          "name_suffix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Suffix"
+          },
+          "nccpa_certification_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Expires On"
+          },
           "nccpa_certification_number": {
             "anyOf": [
               {
@@ -4138,12 +4925,67 @@
             ],
             "title": "Nccpa Certification Number"
           },
+          "nccpa_certification_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Status"
+          },
+          "npi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npi"
+          },
           "other_names": {
             "items": {
               "$ref": "#/components/schemas/OtherName"
             },
             "title": "Other Names",
             "type": "array"
+          },
+          "pa_program_graduation_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Graduation Year"
+          },
+          "pa_program_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "residence": {
             "anyOf": [
@@ -4165,10 +5007,19 @@
         },
         "required": [
           "legal_first_name",
+          "legal_middle_name",
           "legal_last_name",
+          "name_suffix",
           "date_of_birth",
           "residence",
+          "phone",
+          "email",
+          "npi",
+          "pa_program_name",
+          "pa_program_graduation_year",
           "nccpa_certification_number",
+          "nccpa_certification_status",
+          "nccpa_certification_expires_on",
           "other_names",
           "verified"
         ],
@@ -4181,12 +5032,15 @@
         "examples": [
           {
             "date_of_birth": "1988-03-14",
+            "legal_first_name": "Jordan",
+            "legal_last_name": "Sample",
             "nccpa_certification_number": "1234567",
             "other_names": [
               {
                 "last_name": "Smith"
               }
             ],
+            "phone": "7855550100",
             "residence": {
               "city": "Sample City",
               "country_code": "US",
@@ -4209,6 +5063,70 @@
             ],
             "title": "Date Of Birth"
           },
+          "legal_first_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal First Name"
+          },
+          "legal_last_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Last Name"
+          },
+          "legal_middle_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Middle Name"
+          },
+          "name_suffix": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Suffix"
+          },
+          "nccpa_certification_expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nccpa Certification Expires On"
+          },
           "nccpa_certification_number": {
             "anyOf": [
               {
@@ -4221,6 +5139,28 @@
               }
             ],
             "title": "Nccpa Certification Number"
+          },
+          "nccpa_certification_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "npi": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npi"
           },
           "other_names": {
             "anyOf": [
@@ -4235,6 +5175,45 @@
               }
             ],
             "title": "Other Names"
+          },
+          "pa_program_graduation_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1950.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Graduation Year"
+          },
+          "pa_program_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Program Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "residence": {
             "anyOf": [
@@ -4570,7 +5549,10 @@
           "application_withdrawn",
           "application_withdrawn_as_incomplete",
           "eligibility_withdrawn",
-          "email_sent"
+          "email_sent",
+          "address_changed",
+          "phone_changed",
+          "email_changed"
         ],
         "title": "RecordEventKind",
         "type": "string"
@@ -4639,6 +5621,48 @@
           "linked_by_this_write"
         ],
         "title": "RecordedLicenseOut",
+        "type": "object"
+      },
+      "RequestToPayOut": {
+        "description": "A request awaiting payment, the day a privilege issued for it would expire, and its fees.",
+        "properties": {
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The license expiry recorded when the PA applied. Null if none was recorded; the privilege then expires on the license's expiry date as of the day it is paid for.",
+            "title": "Expires On"
+          },
+          "fees": {
+            "items": {
+              "$ref": "#/components/schemas/FeeOut"
+            },
+            "title": "Fees",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remote_state_code": {
+            "title": "Remote State Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "remote_state_code",
+          "expires_on",
+          "fees"
+        ],
+        "title": "RequestToPayOut",
         "type": "object"
       },
       "Residence": {
@@ -4823,6 +5847,54 @@
           "email"
         ],
         "title": "StaffRef",
+        "type": "object"
+      },
+      "StateChoiceOut": {
+        "description": "A state the PA can apply to, what it asks for, and what a request there costs today.",
+        "properties": {
+          "administrative_fee_cents": {
+            "description": "The Commission's fee",
+            "title": "Administrative Fee Cents",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "jurisprudence_requirement": {
+            "$ref": "#/components/schemas/ProofRequirement",
+            "description": "`attestation`: the PA accepts the `jurisprudence` attestation. `proof_upload`: the PA uploads proof they met it."
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "practice_requirements_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Requirements Url"
+          },
+          "privilege_fee_cents": {
+            "description": "The state's own fee",
+            "title": "Privilege Fee Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "privilege_fee_cents",
+          "administrative_fee_cents",
+          "jurisprudence_requirement",
+          "practice_requirements_url"
+        ],
+        "title": "StateChoiceOut",
         "type": "object"
       },
       "StateOut": {
@@ -5242,6 +6314,75 @@
         "title": "StatusOut",
         "type": "object"
       },
+      "StripeEventReceipt": {
+        "description": "Whether a Stripe event changed a transaction. Stripe reads only the status code.",
+        "examples": [
+          {
+            "recorded": true
+          }
+        ],
+        "properties": {
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recorded"
+        ],
+        "title": "StripeEventReceipt",
+        "type": "object"
+      },
+      "TransactionOut": {
+        "description": "A paid checkout and the fees it charged.",
+        "examples": [
+          {
+            "amount_cents": 10000,
+            "fees": [
+              {
+                "amount_cents": 10000,
+                "description": "Oklahoma Compact Privilege fee",
+                "paid_to_state_code": "OK",
+                "privilege_request_id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+                "remote_state_code": "OK"
+              }
+            ],
+            "paid_at": "2026-12-16T15:04:05Z",
+            "transaction_id": "3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4"
+          }
+        ],
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "fees": {
+            "items": {
+              "$ref": "#/components/schemas/ChargedFeeOut"
+            },
+            "title": "Fees",
+            "type": "array"
+          },
+          "paid_at": {
+            "format": "date-time",
+            "title": "Paid At",
+            "type": "string"
+          },
+          "transaction_id": {
+            "format": "uuid",
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "paid_at",
+          "amount_cents",
+          "fees"
+        ],
+        "title": "TransactionOut",
+        "type": "object"
+      },
       "UnavailableReason": {
         "description": "Why the PA cannot apply for privileges yet.",
         "enum": [
@@ -5292,8 +6433,12 @@
         "type": "object"
       },
       "Verification": {
-        "description": "The state that verified a field, and when.",
+        "description": "The state that verified a field, and when. ``pa_can_change`` is false once only the state may change it.",
         "properties": {
+          "pa_can_change": {
+            "title": "Pa Can Change",
+            "type": "boolean"
+          },
           "state_code": {
             "title": "State Code",
             "type": "string"
@@ -5306,7 +6451,8 @@
         },
         "required": [
           "state_code",
-          "verified_at"
+          "verified_at",
+          "pa_can_change"
         ],
         "title": "Verification",
         "type": "object"
@@ -7232,6 +8378,298 @@
         ]
       }
     },
+    "/api/me/email-change": {
+      "post": {
+        "description": "Emails a code to the new address, good for 15 minutes, and tells your current address that a change was asked for. A new request replaces one still waiting. The answer is the same whether or not another account has the address. `429 RATE_LIMITED` after five requests in an hour.",
+        "operationId": "Ask_to_change_my_email_api_me_email_change_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_EmailChangeOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`RATE_LIMITED`: five requests in the last hour"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask To Change My Email",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/email-change/confirm": {
+      "post": {
+        "description": "Changes your email to the new address: where we write to you, and what you sign in with. `422 CODE_INVALID` for a code that is wrong or has expired; the fifth wrong code cancels the request, and you ask again.",
+        "operationId": "Confirm_my_new_email_api_me_email_change_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_ProfileOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No request is waiting for a code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`USER_EXISTS`: another account has the address"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm My New Email",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/payments/checkout": {
+      "post": {
+        "description": "Creates a checkout on Stripe's page for each request's remote state fee and the Commission's fee in force today, and answers with the page to send the PA to. An earlier checkout for any of the requests that is still open is ended first. A request that is not the caller's is `404 NOT_FOUND`; one not awaiting payment is `409 INVALID_TRANSITION`; one already paid for in a checkout Stripe has not yet reported is `409 CHECKOUT_ALREADY_PAID`. When every fee is $0 the requests are submitted at once and the answer sends the PA to the dashboard; a total under the 50 cents Stripe can take is `422 CHECKOUT_TOTAL_TOO_SMALL`. When Stripe cannot be reached nothing is saved: `503 PAYMENT_PROVIDER_UNAVAILABLE`. When Stripe refuses the call it is the API's fault, and nothing is saved: `500`.",
+        "operationId": "Pay_for_my_privilege_requests_api_me_payments_checkout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_CheckoutOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pay For My Privilege Requests",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/privilege-requests": {
+      "post": {
+        "description": "Creates a request awaiting payment in each state chosen, recording the attestations accepted, the sworn statement, and the proofs. Pay for them with `POST /api/me/payments/checkout`. An unpaid request the PA already has in a chosen state is withdrawn, and its open checkout ended. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES` (also when the license is not active), `409 STATE_NOT_AVAILABLE` (a state not in the options), `409 ATTESTATIONS_OUT_OF_DATE` (naming each attestation not accepted at its current version), `422 VALIDATION_ERROR` (a proof missing or not asked for), `404 NOT_FOUND` (an unknown document), `409 DOCUMENT_NOT_CLEAN`, `409 CHECKOUT_ALREADY_PAID` (an unpaid request was already paid for in a checkout whose payment Stripe has not yet reported), or `503 PAYMENT_PROVIDER_UNAVAILABLE` (Stripe could not be reached to end an open checkout).",
+        "operationId": "Apply_for_privileges_api_me_privilege_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivilegeApplicationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_list_PrivilegeRequestOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply For Privileges",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/privilege-requests/awaiting-payment": {
+      "get": {
+        "description": "Your requests awaiting payment, each with its fees as a checkout would charge them today, and the total.",
+        "operationId": "List_my_requests_awaiting_payment_api_me_privilege_requests_awaiting_payment_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_AwaitingPaymentOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List My Requests Awaiting Payment",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/privilege-requests/options": {
+      "get": {
+        "description": "The states you can apply to for a privilege, with their fees and requirements. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES` unless your state of qualifying license found you eligible and you are not barred from applying for two years (Model Law \u00a74.A(8)).",
+        "operationId": "List_the_states_I_can_apply_to_api_me_privilege_requests_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_PrivilegeOptionsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List The States I Can Apply To",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/me/profile": {
       "get": {
         "description": "Your profile, as the application shows it.",
@@ -7269,7 +8707,7 @@
         ]
       },
       "patch": {
-        "description": "Changes your date of birth, residence address, NCCPA certification number, or other names. Once your state has verified a field it is listed in `verified`, and only the state changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still empty can be filled in. Your address stays yours to change, in the US only.",
+        "description": "Changes the fields sent; omitted fields keep their value. Once your state has verified a field it is listed in `verified`. Your names, date of birth, education, and NCCPA certification are then changed only by the state: `409 VERIFIED_BY_STATE`, though one that is still empty can be filled in. Your address and phone stay yours to change; the address is in the US only.",
         "operationId": "Save_my_profile_api_me_profile_patch",
         "requestBody": {
           "content": {
@@ -7309,6 +8747,84 @@
           }
         ],
         "summary": "Save My Profile",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/transactions": {
+      "get": {
+        "description": "Your paid checkouts, newest first, each with the fees it charged: what was paid, when, and for which states. A checkout that was never paid is left out.",
+        "operationId": "List_my_payments_api_me_transactions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Paged_TransactionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List My Payments",
         "tags": [
           "me"
         ]
@@ -8338,7 +9854,7 @@
     },
     "/api/states/{state_code}/practitioners/{practitioner_id}": {
       "get": {
-        "description": "A PA's details, the application they sent most recently with the decision on it, and what has happened to it. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.",
+        "description": "A PA's details, the application they sent most recently with the decision on it, and what has happened to it and to their address, phone, and email. A state reaches a PA who applied through it, sent it a privilege request, or holds a license there; any other PA is `404`. Each read is written to the audit log.",
         "operationId": "Get_a_PA_s_record_api_states__state_code__practitioners__practitioner_id__get",
         "parameters": [
           {
@@ -8973,6 +10489,38 @@
         "summary": "Reset A State'S Staff Member'S Authenticator",
         "tags": [
           "states"
+        ]
+      }
+    },
+    "/api/webhooks/stripe": {
+      "post": {
+        "description": "Stripe calls this when a checkout is paid or expires. The `Stripe-Signature` header is checked over the body exactly as sent, so the route needs no sign-in. An event with a signature that does not check, or signed more than five minutes ago, is `400 INVALID_SIGNATURE` and changes nothing. An event sent again changes nothing.",
+        "operationId": "Receive_a_Stripe_event_api_webhooks_stripe_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_StripeEventReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Receive A Stripe Event",
+        "tags": [
+          "webhooks"
         ]
       }
     }

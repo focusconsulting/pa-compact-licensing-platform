@@ -1,0 +1,14 @@
+{% extends 'pa.txt' %}
+{% set several = remote_state_names | length > 1 %}
+{% block subject %}Receipt for your {{ total_cents | dollars }} payment to PA Compact Commission{% endblock %}
+{% block message %}We received your payment for your Compact Privilege application{% if several %}s{% endif %} in {{ remote_state_names | and_list }}.
+
+Paid for: Compact Privilege application{% if several %}s{% endif %}, {{ remote_state_names | and_list }}
+Date: {{ paid_on | long_date }}
+Payment reference: {{ payment_reference }}
+{% for fee in fees %}{{ fee.description }}: {{ fee.amount_cents | dollars }}
+{% endfor %}Total: {{ total_cents | dollars }}
+
+Fees are non-refundable.
+
+{% if several %}Don’t practice in a state until your Compact Privilege there shows as active on your dashboard. Each state will review your application, and may contact you directly for more information. If one does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn. We’ll email you when each state decides.{% else %}Don’t practice in {{ remote_state_names[0] }} until your Compact Privilege shows as active on your dashboard. {{ remote_state_names[0] }} will review your application, and may contact you directly for more information. If it does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn. We’ll email you when it decides.{% endif %}{% endblock %}

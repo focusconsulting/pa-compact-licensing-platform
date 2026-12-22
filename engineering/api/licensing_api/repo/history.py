@@ -26,6 +26,7 @@ from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.sii_report import SiiReport
 from licensing_api.repo.state import State
 from licensing_api.repo.state_contact import StateContact
+from licensing_api.repo.transaction import Transaction
 
 if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
@@ -168,6 +169,15 @@ class DocumentHistory(HistoryRecord, table=True):
     entity_id: int = Field(foreign_key='documents.id')
 
 
+class TransactionHistory(HistoryRecord, table=True):
+    """Every change to a transaction's status."""
+
+    # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
+    __tablename__ = 'transactions_history'  # type: ignore[assignment]
+
+    entity_id: int = Field(foreign_key='transactions.id')
+
+
 _HISTORY_TABLES: Mapping[type[SQLModel], type[HistoryRecord]] = {
     Practitioner: PractitionerHistory,
     PractitionerOtherName: PractitionerOtherNameHistory,
@@ -181,6 +191,7 @@ _HISTORY_TABLES: Mapping[type[SQLModel], type[HistoryRecord]] = {
     Fee: FeeHistory,
     StateContact: StateContactHistory,
     Document: DocumentHistory,
+    Transaction: TransactionHistory,
 }
 
 

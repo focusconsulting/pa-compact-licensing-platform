@@ -1,4 +1,4 @@
-"""Attestations: the statements a PA must accept, and the record of which ones a PA accepted on an application."""
+"""Attestations: the statements a PA must accept, and the record of which ones a PA accepted on an application or a privilege request."""
 
 from __future__ import annotations
 
@@ -25,6 +25,11 @@ class AttestationAppliesTo(StrEnum):
 
     PARTICIPATION = 'participation'
     PRIVILEGE = 'privilege'
+
+
+# The privilege attestation asked for only in a state whose jurisprudence requirement is an
+# attestation. Every other current privilege attestation is asked for in every state.
+JURISPRUDENCE_ATTESTATION_CODE = 'jurisprudence'
 
 
 class Attestation(AuditColumns, table=True):
@@ -61,6 +66,23 @@ class ParticipationApplicationAttestation(AuditColumns, table=True):
     attestation_version: int = Field(primary_key=True)
     # In the key: a resubmission accepts the same version again (Rule 3 §3.7(a)(1)).
     accepted_at: datetime = Field(default_factory=utc_now, sa_type=TimestampTZ, primary_key=True)
+
+
+class PrivilegeRequestAttestation(AuditColumns, table=True):
+    """An attestation a PA accepted for a privilege request, written once with the request."""
+
+    # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
+    __tablename__ = 'privilege_request_attestations'  # type: ignore[assignment]
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ['attestation_code', 'attestation_version'],
+            ['attestations.code', 'attestations.version'],
+        ),
+    )
+
+    privilege_request_id: int = Field(primary_key=True, foreign_key='privilege_requests.id')
+    attestation_code: str = Field(primary_key=True)
+    attestation_version: int = Field(primary_key=True)
 
 
 def select_current_attestations(applies_to: AttestationAppliesTo) -> SelectOfScalar[Attestation]:

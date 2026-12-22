@@ -14,7 +14,7 @@ import AlertBanner from "src/components/AlertBanner";
 import CaseLayout, { CaseSection } from "src/components/CaseLayout";
 import DataTable from "src/components/DataTable";
 import ProtectedRoute from "src/components/ProtectedRoute";
-import { loadStates, nameOfState } from "src/lib/application";
+import { type State, loadStates, nameOfState } from "src/lib/application";
 import { downloadDocument } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 import {
@@ -153,7 +153,8 @@ function Record({
   record,
   decidingStateName,
   stateCode,
-}: RecordWithStates & { stateCode: string }) {
+  states,
+}: RecordWithStates & { stateCode: string; states: State[] }) {
   const { t } = useTranslation("review");
   const { application } = record;
   return (
@@ -184,7 +185,7 @@ function Record({
           decidingStateName={decidingStateName}
         />
       )}
-      <PersonalInformation personal={record.personal} />
+      <PersonalInformation personal={record.personal} states={states} />
       {application && (
         <>
           <Attestations
@@ -219,6 +220,7 @@ function PractitionerRecordPage() {
             record={outcome.record.record}
             decidingStateName={outcome.record.decidingStateName}
             stateCode={outcome.stateCode}
+            states={outcome.states}
           />
         )}
         {outcome?.kind === "notFound" && (

@@ -57,7 +57,7 @@ export default function CaseView({
       </div>
     );
   }
-  const { record: application, stateCode, stateName } = outcome;
+  const { record: application, stateCode, stateName, states } = outcome;
   return (
     <div className="usa-section">
       <div className="grid-container">
@@ -91,7 +91,10 @@ export default function CaseView({
           />
           <LicenseDetails license={application.license} stateName={stateName} />
           <Eligibility application={application} stateName={stateName} />
-          <PersonalInformation personal={application.personal} />
+          <PersonalInformation
+            personal={application.personal}
+            states={states}
+          />
           <Attestations
             statements={application.statements}
             swornName={application.sworn_name}

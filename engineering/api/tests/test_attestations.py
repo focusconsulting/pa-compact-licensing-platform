@@ -83,10 +83,13 @@ async def test_the_seed_asks_for_each_participation_attestation_in_order(db_sess
     )
 
 
-async def test_the_seed_asks_for_supervision_and_prescribing_compliance_on_a_privilege(db_session):
+async def test_the_seed_lists_the_privilege_attestations_in_the_order_the_pa_reads_them(db_session):
     assert await _current_attestation_codes(db_session, AttestationAppliesTo.PRIVILEGE) == [
+        'patient_location_compliance',
         'supervision_compliance',
         'prescribing_compliance',
+        'adverse_action_self_report',
+        'jurisprudence',
     ]
 
 
@@ -129,8 +132,11 @@ async def test_a_state_s_own_attestation_is_not_asked_of_every_state(db_session)
     )
 
     assert await _current_attestation_codes(db_session, AttestationAppliesTo.PRIVILEGE) == [
+        'patient_location_compliance',
         'supervision_compliance',
         'prescribing_compliance',
+        'adverse_action_self_report',
+        'jurisprudence',
     ]
 
 

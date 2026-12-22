@@ -24,10 +24,19 @@ class ErrorCode(StrEnum):
     LinkedToAnotherPa = 'LINKED_TO_ANOTHER_PA'
     LicenseNotOnRecord = 'LICENSE_NOT_ON_RECORD'
     InvalidTransition = 'INVALID_TRANSITION'
+    CheckoutAlreadyPaid = 'CHECKOUT_ALREADY_PAID'
+    PaymentProviderUnavailable = 'PAYMENT_PROVIDER_UNAVAILABLE'
+    CheckoutTotalTooSmall = 'CHECKOUT_TOTAL_TOO_SMALL'
+    InvalidSignature = 'INVALID_SIGNATURE'
     StateNotLive = 'STATE_NOT_LIVE'
+    NotEligibleForPrivileges = 'NOT_ELIGIBLE_FOR_PRIVILEGES'
+    StateNotAvailable = 'STATE_NOT_AVAILABLE'
     AttestationsOutOfDate = 'ATTESTATIONS_OUT_OF_DATE'
     ValidationError = 'VALIDATION_ERROR'
-    # Sent by the web firewall past its rate limit (waf.tf); the API never raises it.
+    # A code that is wrong or has expired. One code for both, so the answer gives nothing away.
+    CodeInvalid = 'CODE_INVALID'
+    # Sent by the web firewall past its rate limit (waf.tf), and by a route that limits how
+    # often one person may call it.
     RateLimited = 'RATE_LIMITED'
     HttpError = 'HTTP_ERROR'
     InternalError = 'INTERNAL_ERROR'

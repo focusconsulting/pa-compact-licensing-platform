@@ -1,4 +1,4 @@
-"""Routes for the PA's own profile: the personal details the first step of the application collects (Rule 4 §4.3(c)).
+"""Routes for the PA's own profile: the uniform data set fields the PA enters (Rule 4 §4.3(c)(1)–(10)).
 
 The practitioner record keeps its fields in groups, such as identity and residence, and
 records for each group who entered it and which state verified it. Each change a PA makes
@@ -9,17 +9,26 @@ that group.
 
 from __future__ import annotations
 
+import string
 from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode
+from licensing_api.nccpa import CertificationStatus
 from licensing_api.permissions import Permission, require
 from licensing_api.practitioners import get_own_practitioner
 from licensing_api.repo import history
@@ -33,10 +42,17 @@ me = APIRouter(prefix='/profile')
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
-# The profile fields in each group of the practitioner record. When a PA changes one, the PA is
-# recorded in that group's ``<group>_entered_by`` column.
-_PROFILE_FIELDS_BY_GROUP = {
-    'identity': ('date_of_birth',),
+# The columns of each group of the practitioner record that the PA enters here. When a PA
+# changes one, the PA is recorded in that group's ``<group>_entered_by`` column. The NPI belongs
+# to no group: it is not in the uniform data set, and no state verifies it.
+_PROFILE_COLUMNS_BY_GROUP = {
+    'identity': (
+        'legal_first_name',
+        'legal_middle_name',
+        'legal_last_name',
+        'name_suffix',
+        'date_of_birth',
+    ),
     'residence': (
         'residence_line1',
         'residence_line2',
@@ -45,16 +61,54 @@ _PROFILE_FIELDS_BY_GROUP = {
         'residence_postal_code',
         'residence_country_code',
     ),
-    'certification': ('nccpa_certification_number',),
+    'contact': ('phone',),
+    'education': ('pa_program_name', 'pa_program_graduation_year'),
+    'certification': (
+        'nccpa_certification_number',
+        'nccpa_certification_status',
+        'nccpa_certification_expires_on',
+    ),
+}
+
+# The response fields each group covers. Once a state verifies a group, `verified` lists them.
+_RESPONSE_FIELDS_BY_GROUP = {
+    'identity': (
+        'legal_first_name',
+        'legal_middle_name',
+        'legal_last_name',
+        'name_suffix',
+        'date_of_birth',
+        'other_names',
+    ),
+    'residence': ('residence',),
+    'contact': ('phone', 'email'),
+    'education': ('pa_program_name', 'pa_program_graduation_year'),
+    'certification': (
+        'nccpa_certification_number',
+        'nccpa_certification_status',
+        'nccpa_certification_expires_on',
+    ),
 }
 
 # Once a state has verified these groups, only the state changes them. The PA can still change
-# their address: under Rule 4 §4.3(c) the state verifies and submits the data, and under §4.3(e)
-# the PA reports address changes.
-_FIELDS_FIXED_ONCE_VERIFIED_BY_GROUP = {
-    'identity': ('date_of_birth', 'other_names'),
-    'certification': ('nccpa_certification_number',),
-}
+# their address, phone, and email: under Rule 4 §4.3(c) the state verifies and submits the data,
+# and under §4.3(e)(1)–(2) the PA reports address and email changes.
+_GROUPS_FIXED_ONCE_VERIFIED = ('identity', 'education', 'certification')
+
+
+def _digits_of_us_phone_number(value: str) -> str:
+    """Return the 10 digits of a US phone number written with or without punctuation or a leading 1."""
+    digits = ''.join(c for c in value if c in string.digits)
+    if len(digits) == 11 and digits.startswith('1'):
+        digits = digits[1:]
+    if len(digits) != 10 or not all(c in string.digits or c in ' +-().' for c in value):
+        raise ValueError('Enter a US phone number with 10 digits')
+    return digits
+
+
+UsPhoneNumber = Annotated[Text, AfterValidator(_digits_of_us_phone_number)]
+Npi = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r'^\d{10}$')]
+GraduationYear = Annotated[int, Field(ge=1950, le=2100)]
 
 
 class Residence(BaseModel):
@@ -93,39 +147,63 @@ _RESIDENCE_EXAMPLE = {
 
 
 class Verification(BaseModel):
-    """The state that verified a field, and when."""
+    """The state that verified a field, and when. ``pa_can_change`` is false once only the state may change it."""
 
     state_code: str
     verified_at: datetime
+    pa_can_change: bool
 
 
 class ProfileOut(BaseModel):
-    """The profile fields the application's first step shows. ``residence`` is null until the PA enters one."""
+    """The PA's uniform data set fields. ``residence`` is null until the PA enters one.
+
+    ``email`` is where the Commission and states write to the PA: their correspondence email, or
+    their sign-in email when they have not set one.
+    """
 
     model_config = ConfigDict(
         json_schema_extra=example(
             legal_first_name='Jordan',
+            legal_middle_name=None,
             legal_last_name='Sample',
+            name_suffix=None,
             date_of_birth=date(1988, 3, 14),
             residence=_RESIDENCE_EXAMPLE,
+            phone='7855550100',
+            email='jordan.sample@example.com',
+            npi='1234567893',
+            pa_program_name='Sample University PA Program',
+            pa_program_graduation_year=2014,
             nccpa_certification_number='1234567',
+            nccpa_certification_status='Certified',
+            nccpa_certification_expires_on=date(2027, 12, 31),
             other_names=[],
             verified={
                 'nccpa_certification_number': {
                     'state_code': 'KS',
                     'verified_at': '2026-10-20T15:00:00Z',
+                    'pa_can_change': False,
                 }
             },
         )
     )
 
     legal_first_name: str | None
+    legal_middle_name: str | None
     legal_last_name: str | None
+    name_suffix: str | None
     date_of_birth: date | None
     residence: Residence | None
+    phone: str | None
+    email: str
+    npi: str | None
+    pa_program_name: str | None
+    pa_program_graduation_year: int | None
     nccpa_certification_number: str | None
+    nccpa_certification_status: str | None
+    nccpa_certification_expires_on: date | None
     other_names: list[OtherName]
-    # Each field a state has verified; changing one is `409 VERIFIED_BY_STATE`.
+    # Each field a state has verified. Changing one the PA cannot change is `409 VERIFIED_BY_STATE`.
     verified: dict[str, Verification]
 
 
@@ -135,17 +213,44 @@ class ProfileUpdate(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
         json_schema_extra=example(
+            legal_first_name='Jordan',
+            legal_last_name='Sample',
             date_of_birth=date(1988, 3, 14),
             residence=_RESIDENCE_EXAMPLE,
+            phone='(785) 555-0100',
             nccpa_certification_number='1234567',
             other_names=[{'last_name': 'Smith'}],
         ),
     )
 
+    legal_first_name: Text | None = None
+    legal_middle_name: Text | None = None
+    legal_last_name: Text | None = None
+    name_suffix: Text | None = None
     date_of_birth: date | None = None
     residence: Residence | None = None
+    phone: UsPhoneNumber | None = None
+    npi: Npi | None = None
+    pa_program_name: Text | None = None
+    pa_program_graduation_year: GraduationYear | None = None
     nccpa_certification_number: Text | None = None
+    nccpa_certification_status: CertificationStatus | None = None
+    nccpa_certification_expires_on: date | None = None
     other_names: list[OtherName] | None = None
+
+    @field_validator('legal_first_name')
+    @classmethod
+    def _keep_a_legal_first_name(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError('A legal first name cannot be removed')
+        return value
+
+    @field_validator('legal_last_name')
+    @classmethod
+    def _keep_a_legal_last_name(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError('A legal last name cannot be removed')
+        return value
 
 
 @me.get('', name='Get my profile', description='Your profile, as the application shows it.')
@@ -153,19 +258,20 @@ async def get_my_profile(
     caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[ProfileOut]:
-    """Return the caller's profile. The legal names in it come from the PA's registration and cannot be changed here."""
+    """Return the caller's profile."""
     practitioner = await get_own_practitioner(session, caller)
-    return Data(data=await _profile_response(session, practitioner))
+    return Data(data=await build_profile_response(session, caller, practitioner))
 
 
 @me.patch(
     '',
     name='Save my profile',
     description=(
-        'Changes your date of birth, residence address, NCCPA certification number, or other names. '
-        'Once your state has verified a field it is listed in `verified`, and only the state '
-        'changes it: `409 VERIFIED_BY_STATE`. A verified date of birth or NCCPA number that is still '
-        'empty can be filled in. Your address stays yours to change, in the US only.'
+        'Changes the fields sent; omitted fields keep their value. Once your state has verified a '
+        'field it is listed in `verified`. Your names, date of birth, education, and NCCPA '
+        'certification are then changed only by the state: `409 VERIFIED_BY_STATE`, though one '
+        'that is still empty can be filled in. Your address and phone stay yours to change; the '
+        'address is in the US only.'
     ),
 )
 async def save_my_profile(
@@ -190,8 +296,8 @@ async def save_my_profile(
     for name, value in changes.items():
         setattr(practitioner, name, value)
     after = history.snapshot_entity(practitioner)
-    for group, fields in _PROFILE_FIELDS_BY_GROUP.items():
-        if any(before[f] != after[f] for f in fields):
+    for group, columns in _PROFILE_COLUMNS_BY_GROUP.items():
+        if any(before[c] != after[c] for c in columns):
             setattr(practitioner, f'{group}_entered_by', ctx.user_id)
     names_changed = body.other_names is not None and await _replace_other_names(
         session, ctx, practitioner, body.other_names
@@ -203,7 +309,7 @@ async def save_my_profile(
     if recorded is not None or names_changed:
         await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
     await session.commit()
-    return Data(data=await _profile_response(session, practitioner))
+    return Data(data=await build_profile_response(session, caller, practitioner))
 
 
 def _get_field_verifications(practitioner: Practitioner) -> dict[str, Verification]:
@@ -211,8 +317,9 @@ def _get_field_verifications(practitioner: Practitioner) -> dict[str, Verificati
         field: Verification(
             state_code=getattr(practitioner, f'{group}_verified_by_state'),
             verified_at=getattr(practitioner, f'{group}_verified_at'),
+            pa_can_change=group not in _GROUPS_FIXED_ONCE_VERIFIED,
         )
-        for group, fields in _FIELDS_FIXED_ONCE_VERIFIED_BY_GROUP.items()
+        for group, fields in _RESPONSE_FIELDS_BY_GROUP.items()
         if getattr(practitioner, f'{group}_verified_at') is not None
         for field in fields
     }
@@ -227,8 +334,8 @@ async def _find_changes_to_verified_fields(
     allowed: a state's import can mark a group verified before every field in it is known.
     """
     changed = []
-    for field in _get_field_verifications(practitioner):
-        if field not in body.model_fields_set:
+    for field, verification in _get_field_verifications(practitioner).items():
+        if verification.pa_can_change or field not in body.model_fields_set:
             continue
         if field == 'other_names':
             kept = {
@@ -295,7 +402,10 @@ async def _replace_other_names(
     return changed
 
 
-async def _profile_response(session: AsyncSession, practitioner: Practitioner) -> ProfileOut:
+async def build_profile_response(
+    session: AsyncSession, caller: User, practitioner: Practitioner
+) -> ProfileOut:
+    """Return ``practitioner``'s profile as ``caller``, the PA it belongs to, sees it."""
     residence = None
     if practitioner.residence_line1 is not None:
         # Not validated: staff or an import may have entered a partial address.
@@ -310,10 +420,19 @@ async def _profile_response(session: AsyncSession, practitioner: Practitioner) -
     names = await _get_current_other_names(session, practitioner.id)
     return ProfileOut(
         legal_first_name=practitioner.legal_first_name,
+        legal_middle_name=practitioner.legal_middle_name,
         legal_last_name=practitioner.legal_last_name,
+        name_suffix=practitioner.name_suffix,
         date_of_birth=practitioner.date_of_birth,
         residence=residence,
+        phone=practitioner.phone,
+        email=practitioner.correspondence_email or caller.email,
+        npi=practitioner.npi,
+        pa_program_name=practitioner.pa_program_name,
+        pa_program_graduation_year=practitioner.pa_program_graduation_year,
         nccpa_certification_number=practitioner.nccpa_certification_number,
+        nccpa_certification_status=practitioner.nccpa_certification_status,
+        nccpa_certification_expires_on=practitioner.nccpa_certification_expires_on,
         other_names=[OtherName.model_validate(n, from_attributes=True) for n in names],
         verified=_get_field_verifications(practitioner),
     )

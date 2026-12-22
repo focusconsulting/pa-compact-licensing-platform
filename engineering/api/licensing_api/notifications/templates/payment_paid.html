@@ -1,0 +1,12 @@
+{% extends 'pa.html' %}
+{% set several = remote_state_names | length > 1 %}
+{% block message %}<p>We received your payment for your Compact Privilege application{% if several %}s{% endif %} in {{ remote_state_names | and_list }}.</p>
+<table role="presentation" style="border-collapse: collapse; margin: 0 0 16px;">
+<tr><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">Paid for</td><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">Compact Privilege application{% if several %}s{% endif %}, {{ remote_state_names | and_list }}</td></tr>
+<tr><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">Date</td><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">{{ paid_on | long_date }}</td></tr>
+<tr><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">Payment reference</td><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">{{ payment_reference }}</td></tr>
+{% for fee in fees %}<tr><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">{{ fee.description }}</td><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">{{ fee.amount_cents | dollars }}</td></tr>
+{% endfor %}<tr><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">Total</td><td style="padding: 8px 16px; border: 1px solid #1b1b1b;">{{ total_cents | dollars }}</td></tr>
+</table>
+<p>Fees are non-refundable.</p>
+{% if several %}<p><strong>Don’t practice</strong> in a state until your Compact Privilege there shows as active on your dashboard. Each state will review your application, and may contact you directly for more information. If one does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn. We’ll email you when each state decides.</p>{% else %}<p><strong>Don’t practice</strong> in {{ remote_state_names[0] }} until your Compact Privilege shows as active on your dashboard. {{ remote_state_names[0] }} will review your application, and may contact you directly for more information. If it does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn. We’ll email you when it decides.</p>{% endif %}{% endblock %}
