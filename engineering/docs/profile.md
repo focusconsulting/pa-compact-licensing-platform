@@ -13,6 +13,10 @@ routes are in
 | `POST /me/email-change` | `manage_own_record` | Asks to change the email, and a code is sent to the new address |
 | `POST /me/email-change/confirm` | `manage_own_record` | Changes the email, given the code |
 
+In the client, a PA opens "Your profile" (`/profile`) from the last item in
+their menu or from their name in the header. It shows how they sign in, their
+address and phone, and the details their state verified.
+
 ## The fields
 
 The record keeps the fields in five groups. For each group it records who last

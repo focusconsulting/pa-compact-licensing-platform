@@ -16,7 +16,8 @@ export interface NavItem {
     | "uploads"
     | "practitioners"
     | "settings"
-    | "contacts";
+    | "contacts"
+    | "profile";
   href: string;
   /** The permission a user needs to see the link. Hiding the link is a convenience; the API checks the permission on every call. */
   permission?: Permission;
@@ -27,6 +28,7 @@ export const NAV_ITEMS_BY_PORTAL: Record<Portal, NavItem[]> = {
   pa: [
     { key: "dashboard", href: "/dashboard" },
     { key: "application", href: "/application" },
+    { key: "profile", href: "/profile" },
   ],
   state: [
     { key: "home", href: "/dashboard" },

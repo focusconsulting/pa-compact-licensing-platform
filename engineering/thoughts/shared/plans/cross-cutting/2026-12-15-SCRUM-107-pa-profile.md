@@ -528,18 +528,44 @@ PR1 and PR2, with the menu item and the name link.
 - New `i18n/en/profile.json`, registered in `i18n/config.ts`; page
   stories in `stories/pages/`; tests beside each page.
 
+*Changed while building*:
+
+- The phase is two PRs, to stay under 600 lines: "Your profile", the
+  menu item, and the name link; then the address and phone pages, which
+  add "Change" beside the address and phone.
+- The menu item and the name link are for PAs only. Staff get them in
+  phase 6 with SP1, so `/profile` shows only the PA view for now.
+- `lib/profile.ts` holds `loadProfile`, `saveProfile`, and
+  `formatPhone`. `requestEmailChange` and `confirmEmailChange` come in
+  phase 5, with the pages that call them.
+- `AddressFields` is a general address with a country and no state
+  list, so PR2 uses the application's residence fields instead, moved
+  to `components/ResidenceFields.tsx` and shared by both pages. Their
+  labels moved from `application.json` to `address.json`.
+- The page lists only the details a state has verified, as PR1 does.
+  The PA sees the ones not yet verified in their application.
+- The phone page leaves the phone rule to the API: a `422` shows "Enter
+  a US phone number with 10 digits" next to the field.
+- The wording comes from the handoff note on SCRUM-106; the Figma
+  frames were not reachable while building.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
-- [ ] `cd engineering/client && pnpm test:coverage`
-- [ ] `cd engineering/client && pnpm build`
+- [x] `cd engineering/client && pnpm lint && pnpm exec tsc --noEmit`
+- [x] `cd engineering/client && pnpm test:coverage`
+- [x] `cd engineering/client && pnpm build`
 
 #### Manual Verification
 
-- [ ] PR1 and PR2 match their frames in `pnpm storybook` and in
-  `just up`
+- [ ] With `just up`, demo PA Avery Active (stamped verified by Kansas
+  in the local database) opened "Your profile" from the menu, changed
+  the address and phone, and saw each saved, in Playwright with the
+  axe scan passing on every page; a 7-digit phone showed the field
+  error; the name in the header opened the profile
+- [ ] PR1 and PR2 match their frames in `pnpm storybook` (needs a
+  person with the Figma file)
 
 ---
 

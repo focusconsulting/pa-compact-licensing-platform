@@ -1,0 +1,44 @@
+import type { Meta, StoryObj } from "@storybook/nextjs";
+
+import Profile from "../../app/profile/page";
+import {
+  STATES,
+  makeDashboardWithLicense,
+  makeProfile,
+  makeVerifiedProfile,
+} from "../../tests/applicationData";
+import { currentUser, stubApi } from "../../tests/stubApi";
+
+const meta: Meta<typeof Profile> = {
+  title: "App/Profile",
+  component: Profile,
+  parameters: { layout: "fullscreen" },
+};
+
+export default meta;
+type Story = StoryObj<typeof Profile>;
+
+/** A PA whose details Kansas verified. */
+export const VerifiedByTheirState: Story = {
+  beforeEach: () =>
+    stubApi({
+      "GET /api/me": currentUser(),
+      "GET /api/me/profile": makeVerifiedProfile(),
+      "GET /api/me/dashboard": makeDashboardWithLicense(),
+      "GET /api/public/states": STATES,
+    }),
+};
+
+/** A PA who has started an application, so no state has verified their details yet. */
+export const NotYetVerified: Story = {
+  beforeEach: () =>
+    stubApi({
+      "GET /api/me": currentUser(),
+      "GET /api/me/profile": makeProfile({
+        date_of_birth: "1988-03-14",
+        nccpa_certification_number: "1234567",
+      }),
+      "GET /api/me/dashboard": makeDashboardWithLicense(null),
+      "GET /api/public/states": STATES,
+    }),
+};
