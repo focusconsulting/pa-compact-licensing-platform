@@ -1,0 +1,14 @@
+This email comes from the PA Compact LOCAL_DEV test system. It is not about a real practitioner, application, or privilege.
+
+Hello Avery,
+
+Someone signed in to your PA Compact account and asked to change its email. We sent a code to the new address. Your email does not change until the code is entered.
+
+If this was you, you need do nothing more here. If it was not, sign in and change your password now.
+
+Sign in: http://localhost:3000
+
+--
+PA Compact Commission Data System
+http://localhost:3000
+This mailbox is not monitored. Please do not reply.

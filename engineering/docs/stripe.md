@@ -36,8 +36,8 @@ two-step authentication.
 
 Both are restricted keys, created in **Developers > API keys > Create
 restricted key**, in the sandbox or mode they are for. A sandbox key starts
-`rk_test_`, a live key `rk_live_`. The script refuses a live key for any
-environment but `prod`.
+`rk_test_`, a live key `rk_live_`. The script takes only a live key for
+`prod`, and only a sandbox key for any other environment.
 
 ## Running locally
 
@@ -74,7 +74,7 @@ payments = create_stripe_payments(settings)  # one per process: it holds the con
 checkout = await payments.create_checkout(
     reference=transaction.public_id,
     idempotency_key=transaction.idempotency_key,
-    lines=[CheckoutLine('Colorado privilege fee', 10_000), CheckoutLine('PA Compact fee (Colorado)', 5_000)],
+    lines=[CheckoutLine('Colorado Compact Privilege fee', 10_000), CheckoutLine('PA Compact Administrative Fee (Colorado)', 5_000)],
     customer_email=pa_email,
     success_url='https://<site>/privileges/paid?session_id={CHECKOUT_SESSION_ID}',
     cancel_url='https://<site>/privileges/checkout',
@@ -106,6 +106,11 @@ Routes reach the provider through `PaymentProvider` in
 payment in `transactions` and `transaction_line_items`
 ([data model](data-model.md#transactions)).
 
+`POST /api/me/privilege-requests` creates the requests, one per state, each
+`pending_payment`. `GET /api/me/privilege-requests/awaiting-payment` lists
+them with the fees a checkout would charge today, priced the same way as
+step 3 below, so the page before Stripe's shows the total the PA will pay.
+
 Starting a checkout:
 
 1. Lock the PA's `pending_payment` requests being paid for.
@@ -114,15 +119,20 @@ Starting a checkout:
    `payment.expired`. If the
    provider says it was already paid, answer 409: its event will submit the
    requests.
-3. Write a line for each request's remote state fee and the Commission's
-   fee in force today, leaving out a fee of $0, and a transaction for their
-   sum.
-4. Call `create_checkout` with the transaction's `public_id` as the
-   reference and its `idempotency_key`, store the `provider_ref`, record
-   `payment.initiated`, commit, and answer with the URL.
+3. Price a line for each request's remote state fee and the Commission's
+   fee in force today, leaving out a fee of $0, and make the transaction's
+   `public_id` and `idempotency_key` in code. If every fee is $0, submit
+   the requests, with no transaction, and answer with the dashboard's URL.
+   If the total is under the 50 cents Stripe can charge, answer 422.
+4. Call `create_checkout` with the `public_id` as the reference and the
+   `idempotency_key`. Then write the transaction, with the `provider_ref`
+   the provider returned, and its lines, record `payment.initiated`,
+   commit, and answer with the URL.
 
-If the provider fails, nothing is committed and the PA is asked to try
-again. This is the one route that calls another service before it answers,
+If the provider fails, nothing is committed. When it could not be reached,
+or failed on its side, the PA is asked to try again. When it refused the
+call as sent, trying again would fail the same way, so the API answers 500
+and logs it. This is the one route that calls another service before it answers,
 because the PA cannot pay until they have the checkout's URL. The call has
 a 10-second timeout.
 
@@ -130,13 +140,17 @@ The provider's event, read with `parse_webhook`:
 
 | Outcome | What the API does |
 |---|---|
-| `paid` | Marks the transaction `paid` with `payment.paid`, moves each of its requests to `submitted`, and records `privilege.requested` for each |
+| `paid` | Marks the transaction `paid` with `payment.paid`, which sends the PA one receipt listing each fee. Moves each of its requests to `submitted`, and records `privilege.requested` for each, which tells the remote state |
 | `expired` | Marks the transaction `expired` with `payment.expired`, which no handler reads. The requests stay `pending_payment`, and nothing is sent |
 | None, an unknown reference, or a transaction already `paid` or `expired` | Changes nothing and answers 200, so the provider stops sending it |
 | A signature that doesn't check | Answers 400 |
 
 A declined card sends no event: the PA sees the decline on the provider's
 page and can try another card until the checkout expires.
+
+`GET /api/me/transactions` lists the PA's paid checkouts with each fee they
+charged, named as on the provider's page. A checkout that was never paid is
+left out.
 
 ## Setting up an environment
 

@@ -1,5 +1,5 @@
 # Build stage — install dependencies using uv
-FROM ghcr.io/astral-sh/uv:0.13.15-python3.13-alpine@sha256:d345e98c59fd42fe68130a5672fb6ecbc05aa81ef9ba64ba26297e4fed9b0360 AS build
+FROM ghcr.io/astral-sh/uv:0.14.0-python3.13-alpine@sha256:e7bf1edaf7135c675040863f5c6a42bf7322992c0169623455eef570d6a40a10 AS build
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -14,7 +14,7 @@ RUN uv sync --frozen --no-default-groups
 
 
 # Dev
-FROM ghcr.io/astral-sh/uv:0.13.15-python3.13-alpine@sha256:d345e98c59fd42fe68130a5672fb6ecbc05aa81ef9ba64ba26297e4fed9b0360 AS dev
+FROM ghcr.io/astral-sh/uv:0.14.0-python3.13-alpine@sha256:e7bf1edaf7135c675040863f5c6a42bf7322992c0169623455eef570d6a40a10 AS dev
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1

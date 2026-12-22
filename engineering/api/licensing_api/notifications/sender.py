@@ -9,6 +9,7 @@ import ssl
 import time
 from datetime import timedelta
 from email.message import EmailMessage
+from typing import Any
 
 from jinja2 import Environment
 from sqlalchemy import func, update
@@ -32,6 +33,10 @@ MAX_ATTEMPTS = 5
 FIRST_RETRY_DELAY = timedelta(seconds=30)
 SMTP_TIMEOUT = timedelta(seconds=30)
 _MAX_ERROR_LENGTH = 2000
+# Values an email carries that would let whoever reads them act as its recipient, such as the code
+# that confirms a new email address. They are removed from the notification once it is sent or
+# has failed for the last time, so the database does not keep them.
+_CONTEXT_KEYS_REMOVED_ONCE_DONE = frozenset({'code'})
 
 
 async def send_pending_notifications(
@@ -102,7 +107,11 @@ async def _send_next_due_notification(
             }
             if attempts >= MAX_ATTEMPTS:
                 await _update_notification(
-                    session, notification, **failure, status=NotificationStatus.FAILED
+                    session,
+                    notification,
+                    **failure,
+                    status=NotificationStatus.FAILED,
+                    context=_context_without_secrets(notification.context),
                 )
                 logger.error(
                     'Notification failed',
@@ -125,6 +134,7 @@ async def _send_next_due_notification(
             attempts=attempts,
             status=NotificationStatus.SENT,
             sent_at=func.now(),
+            context=_context_without_secrets(notification.context),
             last_error=None,
             updated_by=ctx.user_id,
         )
@@ -133,6 +143,12 @@ async def _send_next_due_notification(
             'Notification sent', extra={**log, 'outcome': 'sent', 'duration_ms': duration_ms}
         )
         return True
+
+
+def _context_without_secrets(context: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: value for key, value in context.items() if key not in _CONTEXT_KEYS_REMOVED_ONCE_DONE
+    }
 
 
 def _error_log_fields(error: Exception, attempts: int) -> dict[str, object]:

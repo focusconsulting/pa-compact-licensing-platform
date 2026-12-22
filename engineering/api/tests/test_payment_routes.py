@@ -25,7 +25,7 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.transaction import Transaction, TransactionLineItem, TransactionStatus
 from licensing_api.repo.user import User
-from licensing_api.stripe_payments import StripePayments
+from licensing_api.stripe_payments import StripePayments, create_stripe_payments
 from tests.conftest import TEST_SETTINGS
 from tests.factories import (
     get_system_user_id,
@@ -36,6 +36,7 @@ from tests.factories import (
 
 _CHECKOUT_ENDPOINT = '/api/me/payments/checkout'
 _WEBHOOK_ENDPOINT = '/api/webhooks/stripe'
+_PAYMENTS_ENDPOINT = '/api/me/transactions'
 _OKLAHOMA_FEE_CENTS = 10_000
 _MISSOURI_FEE_CENTS = 12_500
 
@@ -62,13 +63,18 @@ def _run_on_app_event_loop[T](
     return client.portal.call(coroutine_function)
 
 
-async def _add_privilege_fee(session: AsyncSession, state_code: str | None, cents: int) -> None:
+async def _add_privilege_fee(
+    session: AsyncSession,
+    state_code: str | None,
+    cents: int,
+    effective_from: date = date(2020, 1, 1),
+) -> None:
     session.add(
         Fee(
             state_code=state_code,
             fee_type=FeeType.PRIVILEGE,
             amount_cents=cents,
-            effective_from=date(2020, 1, 1),
+            effective_from=effective_from,
             created_by=await get_system_user_id(session),
         )
     )
@@ -381,6 +387,93 @@ def test_paying_when_stripe_cannot_be_reached_returns_503_and_saves_nothing(
     assert _fetch_transactions(client, route_db_session, pa) == []
 
 
+def _change_state_fees(client, session: AsyncSession, cents_by_state: dict[str, int]) -> None:
+    """Put a new privilege fee in force for each state, replacing the one the ``pa`` fixture set."""
+
+    async def _change() -> None:
+        for state_code, cents in cents_by_state.items():
+            await _add_privilege_fee(session, state_code, cents, date(2021, 1, 1))
+
+    _run_on_app_event_loop(client, _change)
+
+
+def test_paying_when_every_fee_is_zero_returns_201_with_the_dashboard_and_no_transaction(
+    client, route_db_session, pa_auth_header, pa
+):
+    _change_state_fees(client, route_db_session, {'OK': 0, 'MO': 0})
+
+    response = _start_checkout(client, pa_auth_header, pa)
+
+    assert (response.status_code, response.json()) == (
+        201,
+        {
+            'data': {
+                'transaction_id': None,
+                'amount_cents': 0,
+                'checkout_url': f'{TEST_SETTINGS.client_base_url}/dashboard',
+            }
+        },
+    )
+    assert _fetch_transactions(client, route_db_session, pa) == []
+
+
+def test_paying_when_every_fee_is_zero_submits_each_request_with_its_license_expiry(
+    client, route_db_session, pa_auth_header, pa
+):
+    _change_state_fees(client, route_db_session, {'OK': 0, 'MO': 0})
+
+    _start_checkout(client, pa_auth_header, pa)
+
+    requests = _fetch_requests(client, route_db_session, pa)
+    assert [(r.status, r.submitted_at is not None, r.ql_expires_on_snapshot) for r in requests] == [
+        (PrivilegeRequestStatus.SUBMITTED, True, date(2027, 12, 31)),
+        (PrivilegeRequestStatus.SUBMITTED, True, date(2027, 12, 31)),
+    ]
+    assert _fetch_event_types(
+        client, route_db_session, 'privilege_requests', [pa.oklahoma.id, pa.missouri.id]
+    ) == [EventType.PRIVILEGE_REQUESTED, EventType.PRIVILEGE_REQUESTED]
+
+
+def test_paying_a_total_under_stripe_s_50_cent_minimum_returns_422_and_saves_nothing(
+    client, route_db_session, pa_auth_header, pa
+):
+    _change_state_fees(client, route_db_session, {'OK': 25, 'MO': 0})
+
+    response = _start_checkout(client, pa_auth_header, pa)
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {
+            'code': 'CHECKOUT_TOTAL_TOO_SMALL',
+            'details': ['The total of 25 cents is less than the 50 cents a card payment can be.'],
+        },
+    )
+    assert _fetch_transactions(client, route_db_session, pa) == []
+    assert [r.status for r in _fetch_requests(client, route_db_session, pa)] == [
+        PrivilegeRequestStatus.PENDING_PAYMENT,
+        PrivilegeRequestStatus.PENDING_PAYMENT,
+    ]
+
+
+def test_paying_when_stripe_refuses_the_call_returns_500_and_saves_nothing(
+    client, route_db_session, pa_auth_header, pa
+):
+    refusing = create_stripe_payments(
+        TEST_SETTINGS.model_copy(update={'stripe_secret_key': 'sk_test_wrong'})
+    )
+    app.dependency_overrides[get_payment_provider] = lambda: refusing
+    try:
+        response = _start_checkout(client, pa_auth_header, pa)
+    finally:
+        app.dependency_overrides.pop(get_payment_provider)
+
+    assert (response.status_code, response.json()) == (
+        500,
+        {'code': 'INTERNAL_ERROR', 'details': ['Internal server error']},
+    )
+    assert _fetch_transactions(client, route_db_session, pa) == []
+
+
 def test_a_paid_event_submits_each_request_with_its_license_expiry_and_records_the_payment(
     client, route_db_session, pa_auth_header, pa, stripe_mock
 ):
@@ -566,3 +659,97 @@ def test_a_paid_event_for_a_request_no_longer_awaiting_payment_leaves_it_and_log
     assert [r.getMessage() for r in caplog.records if r.name == 'licensing_api.checkout'] == [
         'Paid for a privilege request not awaiting payment'
     ]
+
+
+def _list_payments(client, pa_auth_header, pa: _PaWithRequests):
+    return client.get(_PAYMENTS_ENDPOINT, headers=pa_auth_header(pa.email))
+
+
+def test_listing_payments_returns_a_paid_checkout_with_each_fee_it_charged(
+    client, route_db_session, pa_auth_header, pa, stripe_mock
+):
+    _run_on_app_event_loop(client, lambda: _add_privilege_fee(route_db_session, None, 500))
+    checkout = _start_checkout(client, pa_auth_header, pa).json()['data']
+    _pay_and_deliver(client, stripe_mock, _session_id_of(checkout['checkout_url']))
+
+    response = _list_payments(client, pa_auth_header, pa)
+
+    [transaction] = _fetch_transactions(client, route_db_session, pa)
+    assert (response.status_code, response.json()) == (
+        200,
+        {
+            'data': [
+                {
+                    'transaction_id': str(transaction.public_id),
+                    'paid_at': transaction.paid_at.isoformat().replace('+00:00', 'Z'),
+                    'amount_cents': _OKLAHOMA_FEE_CENTS + _MISSOURI_FEE_CENTS + 1_000,
+                    'fees': [
+                        {
+                            'privilege_request_id': str(pa.oklahoma.public_id),
+                            'remote_state_code': 'OK',
+                            'paid_to_state_code': 'OK',
+                            'description': 'Oklahoma Compact Privilege fee',
+                            'amount_cents': _OKLAHOMA_FEE_CENTS,
+                        },
+                        {
+                            'privilege_request_id': str(pa.oklahoma.public_id),
+                            'remote_state_code': 'OK',
+                            'paid_to_state_code': None,
+                            'description': 'PA Compact Administrative Fee (Oklahoma)',
+                            'amount_cents': 500,
+                        },
+                        {
+                            'privilege_request_id': str(pa.missouri.public_id),
+                            'remote_state_code': 'MO',
+                            'paid_to_state_code': 'MO',
+                            'description': 'Missouri Compact Privilege fee',
+                            'amount_cents': _MISSOURI_FEE_CENTS,
+                        },
+                        {
+                            'privilege_request_id': str(pa.missouri.public_id),
+                            'remote_state_code': 'MO',
+                            'paid_to_state_code': None,
+                            'description': 'PA Compact Administrative Fee (Missouri)',
+                            'amount_cents': 500,
+                        },
+                    ],
+                }
+            ],
+            'page': {'number': 1, 'size': 25, 'total': 1},
+        },
+    )
+
+
+def test_listing_payments_leaves_out_checkouts_that_were_not_paid(
+    client, pa_auth_header, pa, stripe_mock
+):
+    expired = _start_checkout(client, pa_auth_header, pa).json()['data']
+    _start_checkout(client, pa_auth_header, pa)
+
+    response = _list_payments(client, pa_auth_header, pa)
+
+    assert (
+        stripe_mock.get(
+            f'/v1/checkout/sessions/{_session_id_of(expired["checkout_url"])}',
+            headers={'Authorization': f'Bearer {TEST_SETTINGS.stripe_secret_key}'},
+        ).json()['status']
+        == 'expired'
+    )
+    assert response.json() == {'data': [], 'page': {'number': 1, 'size': 25, 'total': 0}}
+
+
+def test_listing_payments_leaves_out_another_pa_s_payments(
+    client, route_db_session, pa_auth_header, pa, stripe_mock
+):
+    checkout = _start_checkout(client, pa_auth_header, pa).json()['data']
+    _pay_and_deliver(client, stripe_mock, _session_id_of(checkout['checkout_url']))
+    other = _run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
+
+    async def _email_of_other_pa() -> str:
+        return (await route_db_session.get_one(User, other.user_id)).email
+
+    other_email = _run_on_app_event_loop(client, _email_of_other_pa)
+
+    response = client.get(_PAYMENTS_ENDPOINT, headers=pa_auth_header(other_email))
+
+    assert response.json() == {'data': [], 'page': {'number': 1, 'size': 25, 'total': 0}}

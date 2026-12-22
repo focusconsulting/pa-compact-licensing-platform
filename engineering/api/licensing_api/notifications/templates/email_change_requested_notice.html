@@ -1,0 +1,4 @@
+{% extends 'pa.html' %}
+{% block message %}<p>Someone signed in to your PA Compact account and asked to change its email. We sent a code to the new address. Your email does not change until the code is entered.</p>
+<p>If this was you, you need do nothing more here. If it was not, sign in and change your password now.</p>{% endblock %}
+{% block action %}<p><a href="{{ client_base_url }}" style="color: #005ea2;">Sign in</a></p>{% endblock %}

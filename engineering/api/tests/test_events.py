@@ -26,6 +26,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'practitioner.registered',
         'practitioner.profile_changed',
         'practitioner.email_change_requested',
+        'practitioner.email_changed',
         'application.submitted',
         'application.info_requested',
         'application.resubmitted',
@@ -58,6 +59,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'payment.initiated',
         'payment.paid',
         'payment.expired',
+        'privilege.selected',
     }
 )
 # Event types that have been removed from EventType by the steps in "Renaming or removing an

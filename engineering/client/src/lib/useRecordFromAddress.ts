@@ -3,11 +3,17 @@ import { useEffect, useRef, useState } from "react";
 
 import { useCurrentUser } from "src/contexts/CurrentUserContext";
 import { ApiError } from "src/lib/apiError";
-import { loadStates, nameOfState } from "src/lib/application";
+import { type State, loadStates, nameOfState } from "src/lib/application";
 
-/** What a page about one record shows: the record with the user's state's code and name, or why there is none to show. */
+/** What a page about one record shows: the record with the user's state's code and name and every state, or why there is none to show. */
 export type RecordOutcome<T> =
-  | { kind: "loaded"; record: T; stateCode: string; stateName: string }
+  | {
+      kind: "loaded";
+      record: T;
+      stateCode: string;
+      stateName: string;
+      states: State[];
+    }
   | { kind: "notFound" }
   | { kind: "failed" };
 
@@ -42,7 +48,7 @@ export function useRecordFromAddress<T>(
       .then(([record, states]) => {
         const stateName = nameOfState(states, stateCode);
         if (current)
-          setOutcome({ kind: "loaded", record, stateCode, stateName });
+          setOutcome({ kind: "loaded", record, stateCode, stateName, states });
       })
       .catch((error: unknown) => {
         const notFound =

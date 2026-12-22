@@ -7,17 +7,19 @@ still be paid, so a PA cannot pay twice for one request.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from sqlalchemy import select as select_columns
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from licensing_api.days import get_compact_today
 from licensing_api.errors import AppError, ErrorCode
-from licensing_api.payments import CheckoutLine, CheckoutRedirect, PaymentOutcome, PaymentProvider
+from licensing_api.payments import CheckoutLine, PaymentOutcome, PaymentProvider
 from licensing_api.repo import history
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import EventType, emit_event
@@ -37,16 +39,74 @@ logger = logging.getLogger(__name__)
 # The client's pages Stripe sends the PA back to. Stripe fills in the session's ID.
 PAID_PAGE_PATH = '/privileges/paid?session_id={CHECKOUT_SESSION_ID}'
 CHECKOUT_PAGE_PATH = '/privileges/checkout'
+# Where a PA who owes nothing goes: their requests show there as submitted.
+DASHBOARD_PAGE_PATH = '/dashboard'
 
 
 @dataclass(frozen=True)
-class _Fee:
+class CheckoutStart:
+    """Where to send the PA next, and the transaction, which is None when nothing was owed."""
+
+    transaction: Transaction | None
+    url: str
+
+
+@dataclass(frozen=True)
+class PricedFee:
     """One fee for one request: who it is paid to (None for the Commission), and the line the PA sees."""
 
     request: PrivilegeRequest
     payee_state_code: str | None
     description: str
     amount_cents: int
+
+
+@dataclass(frozen=True)
+class ChargedFee:
+    """One fee a transaction charged, as the PA's list of payments and their receipt show it."""
+
+    transaction_id: int
+    privilege_request_id: UUID
+    remote_state_code: str
+    remote_state_name: str
+    payee_state_code: str | None
+    description: str
+    amount_cents: int
+
+
+def describe_fee(remote_state_name: str, payee_state_code: str | None) -> str:
+    """Name a fee for a request to ``remote_state_name``, as Stripe's page, the PA's payments, and the receipt show it."""
+    if payee_state_code is None:
+        return f'PA Compact Administrative Fee ({remote_state_name})'
+    return f'{remote_state_name} Compact Privilege fee'
+
+
+async def list_charged_fees(
+    session: AsyncSession, transactions: Collection[Transaction]
+) -> list[ChargedFee]:
+    """Return each fee the transactions charged, in the order Stripe's page listed them."""
+    rows = await session.execute(
+        select_columns(TransactionLineItem, PrivilegeRequest, State)
+        .join(
+            PrivilegeRequest,
+            col(PrivilegeRequest.id) == col(TransactionLineItem.privilege_request_id),
+        )
+        .join(State, col(State.code) == col(PrivilegeRequest.remote_state_code))
+        .where(col(TransactionLineItem.transaction_id).in_([t.id for t in transactions]))
+        .order_by(col(TransactionLineItem.id))
+    )
+    return [
+        ChargedFee(
+            transaction_id=line.transaction_id,
+            privilege_request_id=request.public_id,
+            remote_state_code=state.code,
+            remote_state_name=state.name,
+            payee_state_code=line.state_code,
+            description=describe_fee(state.name, line.state_code),
+            amount_cents=line.amount_cents,
+        )
+        for line, request, state in rows.tuples()
+    ]
 
 
 async def start_checkout(
@@ -58,19 +118,35 @@ async def start_checkout(
     request_ids: Sequence[UUID],
     customer_email: str,
     client_base_url: str,
-) -> tuple[Transaction, CheckoutRedirect]:
+) -> CheckoutStart:
     """Create a checkout for the PA's requests and write its transaction, in the caller's transaction.
 
-    The caller commits only after this returns, so nothing is written when the provider fails.
-    Raises ``AppError`` when a request is not the PA's or not awaiting payment, or was paid for
-    in a checkout the provider has not yet reported, and ``PaymentProviderError``.
+    When every fee is $0, the requests are submitted at once, with no checkout. The caller
+    commits only after this returns, so nothing is written when the provider fails. Raises
+    ``AppError`` when a request is not the PA's or not awaiting payment, was paid for in a
+    checkout the provider has not yet reported, or costs less in all than the provider can
+    take, and ``PaymentProviderError``.
     """
     requests = await _lock_requests_awaiting_payment(session, practitioner_id, request_ids)
-    await _expire_open_checkouts(session, ctx, provider, requests)
-    fees = await _price_fees(session, requests)
+    await expire_open_checkouts(session, ctx, provider, requests)
+    fees = await price_fees(session, requests)
+    amount_cents = sum(fee.amount_cents for fee in fees)
+    if amount_cents == 0:
+        for request in requests:
+            await _submit_request(session, ctx, request, submitted_at=utc_now())
+        return CheckoutStart(None, f'{client_base_url}{DASHBOARD_PAGE_PATH}')
+    if amount_cents < provider.minimum_charge_cents:
+        raise AppError(
+            422,
+            ErrorCode.CheckoutTotalTooSmall,
+            [
+                f'The total of {amount_cents} cents is less than the '
+                f'{provider.minimum_charge_cents} cents a card payment can be.'
+            ],
+        )
     transaction = Transaction(
         practitioner_id=practitioner_id,
-        amount_cents=sum(fee.amount_cents for fee in fees),
+        amount_cents=amount_cents,
         provider_ref='',
         created_by=ctx.user_id,
     )
@@ -97,7 +173,7 @@ async def start_checkout(
         )
         for fee in fees
     )
-    return transaction, redirect
+    return CheckoutStart(transaction, redirect.url)
 
 
 async def record_payment_outcome(
@@ -164,7 +240,7 @@ async def _lock_requests_awaiting_payment(
     return requests
 
 
-async def _expire_open_checkouts(
+async def expire_open_checkouts(
     session: AsyncSession,
     ctx: ChangeContext,
     provider: PaymentProvider,
@@ -202,7 +278,9 @@ async def _expire_open_checkouts(
         )
 
 
-async def _price_fees(session: AsyncSession, requests: Sequence[PrivilegeRequest]) -> list[_Fee]:
+async def price_fees(
+    session: AsyncSession, requests: Sequence[PrivilegeRequest]
+) -> list[PricedFee]:
     """Return each remote state's and the Commission's fee in force today for each request, leaving out a fee of $0."""
     today = await get_compact_today(session)
     names = {
@@ -216,15 +294,12 @@ async def _price_fees(session: AsyncSession, requests: Sequence[PrivilegeRequest
     fees = []
     for request in requests:
         state_name = names[request.remote_state_code]
-        for payee, description in (
-            (request.remote_state_code, f'{state_name} privilege fee'),
-            (None, f'PA Compact fee ({state_name})'),
-        ):
+        for payee in (request.remote_state_code, None):
             amount = await fee_cents_in_force(
                 session, state_code=payee, fee_type=FeeType.PRIVILEGE, on=today
             )
             if amount:
-                fees.append(_Fee(request, payee, description, amount))
+                fees.append(PricedFee(request, payee, describe_fee(state_name, payee), amount))
     return fees
 
 
@@ -254,20 +329,29 @@ async def _submit_paid_requests(
                 extra={'privilege_request_id': request.id, 'status': request.status},
             )
             continue
-        fields: dict[str, Any] = {'submitted_at': transaction.paid_at}
-        if request.ql_expires_on_snapshot is None:
-            qualifying_license = await session.get_one(
-                QualifyingLicense, request.qualifying_license_id
-            )
-            fields['ql_expires_on_snapshot'] = qualifying_license.expires_on
-        await move_privilege_request_to_status(
-            session,
-            ctx,
-            request,
-            PrivilegeRequestStatus.SUBMITTED,
-            EventType.PRIVILEGE_REQUESTED,
-            **fields,
-        )
+        await _submit_request(session, ctx, request, submitted_at=transaction.paid_at)
+
+
+async def _submit_request(
+    session: AsyncSession,
+    ctx: ChangeContext,
+    request: PrivilegeRequest,
+    *,
+    submitted_at: datetime | None,
+) -> None:
+    """Submit a request, recording its qualifying license's expiry date unless one is already recorded."""
+    fields: dict[str, Any] = {'submitted_at': submitted_at}
+    if request.ql_expires_on_snapshot is None:
+        qualifying_license = await session.get_one(QualifyingLicense, request.qualifying_license_id)
+        fields['ql_expires_on_snapshot'] = qualifying_license.expires_on
+    await move_privilege_request_to_status(
+        session,
+        ctx,
+        request,
+        PrivilegeRequestStatus.SUBMITTED,
+        EventType.PRIVILEGE_REQUESTED,
+        **fields,
+    )
 
 
 async def _set_transaction_status(

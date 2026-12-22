@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,7 @@ import {
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
+import { PRIVILEGE_STATES } from "src/tests/privilegeData";
 import PaDashboard from "./PaDashboard";
 
 vi.mock("src/lib/auth");
@@ -64,6 +65,7 @@ function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     qualifying_license: null,
     applications: [makeApplicationSummary()],
     privileges: [],
+    privilege_requests: [],
     primary_action: {
       kind: "apply_for_privileges",
       available: false,
@@ -313,7 +315,7 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows an eligible PA their verified license, and that they have no privileges yet", async () => {
+  it("shows an eligible PA their verified license, that they have no privileges yet, and a button to apply", async () => {
     routeDashboardRequests(ELIGIBLE_PA_DASHBOARD);
     const { container } = render(<PaDashboard />);
 
@@ -328,10 +330,173 @@ describe("the PA dashboard", () => {
     expect(
       screen.getByText(/You don't have any Compact Privileges yet/),
     ).toBeInTheDocument();
+    const apply = screen.getByRole("link", {
+      name: "Apply for Compact Privileges",
+    });
+    expect([apply.getAttribute("href"), apply.className]).toEqual([
+      "/privileges",
+      "usa-button",
+    ]);
+    await expectNoAxeViolations(container);
+  });
+
+  it("shows a request awaiting payment with a button to pay, and makes applying for more the secondary button", async () => {
+    routeDashboardRequests(
+      {
+        ...ELIGIBLE_PA_DASHBOARD,
+        privilege_requests: [
+          {
+            id: "2c9d1f0e-5b7a-4e8c-9d3f-6a1b2c3d4e5f",
+            remote_state_code: "MO",
+            status: "pending_payment",
+            submitted_at: null,
+          },
+        ],
+      },
+      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+    );
+    const { container } = render(<PaDashboard />);
+
+    const request = await screen.findByRole("region", { name: "Missouri" });
+    expect(request).toHaveTextContent(
+      "Awaiting payment You haven't paid for this application yet, so it hasn't been sent to Missouri.",
+    );
+    expect(
+      screen.getByRole("link", { name: "Review and pay" }),
+    ).toHaveAttribute("href", "/privileges/checkout");
+    expect(
+      screen.getByRole("link", { name: "Apply for Compact Privileges" }),
+    ).toHaveClass("usa-button--outline");
+    expect(
+      screen.queryByText(/You don't have any Compact Privileges yet/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "History" }),
+    ).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("shows a denied request with its status, and keeps when the PA applied in the history", async () => {
+    routeDashboardRequests(
+      {
+        ...ELIGIBLE_PA_DASHBOARD,
+        privilege_requests: [
+          {
+            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+            remote_state_code: "OK",
+            status: "denied",
+            submitted_at: "2026-10-22T16:00:00Z",
+          },
+        ],
+      },
+      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+    );
+    const { container } = render(<PaDashboard />);
+
+    expect(
+      await screen.findByRole("region", { name: "Oklahoma" }),
+    ).toHaveTextContent(/^OklahomaDenied$/);
+    expect(
+      screen.getByRole("row", {
+        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You don't have any Compact Privileges yet/),
+    ).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("lists no section for a request that is not awaiting payment, sent, or denied, but keeps when the PA applied", async () => {
+    routeDashboardRequests(
+      {
+        ...ELIGIBLE_PA_DASHBOARD,
+        privilege_requests: [
+          {
+            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+            remote_state_code: "OK",
+            status: "withdrawn",
+            submitted_at: "2026-10-22T16:00:00Z",
+          },
+        ],
+      },
+      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+    );
+    render(<PaDashboard />);
+
+    expect(
+      await screen.findByText(/You don't have any Compact Privileges yet/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Oklahoma" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("row", {
+        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a submitted request, what to do while it is reviewed, and when the PA applied", async () => {
+    routeDashboardRequests(
+      {
+        ...ELIGIBLE_PA_DASHBOARD,
+        privilege_requests: [
+          {
+            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+            remote_state_code: "OK",
+            status: "submitted",
+            submitted_at: "2026-10-22T16:00:00Z",
+          },
+        ],
+      },
+      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+    );
+    const { container } = render(<PaDashboard />);
+
+    const request = await screen.findByRole("region", { name: "Oklahoma" });
+    expect(
+      within(request)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Not issued yet.",
+      "Don't practice in Oklahoma until your Compact Privilege shows as active.",
+      "Oklahoma may contact you directly for more information. If it does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn.",
+    ]);
+    expect(within(request).getByText("Don't practice").tagName).toBe("STRONG");
+    expect(request).toHaveTextContent(
+      "Submitted Sent to Oklahoma on Oct 22, 2026",
+    );
+    expect(
+      screen.getByRole("row", {
+        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Review and pay" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Apply for Compact Privileges" }),
+    ).not.toHaveClass("usa-button--outline");
+    await expectNoAxeViolations(container);
+  });
+
+  it("offers no button to apply for privileges while applying is unavailable", async () => {
+    routeDashboardRequests({
+      ...ELIGIBLE_PA_DASHBOARD,
+      primary_action: {
+        kind: "apply_for_privileges",
+        available: false,
+        reasons: ["two_year_bar"],
+      },
+    });
+    render(<PaDashboard />);
+
+    await screen.findByText(/You don't have any Compact Privileges yet/);
     expect(
       screen.queryByRole("link", { name: "Apply for Compact Privileges" }),
     ).not.toBeInTheDocument();
-    await expectNoAxeViolations(container);
   });
 
   it("keeps an eligible PA's history under their license and privileges", async () => {
