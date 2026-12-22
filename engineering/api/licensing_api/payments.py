@@ -16,7 +16,13 @@ from licensing_api.repo.transaction import TransactionStatus
 
 
 class PaymentProviderError(Exception):
-    """The provider refused a call or could not be reached."""
+    """The provider refused a call or could not be reached.
+
+    ``retryable`` is False when the provider refused the call as sent, so sending it again would
+    fail the same way.
+    """
+
+    retryable: bool = True
 
 
 class InvalidWebhookError(Exception):
@@ -53,6 +59,8 @@ class PaymentOutcome:
 
 class PaymentProvider(Protocol):
     """A card payment provider with a hosted checkout page."""
+
+    minimum_charge_cents: int
 
     async def create_checkout(
         self,

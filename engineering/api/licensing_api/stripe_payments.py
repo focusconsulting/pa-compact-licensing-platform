@@ -9,29 +9,43 @@ Stripe itself in AWS (engineering/docs/stripe.md).
 import logging
 import time
 from collections.abc import Awaitable, Sequence
+from typing import Literal
+from uuid import UUID
 
 import stripe
 from stripe.checkout import Session
 from stripe.params.checkout import SessionCreateParams
 
 from licensing_api.config import Settings
-from licensing_api.payments import CheckoutLine
+from licensing_api.payments import (
+    CheckoutLine,
+    CheckoutRedirect,
+    InvalidWebhookError,
+    PaymentOutcome,
+    PaymentProviderError,
+)
+from licensing_api.repo.transaction import TransactionStatus
 
 logger = logging.getLogger(__name__)
 
 CURRENCY = 'usd'
 
 
-class StripePaymentsError(Exception):
-    """Stripe failed or refused the call, or sent an event whose signature does not check."""
+class StripePaymentsError(PaymentProviderError):
+    """Stripe failed or refused the call."""
 
     def __init__(self, message: str, *, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
+        # A 4xx other than 429 (too many requests) means Stripe refused what was sent.
+        self.retryable = status_code is None or status_code == 429 or status_code >= 500
 
 
 class StripePayments:
-    """Calls Stripe. It holds the HTTP connection pool, so a process shares one instance."""
+    """The payment provider, Stripe. It holds the HTTP connection pool, so a process shares one instance."""
+
+    # Stripe's smallest charge in US dollars.
+    minimum_charge_cents = 50
 
     def __init__(
         self, client: stripe.StripeClient, http_client: stripe.HTTPXClient, webhook_secret: str
@@ -40,21 +54,20 @@ class StripePayments:
         self._http_client = http_client
         self._webhook_secret = webhook_secret
 
-    async def create_checkout_session(
+    async def create_checkout(
         self,
         *,
+        reference: UUID,
+        idempotency_key: UUID,
         lines: Sequence[CheckoutLine],
-        reference: str,
         customer_email: str,
         success_url: str,
         cancel_url: str,
-        idempotency_key: str,
-    ) -> Session:
-        """Create a Checkout Session for these fees; the PA pays on the page at its ``url``.
+    ) -> CheckoutRedirect:
+        """Create a Checkout Session for these fees; the PA pays on the page at its URL.
 
-        ``reference`` comes back as ``client_reference_id`` on the session and on every event
-        about it. A second call with the same ``idempotency_key`` returns the first call's session
-        instead of creating another. Raises ``StripePaymentsError`` when Stripe refuses or fails.
+        ``reference`` comes back as ``client_reference_id`` on every event about the session. A
+        second call with the same ``idempotency_key`` returns the first call's session.
         """
         params: SessionCreateParams = {
             'mode': 'payment',
@@ -69,17 +82,41 @@ class StripePayments:
                 }
                 for line in lines
             ],
-            'client_reference_id': reference,
+            'client_reference_id': str(reference),
             'customer_email': customer_email,
             'success_url': success_url,
             'cancel_url': cancel_url,
         }
-        return await self._call(
+        session = await self._call(
             'create_checkout_session',
             self._client.v1.checkout.sessions.create_async(
-                params, {'idempotency_key': idempotency_key}
+                params, {'idempotency_key': str(idempotency_key)}
             ),
         )
+        if session.url is None:
+            raise StripePaymentsError('Stripe created a Checkout Session with no URL.')
+        return CheckoutRedirect(url=session.url, provider_ref=session.id)
+
+    async def expire_checkout(self, provider_ref: str) -> bool:
+        """Expire a Checkout Session so it can no longer be paid; False when it was already paid.
+
+        Stripe refuses to expire a session that is not open, so the session is then fetched to
+        see whether it was paid. A session Stripe does not know can never be paid, so it counts
+        as expired.
+        """
+        try:
+            await self._call(
+                'expire_checkout_session',
+                self._client.v1.checkout.sessions.expire_async(provider_ref),
+            )
+            return True
+        except StripePaymentsError as error:
+            if error.status_code == 404:
+                return True
+            if error.status_code != 400:
+                raise
+        session = await self.get_checkout_session(provider_ref)
+        return session is None or session.status != 'complete'
 
     async def get_checkout_session(self, session_id: str) -> Session | None:
         """Fetch a Checkout Session; ``None`` when Stripe has none with this ID."""
@@ -92,18 +129,37 @@ class StripePayments:
                 return None
             raise
 
-    def read_event(self, payload: bytes, signature_header: str | None) -> stripe.Event:
-        """Read an event Stripe sent, after checking its ``Stripe-Signature`` header.
+    def parse_webhook(self, raw_body: bytes, signature: str) -> PaymentOutcome | None:
+        """Read an event Stripe sent, after checking its ``Stripe-Signature`` header over the raw body.
 
-        The signature covers the body exactly as received, so ``payload`` is the raw body. An
-        event signed more than five minutes ago is refused, so a captured event can't be replayed.
-        Raises ``StripePaymentsError`` when the signature does not check or the body is not JSON.
+        An event signed more than five minutes ago is refused, so a captured event can't be
+        replayed. A completed session that is paid is ``paid``, and an expired one ``expired``.
+        Any other event, such as a session completed by a payment that has not yet settled,
+        returns None.
         """
         try:
-            return self._client.construct_event(payload, signature_header, self._webhook_secret)
+            event = self._client.construct_event(raw_body, signature, self._webhook_secret)
         except (stripe.SignatureVerificationError, ValueError) as error:
             logger.warning('Stripe event rejected', extra={'error': type(error).__name__})
-            raise StripePaymentsError(f'Stripe event rejected: {type(error).__name__}.') from None
+            raise InvalidWebhookError(f'Stripe event rejected: {type(error).__name__}.') from None
+        session = event.data.object.to_dict()
+        if event.type == 'checkout.session.completed' and session.get('payment_status') == 'paid':
+            status: Literal[TransactionStatus.PAID, TransactionStatus.EXPIRED] = (
+                TransactionStatus.PAID
+            )
+        elif event.type == 'checkout.session.expired':
+            status = TransactionStatus.EXPIRED
+        else:
+            logger.info('Stripe event ignored', extra={'event_type': event.type})
+            return None
+        try:
+            reference = UUID(session.get('client_reference_id') or '')
+        except ValueError:
+            logger.warning('Stripe event has no reference', extra={'event_type': event.type})
+            return None
+        return PaymentOutcome(
+            transaction_public_id=reference, provider_ref=session['id'], status=status
+        )
 
     async def aclose(self) -> None:
         """Close the connection pool."""

@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from licensing_api.payments import PaymentProvider
 from licensing_api.storage import Storage
 
 
@@ -20,3 +21,8 @@ async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
 def get_storage(request: Request) -> Storage:
     """Return the client for the documents bucket, which the app created at start-up. A FastAPI dependency."""
     return request.app.state.storage
+
+
+def get_payment_provider(request: Request) -> PaymentProvider:
+    """Return the payment provider's client, which the app created at start-up. A FastAPI dependency."""
+    return request.app.state.payment_provider

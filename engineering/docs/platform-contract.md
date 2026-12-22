@@ -100,7 +100,7 @@ A dead-lettered delivery counts as in flight: replay or delete it first.
 
 ## Declaring a route
 
-`licensing_api/permissions.py`. Every `/api` route declares who may call it, and sits under a persona namespace (`/me`, `/public`, `/states/{state_code}`, `/commission`, `/admin`) whose rule its declaration meets; `tests/test_route_access.py` fails on one that does not. A resource router carries only its own prefix and is listed under its namespace in `licensing_api/routes/__init__.py`. What each role, permission, and namespace means is in [Roles and Permissions](roles-and-permissions.md).
+`licensing_api/permissions.py`. Every `/api` route declares who may call it, and sits under a persona namespace (`/me`, `/public`, `/states/{state_code}`, `/commission`, `/admin`, `/webhooks`) whose rule its declaration meets; `tests/test_route_access.py` fails on one that does not. A resource router carries only its own prefix and is listed under its namespace in `licensing_api/routes/__init__.py`. What each role, permission, and namespace means is in [Roles and Permissions](roles-and-permissions.md).
 
 ```python
 # applications.router, listed under '/states/{state_code}': GET /api/states/{state_code}/applications
