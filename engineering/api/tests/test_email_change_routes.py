@@ -8,10 +8,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api import email_change
 from licensing_api.__main__ import app
 from licensing_api.dependencies import get_pa_identity
 from licensing_api.email_change import hash_code
-from licensing_api.identity import EmailInUseError, IdentityProvider
+from licensing_api.identity import Account, EmailInUseError, IdentityProvider
+from licensing_api.notifications.accounts import account_email_handlers
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.email_change import EmailChangeRequest
@@ -20,6 +22,7 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.user import User
 from licensing_api.routes import email_change as email_change_routes
 from tests.factories import assert_database_rejects, make_practitioner, make_user
+from tests.notification_helpers import run_handler
 
 _REQUEST_ENDPOINT = '/api/me/email-change'
 _CONFIRM_ENDPOINT = '/api/me/email-change/confirm'
@@ -46,6 +49,9 @@ class RecordingPaIdentity(IdentityProvider):
     def __init__(self) -> None:
         self.email_changes: list[tuple[str, str]] = []
         self.address_in_use = False
+
+    async def find_account(self, email: str) -> Account | None:
+        return None
 
     async def change_email(self, account_id: str, new_email: str) -> None:
         if self.address_in_use:
@@ -526,6 +532,45 @@ def test_a_wrong_code_or_one_not_yet_sent_returns_422_code_invalid_and_counts_on
     }
     (request,) = _fetch_requests(client, route_db_session, practitioner.user_id)
     assert (request.failed_attempts, request.is_open) == (1, True)
+
+
+@pytest.mark.parametrize(
+    'another_account_has_the_address',
+    [pytest.param(True, id='taken_address'), pytest.param(False, id='free_address')],
+)
+def test_a_wrong_code_returns_the_same_422_whether_or_not_another_account_has_the_address(
+    client,
+    pa_auth_header,
+    route_db_session,
+    pa,
+    pa_identity,
+    monkeypatch,
+    another_account_has_the_address,
+):
+    email, practitioner = pa
+    if another_account_has_the_address:
+        _run_on_app_event_loop(client, lambda: make_user(route_db_session, email=_NEW_EMAIL))
+    monkeypatch.setattr(email_change, 'generate_code', lambda: _CODE)
+    headers = pa_auth_header(email)
+    client.post(_REQUEST_ENDPOINT, json={'email': _NEW_EMAIL}, headers=headers)
+    (request,) = _fetch_requests(client, route_db_session, practitioner.user_id)
+    (send_email_change_code,) = account_email_handlers(pa_identity)
+    _run_on_app_event_loop(
+        client,
+        lambda: run_handler(
+            route_db_session,
+            send_email_change_code,
+            EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED,
+            request,
+        ),
+    )
+
+    response = client.post(_CONFIRM_ENDPOINT, json={'code': '999999'}, headers=headers)
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {'code': 'CODE_INVALID', 'details': ['The code is wrong or has expired']},
+    )
 
 
 def test_the_fifth_wrong_code_cancels_the_request_so_even_the_right_code_then_returns_404(

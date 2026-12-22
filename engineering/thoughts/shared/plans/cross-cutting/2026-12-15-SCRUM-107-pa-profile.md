@@ -372,7 +372,9 @@ mounted under `/me` with `MANAGE_OWN_RECORD`.
   `practitioner.email_change_requested`. If the request is no longer
   open, it does nothing. If the new address belongs to another user, it
   emails the new address `email_change_address_in_use` and sends no
-  code. Otherwise it creates the code, stores its hash and
+  code. It leaves the request open, so confirm refuses every code with
+  the same `422` as for a free address, and a `404` never tells the PA
+  the address is taken (raised in review of PR #348). Otherwise it creates the code, stores its hash and
   `code_expires_at = now + 15 minutes`, and queues `email_change_code`
   to the new address and `email_change_requested_notice` to the old
   one.

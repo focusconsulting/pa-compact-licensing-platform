@@ -72,9 +72,10 @@ sign in with, so a change sets both `practitioners.correspondence_email` and
    its hash, and emails the code to the new address and a notice to the current one.
    The email's copy of the code is removed once the email is sent. When another account
    already has the new address, in the database or as a confirmed account in the PA pool,
-   the Worker cancels the request and emails only that address, saying so. A PA pool
-   account that was never confirmed does not count. The PA's reply is the same either
-   way, so the request route never tells anyone whether an address has an account.
+   the Worker emails only that address, saying so, and sends no code. A PA pool account
+   that was never confirmed does not count. The request stays open, so every code the PA
+   enters gets the same `422 CODE_INVALID` as a wrong code for a free address. Neither
+   route tells the PA whether an address has an account.
 3. `POST /me/email-change/confirm` takes the code within 15 minutes of its sending. A
    wrong or expired code gets `422 CODE_INVALID`, and the fifth cancels the request.
    Each wrong code is saved before the reply, so the count holds.

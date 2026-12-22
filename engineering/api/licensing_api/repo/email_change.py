@@ -15,9 +15,10 @@ from licensing_api.repo.base import AuditColumns, TimestampTZ
 class EmailChangeRequest(AuditColumns, table=True):
     """One request to change a PA's email. Open until it is confirmed or cancelled.
 
-    ``code_hash`` and ``code_expires_at`` are set when the Worker emails the code. A request is
-    cancelled when a newer one replaces it, when the PA enters five wrong codes, or when the new
-    address already belongs to another account.
+    ``code_hash`` and ``code_expires_at`` are set when the Worker emails the code. They stay
+    empty when the new address already belongs to another account, so no code can confirm the
+    request. A request is cancelled when a newer one replaces it or when the PA enters five
+    wrong codes.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
