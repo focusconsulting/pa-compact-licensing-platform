@@ -9,7 +9,6 @@ import {
   newPaEmail,
   signIn,
   test,
-  waitForPaAccount,
 } from "./fixtures";
 
 import type { Page } from "@playwright/test";
@@ -155,7 +154,6 @@ test.describe("A PA's profile", () => {
     });
 
     await test.step("They sign in with the new address", async () => {
-      await waitForPaAccount(newEmail);
       await signIn(page, paAccount(newEmail, pa.password, pa.authenticatorKey));
       await openProfile(page);
       await expect(main.getByText(newEmail)).toBeVisible();
@@ -164,14 +162,15 @@ test.describe("A PA's profile", () => {
 
   test("A wrong code is refused", async ({ page, expectAccessible }) => {
     await createPaAccount(page);
-    await askToChangeEmail(page, newPaEmail());
+    const newEmail = newPaEmail();
+    await askToChangeEmail(page, newEmail);
 
     const main = page.getByRole("main");
     await main.getByLabel("Enter your 6-digit code").fill("000000");
     await main.getByRole("button", { name: "Confirm" }).click();
     await expect(
       main.getByRole("link", {
-        name: "That code is incorrect or has expired. Check the email, or request a new code.",
+        name: `That code is incorrect or has expired. Check the email we sent to ${newEmail}. If it says the address already has an account, use a different email address.`,
       }),
     ).toBeVisible();
     await expectAccessible(page);

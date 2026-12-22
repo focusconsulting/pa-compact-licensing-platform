@@ -173,29 +173,6 @@ const LOCAL_COGNITO_URL = process.env.LOCAL_COGNITO_URL ?? "http://localhost:922
 /** Where the local Cognito keeps the email it would have sent (engineering/mocks/cognito/README.md). */
 const LOCAL_COGNITO_EMAIL_URL = `${LOCAL_COGNITO_URL}/_aws/ses`;
 
-/**
- * Waits up to 10 seconds for the local Cognito's PA user pool to hold an account with
- * `email`, such as the address the Worker changes a PA's account to after the PA confirms
- * it. The local Cognito answers without checking the request's signature.
- */
-export async function waitForPaAccount(email: string) {
-  const countAccounts = async () => {
-    const response = await fetch(LOCAL_COGNITO_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-amz-json-1.1",
-        "X-Amz-Target": "AWSCognitoIdentityProviderService.ListUsers",
-      },
-      body: JSON.stringify({ UserPoolId: "local_pa", Filter: `email = "${email}"` }),
-    });
-    const { Users } = (await response.json()) as { Users: unknown[] };
-    return Users.length;
-  };
-  await expect
-    .poll(countAccounts, { message: `a PA account for ${email}`, timeout: 10_000 })
-    .toBe(1);
-}
-
 /** A new PA's email address, different on every run, so the account does not exist yet. */
 export function newPaEmail(): string {
   return `new.pa.${crypto.randomUUID()}@example.com`;
