@@ -33,6 +33,15 @@ class InvalidTransitionError(ValueError):
     """Raised when a record's list of allowed moves, such as ``APPLICATION_TRANSITIONS``, does not allow the status change."""
 
 
+def check_application_transition(
+    application: ParticipationApplication, new_status: ApplicationStatus
+) -> None:
+    """Raise ``InvalidTransitionError`` unless ``application`` may move to ``new_status``."""
+    current = ApplicationStatus(application.status)
+    if new_status not in APPLICATION_TRANSITIONS.get(current, frozenset()):
+        raise InvalidTransitionError(f'An application that is {current} cannot become {new_status}')
+
+
 async def move_application_to_status(
     session: AsyncSession,
     ctx: ChangeContext,
@@ -45,9 +54,7 @@ async def move_application_to_status(
 
     ``fields`` are other columns to set in the same change, such as ``withdrawn_at``.
     """
-    current = ApplicationStatus(application.status)
-    if new_status not in APPLICATION_TRANSITIONS.get(current, frozenset()):
-        raise InvalidTransitionError(f'An application that is {current} cannot become {new_status}')
+    check_application_transition(application, new_status)
     if new_status == ApplicationStatus.INFO_REQUESTED:
         # A new request for information clears the PA's reply to the last one. The history
         # table still has that reply.

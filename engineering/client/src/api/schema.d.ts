@@ -1033,7 +1033,7 @@ export interface paths {
     put?: never;
     /**
      * Withdraw A Pa'S Eligibility
-     * @description For a PA the state found eligible who no longer meets the requirements. Every active privilege the PA holds, in every state, is deactivated with it (Rule 3 §3.9(b)). The PA and each of those states are emailed, without the reason. Refused with `409 INVALID_TRANSITION` for an application that is not `eligible`.
+     * @description For a PA the state found eligible who no longer meets the requirements. Every active privilege the PA holds, in every state, is deactivated with it (Rule 3 §3.9(b)), and each request awaiting payment or a decision is withdrawn, after any checkout still open for it is ended. The PA and each of those states are emailed, without the reason. Refused with `409 INVALID_TRANSITION` for an application that is not `eligible`, `409 CHECKOUT_ALREADY_PAID` (the PA paid in a checkout whose payment Stripe has not yet reported), or `503 PAYMENT_PROVIDER_UNAVAILABLE` (Stripe could not be reached to end an open checkout).
      */
     post: operations["Withdraw_a_PA_s_eligibility_api_states__state_code__applications__application_id__withdraw_eligibility_post"];
     delete?: never;
@@ -6280,7 +6280,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description `INVALID_TRANSITION` */
+      /** @description `INVALID_TRANSITION` or `CHECKOUT_ALREADY_PAID` */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6291,6 +6291,15 @@ export interface operations {
       };
       /** @description Unprocessable Content */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `PAYMENT_PROVIDER_UNAVAILABLE` */
+      503: {
         headers: {
           [name: string]: unknown;
         };

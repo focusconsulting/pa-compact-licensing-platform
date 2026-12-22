@@ -4,12 +4,18 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 import pytest
+import stripe
 from sqlmodel import col, select
 
+from licensing_api.__main__ import app
+from licensing_api.dependencies import get_payment_provider
+from licensing_api.payments import CheckoutLine, PaymentProvider
 from licensing_api.repo import eligibility_withdrawal
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.eligibility_withdrawal import find_eligible_application
+from licensing_api.repo.fee import FeeType
 from licensing_api.repo.history import ParticipationApplicationHistory, PrivilegeRequestHistory
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -18,8 +24,12 @@ from licensing_api.repo.participation_application import (
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
+from licensing_api.repo.transaction import Transaction, TransactionLineItem, TransactionStatus
 from licensing_api.repo.user import User
+from licensing_api.stripe_payments import StripePayments, create_stripe_payments
+from tests.conftest import TEST_SETTINGS
 from tests.factories import (
+    get_system_user_id,
     make_application,
     make_eligible_application,
     make_practitioner,
@@ -502,6 +512,225 @@ def test_a_failure_while_privileges_are_deactivated_returns_500_and_leaves_the_p
     _run_on_app_event_loop(client, route_db_session.rollback)
     _refresh_from_database(client, route_db_session, application)
     assert (application.status, application.eligibility_withdrawn_at) == ('eligible', None)
+
+
+_MISSOURI_FEE_CENTS = 10000
+
+
+def _open_checkout_for(client, session, request: PrivilegeRequest) -> Transaction:
+    """Open a checkout for ``request`` in the Stripe mock and record its transaction, as the PA starting to pay does."""
+
+    async def _open() -> Transaction:
+        transaction = Transaction(
+            practitioner_id=request.practitioner_id,
+            amount_cents=_MISSOURI_FEE_CENTS,
+            provider_ref='',
+            created_by=await get_system_user_id(session),
+        )
+        redirect = await create_stripe_payments(TEST_SETTINGS).create_checkout(
+            reference=transaction.public_id,
+            idempotency_key=transaction.idempotency_key,
+            lines=[CheckoutLine('Missouri privilege fee', _MISSOURI_FEE_CENTS)],
+            customer_email='jordan@sample-pa.example',
+            success_url='http://localhost:3000/privileges/paid',
+            cancel_url='http://localhost:3000/privileges/checkout',
+        )
+        transaction.provider_ref = redirect.provider_ref
+        session.add(transaction)
+        await session.flush()
+        session.add(
+            TransactionLineItem(
+                transaction_id=transaction.id,  # type: ignore[arg-type]  # flushed above, so it has an id
+                privilege_request_id=request.id,  # type: ignore[arg-type]  # an inserted request has an id
+                state_code='MO',
+                fee_type=FeeType.PRIVILEGE,
+                amount_cents=_MISSOURI_FEE_CENTS,
+                created_by=transaction.created_by,
+            )
+        )
+        await session.commit()
+        return transaction
+
+    return _run_on_app_event_loop(client, _open)
+
+
+def _make_eligible_pa_paying_in_missouri(
+    client, session
+) -> tuple[ParticipationApplication, PrivilegeRequest, Transaction]:
+    """Insert an eligible PA with a request awaiting payment in MO, and a checkout open for it."""
+    _, application, _ = _make_eligible_pa(client, session)
+    unpaid = _make_unpaid_privilege_request(client, session, application, 'MO')
+    return application, unpaid, _open_checkout_for(client, session, unpaid)
+
+
+def _read_checkout_status_at_stripe(provider_ref: str) -> str:
+    response = httpx.get(
+        f'{TEST_SETTINGS.stripe_api_url}/v1/checkout/sessions/{provider_ref}',
+        headers={'Authorization': f'Bearer {TEST_SETTINGS.stripe_secret_key}'},
+    )
+    return response.json()['status']
+
+
+def _post_eligibility_withdrawal_with_payment_provider(
+    client,
+    auth_header,
+    staff: User,
+    application: ParticipationApplication,
+    provider: PaymentProvider,
+):
+    app.dependency_overrides[get_payment_provider] = lambda: provider
+    try:
+        return _post_eligibility_withdrawal(client, auth_header, staff, application)
+    finally:
+        app.dependency_overrides.pop(get_payment_provider)
+
+
+def _read_after_a_refused_withdrawal(
+    client,
+    session,
+    application: ParticipationApplication,
+    request: PrivilegeRequest,
+    transaction: Transaction,
+) -> tuple[str, str, str]:
+    """Return the application's, the request's, and the transaction's status once the route's uncommitted changes are undone."""
+    # The app closes a failed request's session, which undoes whatever it had not committed.
+    _run_on_app_event_loop(client, session.rollback)
+    _refresh_from_database(client, session, application, request, transaction)
+    return application.status, request.status, transaction.status
+
+
+def test_withdrawing_eligibility_ends_the_checkout_open_for_an_unpaid_request(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    application, unpaid, transaction = _make_eligible_pa_paying_in_missouri(
+        client, route_db_session
+    )
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert response.status_code == 200
+    _refresh_from_database(client, route_db_session, unpaid, transaction)
+    assert (unpaid.status, transaction.status) == (
+        PrivilegeRequestStatus.WITHDRAWN,
+        TransactionStatus.EXPIRED,
+    )
+    assert _read_checkout_status_at_stripe(transaction.provider_ref) == 'expired'
+
+
+def test_withdrawing_eligibility_after_the_pa_paid_in_a_checkout_stripe_has_not_reported_returns_409(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    application, unpaid, transaction = _make_eligible_pa_paying_in_missouri(
+        client, route_db_session
+    )
+    httpx.post(
+        f'{TEST_SETTINGS.stripe_api_url}/pay/{transaction.provider_ref}', data={'action': 'pay'}
+    )
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, application
+    )
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {
+            'code': 'CHECKOUT_ALREADY_PAID',
+            'details': [
+                'These requests were paid for in another checkout, which is being recorded'
+            ],
+        },
+    )
+    assert _read_after_a_refused_withdrawal(
+        client, route_db_session, application, unpaid, transaction
+    ) == ('eligible', PrivilegeRequestStatus.PENDING_PAYMENT, TransactionStatus.INITIATED)
+
+
+def test_withdrawing_eligibility_when_stripe_cannot_be_reached_to_end_a_checkout_returns_503(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    application, unpaid, transaction = _make_eligible_pa_paying_in_missouri(
+        client, route_db_session
+    )
+    http_client = stripe.HTTPXClient(timeout=1)
+    unreachable = StripePayments(
+        stripe.StripeClient(
+            TEST_SETTINGS.stripe_secret_key,
+            base_addresses={'api': 'http://localhost:1'},
+            http_client=http_client,
+        ),
+        http_client,
+        TEST_SETTINGS.stripe_webhook_secret,
+    )
+
+    response = _post_eligibility_withdrawal_with_payment_provider(
+        client, auth_header, ks_staff_who_may_write, application, unreachable
+    )
+
+    assert (response.status_code, response.json()) == (
+        503,
+        {
+            'code': 'PAYMENT_PROVIDER_UNAVAILABLE',
+            'details': [
+                "The PA's open payment page could not be closed. Try again in a few minutes."
+            ],
+        },
+    )
+    assert _read_after_a_refused_withdrawal(
+        client, route_db_session, application, unpaid, transaction
+    ) == ('eligible', PrivilegeRequestStatus.PENDING_PAYMENT, TransactionStatus.INITIATED)
+
+
+def test_withdrawing_eligibility_when_stripe_refuses_to_end_a_checkout_returns_500(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    application, unpaid, transaction = _make_eligible_pa_paying_in_missouri(
+        client, route_db_session
+    )
+    refusing = create_stripe_payments(
+        TEST_SETTINGS.model_copy(update={'stripe_secret_key': 'sk_test_wrong'})
+    )
+
+    response = _post_eligibility_withdrawal_with_payment_provider(
+        client, auth_header, ks_staff_who_may_write, application, refusing
+    )
+
+    assert (response.status_code, response.json()) == (
+        500,
+        {'code': 'INTERNAL_ERROR', 'details': ['Internal server error']},
+    )
+    assert _read_after_a_refused_withdrawal(
+        client, route_db_session, application, unpaid, transaction
+    ) == ('eligible', PrivilegeRequestStatus.PENDING_PAYMENT, TransactionStatus.INITIATED)
+
+
+def test_withdrawing_eligibility_a_second_time_leaves_the_pa_s_open_checkout_open(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, first_application, _ = _make_eligible_pa(client, route_db_session)
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, first_application)
+
+    async def _find_the_pa_eligible_again() -> ParticipationApplication:
+        practitioner = await route_db_session.get(Practitioner, first_application.practitioner_id)
+        return await make_eligible_application(
+            route_db_session, practitioner, sql_state_code='KS', opened_at=_RECEIVED_AT
+        )
+
+    eligible_application = _run_on_app_event_loop(client, _find_the_pa_eligible_again)
+    unpaid = _make_unpaid_privilege_request(client, route_db_session, eligible_application, 'MO')
+    transaction = _open_checkout_for(client, route_db_session, unpaid)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, first_application
+    )
+
+    assert response.status_code == 409
+    _refresh_from_database(client, route_db_session, transaction)
+    assert (transaction.status, _read_checkout_status_at_stripe(transaction.provider_ref)) == (
+        TransactionStatus.INITIATED,
+        'open',
+    )
 
 
 @pytest.mark.parametrize('for_update', [False, True], ids=['only_reading', 'locking'])
