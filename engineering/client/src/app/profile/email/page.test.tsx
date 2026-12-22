@@ -198,11 +198,30 @@ describe("Change your email address", () => {
     expect(await requestBodiesSentTo(spy, CONFIRM)).toEqual([]);
   });
 
+  it.each(["12345", "abcdef"])(
+    "asks for the 6 digits when the code is %s, and sends nothing",
+    async (code) => {
+      const spy = routeEmailPage();
+      render(<Page />);
+      await enterEmail(NEW_EMAIL);
+
+      await enterCode(code);
+
+      expect(
+        await screen.findByRole("textbox", {
+          name: "Enter your 6-digit code *",
+        }),
+      ).toHaveAccessibleDescription("Enter the 6 digits from the email.");
+      expect(await requestBodiesSentTo(spy, CONFIRM)).toEqual([]);
+    },
+  );
+
   it.each([
+    ["VALIDATION_ERROR", 422, "Enter the 6 digits from the email."],
     [
       "CODE_INVALID",
       422,
-      "That code is incorrect or has expired. Check the email, or request a new code.",
+      `That code is incorrect or has expired. Check the email we sent to ${NEW_EMAIL}. If it says the address already has an account, use a different email address.`,
     ],
     ["NOT_FOUND", 404, "That code no longer works. Request a new code."],
     [

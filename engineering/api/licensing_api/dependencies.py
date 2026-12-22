@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from licensing_api.identity import IdentityProvider
 from licensing_api.storage import Storage
 
 
@@ -15,6 +16,11 @@ async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
     """Open a database session for one request and close it when the request ends. A FastAPI dependency."""
     async with request.app.state.session_factory() as session:
         yield session
+
+
+def get_pa_identity(request: Request) -> IdentityProvider:
+    """Return the client for the PA user pool, which the app created at start-up. A FastAPI dependency."""
+    return request.app.state.pa_identity
 
 
 def get_storage(request: Request) -> Storage:
