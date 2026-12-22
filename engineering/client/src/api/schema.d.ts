@@ -676,6 +676,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/me/privilege-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply For Privileges
+     * @description Creates a request awaiting payment in each state chosen, recording the attestations accepted, the sworn statement, and the proofs. Pay for them with `POST /api/me/payments/checkout`. An unpaid request the PA already has in a chosen state is withdrawn, and its open checkout ended. Refused with `409 NOT_ELIGIBLE_FOR_PRIVILEGES` (also when the license is not active), `409 STATE_NOT_AVAILABLE` (a state not in the options), `409 ATTESTATIONS_OUT_OF_DATE` (naming each attestation not accepted at its current version), `422 VALIDATION_ERROR` (a proof missing or not asked for), `404 NOT_FOUND` (an unknown document), `409 DOCUMENT_NOT_CLEAN`, `409 CHECKOUT_ALREADY_PAID` (an unpaid request was already paid for in a checkout whose payment Stripe has not yet reported), or `503 PAYMENT_PROVIDER_UNAVAILABLE` (Stripe could not be reached to end an open checkout).
+     */
+    post: operations["Apply_for_privileges_api_me_privilege_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/me/profile": {
     parameters: {
       query?: never;
@@ -2072,6 +2092,11 @@ export interface components {
       /** Data */
       data: components["schemas"]["MemberContactOut"][];
     };
+    /** Data[list[PrivilegeRequestOut]] */
+    Data_list_PrivilegeRequestOut__: {
+      /** Data */
+      data: components["schemas"]["PrivilegeRequestOut"][];
+    };
     /** Data[list[StateOut]] */
     Data_list_StateOut__: {
       /** Data */
@@ -2289,6 +2314,8 @@ export interface components {
       | "CHECKOUT_TOTAL_TOO_SMALL"
       | "INVALID_SIGNATURE"
       | "STATE_NOT_LIVE"
+      | "NOT_ELIGIBLE_FOR_PRIVILEGES"
+      | "STATE_NOT_AVAILABLE"
       | "ATTESTATIONS_OUT_OF_DATE"
       | "VALIDATION_ERROR"
       | "RATE_LIMITED"
@@ -2903,6 +2930,44 @@ export interface components {
       state_of_qualifying_license: string | null;
     };
     /**
+     * PrivilegeApplicationCreate
+     * @description The states the PA chose, the attestations they accepted, their sworn statement, and the proofs states asked for.
+     * @example {
+     *       "attestations": [
+     *         {
+     *           "code": "supervision_compliance",
+     *           "version": 1
+     *         }
+     *       ],
+     *       "proof_document_ids": {},
+     *       "remote_state_codes": [
+     *         "OK"
+     *       ],
+     *       "sworn": true,
+     *       "sworn_name": "Pat Morgan"
+     *     }
+     */
+    PrivilegeApplicationCreate: {
+      /** Attestations */
+      attestations: components["schemas"]["AttestationAccept"][];
+      /**
+       * Proof Document Ids
+       * @description For each chosen state whose jurisprudence requirement is `proof_upload`, the unattached upload that proves the PA met it
+       */
+      proof_document_ids?: {
+        [key: string]: string;
+      };
+      /** Remote State Codes */
+      remote_state_codes: string[];
+      /**
+       * Sworn
+       * @constant
+       */
+      sworn: true;
+      /** Sworn Name */
+      sworn_name: string;
+    };
+    /**
      * PrivilegeComputedStatus
      * @description What a privilege's holder and the public see, in order of precedence.
      * @enum {string}
@@ -2999,6 +3064,25 @@ export interface components {
       /** Privilege States */
       privilege_states: components["schemas"]["StateRef"][];
       state_of_qualifying_license: components["schemas"]["StateRef"];
+    };
+    /**
+     * PrivilegeRequestOut
+     * @description A privilege request the PA made.
+     * @example {
+     *       "id": "0f9e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+     *       "remote_state_code": "OK",
+     *       "status": "pending_payment"
+     *     }
+     */
+    PrivilegeRequestOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Remote State Code */
+      remote_state_code: string;
+      status: components["schemas"]["PrivilegeRequestStatus"];
     };
     /**
      * PrivilegeRequestStatus
@@ -4851,6 +4935,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_CheckoutOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Apply_for_privileges_api_me_privilege_requests_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PrivilegeApplicationCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_list_PrivilegeRequestOut__"];
         };
       };
       /** @description Unprocessable Content */

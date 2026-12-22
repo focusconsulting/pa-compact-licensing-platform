@@ -26,7 +26,9 @@ from licensing_api.days import add_days, get_compact_today
 from licensing_api.repo import history
 from licensing_api.repo.adverse_action import AdverseAction, AdverseActionTarget
 from licensing_api.repo.attestation import (
+    JURISPRUDENCE_ATTESTATION_CODE,
     AttestationAppliesTo,
+    PrivilegeRequestAttestation,
     accept_participation_attestation,
     select_current_attestations,
 )
@@ -373,17 +375,19 @@ class _DemoBuilder:
         status: PrivilegeRequestStatus,
         ql_expires_on: date | None = None,
     ) -> PrivilegeRequest:
-        """Add a privilege request to the state ``remote``, in ``status``.
+        """Add a privilege request to the state ``remote``, in ``status``, with the PA's sworn statement and every privilege attestation every state asks for.
 
         A request records the qualifying license's expiry date at the time it was made.
         ``ql_expires_on`` sets that date; by default it is the license's own.
         """
-        fields: dict[str, Any] = {}
+        practitioner = await self.session.get_one(Practitioner, application.practitioner_id)
+        fields: dict[str, Any] = {
+            'ql_expires_on_snapshot': ql_expires_on or license.expires_on,
+            'sworn_name': f'{practitioner.legal_first_name} {practitioner.legal_last_name}',
+            'sworn_at': self.datetime_from_today(-41),
+        }
         if status in ('submitted', 'issued', 'denied'):
-            fields |= {
-                'submitted_at': self.datetime_from_today(-40),
-                'ql_expires_on_snapshot': ql_expires_on or license.expires_on,
-            }
+            fields['submitted_at'] = self.datetime_from_today(-40)
         if status in ('issued', 'denied'):
             fields |= {'decided_at': self.datetime_from_today(-35), 'decided_by': self.ctx.user_id}
         if status == PrivilegeRequestStatus.DENIED:
@@ -400,6 +404,18 @@ class _DemoBuilder:
                 created_by=self.ctx.user_id,
                 **fields,
             )
+        )
+        self.session.add_all(
+            PrivilegeRequestAttestation(
+                privilege_request_id=_row_id(row),
+                attestation_code=attestation.code,
+                attestation_version=attestation.version,
+                created_by=self.ctx.user_id,
+            )
+            for attestation in await self.session.scalars(
+                select_current_attestations(AttestationAppliesTo.PRIVILEGE)
+            )
+            if attestation.code != JURISPRUDENCE_ATTESTATION_CODE
         )
         self.expect_status('privilege_request', row, status)
         return row

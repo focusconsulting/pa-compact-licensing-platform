@@ -1,7 +1,11 @@
 """Table models. Importing them all here keeps SQLAlchemy's metadata complete, so foreign keys between tables resolve whichever model is used first."""
 
 from licensing_api.repo.adverse_action import AdverseAction, AdverseActionNpdbCategory
-from licensing_api.repo.attestation import Attestation, ParticipationApplicationAttestation
+from licensing_api.repo.attestation import (
+    Attestation,
+    ParticipationApplicationAttestation,
+    PrivilegeRequestAttestation,
+)
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.compact_settings import CompactSettings
 from licensing_api.repo.credential_lookup import CredentialLookup
@@ -72,6 +76,7 @@ __all__ = [
     'PrivilegeHistory',
     'PrivilegeNumberSequence',
     'PrivilegeRequest',
+    'PrivilegeRequestAttestation',
     'PrivilegeRequestHistory',
     'PrivilegeStatus',
     'QualifyingLicense',

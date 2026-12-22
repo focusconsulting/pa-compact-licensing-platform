@@ -36,7 +36,9 @@ The producer writes the event in the same transaction as the change (transaction
 | `application.eligible` / `.denied` | L-05 | notify PA (denial carries the appeal text); notify Commission ops; metrics (time_to_decision) |
 | `application.withdrawn` | L-06 job / PA | notify PA, SQL ops |
 | `application.eligibility_withdrawn` | L-06 | cascade cancel privileges; notify PA, RS ops |
+| `privilege.selected` | P-01 (the PA applies; one per state chosen, awaiting payment) | history only |
 | `privilege.requested` | P-02 (on payment, one per request paid for) | notify RS ops |
+| `privilege.withdrawn` | P-01 (the PA applies again to a state where a request awaits payment; the earlier request is withdrawn and its open checkout expired) | history only |
 | `payment.paid` | P-02 (a checkout paid; the transaction is the aggregate) | notify PA receipt, one per payment: each fee, the total, the payment reference |
 | `payment.initiated` / `.expired` | P-02 (a checkout started or expired; the transaction is the aggregate) | history only |
 | `privilege.issued` / `.denied` | P-03 | notify PA; SQL ops; Commission ops; metrics (time_to_issue) |
