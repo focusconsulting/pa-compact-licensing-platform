@@ -3,8 +3,8 @@
 import { CardGroup } from "@trussworks/react-uswds";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { ReactNode, useEffect, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
 import DataTable from "src/components/DataTable";
@@ -24,27 +24,39 @@ type ApplicationSummary = Dashboard["applications"][number];
 /** One thing that happened to an application, such as being submitted, and when. */
 type TimelineStep = ApplicationSummary["timeline"][number];
 type QualifyingLicense = NonNullable<Dashboard["qualifying_license"]>;
+type PrivilegeRequest = Dashboard["privilege_requests"][number];
 
 interface ApplicationHistoryProps {
   applications: ApplicationSummary[];
+  privilegeRequests: PrivilegeRequest[];
   stateName: (code: string) => string;
 }
 
-/** A table of everything that has happened to each of the PA's applications, newest first. */
+/** A table of everything that has happened to each of the PA's applications, and each privilege request they paid for, newest first. */
 function ApplicationHistory({
   applications,
+  privilegeRequests,
   stateName,
 }: ApplicationHistoryProps) {
   const { t } = useTranslation("application");
-  const rows = applications
-    .flatMap((application) =>
+  const rows = [
+    ...applications.flatMap((application) =>
       application.timeline.map((step, index) => ({
-        step,
+        at: step.at,
+        kind: step.kind,
         state: stateName(application.sql_state_code),
         key: `${application.id}-${index}`,
       })),
-    )
-    .sort((earlier, later) => later.step.at.localeCompare(earlier.step.at));
+    ),
+    ...privilegeRequests
+      .filter((request) => request.submitted_at)
+      .map((request) => ({
+        at: String(request.submitted_at),
+        kind: "privilege_requested" as const,
+        state: stateName(request.remote_state_code),
+        key: request.id,
+      })),
+  ].sort((earlier, later) => later.at.localeCompare(earlier.at));
   if (rows.length === 0) return null;
   return (
     <>
@@ -57,13 +69,13 @@ function ApplicationHistory({
           {
             key: "date",
             header: t("dashboard.historyDate"),
-            cell: (row) => formatDate(row.step.at),
+            cell: (row) => formatDate(row.at),
           },
           {
             key: "what",
             header: t("dashboard.historyWhat"),
             cell: (row) =>
-              t(`dashboard.history.${row.step.kind}`, { state: row.state }),
+              t(`dashboard.history.${row.kind}`, { state: row.state }),
           },
         ]}
       />
@@ -215,6 +227,111 @@ function ApplicationSection({ application, state }: ApplicationProps) {
   );
 }
 
+// An issued request is left out of the list: the privilege it granted has its own card.
+const LISTED_REQUEST_STATUSES: PrivilegeRequest["status"][] = [
+  "pending_payment",
+  "submitted",
+  "denied",
+];
+
+const listsARequest = (requests: PrivilegeRequest[]) =>
+  requests.some((request) => LISTED_REQUEST_STATUSES.includes(request.status));
+
+function RequestSection({
+  request,
+  state,
+  children,
+}: {
+  request: PrivilegeRequest;
+  state: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={`request-${request.id}`}
+      className="margin-bottom-3"
+    >
+      <h3 id={`request-${request.id}`} className="text-normal">
+        {state}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+interface PrivilegeRequestsProps {
+  requests: PrivilegeRequest[];
+  stateName: (code: string) => string;
+}
+
+/** Each privilege request awaiting payment, with one button to pay them all, then each submitted request, then each denied one. */
+function PrivilegeRequests({ requests, stateName }: PrivilegeRequestsProps) {
+  const { t } = useTranslation("application");
+  const inStatus = (status: PrivilegeRequest["status"]) =>
+    requests.filter((request) => request.status === status);
+  const awaiting = inStatus("pending_payment");
+  return (
+    <>
+      {awaiting.map((request) => {
+        const state = stateName(request.remote_state_code);
+        return (
+          <RequestSection key={request.id} request={request} state={state}>
+            <p>
+              <StatusTag kind="privilegeRequest" status="pending_payment" />{" "}
+              {t("dashboard.awaitingPayment", { state })}
+            </p>
+          </RequestSection>
+        );
+      })}
+      {awaiting.length > 0 && (
+        <Link
+          href="/privileges/checkout"
+          className="usa-button margin-bottom-4"
+        >
+          {t("dashboard.reviewAndPay")}
+        </Link>
+      )}
+      {inStatus("submitted").map((request) => {
+        const state = stateName(request.remote_state_code);
+        return (
+          <RequestSection key={request.id} request={request} state={state}>
+            <p>
+              <StatusTag kind="privilegeRequest" status="submitted" />{" "}
+              {t("dashboard.requestSent", {
+                state,
+                date: formatDate(String(request.submitted_at)),
+              })}
+            </p>
+            <ul className="usa-list">
+              <li>{t("dashboard.notIssued")}</li>
+              <li>
+                <Trans
+                  t={t}
+                  i18nKey="dashboard.dontPractice"
+                  values={{ state }}
+                  components={{ bold: <strong /> }}
+                />
+              </li>
+              <li>{t("dashboard.mayContact", { state })}</li>
+            </ul>
+          </RequestSection>
+        );
+      })}
+      {inStatus("denied").map((request) => (
+        <RequestSection
+          key={request.id}
+          request={request}
+          state={stateName(request.remote_state_code)}
+        >
+          <p>
+            <StatusTag kind="privilegeRequest" status="denied" />
+          </p>
+        </RequestSection>
+      ))}
+    </>
+  );
+}
+
 interface EligibleProps {
   dashboard: Dashboard;
   stateName: (code: string) => string;
@@ -225,6 +342,13 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
   const { t } = useTranslation(["application", "status"]);
   const license = dashboard.qualifying_license as QualifyingLicense;
   const state = stateName(license.state_code);
+  const requests = dashboard.privilege_requests;
+  const awaitingPayment = requests.some(
+    (request) => request.status === "pending_payment",
+  );
+  const canApply =
+    dashboard.primary_action.kind === "apply_for_privileges" &&
+    dashboard.primary_action.available;
 
   return (
     <>
@@ -247,9 +371,11 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
         })}
       </p>
       <h2>{t("dashboard.privilegesHeading")}</h2>
-      {dashboard.privileges.length === 0 ? (
+      {dashboard.privileges.length === 0 && !listsARequest(requests) && (
         <p>{t("dashboard.noPrivileges")}</p>
-      ) : (
+      )}
+      <PrivilegeRequests requests={requests} stateName={stateName} />
+      {dashboard.privileges.length > 0 && (
         <CardGroup>
           {dashboard.privileges.map((privilege) => (
             <PrivilegeCard
@@ -263,6 +389,18 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
             />
           ))}
         </CardGroup>
+      )}
+      {canApply && (
+        <p className="margin-top-4">
+          <Link
+            href="/privileges"
+            className={
+              awaitingPayment ? "usa-button usa-button--outline" : "usa-button"
+            }
+          >
+            {t("dashboard.applyForPrivileges")}
+          </Link>
+        </p>
       )}
     </>
   );
@@ -290,6 +428,9 @@ export default function PaDashboard() {
           ),
           ...dashboard.privileges.map(
             (privilege) => privilege.remote_state_code,
+          ),
+          ...dashboard.privilege_requests.map(
+            (request) => request.remote_state_code,
           ),
           dashboard.qualifying_license?.state_code,
         ].forEach((stateCode) => stateCode && nameOfState(states, stateCode));
@@ -355,6 +496,7 @@ export default function PaDashboard() {
                 )}
                 <ApplicationHistory
                   applications={applications}
+                  privilegeRequests={loaded.dashboard.privilege_requests}
                   stateName={stateName}
                 />
               </>

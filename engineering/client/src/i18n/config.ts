@@ -14,6 +14,7 @@ import login from "./en/login.json";
 import dashboard from "./en/dashboard.json";
 import settings from "./en/settings.json";
 import review from "./en/review.json";
+import privileges from "./en/privileges.json";
 import profile from "./en/profile.json";
 
 /** The translation file a key is looked up in when it names no file. */
@@ -38,6 +39,7 @@ void i18next.use(initReactI18next).init({
       dashboard,
       settings,
       review,
+      privileges,
       profile,
     },
   },
