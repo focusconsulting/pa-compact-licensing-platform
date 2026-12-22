@@ -1941,6 +1941,18 @@
         "title": "Data[DocumentUpload]",
         "type": "object"
       },
+      "Data_EmailChangeOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EmailChangeOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[EmailChangeOut]",
+        "type": "object"
+      },
       "Data_LicenseDetailOut_": {
         "properties": {
           "data": {
@@ -2475,6 +2487,75 @@
         "title": "EligibilityDecisionCreate",
         "type": "object"
       },
+      "EmailChangeConfirmation": {
+        "additionalProperties": false,
+        "description": "The six-digit code emailed to the new address.",
+        "examples": [
+          {
+            "code": "042917"
+          }
+        ],
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "EmailChangeConfirmation",
+        "type": "object"
+      },
+      "EmailChangeIn": {
+        "additionalProperties": false,
+        "description": "The address the PA wants to use from now on.",
+        "examples": [
+          {
+            "email": "jordan.new@example.com"
+          }
+        ],
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailChangeIn",
+        "type": "object"
+      },
+      "EmailChangeOut": {
+        "description": "The request waiting for its code.",
+        "examples": [
+          {
+            "new_email": "jordan.new@example.com",
+            "requested_at": "2026-12-16T15:00:00Z"
+          }
+        ],
+        "properties": {
+          "new_email": {
+            "title": "New Email",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_email",
+          "requested_at"
+        ],
+        "title": "EmailChangeOut",
+        "type": "object"
+      },
       "ErrorCode": {
         "description": "The machine-readable ``code`` in every error response.",
         "enum": [
@@ -2501,6 +2582,7 @@
           "STATE_NOT_AVAILABLE",
           "ATTESTATIONS_OUT_OF_DATE",
           "VALIDATION_ERROR",
+          "CODE_INVALID",
           "RATE_LIMITED",
           "HTTP_ERROR",
           "INTERNAL_ERROR"
@@ -8062,6 +8144,130 @@
           }
         ],
         "summary": "Download My Document",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/email-change": {
+      "post": {
+        "description": "Emails a code to the new address, good for 15 minutes, and tells your current address that a change was asked for. A new request replaces one still waiting. The answer is the same whether or not another account has the address. `429 RATE_LIMITED` after five requests in an hour.",
+        "operationId": "Ask_to_change_my_email_api_me_email_change_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_EmailChangeOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`RATE_LIMITED`: five requests in the last hour"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask To Change My Email",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/email-change/confirm": {
+      "post": {
+        "description": "Changes your email to the new address: where we write to you, and what you sign in with. `422 CODE_INVALID` for a code that is wrong or has expired; the fifth wrong code cancels the request, and you ask again.",
+        "operationId": "Confirm_my_new_email_api_me_email_change_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_ProfileOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No request is waiting for a code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`USER_EXISTS`: another account has the address"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm My New Email",
         "tags": [
           "me"
         ]

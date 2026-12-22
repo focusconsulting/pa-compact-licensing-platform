@@ -97,12 +97,13 @@ PR2, PR3, PR3b) and staff (SP1), with a password change on both.
   the error would roll the count back and the limit would never apply.
   The code email is sent by the Worker. No hard deletes: a used or
   expired request row is kept with `confirmed_at` or `cancelled_at`.
-- **VII.** The request row stores the code only as a keyed hash. The
-  code is single-use, expires after 15 minutes, and allows 5 tries.
-  The code email's queued row holds the code in its `context` until
-  the email is sent or fails for good; the sender then removes it.
-  The hashing key comes from Secrets Manager in AWS. Request bodies
-  forbid unknown fields.
+- **VII.** The request row stores only the code's hash. The code is
+  single-use, expires after 15 minutes, and allows 5 tries. The code
+  email's queued row holds the code in its `context` until the email
+  is sent or fails for good; the sender then removes it. The hash is
+  not keyed, so whoever can read the database can recover a code by
+  trying all million; the 15 minutes and the PA's session are what
+  protect it. Request bodies forbid unknown fields.
 - **VIII.** Log the email-change request, confirmation, and failure
   (no addresses, no code), and the Cognito call's duration and outcome
   (already in `IdentityProvider._call_cognito`).
@@ -274,52 +275,48 @@ confirm updates Cognito itself, before it commits.
 
 #### 0. Check Floci first
 
-Call `admin_update_user_attributes` against the local pool with the
-user's `sub` as `Username` and `email` and `email_verified=true`, then
-sign in with the new email. If Floci lacks it, or does not accept `sub`
-as the username, fix `engineering/mocks/cognito` in this PR.
+Done: Floci changes the email with `admin_update_user_attributes` and
+the user's `sub` as `Username`; the new email signs in, the old one does
+not, a repeat succeeds, and an address another account has answers
+`AliasExistsException`. No mock change needed.
 
 #### 1. Migration
 
 **File**: `engineering/api/db-migrations/20261216_090000_email_change_requests.sql`
 
-```sql
-CREATE TABLE email_change_requests (
-    id               BIGSERIAL PRIMARY KEY,
-    public_id        UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
-    user_id          BIGINT NOT NULL REFERENCES users (id),
-    new_email        TEXT NOT NULL,
-    code_hash        BYTEA,          -- set by the Worker when it sends the code
-    code_expires_at  TIMESTAMPTZ,
-    failed_attempts  SMALLINT NOT NULL DEFAULT 0,
-    confirmed_at     TIMESTAMPTZ,
-    cancelled_at     TIMESTAMPTZ     -- replaced by a newer request, or out of tries
-    -- plus the audit columns every table has (ADR-0005)
-);
-CREATE INDEX ON email_change_requests (user_id);
-```
+`email_change_requests`: `public_id`, `user_id`, `new_email`, `code_hash`, `code_expires_at`, `failed_attempts`,
+`confirmed_at`, `cancelled_at`, and the audit columns, with
+`add_audit_columns_trigger`.
 
-With `add_audit_columns_trigger` and `create_history_table`.
+*Changed while building*: no history table. The row is working state,
+like `notifications`; the change it leads to is in
+`practitioners_history`, and the change to `users.email` (a table with
+no history) is a `user.email_changed` audit entry. Writing history for
+each failed attempt would also have needed an event for each.
 
 #### 2. Repo
 
 **File**: `engineering/api/licensing_api/repo/email_change.py`
 
-`EmailChangeRequest` model; `get_open_request(session, user_id)`
-(newest not confirmed or cancelled), `count_requests_since(session,
-user_id, since)`.
+`EmailChangeRequest` model with `is_open`; `lock_open_request(session,
+user_id)`, `count_requests_since(session, user_id, since)`.
 
 #### 3. Code helpers
 
 **File**: `engineering/api/licensing_api/email_change.py`
 
-- `new_code()`: six digits from `secrets.randbelow`.
-- `hash_code(code, request_public_id)`: HMAC-SHA-256 keyed by a new
-  setting `EMAIL_CHANGE_CODE_KEY` (Secrets Manager in AWS; a local-only
-  value in `.env.example`), so a database reader cannot test codes
-  offline.
-- `CODE_LIFETIME = timedelta(minutes=15)`, `MAX_ATTEMPTS = 5`,
+- `generate_code()`: six digits from `secrets.randbelow`.
+- `hash_code(code, request_public_id)`: SHA-256 of the request's ID and
+  the code; `code_matches` compares in constant time.
+- `CODE_LIFETIME = timedelta(minutes=15)`, `MAX_FAILED_ATTEMPTS = 5`,
   `MAX_REQUESTS_PER_HOUR = 5`.
+
+*Changed while building*: no `EMAIL_CHANGE_CODE_KEY`. An unkeyed hash
+of a six-digit code can be reversed by trying every code, so a database
+reader can recover a live code, as they can from the queued email until
+it is sent. A key would close that gap only for the code's 15 minutes,
+which still need the PA's session, at the cost of a secret in both the
+API and the Worker. Agreed in review of PR #346.
 
 #### 4. Routes
 
@@ -375,7 +372,9 @@ mounted under `/me` with `MANAGE_OWN_RECORD`.
   `practitioner.email_change_requested`. If the request is no longer
   open, it does nothing. If the new address belongs to another user, it
   emails the new address `email_change_address_in_use` and sends no
-  code. Otherwise it creates the code, stores its hash and
+  code. It leaves the request open, so confirm refuses every code with
+  the same `422` as for a free address, and a `404` never tells the PA
+  the address is taken (raised in review of PR #348). Otherwise it creates the code, stores its hash and
   `code_expires_at = now + 15 minutes`, and queues `email_change_code`
   to the new address and `email_change_requested_notice` to the old
   one.
@@ -401,7 +400,7 @@ with snapshot tests in `tests/test_email_render.py`.
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just test-coverage` (includes the code at
+- [x] `cd engineering/api && just test-coverage` (includes the code at
   14:59 and 15:00 after sending; one wrong code leaves
   `failed_attempts` at 1 when read back; five wrong codes cancel the
   request and the right code then returns `404`; a second request
@@ -409,15 +408,15 @@ with snapshot tests in `tests/test_email_render.py`.
   returns `409` and leaves `users.email` unchanged; confirm calls
   Cognito with the user's `public_id`; a sent or failed code email no
   longer holds the code; the handler run twice)
-- [ ] `cd engineering/api && just lint`
+- [x] `cd engineering/api && just lint`
 - [ ] `just security` (repo root)
 
 #### Manual Verification
 
-- [ ] With `just dev` and `just worker`, the code arrives in maildev at
+- [x] With `just dev` and `just worker`, the code arrives in maildev at
   the new address and the notice at the old one, and the code email's
   `notifications.context` no longer holds the code
-- [ ] After confirming, signing in with the new email works and the
+- [x] After confirming, signing in with the new email works and the
   old email does not
 
 **Implementation Note**: pause for manual confirmation before the next
@@ -656,8 +655,8 @@ As phase 7.
   through the existing state-scoped record route, audit-logged as
   `practitioner.read`.
 - **Protection**: TLS on every hop; a PA reaches only their own record;
-  the code is stored only as a keyed hash, single-use, 15 minutes, 5
-  tries, and new requests are limited to 5 an hour; codes and
+  the request stores only the code's hash; the code is single-use, 15
+  minutes, 5 tries, and new requests are limited to 5 an hour; codes and
   addresses are never logged or put in event payloads; the confirm
   reply does not say whether a code was wrong or expired; the request
   reply never says whether an address has an account.
@@ -700,8 +699,6 @@ rewritten or locked.
 - `engineering/docs/roles-and-permissions.md`: the `/me/email-change`
   routes.
 - FLOW-07: `practitioner.email_changed`.
-- `engineering/api/.env.example` and the infrastructure's Secrets
-  Manager entries: `EMAIL_CHANGE_CODE_KEY`.
 - Docstrings on every new public function; JSDoc on every new export.
 
 ## Performance Considerations
