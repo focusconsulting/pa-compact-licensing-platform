@@ -275,10 +275,10 @@ confirm updates Cognito itself, before it commits.
 
 #### 0. Check Floci first
 
-Call `admin_update_user_attributes` against the local pool with the
-user's `sub` as `Username` and `email` and `email_verified=true`, then
-sign in with the new email. If Floci lacks it, or does not accept `sub`
-as the username, fix `engineering/mocks/cognito` in this PR.
+Done: Floci changes the email with `admin_update_user_attributes` and
+the user's `sub` as `Username`; the new email signs in, the old one does
+not, a repeat succeeds, and an address another account has answers
+`AliasExistsException`. No mock change needed.
 
 #### 1. Migration
 
@@ -398,7 +398,7 @@ with snapshot tests in `tests/test_email_render.py`.
 
 #### Automated Verification
 
-- [ ] `cd engineering/api && just test-coverage` (includes the code at
+- [x] `cd engineering/api && just test-coverage` (includes the code at
   14:59 and 15:00 after sending; one wrong code leaves
   `failed_attempts` at 1 when read back; five wrong codes cancel the
   request and the right code then returns `404`; a second request
@@ -406,15 +406,15 @@ with snapshot tests in `tests/test_email_render.py`.
   returns `409` and leaves `users.email` unchanged; confirm calls
   Cognito with the user's `public_id`; a sent or failed code email no
   longer holds the code; the handler run twice)
-- [ ] `cd engineering/api && just lint`
+- [x] `cd engineering/api && just lint`
 - [ ] `just security` (repo root)
 
 #### Manual Verification
 
-- [ ] With `just dev` and `just worker`, the code arrives in maildev at
+- [x] With `just dev` and `just worker`, the code arrives in maildev at
   the new address and the notice at the old one, and the code email's
   `notifications.context` no longer holds the code
-- [ ] After confirming, signing in with the new email works and the
+- [x] After confirming, signing in with the new email works and the
   old email does not
 
 **Implementation Note**: pause for manual confirmation before the next

@@ -52,7 +52,6 @@ async def _make_request_for_pat(session: AsyncSession, **overrides: object) -> E
     assert user is not None
     request = EmailChangeRequest(
         user_id=user.id,
-        previous_email=user.email,
         new_email=_NEW_EMAIL,
         created_by=practitioner.created_by,
         **overrides,

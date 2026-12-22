@@ -26,8 +26,6 @@ class EmailChangeRequest(AuditColumns, table=True):
     id: int | None = Field(default=None, primary_key=True)
     public_id: UUID = Field(default_factory=uuid4, unique=True)
     user_id: int = Field(foreign_key='users.id')
-    # The sign-in email when the PA asked, which the sign-in service still knows them by.
-    previous_email: str
     new_email: str
     code_hash: str | None = None
     code_expires_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
