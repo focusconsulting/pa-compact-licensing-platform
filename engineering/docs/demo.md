@@ -32,7 +32,7 @@ KS, OK, MO, and CO are members and live, each with a $100 privilege fee; the Com
 
 ## Practitioners
 
-Each practitioner's surname names what they show. Kansas is the state of qualifying license (SQL) unless noted.
+Each practitioner's surname names what they show. Kansas is the state of qualifying license (SQL) unless noted. Kansas has verified every detail of each practitioner it found eligible, so those practitioners can change only their address, phone, and email.
 
 | Practitioner | Application | Privilege requests and privileges | Qualifying license | Compact eligibility |
 |---|---|---|---|---|

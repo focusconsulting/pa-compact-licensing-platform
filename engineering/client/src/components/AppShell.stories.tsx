@@ -57,6 +57,19 @@ export const PA: Story = {
   }),
 };
 
+/** A PA who has not applied yet, so has no name: the menu shows their email as the link to their profile. */
+export const PAWithoutAName: Story = {
+  decorators: signedInAs({
+    ...sample,
+    email: "jordan.sample@example.com",
+    given_name: null,
+    family_name: null,
+    role: "licensee",
+    state_code: null,
+    permissions: ["manage_own_record"],
+  }),
+};
+
 export const StateStaff: Story = {
   decorators: signedInAs(sample),
   parameters: { nextjs: { navigation: { pathname: "/applications" } } },
