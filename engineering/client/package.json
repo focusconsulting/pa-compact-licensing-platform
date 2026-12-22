@@ -80,7 +80,8 @@
       "serve>compression": "^1.8.2",
       "@storybook/builder-webpack5>webpack-dev-middleware": "^7.4.6",
       "minimatch@9": "^11.0.8",
-      "minimatch@10": "^11.0.8"
+      "minimatch@10": "^11.0.8",
+      "parse5@7": "^8.1.1"
     },
     "auditConfig": {
       "ignoreGhsas": [
