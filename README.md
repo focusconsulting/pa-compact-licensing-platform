@@ -87,6 +87,7 @@ No AWS account or credentials are needed.
 | NCCPA mock (PAs in [`engineering/mocks/nccpa`](engineering/mocks/nccpa/README.md)) | <http://localhost:8082> |
 | NCCPA's API docs (`just nccpa-docs`) | <http://localhost:8085> |
 | NCCPA mock in Swagger UI (`just nccpa-try`) | <http://localhost:8087> |
+| Stripe mock (payment page and events in [`engineering/mocks/stripe`](engineering/mocks/stripe/README.md)) | <http://localhost:8081/mock/deliveries> |
 
 Sign in as any user in
 [`engineering/mocks/cognito/users.json`](engineering/mocks/cognito/users.json)

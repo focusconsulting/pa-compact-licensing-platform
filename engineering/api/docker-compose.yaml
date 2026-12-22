@@ -119,5 +119,36 @@ services:
     ports:
       - "${NCCPA_PORT:-8082}:8080"
 
+  # Stripe Checkout: sessions, the payment page at http://localhost:8081/pay/<id>, and signed
+  # events posted to the API running on this machine (engineering/mocks/stripe)
+  stripe-mock:
+    build: ../mocks/stripe
+    ports:
+      - "${STRIPE_PORT:-8081}:8081"
+    environment:
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_local}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_local}
+      STRIPE_WEBHOOK_URL: http://host.docker.internal:${API_PORT:-8000}/api/webhooks/stripe
+      STRIPE_MOCK_PUBLIC_URL: http://localhost:${STRIPE_PORT:-8081}
+    # Docker Desktop names the host machine host.docker.internal; Linux needs it added.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # A Stripe sandbox in place of the mock (`just up-stripe`, docs/stripe.md): forwards the
+  # sandbox's events to the API on this machine. Profile "stripe-sandbox" keeps it out of `up`.
+  stripe-cli:
+    image: stripe/stripe-cli:v1.56.0
+    profiles: ["stripe-sandbox"]
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    command:
+      - listen
+      - --events
+      - checkout.session.async_payment_failed,checkout.session.completed,checkout.session.expired
+      - --forward-to
+      - http://host.docker.internal:${API_PORT:-8000}/api/webhooks/stripe
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 volumes:
   cognito-data:
