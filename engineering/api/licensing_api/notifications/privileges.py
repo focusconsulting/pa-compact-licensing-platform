@@ -1,16 +1,21 @@
 """Email for privilege, payment, and qualifying license events.
 
 Each event's ``aggregate_id`` is the ID of the row it is about: the privilege request for a
-request or payment event, the privilege for an issue, deactivation, or expiry event, and the
+request event, the transaction for a payment event, the privilege for an issue, deactivation, or expiry event, and the
 qualifying license for a license event.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import cast
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, or_, select
 
+from licensing_api.checkout import list_charged_fees
 from licensing_api.context import ChangeContext
+from licensing_api.days import compact_date_at, get_reference_time_zone
 from licensing_api.events import handler
 from licensing_api.notifications.recipients import (
     Recipient,
@@ -27,6 +32,7 @@ from licensing_api.repo.privilege_request import PrivilegeRequest
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.state_contact import ContactPurpose
+from licensing_api.repo.transaction import Transaction
 
 # The reasons recorded when a change to the qualifying license deactivates a privilege. A remote
 # state whose privilege was deactivated this way is still told of the license change.
@@ -40,14 +46,9 @@ _LICENSE_STATUS_DEACTIVATION_REASONS = (
 async def send_privilege_requested(
     session: AsyncSession, ctx: ChangeContext, event: DomainEvent
 ) -> None:
-    """Send the PA a receipt, and tell the remote state a paid request arrived."""
+    """Tell the remote state a paid request arrived. The PA's receipt covers the whole payment, so ``send_payment_receipt`` sends it."""
     request = await get_record_for_event(session, PrivilegeRequest, event)
-    pa = await get_practitioner_recipient_from_id(session, request.practitioner_id)
     context = {'remote_state_name': await get_state_name(session, request.remote_state_code)}
-    pa_context = context | {'first_name': pa.first_name}
-    await queue_email_to_recipients(
-        session, ctx, event, 'privilege_requested', [pa.recipient], pa_context
-    )
     remote_state_contacts = await get_state_contact_recipients(
         session, request.remote_state_code, ContactPurpose.PRIVILEGES
     )
@@ -56,20 +57,27 @@ async def send_privilege_requested(
     )
 
 
-@handler('notifications.send_payment_declined', EventType.PAYMENT_DECLINED)
-async def send_payment_declined(
+@handler('notifications.send_payment_receipt', EventType.PAYMENT_PAID)
+async def send_payment_receipt(
     session: AsyncSession, ctx: ChangeContext, event: DomainEvent
 ) -> None:
-    """Tell the PA their payment was declined, so they can try again."""
-    request = await get_record_for_event(session, PrivilegeRequest, event)
-    pa = await get_practitioner_recipient_from_id(session, request.practitioner_id)
+    """Send the PA one receipt for a payment: each fee it charged, the total, and its reference."""
+    transaction = await get_record_for_event(session, Transaction, event)
+    pa = await get_practitioner_recipient_from_id(session, transaction.practitioner_id)
+    # A payment event is recorded only once the transaction is paid, so paid_at is set.
+    paid_at = cast(datetime, transaction.paid_at)
+    fees = await list_charged_fees(session, [transaction])
     context = {
         'first_name': pa.first_name,
-        'remote_state_name': await get_state_name(session, request.remote_state_code),
+        'remote_state_names': list(dict.fromkeys(fee.remote_state_name for fee in fees)),
+        'paid_on': compact_date_at(paid_at, await get_reference_time_zone(session)).isoformat(),
+        'payment_reference': str(transaction.public_id),
+        'fees': [
+            {'description': fee.description, 'amount_cents': fee.amount_cents} for fee in fees
+        ],
+        'total_cents': transaction.amount_cents,
     }
-    await queue_email_to_recipients(
-        session, ctx, event, 'payment_declined', [pa.recipient], context
-    )
+    await queue_email_to_recipients(session, ctx, event, 'payment_paid', [pa.recipient], context)
 
 
 @handler('notifications.send_privilege_issued', EventType.PRIVILEGE_ISSUED)
@@ -218,7 +226,7 @@ async def _get_qualifying_license_state_contacts(
 
 PRIVILEGE_HANDLERS = (
     send_privilege_requested,
-    send_payment_declined,
+    send_payment_receipt,
     send_privilege_issued,
     send_privilege_denied,
     send_privilege_deactivated,

@@ -33,6 +33,8 @@ _EXAMPLE_TEMPLATE_CONTEXT = {
     'practitioner_name': 'Avery Active',
     'application_id': 7,
 }
+# The context of an email that carries a code confirming a new email address.
+_CONTEXT_WITH_A_CODE = {**_EXAMPLE_TEMPLATE_CONTEXT, 'code': '042917'}
 
 
 @pytest.fixture(autouse=True)
@@ -48,6 +50,7 @@ async def _queue_notification(
     *,
     template: str = 'example',
     recipient_email: str = 'avery@demo.example',
+    context: dict[str, object] = _EXAMPLE_TEMPLATE_CONTEXT,
 ) -> None:
     """Queue one email as the system user and commit it."""
     async with sessions() as session, session.begin():
@@ -56,7 +59,7 @@ async def _queue_notification(
             await get_system_context(session),
             template=template,
             recipient_email=recipient_email,
-            context=_EXAMPLE_TEMPLATE_CONTEXT,
+            context=context,
             idempotency_key=idempotency_key,
         )
 
@@ -192,6 +195,50 @@ async def test_a_notification_that_fails_max_attempts_times_is_marked_failed_and
     # The notification is due and the SMTP server can be reached, but a failed one is not sent.
     assert await send_pending_notifications(committed_sessions, TEST_SETTINGS) == 0
     assert _get_recipient_addresses(maildev) == []
+
+
+async def test_a_sent_notification_keeps_its_context_without_the_code(committed_sessions, maildev):
+    await _queue_notification(
+        committed_sessions, 'event-1:tests.example', context=_CONTEXT_WITH_A_CODE
+    )
+
+    await send_pending_notifications(committed_sessions, TEST_SETTINGS)
+
+    [notification] = await _fetch_notifications(committed_sessions)
+    assert (notification.status, notification.context) == (
+        NotificationStatus.SENT,
+        _EXAMPLE_TEMPLATE_CONTEXT,
+    )
+
+
+async def test_a_notification_that_will_be_retried_keeps_the_code(committed_sessions):
+    await _queue_notification(
+        committed_sessions, 'event-1:tests.example', context=_CONTEXT_WITH_A_CODE
+    )
+
+    await send_pending_notifications(committed_sessions, _SETTINGS_WITH_UNREACHABLE_SMTP)
+
+    [notification] = await _fetch_notifications(committed_sessions)
+    assert (notification.status, notification.context) == (
+        NotificationStatus.PENDING,
+        _CONTEXT_WITH_A_CODE,
+    )
+
+
+async def test_a_notification_that_fails_for_the_last_time_keeps_its_context_without_the_code(
+    committed_sessions,
+):
+    await _queue_notification(
+        committed_sessions, 'event-1:tests.example', context=_CONTEXT_WITH_A_CODE
+    )
+
+    await _fail_every_attempt_to_send(committed_sessions)
+
+    [notification] = await _fetch_notifications(committed_sessions)
+    assert (notification.status, notification.context) == (
+        NotificationStatus.FAILED,
+        _EXAMPLE_TEMPLATE_CONTEXT,
+    )
 
 
 async def test_the_log_of_a_failed_notification_names_the_error_type_and_never_the_address(

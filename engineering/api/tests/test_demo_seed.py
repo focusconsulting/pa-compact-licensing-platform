@@ -6,10 +6,12 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.repo.eligibility_decision import PROFILE_FIELD_GROUPS
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
 )
+from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.status import (
     CompactEligibility,
@@ -18,6 +20,7 @@ from licensing_api.repo.status import (
     PrivilegeStatus,
     QualifyingLicenseStatus,
 )
+from licensing_api.repo.transaction import Transaction, TransactionStatus
 from licensing_api.repo.user import User
 from licensing_api.routes.dashboard import get_my_dashboard
 from seed.demo import (
@@ -31,6 +34,8 @@ from seed.demo import (
 _EVERY_STATUS_BY_KIND = {
     'application': set(ApplicationStatus),
     'privilege_request': set(PrivilegeRequestStatus),
+    # A seeded checkout could never be paid, since the payment provider has never seen it.
+    'transaction': set(TransactionStatus) - {TransactionStatus.INITIATED},
     'privilege': set(PrivilegeComputedStatus),
     'license': set(LicenseComputedStatus),
     'eligibility': set(ELIGIBILITY_OUTCOMES),
@@ -45,11 +50,13 @@ def _eligibility_outcome(is_barred: bool, eligible_again_on: date | None) -> str
 
 
 async def _fetch_actual_status(session: AsyncSession, item: ExpectedStatus) -> str:
-    """Return the status the database shows for ``item``: stored for applications and requests, computed otherwise."""
+    """Return the status the database shows for ``item``: stored for applications, requests, and transactions, computed otherwise."""
     if item.kind == 'application':
         return (await session.get_one(ParticipationApplication, item.id)).status
     if item.kind == 'privilege_request':
         return (await session.get_one(PrivilegeRequest, item.id)).status
+    if item.kind == 'transaction':
+        return (await session.get_one(Transaction, item.id)).status
     if item.kind == 'privilege':
         return (await session.get_one(PrivilegeStatus, item.id)).status
     if item.kind == 'license':
@@ -135,3 +142,27 @@ async def test_the_application_of_the_pa_asked_twice_holds_the_second_request_an
         'The certificate is cut off. Upload both pages.',
         None,
     )
+
+
+async def test_a_pa_kansas_found_eligible_has_every_detail_verified_by_kansas_on_the_day_it_decided(
+    db_session, seeded_statuses
+):
+    user = await _fetch_user_by_email(db_session, 'avery.active@demo.example')
+    practitioner = (
+        await db_session.scalars(select(Practitioner).where(col(Practitioner.user_id) == user.id))
+    ).one()
+    application = (
+        await db_session.scalars(
+            select(ParticipationApplication).where(
+                col(ParticipationApplication.practitioner_id) == practitioner.id
+            )
+        )
+    ).one()
+
+    assert {
+        group: (
+            getattr(practitioner, f'{group}_verified_by_state'),
+            getattr(practitioner, f'{group}_verified_at'),
+        )
+        for group in PROFILE_FIELD_GROUPS
+    } == dict.fromkeys(PROFILE_FIELD_GROUPS, ('KS', application.decided_at))

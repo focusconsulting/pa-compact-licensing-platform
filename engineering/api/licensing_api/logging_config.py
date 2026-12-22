@@ -72,6 +72,9 @@ LOG_CONFIG = {
         # httpx logs each request's full URL at INFO, and an FSMB URL holds a practitioner's FID.
         # Each client logs its own calls without identifiers.
         'httpx': {'level': 'WARNING'},
+        # The Stripe library logs each request at INFO, with Stripe's error message, which can
+        # repeat what was sent, such as a PA's email. The Stripe client logs its own calls.
+        'stripe': {'level': 'WARNING'},
     },
     'root': {
         'handlers': ['default'],

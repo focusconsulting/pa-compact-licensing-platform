@@ -1,0 +1,25 @@
+This email comes from the PA Compact LOCAL_DEV test system. It is not about a real practitioner, application, or privilege.
+
+Hello Avery,
+
+We received your payment for your Compact Privilege applications in Oklahoma and Missouri.
+
+Paid for: Compact Privilege applications, Oklahoma and Missouri
+Date: December 16, 2026
+Payment reference: 3c2b1a09-8f7e-4d6c-5b4a-39281706f5e4
+Oklahoma Compact Privilege fee: $100.00
+PA Compact Administrative Fee (Oklahoma): $25.00
+Missouri Compact Privilege fee: $125.00
+PA Compact Administrative Fee (Missouri): $25.00
+Total: $275.00
+
+Fees are non-refundable.
+
+Don’t practice in a state until your Compact Privilege there shows as active on your dashboard. Each state will review your application, and may contact you directly for more information. If one does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn. We’ll email you when each state decides.
+
+Sign in to see the details: http://localhost:3000
+
+--
+PA Compact Commission Data System
+http://localhost:3000
+This mailbox is not monitored. Please do not reply.

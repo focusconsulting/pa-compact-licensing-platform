@@ -38,8 +38,10 @@ function isCurrentPage(href: string, pathname: string): boolean {
   return pathname.startsWith(href);
 }
 
+/** The user's name, or their email while they have no name, such as a PA who has not yet applied. */
 function displayName(user: CurrentUser): string {
-  return [user.given_name, user.family_name].filter(Boolean).join(" ");
+  const name = [user.given_name, user.family_name].filter(Boolean).join(" ");
+  return name || user.email;
 }
 
 /**
@@ -121,7 +123,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             ))}
             secondaryItems={[
-              <span key="name">{userLabel}</span>,
+              portal === "pa" ? (
+                <Link key="name" href="/profile">
+                  {userLabel}
+                </Link>
+              ) : (
+                <span key="name">{userLabel}</span>
+              ),
               <Button
                 key="signOut"
                 type="button"

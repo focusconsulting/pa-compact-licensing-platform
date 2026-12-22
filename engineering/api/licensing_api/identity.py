@@ -1,7 +1,8 @@
 """Sign-in accounts in a Cognito user pool, for staff or for PAs: the Cognito mock locally, Cognito in AWS.
 
-The Worker calls these when a staff member is created or anyone's authenticator is reset; a
-request never does. ``boto3`` blocks, so each call runs in a thread.
+The Worker calls these when a staff member is created or anyone's authenticator is reset. The
+API calls ``change_email`` itself when a PA confirms a new email, so that a refused address is
+refused before anything is saved. ``boto3`` blocks, so each call runs in a thread.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import boto3
@@ -25,6 +27,24 @@ logger = logging.getLogger(__name__)
 
 # A user who has never signed in still has the temporary password Cognito emailed them.
 _NEVER_SIGNED_IN_STATUS = 'FORCE_CHANGE_PASSWORD'
+# A user who signed up and has not yet entered the code Cognito emailed to confirm their address.
+_UNCONFIRMED_STATUS = 'UNCONFIRMED'
+
+
+class EmailInUseError(Exception):
+    """Cognito refused a new email because another account that confirmed it already has it."""
+
+
+@dataclass(frozen=True)
+class Account:
+    """A user in the pool: the ID Cognito gave them (their ``sub``), and whether their email is confirmed.
+
+    An account whose owner signed up and never entered the confirmation code has not shown that
+    they can read mail sent to the address, so it does not keep anyone else from using it.
+    """
+
+    id: str
+    email_confirmed: bool
 
 
 class IdentityProvider:
@@ -69,6 +89,62 @@ class IdentityProvider:
         except ClientError as error:
             if _error_code(error) != 'ResourceNotFoundException':
                 raise
+
+    async def find_account(self, email: str) -> Account | None:
+        """Return the user who has ``email``, or None when no user has it."""
+        try:
+            user = await self._call_cognito(
+                'admin_get_user',
+                lambda: self._client.admin_get_user(UserPoolId=self._user_pool_id, Username=email),
+            )
+        except ClientError as error:
+            if _error_code(error) != 'UserNotFoundException':
+                raise
+            return None
+        attributes = {
+            attribute['Name']: attribute.get('Value', '')
+            for attribute in user.get('UserAttributes', [])
+        }
+        return Account(
+            id=attributes.get('sub', ''),
+            email_confirmed=user.get('UserStatus') != _UNCONFIRMED_STATUS,
+        )
+
+    async def change_email(self, account_id: str, new_email: str) -> None:
+        """Change the sign-in email of the user whose ID is ``account_id``, and mark it verified.
+
+        The user is found by their ID, which never changes, rather than by their email. Safe to
+        repeat: when that user already has ``new_email``, nothing more happens. An account that
+        has ``new_email`` and never confirmed it is deleted first; the PA has confirmed the
+        address with the code sent to it. Raises ``EmailInUseError`` when an account that
+        confirmed ``new_email`` has it.
+        """
+        holder = await self.find_account(new_email)
+        if holder is not None and holder.id == account_id:
+            return
+        if holder is not None and not holder.email_confirmed:
+            await self._call_cognito(
+                'admin_delete_user',
+                lambda: self._client.admin_delete_user(
+                    UserPoolId=self._user_pool_id, Username=new_email
+                ),
+            )
+        try:
+            await self._call_cognito(
+                'admin_update_user_attributes',
+                lambda: self._client.admin_update_user_attributes(
+                    UserPoolId=self._user_pool_id,
+                    Username=account_id,
+                    UserAttributes=[
+                        {'Name': 'email', 'Value': new_email},
+                        {'Name': 'email_verified', 'Value': 'true'},
+                    ],
+                ),
+            )
+        except ClientError as error:
+            if _error_code(error) == 'AliasExistsException':
+                raise EmailInUseError from error
+            raise
 
     def _create_user(self, email: str, *, resend: bool = False) -> object:
         """Create the user in Cognito, or with ``resend`` email an existing user a new temporary password."""

@@ -48,14 +48,22 @@ from licensing_api.repo.credential_lookup import (
     find_latest_lookup,
     pick_licenses_issued_by_state,
 )
-from licensing_api.repo.eligibility_decision import list_eligibility_denial_reasons
+from licensing_api.repo.eligibility_decision import (
+    PROFILE_FIELD_GROUPS,
+    ProfileFieldGroup,
+    list_eligibility_denial_reasons,
+)
 from licensing_api.repo.pagination import paginate
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
 )
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
-from licensing_api.repo.practitioner_record import get_names_of_users
+from licensing_api.repo.practitioner_record import (
+    ProfileDetail,
+    find_changes_since_verification,
+    get_names_of_users,
+)
 from licensing_api.repo.qualifying_license import LicenseSource, QualifyingLicense
 from licensing_api.repo.state import State
 from licensing_api.repo.status import LicenseComputedStatus, QualifyingLicenseStatus
@@ -79,6 +87,32 @@ _DECIDED_STATUSES = (
     ApplicationStatus.SUPERSEDED,
     ApplicationStatus.WITHDRAWN,
 )
+PERSONAL_INFORMATION_EXAMPLE: dict[str, Any] = {
+    'legal_name': 'Jordan Alex Sample',
+    'date_of_birth': '1988-03-14',
+    'correspondence_email': 'jordan@sample-pa.example',
+    'phone': '7855550100',
+    'residence_line1': '100 Sample Street',
+    'residence_line2': None,
+    'residence_city': 'Sample City',
+    'residence_region': 'KS',
+    'residence_postal_code': '66002',
+    'other_names': [],
+    'npi': '1234567893',
+    'nccpa_certification_number': '1234567',
+    'nccpa_certification_status': 'Certified',
+    'nccpa_certification_expires_on': '2027-12-31',
+    'pa_program_name': 'Sample University PA program',
+    'pa_program_graduation_year': 2015,
+    'verified': {
+        'identity': {
+            'state_code': 'KS',
+            'verified_at': '2026-10-20T16:00:00Z',
+            'entered_by': 'Jordan Sample',
+            'changed_at': {},
+        }
+    },
+}
 _EXAMPLE_ROW: dict[str, Any] = {
     'id': '3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36',
     'practitioner_id': '5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37',
@@ -129,20 +163,7 @@ _EXAMPLE_CASE: dict[str, Any] = {
             ],
         },
     },
-    'personal': {
-        'legal_name': 'Jordan Alex Sample',
-        'date_of_birth': '1988-03-14',
-        'correspondence_email': 'jordan@sample-pa.example',
-        'residence_line1': '100 Sample Street',
-        'residence_line2': None,
-        'residence_city': 'Sample City',
-        'residence_region': 'KS',
-        'residence_postal_code': '66002',
-        'other_names': [],
-        'nccpa_certification_number': '1234567',
-        'pa_program_name': 'Sample University PA program',
-        'pa_program_graduation_year': 2015,
-    },
+    'personal': PERSONAL_INFORMATION_EXAMPLE,
     'statements': [
         {
             'code': 'truthfulness',
@@ -261,21 +282,44 @@ class LicenseComparisonOut(BaseModel):
     fsmb: FsmbLookupOut | None
 
 
+class GroupVerification(BaseModel):
+    """The state that verified a group of the PA's fields, when, and who last entered them.
+
+    ``entered_by`` is the PA's legal name or a state staff member's name. It is null when the
+    system entered the fields, such as when loading a state's records.
+
+    ``changed_at`` maps ``address``, ``phone``, and ``email`` to when each last changed after the
+    state verified the group, so the state never saw its current value. A detail that has not
+    changed since is left out.
+    """
+
+    state_code: str
+    verified_at: datetime
+    entered_by: str | None
+    changed_at: dict[ProfileDetail, datetime]
+
+
 class PersonalInformationOut(BaseModel):
     """What the PA entered about themselves. Reading it needs the ``read_private`` permission."""
 
     legal_name: str
     date_of_birth: date | None
     correspondence_email: str | None
+    phone: str | None
     residence_line1: str | None
     residence_line2: str | None
     residence_city: str | None
     residence_region: str | None
     residence_postal_code: str | None
     other_names: list[str]
+    npi: str | None
     nccpa_certification_number: str | None
+    nccpa_certification_status: str | None
+    nccpa_certification_expires_on: date | None
     pa_program_name: str | None
     pa_program_graduation_year: int | None
+    # Only the groups a state has verified.
+    verified: dict[ProfileFieldGroup, GroupVerification]
 
 
 class CertificationLookupOut(BaseModel):
@@ -738,8 +782,36 @@ async def build_personal_information(
                 practitioner.name_suffix,
             ),
             'other_names': await _get_other_names(session, practitioner),
+            'verified': await _get_group_verifications(session, practitioner),
         }
     )
+
+
+async def _get_group_verifications(
+    session: AsyncSession, practitioner: Practitioner
+) -> dict[ProfileFieldGroup, GroupVerification]:
+    """Return the verification of each group a state has verified, keyed by group."""
+    verified_groups: list[ProfileFieldGroup] = [
+        group
+        for group in PROFILE_FIELD_GROUPS
+        if getattr(practitioner, f'{group}_verified_at') is not None
+    ]
+    entered_by = {getattr(practitioner, f'{group}_entered_by') for group in verified_groups}
+    names = await get_names_of_users(session, entered_by - {None})
+    changed_at = await find_changes_since_verification(session, practitioner)
+    if practitioner.user_id in names:
+        names[practitioner.user_id] = join_names(
+            practitioner.legal_first_name, practitioner.legal_last_name
+        )
+    return {
+        group: GroupVerification(
+            state_code=getattr(practitioner, f'{group}_verified_by_state'),
+            verified_at=getattr(practitioner, f'{group}_verified_at'),
+            entered_by=names.get(getattr(practitioner, f'{group}_entered_by')),
+            changed_at=changed_at.get(group, {}),
+        )
+        for group in verified_groups
+    }
 
 
 async def _build_certification_lookup(

@@ -147,6 +147,21 @@ An email the worker sends with `send_pending_notifications` (`licensing_api/noti
 | `status` | TEXT, CHECK | `pending`, `sent`, `failed`; `sent_at` is set exactly when `sent` |
 | `attempts`, `last_error`, `next_attempt_at` | INTEGER, TEXT, TIMESTAMPTZ | A failed send is retried at `next_attempt_at`; the fifth failure marks it `failed` ([ADR-0014](../adrs/0014-email-templates-and-smtp.md)) |
 
+### `email_change_requests`
+
+A PA's request to change their email, confirmed with a code sent to the new address ([profile](profile.md#changing-the-email)). Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `public_id` | UUID | Mixed into the code's hash |
+| `user_id` | FK `users` | The PA who asked |
+| `new_email` | TEXT | The address the PA wants |
+| `code_hash`, `code_expires_at` | TEXT, TIMESTAMPTZ, NULL | Set when the Worker emails the code; the code itself is not kept here |
+| `failed_attempts` | SMALLINT | Wrong or expired codes entered; the fifth cancels the request |
+| `confirmed_at`, `cancelled_at` | TIMESTAMPTZ, NULL | At most one is set. A request with neither is open, and a user has at most one open |
+
+There is no history table: the row is working state, like a queued email, and the change it leads to is in `practitioners_history` and, for the sign-in email, a `user.email_changed` audit entry.
+
 ## Core entities
 
 Every entity table has a `public_id` UUID for use outside the API, and a `<table>_history` table (ADR-0005). Two helpers in the migrations keep new tables consistent: `add_audit_columns_trigger(table)` and `create_history_table(table)`.
@@ -280,7 +295,7 @@ The database enforces: `eligible` needs a linked license, `license_verified_at`,
 
 ### `attestations`
 
-The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), for a privilege from Rule 3 §3.3(a)(11)–(12). Seeded with drafted texts that await sign-off by the Commission's counsel; a state's jurisprudence attestation is added when the state configures one. Tier: public.
+The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), for a privilege from Rule 3 §3.3(a)(9)–(13). Seeded with drafted texts that await sign-off by the Commission's counsel; a state's jurisprudence attestation is added when the state configures one. Tier: public.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -291,7 +306,7 @@ The statements a PA accepts to apply: for participation from Rule 3 §3.4(a), fo
 | `text` | TEXT | What the PA reads |
 | `retired_at` | TIMESTAMPTZ, NULL | No longer asked for |
 
-Only `retired_at` may change; a trigger refuses any other update. Only a `privilege` attestation may name a state. The current version of a code is its highest unretired one (`select_current_attestations` in `repo/attestation.py`).
+Only `retired_at` may change; a trigger refuses any other update. Only a `privilege` attestation may name a state. The current version of a code is its highest unretired one (`select_current_attestations` in `repo/attestation.py`). Every state asks for each current `privilege` attestation except `jurisprudence`, which only a state whose `jurisprudence_requirement` is `attestation` asks for.
 
 ### `participation_application_attestations`
 
@@ -304,6 +319,17 @@ What a PA accepted on an application, written with `accept_participation_attesta
 | `accepted_at` | TIMESTAMPTZ | |
 
 The primary key is `(participation_application_id, attestation_code, attestation_version, accepted_at)`. A trigger refuses any update or delete outside an expungement (ADR-0008): accepting a newer version adds a row, and so does accepting the same version again after the SQL asks for information, since a resubmission accepts every statement again. The latest per code counts. That keeps the submitted record (Rule 5 §5.3) without a history table.
+
+### `privilege_request_attestations`
+
+What a PA accepted for a privilege request, written with the request by `apply_for_privileges` (`privilege_application.py`). Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `privilege_request_id` | FK | |
+| `attestation_code`, `attestation_version` | FK `attestations` | |
+
+The primary key is all three columns. A trigger refuses any update or delete except when a record is expunged (permanently erased on legal order). The accepted statements are written once with the request and never change, so there is no history table.
 
 ### `credential_lookups`
 
@@ -349,6 +375,7 @@ A PA's request for a compact privilege in one remote state. Tier: private.
 | `decided_at`, `decided_by` | | Required for `issued` and `denied` |
 | `denial_reason_code`, `denial_reason_detail` | FK `ref_denial_reasons`, TEXT | A code is required for `denied`; use a `privilege` reason |
 | `withdrawn_at` | TIMESTAMPTZ | Required for `withdrawn` |
+| `sworn_name`, `sworn_at` | TEXT, TIMESTAMPTZ | The name the PA typed to swear the request is true, and when the server received it. Both or neither |
 
 One open request (`pending_payment`, `submitted`) per practitioner and remote state. The queue index is `(remote_state_code, status)`. Per-proof verification rows are not built yet.
 
@@ -371,6 +398,35 @@ A compact privilege issued by a remote state (Rule 4 §4.3(d)). Tier: the state,
 The status a user sees (active, expired, encumbered, inactive) is computed, never stored.
 
 `privilege_number_sequences` holds the last number issued per remote state. Take the next with `next_privilege_number(state_code, actor_user_id)`, which returns e.g. `PA-KS-000123`; its upsert locks only that state's row, so issuances in different states never wait on each other.
+
+### `transactions`
+
+One card payment a PA started for one or more of their `pending_payment` privilege requests. Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `practitioner_id` | FK | The PA who paid |
+| `status` | TEXT CHECK | `initiated`, then `paid` or `expired` when the payment provider says so |
+| `amount_cents` | INTEGER | Above zero; the sum of its line items |
+| `provider_ref` | TEXT, unique | The provider's ID for the checkout, such as a Stripe Checkout Session ID |
+| `idempotency_key` | UUID, unique | Sent with the call that creates the checkout, so a retried call cannot create a second one |
+| `paid_at` | TIMESTAMPTZ | Required for `paid` |
+| `expired_at` | TIMESTAMPTZ | Required for `expired` |
+
+The API makes `public_id` and `idempotency_key` before it calls the provider to create the checkout, and writes the row and its line items once the call returns, so every row has its `provider_ref`. `public_id` is the reference the provider sends back with each event about the checkout. A request is in at most one `initiated` transaction: starting again expires the earlier checkout first. Transactions are never deleted; changes are kept in `transactions_history`.
+
+### `transaction_line_items`
+
+One fee a transaction charged for one privilege request. Tier: private.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id`, `privilege_request_id` | FKs | |
+| `state_code` | FK `states`, NULL | The state the fee is paid to; NULL for the Commission's fee |
+| `fee_type` | TEXT CHECK | The `fees` type; `privilege` for a privilege request |
+| `amount_cents` | INTEGER | Above zero: the amount in force when the checkout was created. A fee of $0 has no line |
+
+Written once with the transaction and never changed, so there is no history table. One line per transaction, request, payee, and fee type. A state's payments are its lines, indexed by `state_code`.
 
 ### `adverse_actions` and `adverse_action_npdb_categories`
 
@@ -408,7 +464,7 @@ A report that significant investigative information exists (Rule 4 §4.4(c)–(d
 
 ### History tables
 
-`practitioners_history`, `qualifying_licenses_history`, `participation_applications_history`, `fees_history`, `privilege_requests_history`, `privileges_history`, `adverse_actions_history`, and `sii_reports_history`, plus `states_history`, which has `state_code` in place of `entity_id`. Columns: `entity_id`, `changed_at`, `changed_by`, `effective_at`, and `previous`, `updated`, `removed` as JSONB. Append-only (ADR-0008). Written with `history.write_history` ([platform contract](platform-contract.md)). Tier: the same as the entity's, since history copies its values.
+`practitioners_history`, `qualifying_licenses_history`, `participation_applications_history`, `fees_history`, `privilege_requests_history`, `privileges_history`, `transactions_history`, `adverse_actions_history`, and `sii_reports_history`, plus `states_history`, which has `state_code` in place of `entity_id`. Columns: `entity_id`, `changed_at`, `changed_by`, `effective_at`, and `previous`, `updated`, `removed` as JSONB. Append-only (ADR-0008). Written with `history.write_history` ([platform contract](platform-contract.md)). Tier: the same as the entity's, since history copies its values.
 
 ## Computed status
 

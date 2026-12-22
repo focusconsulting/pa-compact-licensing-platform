@@ -27,6 +27,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 
 const APPLICATION_PATH = `/api/me/applications/${APPLICATION_ID}`;
 
+/** The qualifying license's State field. Both it and the address have a "State" label, so its hint tells them apart. */
+const QUALIFYING_LICENSE_STATE = {
+  name: "State *",
+  description: /full and unrestricted PA license/,
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(useAuth).mockReturnValue({
@@ -86,15 +92,17 @@ async function startApplicationAndFillEveryField() {
     "Sample City",
   );
   await userEvent.selectOptions(
-    screen.getByRole("combobox", { name: "State or Province *" }),
+    within(
+      screen.getByRole("group", { name: "Primary residence address" }),
+    ).getByRole("combobox", { name: "State *" }),
     "KS",
   );
   await userEvent.type(
-    screen.getByRole("textbox", { name: "ZIP code / Postal code *" }),
+    screen.getByRole("textbox", { name: "ZIP code *" }),
     "66601",
   );
   await userEvent.selectOptions(
-    screen.getByRole("combobox", { name: "State *" }),
+    screen.getByRole("combobox", QUALIFYING_LICENSE_STATE),
     "OK",
   );
   await userEvent.type(
@@ -217,7 +225,10 @@ describe("the application's first step", () => {
       await screen.findByRole("button", { name: "Start your application" }),
     );
 
-    const select = await screen.findByRole("combobox", { name: "State *" });
+    const select = await screen.findByRole(
+      "combobox",
+      QUALIFYING_LICENSE_STATE,
+    );
     const offeredStateNames = within(select)
       .getAllByRole("option")
       .map((option) => option.textContent);
@@ -248,7 +259,7 @@ describe("the application's first step", () => {
     render(<Page />);
 
     expect(
-      await screen.findByRole("textbox", { name: /^Address Line 2/ }),
+      await screen.findByRole("textbox", { name: /^Street address line 2/ }),
     ).toHaveValue("Apt 2");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -318,7 +329,7 @@ describe("the application's first step", () => {
       screen.getByText("Asked on Oct 19, 2026. Resubmit by Dec 13, 2026."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("combobox", { name: "State *" }),
+      screen.queryByRole("combobox", QUALIFYING_LICENSE_STATE),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Kansas", { selector: "p" })).toBeInTheDocument();
     expect(screen.queryByText(/withdraw/i)).not.toBeInTheDocument();

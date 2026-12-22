@@ -23,6 +23,23 @@ _KANSAS_RESIDENCE = {
     'country_code': 'US',
 }
 _VERIFIED_AT = datetime(2026, 10, 20, tzinfo=timezone.utc)
+_EMPTY_PROFILE_FIELDS = {
+    'legal_first_name': None,
+    'legal_middle_name': None,
+    'legal_last_name': None,
+    'name_suffix': None,
+    'date_of_birth': None,
+    'residence': None,
+    'phone': None,
+    'npi': None,
+    'pa_program_name': None,
+    'pa_program_graduation_year': None,
+    'nccpa_certification_number': None,
+    'nccpa_certification_status': None,
+    'nccpa_certification_expires_on': None,
+    'other_names': [],
+    'verified': {},
+}
 
 
 def _run_on_app_event_loop[T](
@@ -110,7 +127,7 @@ def _fetch_practitioner_event_types(
     return _run_on_app_event_loop(client, _fetch)
 
 
-def test_a_new_pa_s_profile_has_only_their_registered_name_and_date_of_birth(
+def test_reading_a_profile_with_only_a_name_and_date_of_birth_returns_the_other_fields_empty(
     client, pa_auth_header, route_db_session
 ):
     email, _ = _insert_pa(
@@ -124,14 +141,24 @@ def test_a_new_pa_s_profile_has_only_their_registered_name_and_date_of_birth(
     response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
 
     assert response.json()['data'] == {
+        **_EMPTY_PROFILE_FIELDS,
         'legal_first_name': 'Jordan',
         'legal_last_name': 'Sample',
         'date_of_birth': '1990-01-01',
-        'residence': None,
-        'nccpa_certification_number': None,
-        'other_names': [],
-        'verified': {},
+        'email': email,
     }
+
+
+def test_reading_a_profile_with_a_correspondence_email_returns_it_instead_of_the_sign_in_email(
+    client, pa_auth_header, route_db_session
+):
+    email, _ = _insert_pa(
+        client, route_db_session, correspondence_email='jordan.sample@example.com'
+    )
+
+    response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
+
+    assert response.json()['data']['email'] == 'jordan.sample@example.com'
 
 
 def test_saving_the_profile_returns_and_stores_the_fields_sent(
@@ -153,15 +180,16 @@ def test_saving_the_profile_returns_and_stores_the_fields_sent(
     )
 
     saved = {
+        **_EMPTY_PROFILE_FIELDS,
         'legal_first_name': 'Jordan',
         'legal_last_name': 'Sample',
         'date_of_birth': '1988-03-14',
         'residence': {**_KANSAS_RESIDENCE, 'line2': None},
+        'email': email,
         'nccpa_certification_number': '1234567',
         'other_names': [
             {'first_name': 'Jordan', 'middle_name': None, 'last_name': 'Smith', 'name_suffix': None}
         ],
-        'verified': {},
     }
     assert (response.status_code, response.json()) == (200, {'data': saved})
     assert client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email)).json() == {'data': saved}
@@ -181,10 +209,45 @@ def test_saving_an_nccpa_number_removes_the_spaces_around_it(client, pa_auth_hea
     assert response.json()['data']['nccpa_certification_number'] == '1234567'
 
 
+def test_saving_the_rest_of_the_uniform_data_set_returns_and_stores_it(
+    client, pa_auth_header, route_db_session, pa
+):
+    """The ``pa`` fixture's PA was born on 1990-01-01, which the save leaves alone."""
+    email, practitioner = pa
+    fields = {
+        'legal_first_name': 'Jordan',
+        'legal_middle_name': 'Lee',
+        'legal_last_name': 'Sample',
+        'name_suffix': 'Jr.',
+        'phone': '7855550100',
+        'npi': '1234567893',
+        'pa_program_name': 'Sample University PA Program',
+        'pa_program_graduation_year': 2014,
+        'nccpa_certification_status': 'Certified',
+        'nccpa_certification_expires_on': '2027-12-31',
+    }
+
+    response = client.patch(_PROFILE_ENDPOINT, json=fields, headers=pa_auth_header(email))
+
+    assert (response.status_code, response.json()) == (
+        200,
+        {
+            'data': {
+                **_EMPTY_PROFILE_FIELDS,
+                **fields,
+                'date_of_birth': '1990-01-01',
+                'email': email,
+            }
+        },
+    )
+    stored = _fetch_practitioner(client, route_db_session, practitioner.id)
+    assert (stored.name_suffix, stored.pa_program_graduation_year) == ('Jr.', 2014)
+
+
 def test_saving_every_group_of_fields_records_the_pa_as_who_entered_each(
     client, pa_auth_header, route_db_session, pa
 ):
-    """The practitioner record keeps its fields in three groups: identity, residence, and certification. Each has a column for the user who entered it."""
+    """The practitioner record keeps its fields in five groups. Each has a column for the user who entered it."""
     email, practitioner = pa
 
     client.patch(
@@ -192,6 +255,8 @@ def test_saving_every_group_of_fields_records_the_pa_as_who_entered_each(
         json={
             'date_of_birth': '1988-03-14',
             'residence': _KANSAS_RESIDENCE,
+            'phone': '7855550100',
+            'pa_program_name': 'Sample University PA Program',
             'nccpa_certification_number': '1234567',
         },
         headers=pa_auth_header(email),
@@ -201,8 +266,97 @@ def test_saving_every_group_of_fields_records_the_pa_as_who_entered_each(
     assert (
         stored.identity_entered_by,
         stored.residence_entered_by,
+        stored.contact_entered_by,
+        stored.education_entered_by,
         stored.certification_entered_by,
-    ) == (practitioner.user_id, practitioner.user_id, practitioner.user_id)
+    ) == (practitioner.user_id,) * 5
+
+
+def test_saving_only_an_npi_records_the_pa_as_who_entered_no_group(
+    client, pa_auth_header, route_db_session, pa
+):
+    """The NPI is not in the uniform data set, so it belongs to no group."""
+    email, practitioner = pa
+
+    client.patch(_PROFILE_ENDPOINT, json={'npi': '1234567893'}, headers=pa_auth_header(email))
+
+    stored = _fetch_practitioner(client, route_db_session, practitioner.id)
+    assert (stored.npi, stored.identity_entered_by, stored.contact_entered_by) == (
+        '1234567893',
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    'written', ['(785) 555-0100', '785.555.0100', '+1 785 555 0100', '1-785-555-0100']
+)
+def test_saving_a_phone_number_with_punctuation_or_a_leading_1_stores_its_10_digits(
+    client, pa_auth_header, pa, written
+):
+    email, _ = pa
+
+    response = client.patch(
+        _PROFILE_ENDPOINT, json={'phone': written}, headers=pa_auth_header(email)
+    )
+
+    assert response.json()['data']['phone'] == '7855550100'
+
+
+@pytest.mark.parametrize(
+    'written', ['555-0100', '27855550100', 'call 7855550100', '７８５５５５０１００']
+)
+def test_saving_a_phone_number_that_is_not_10_us_digits_returns_422(
+    client, pa_auth_header, pa, written
+):
+    email, _ = pa
+
+    response = client.patch(
+        _PROFILE_ENDPOINT, json={'phone': written}, headers=pa_auth_header(email)
+    )
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {
+            'code': 'VALIDATION_ERROR',
+            'details': ['body.phone: Value error, Enter a US phone number with 10 digits'],
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ('field', 'value', 'detail'),
+    [
+        ('npi', '123456789', "body.npi: String should match pattern '^\\d{10}$'"),
+        (
+            'pa_program_graduation_year',
+            1949,
+            'body.pa_program_graduation_year: Input should be greater than or equal to 1950',
+        ),
+        (
+            'pa_program_graduation_year',
+            2101,
+            'body.pa_program_graduation_year: Input should be less than or equal to 2100',
+        ),
+        (
+            'nccpa_certification_status',
+            'Lapsed',
+            "body.nccpa_certification_status: Input should be 'Certified', 'Not Certified' or "
+            "'Not Certified - Revoked'",
+        ),
+    ],
+)
+def test_saving_a_value_outside_what_its_field_allows_returns_422(
+    client, pa_auth_header, pa, field, value, detail
+):
+    email, _ = pa
+
+    response = client.patch(_PROFILE_ENDPOINT, json={field: value}, headers=pa_auth_header(email))
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {'code': 'VALIDATION_ERROR', 'details': [detail]},
+    )
 
 
 def test_saving_only_the_nccpa_number_records_the_pa_as_who_entered_only_the_certification_group(
@@ -439,20 +593,36 @@ def test_saving_an_other_name_without_a_last_name_returns_422(client, pa_auth_he
     )
 
 
-def test_saving_a_legal_name_returns_422(client, pa_auth_header, pa):
-    """Legal names come from the PA's registration and cannot be changed through the profile."""
+@pytest.mark.parametrize(
+    ('field', 'message'),
+    [
+        ('legal_first_name', 'A legal first name cannot be removed'),
+        ('legal_last_name', 'A legal last name cannot be removed'),
+    ],
+)
+def test_removing_the_legal_first_or_last_name_returns_422(
+    client, pa_auth_header, pa, field, message
+):
+    email, _ = pa
+
+    response = client.patch(_PROFILE_ENDPOINT, json={field: None}, headers=pa_auth_header(email))
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {'code': 'VALIDATION_ERROR', 'details': [f'body.{field}: Value error, {message}']},
+    )
+
+
+def test_saving_a_field_the_profile_does_not_have_returns_422(client, pa_auth_header, pa):
     email, _ = pa
 
     response = client.patch(
-        _PROFILE_ENDPOINT, json={'legal_last_name': 'Changed'}, headers=pa_auth_header(email)
+        _PROFILE_ENDPOINT, json={'sex_code': 'F'}, headers=pa_auth_header(email)
     )
 
     assert (response.status_code, response.json()) == (
         422,
-        {
-            'code': 'VALIDATION_ERROR',
-            'details': ['body.legal_last_name: Extra inputs are not permitted'],
-        },
+        {'code': 'VALIDATION_ERROR', 'details': ['body.sex_code: Extra inputs are not permitted']},
     )
 
 
@@ -480,12 +650,102 @@ def test_the_profile_lists_each_field_a_state_verified_with_the_state_and_time(
 
     response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
 
-    verified_by_kansas = {'state_code': 'KS', 'verified_at': '2026-10-20T00:00:00Z'}
+    verified_by_kansas = {
+        'state_code': 'KS',
+        'verified_at': '2026-10-20T00:00:00Z',
+        'pa_can_change': False,
+    }
     assert response.json()['data']['verified'] == {
+        'legal_first_name': verified_by_kansas,
+        'legal_middle_name': verified_by_kansas,
+        'legal_last_name': verified_by_kansas,
+        'name_suffix': verified_by_kansas,
         'date_of_birth': verified_by_kansas,
         'other_names': verified_by_kansas,
         'nccpa_certification_number': verified_by_kansas,
+        'nccpa_certification_status': verified_by_kansas,
+        'nccpa_certification_expires_on': verified_by_kansas,
     }
+
+
+def test_the_profile_lists_a_verified_address_phone_and_email_as_ones_the_pa_can_change(
+    client, pa_auth_header, route_db_session
+):
+    email, _ = _insert_pa(
+        client,
+        route_db_session,
+        residence_verified_by_state='KS',
+        residence_verified_at=_VERIFIED_AT,
+        contact_verified_by_state='KS',
+        contact_verified_at=_VERIFIED_AT,
+    )
+
+    response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
+
+    changeable = {
+        'state_code': 'KS',
+        'verified_at': '2026-10-20T00:00:00Z',
+        'pa_can_change': True,
+    }
+    assert response.json()['data']['verified'] == {
+        'residence': changeable,
+        'phone': changeable,
+        'email': changeable,
+    }
+
+
+def test_changing_a_phone_number_a_state_verified_succeeds_and_keeps_the_verification(
+    client, pa_auth_header, route_db_session
+):
+    email, practitioner = _insert_pa(
+        client,
+        route_db_session,
+        phone='7855550100',
+        contact_verified_by_state='KS',
+        contact_verified_at=_VERIFIED_AT,
+    )
+
+    response = client.patch(
+        _PROFILE_ENDPOINT, json={'phone': '7855550199'}, headers=pa_auth_header(email)
+    )
+
+    assert (response.status_code, response.json()['data']['phone']) == (200, '7855550199')
+    stored = _fetch_practitioner(client, route_db_session, practitioner.id)
+    assert (stored.contact_verified_by_state, stored.contact_verified_at) == ('KS', _VERIFIED_AT)
+    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == [
+        EventType.PRACTITIONER_PROFILE_CHANGED
+    ]
+
+
+@pytest.mark.parametrize(
+    ('group', 'stored_values', 'change'),
+    [
+        ('identity', {'legal_last_name': 'Sample'}, {'legal_last_name': 'Changed'}),
+        ('education', {'pa_program_graduation_year': 2014}, {'pa_program_graduation_year': 2015}),
+        (
+            'certification',
+            {'nccpa_certification_status': 'Certified'},
+            {'nccpa_certification_status': 'Not Certified'},
+        ),
+    ],
+)
+def test_changing_a_name_education_or_certification_field_a_state_verified_returns_409(
+    client, pa_auth_header, route_db_session, group, stored_values, change
+):
+    email, practitioner = _insert_pa(
+        client,
+        route_db_session,
+        **stored_values,
+        **{f'{group}_verified_by_state': 'KS', f'{group}_verified_at': _VERIFIED_AT},
+    )
+
+    response = client.patch(_PROFILE_ENDPOINT, json=change, headers=pa_auth_header(email))
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {'code': 'VERIFIED_BY_STATE', 'details': list(change)},
+    )
+    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == []
 
 
 def test_changing_an_nccpa_number_a_state_verified_returns_409_and_emits_no_event(

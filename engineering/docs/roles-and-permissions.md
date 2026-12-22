@@ -102,6 +102,7 @@ Every `/api` route outside `/api/health` sits under the namespace of the people 
 | `/states/{state_code}` | One state's staff, in the state the path names | `state_param='state_code'` |
 | `/commission` | Commission staff, across every state | `compact_admin` |
 | `/admin` | The system operator | `system_admin` |
+| `/webhooks` | Another service, such as Stripe, that the route identifies by the signature on what it sends | `public()` |
 
 The health checks under `/api/health` are public for the load balancer, so they say only whether the API and database answer. `GET /api/health/ready` answers 503 when the database does not, so the load balancer stops sending requests to that task. `GET /api/admin/status` gives the system operator the deployed version, environment, uptime, database latency, and newest migration.
 
@@ -114,7 +115,7 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | Route family | Declares | Rows the query returns | `licensee` | `state_staff` | `state_admin` | `compact_admin` | `admin` |
 |---|---|---|---|---|---|---|---|
 | `/me`: the caller's account | `require()` | The caller | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `/me/...`: profile, applications, privilege requests, payments | `manage_own_record` | The caller's practitioner | own | — | — | — | — |
+| `/me/...`: profile, email change, applications, privilege requests, payments | `manage_own_record` | The caller's practitioner | own | — | — | — | — |
 | `/public/...`: verification, live states, fees | `public()` | Public tier only | Anyone, signed in or not | | | | |
 | `/states/{st}/practitioners/...`: search, profile, history, documents | `read_general` | [`related_to(st)`](platform-contract.md#relationships) | — | ✓ | ✓ | — | — |
 | The private fields in those responses | `read_private` in `st` | Same | — | grant | grant | — | — |

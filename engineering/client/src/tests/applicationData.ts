@@ -2,9 +2,10 @@
 import type {
   Application,
   Attestation,
-  Profile,
+  Dashboard,
   State,
 } from "src/lib/application";
+import type { Profile } from "src/lib/profile";
 
 export const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
 
@@ -32,12 +33,16 @@ export function makeApplication(
   };
 }
 
-/** ``fields`` as Kansas verified them on Oct 20, 2026. */
+/** ``fields`` as Kansas verified them on Oct 20, 2026, fixed so that only Kansas changes them. */
 export function verifiedByKansas(...fields: string[]): Profile["verified"] {
   return Object.fromEntries(
     fields.map((field) => [
       field,
-      { state_code: "KS", verified_at: "2026-10-20T15:00:00Z" },
+      {
+        state_code: "KS",
+        verified_at: "2026-10-20T15:00:00Z",
+        pa_can_change: false,
+      },
     ]),
   );
 }
@@ -46,14 +51,60 @@ export function verifiedByKansas(...fields: string[]): Profile["verified"] {
 export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
     legal_first_name: "Jordan",
+    legal_middle_name: null,
     legal_last_name: "Sample",
+    name_suffix: null,
     date_of_birth: null,
     residence: null,
+    phone: null,
+    email: "jordan.sample@example.com",
+    npi: null,
+    pa_program_name: null,
+    pa_program_graduation_year: null,
     nccpa_certification_number: null,
+    nccpa_certification_status: null,
+    nccpa_certification_expires_on: null,
     other_names: [],
     verified: {},
     ...overrides,
   };
+}
+
+/** Jordan Sample, with every detail entered and every group verified by Kansas on Oct 20, 2026. */
+export function makeVerifiedProfile(overrides: Partial<Profile> = {}): Profile {
+  return makeProfile({
+    legal_middle_name: "Lee",
+    name_suffix: "Jr.",
+    date_of_birth: "1988-03-14",
+    residence: {
+      line1: "100 Sample Street",
+      line2: "Apt 2",
+      city: "Sample City",
+      region: "KS",
+      postal_code: "66601",
+      country_code: "US",
+    },
+    phone: "7855550100",
+    pa_program_name: "Sample University PA Program",
+    pa_program_graduation_year: 2014,
+    nccpa_certification_number: "1234567",
+    nccpa_certification_status: "Certified",
+    nccpa_certification_expires_on: "2027-12-31",
+    other_names: [{ first_name: "Jordan", last_name: "Smith" }],
+    verified: verifiedByKansas(
+      "legal_last_name",
+      "date_of_birth",
+      "other_names",
+      "pa_program_name",
+      "pa_program_graduation_year",
+      "nccpa_certification_number",
+      "nccpa_certification_status",
+      "nccpa_certification_expires_on",
+      "residence",
+      "phone",
+    ),
+    ...overrides,
+  });
 }
 
 function makeState(
@@ -97,3 +148,26 @@ export const ATTESTATIONS: Attestation[] = [
     text: "I swear that the information in this application is true and accurate.",
   },
 ];
+
+/** A dashboard with only a qualifying license, Kansas's unless given another. */
+export function makeDashboardWithLicense(
+  qualifyingLicense: Dashboard["qualifying_license"] = {
+    state_code: "KS",
+    license_number: "PA-000123",
+    expires_on: "2027-06-30",
+    status: "active",
+    verified_at: "2026-10-20T15:00:00Z",
+  },
+): Dashboard {
+  return {
+    qualifying_license: qualifyingLicense,
+    applications: [],
+    privileges: [],
+    privilege_requests: [],
+    primary_action: {
+      kind: "apply_for_privileges",
+      available: true,
+      reasons: [],
+    },
+  };
+}

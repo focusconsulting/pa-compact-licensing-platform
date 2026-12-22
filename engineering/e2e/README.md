@@ -47,9 +47,15 @@ step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
 - A test of a new PA account creates it with `newPaEmail()`, which is
   different on every run, and reads the code Cognito would have emailed with
   `latestEmailedCode(email)`, from the local Cognito's record of its email.
+  A code the API emails, such as the one that confirms a PA's new email
+  address, is read from maildev with `latestCodeEmailedByApi(email)`. The
+  Worker sends that email, so `just up` starts it, and so does CI.
+- A test that changes a PA's email or password creates the PA, so the demo PAs
+  other tests sign in as keep theirs.
 - Some tests change what they use: `application.spec.ts` changes Ned
-  Bar-Ended's application, and the test of an invited staff member sets up an
-  authenticator app for `backfill@example.com`. Before running the tests
+  Bar-Ended's application, the test of an invited staff member sets up an
+  authenticator app for `backfill@example.com`, and `staff-profile.spec.ts`
+  changes the password of `casey.admin@example.org`. Before running the tests
   again, reset the local data: `just infra` in `engineering/api`, then
   restart `just up` and run `just seed demo`. `just infra` gives the local
   Cognito new signing keys, which a running API does not know.
