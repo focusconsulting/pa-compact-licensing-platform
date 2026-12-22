@@ -705,6 +705,34 @@ def test_withdrawing_eligibility_when_stripe_refuses_to_end_a_checkout_returns_5
     ) == ('eligible', PrivilegeRequestStatus.PENDING_PAYMENT, TransactionStatus.INITIATED)
 
 
+def test_withdrawing_eligibility_a_second_time_leaves_the_pa_s_open_checkout_open(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    _, first_application, _ = _make_eligible_pa(client, route_db_session)
+    _post_eligibility_withdrawal(client, auth_header, ks_staff_who_may_write, first_application)
+
+    async def _find_the_pa_eligible_again() -> ParticipationApplication:
+        practitioner = await route_db_session.get(Practitioner, first_application.practitioner_id)
+        return await make_eligible_application(
+            route_db_session, practitioner, sql_state_code='KS', opened_at=_RECEIVED_AT
+        )
+
+    eligible_application = _run_on_app_event_loop(client, _find_the_pa_eligible_again)
+    unpaid = _make_unpaid_privilege_request(client, route_db_session, eligible_application, 'MO')
+    transaction = _open_checkout_for(client, route_db_session, unpaid)
+
+    response = _post_eligibility_withdrawal(
+        client, auth_header, ks_staff_who_may_write, first_application
+    )
+
+    assert response.status_code == 409
+    _refresh_from_database(client, route_db_session, transaction)
+    assert (transaction.status, _read_checkout_status_at_stripe(transaction.provider_ref)) == (
+        TransactionStatus.INITIATED,
+        'open',
+    )
+
+
 @pytest.mark.parametrize('for_update', [False, True], ids=['only_reading', 'locking'])
 async def test_finding_the_eligible_application_of_an_eligible_pa_returns_it(
     db_session, for_update

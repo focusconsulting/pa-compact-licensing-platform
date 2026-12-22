@@ -25,6 +25,7 @@ from licensing_api.payments import PaymentProvider, PaymentProviderError
 from licensing_api.permissions import Permission, require
 from licensing_api.repo.application_transition import (
     InvalidTransitionError,
+    check_application_transition,
     move_application_to_status,
 )
 from licensing_api.repo.base import utc_now
@@ -241,6 +242,8 @@ async def withdraw_practitioner_eligibility(
         session, state_code, application_id, for_update=True
     )
     try:
+        # Refuse before Stripe is called, so a refused withdrawal ends no checkout.
+        check_application_transition(application, ApplicationStatus.ELIGIBILITY_WITHDRAWN)
         # A checkout left open could still take the PA's money for a request withdrawn here.
         await expire_open_checkouts_for_practitioner(
             session, ctx, provider, application.practitioner_id
