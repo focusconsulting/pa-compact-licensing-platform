@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -36,6 +37,10 @@ from licensing_api.repo.participation_application import (
     ParticipationApplication,
 )
 from licensing_api.repo.privilege import AdministratorStatus, Privilege
+from licensing_api.repo.privilege_request import (
+    PrivilegeRequest,
+    PrivilegeRequestStatus,
+)
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.status import (
@@ -162,6 +167,17 @@ class PrivilegeSummary(BaseModel):
     history: list[PrivilegeEvent]
 
 
+class PrivilegeRequestSummary(BaseModel):
+    """A request for a privilege the PA has not been issued yet: awaiting payment, or paid and sent to the remote state."""
+
+    id: UUID
+    remote_state_code: str
+    status: PrivilegeRequestStatus
+    submitted_at: datetime | None = Field(
+        description='When the request was sent to the state, after payment; null until then'
+    )
+
+
 _EXAMPLE_OPENED_AT = datetime.fromisoformat('2026-10-14T15:00:00Z')
 _EXAMPLE_APPLICATION = ApplicationSummary(
     id=UUID('3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36'),
@@ -197,6 +213,7 @@ class Dashboard(BaseModel):
             qualifying_license=None,
             applications=[_EXAMPLE_APPLICATION],
             privileges=[],
+            privilege_requests=[],
             primary_action=_EXAMPLE_ACTION,
         )
     )
@@ -204,6 +221,10 @@ class Dashboard(BaseModel):
     qualifying_license: QualifyingLicenseSummary | None
     applications: list[ApplicationSummary] = Field(description='Newest first')
     privileges: list[PrivilegeSummary]
+    privilege_requests: list[PrivilegeRequestSummary] = Field(
+        description='Requests awaiting payment, and requests the PA paid for whether or not '
+        'the state has decided them, in state code order'
+    )
     primary_action: Action
 
 
@@ -246,6 +267,7 @@ async def get_my_dashboard(
                 for i, a in enumerate(applications)
             ],
             privileges=await _get_privilege_summaries(session, practitioner_id),
+            privilege_requests=await _get_privilege_requests_to_show(session, practitioner_id),
             primary_action=_decide_primary_action(
                 applications, barred is not None and barred.is_barred
             ),
@@ -437,6 +459,36 @@ def _classify_timeline_event(
             return EventKind.WITHDRAWN_BY_PA
         return EventKind.WITHDRAWN_BY_STATE if by_state else EventKind.WITHDRAWN
     return EventKind(status.value)
+
+
+async def _get_privilege_requests_to_show(
+    session: AsyncSession, practitioner_id: int
+) -> list[PrivilegeRequestSummary]:
+    """Return the practitioner's privilege requests awaiting payment, and those they paid for.
+
+    A paid request stays after its state decides it, so the PA keeps a record of what they paid
+    for. An unpaid request that was withdrawn is left out.
+    """
+    requests = await session.scalars(
+        select(PrivilegeRequest)
+        .where(
+            col(PrivilegeRequest.practitioner_id) == practitioner_id,
+            or_(
+                col(PrivilegeRequest.status) == PrivilegeRequestStatus.PENDING_PAYMENT,
+                col(PrivilegeRequest.submitted_at).is_not(None),
+            ),
+        )
+        .order_by(col(PrivilegeRequest.remote_state_code), col(PrivilegeRequest.id))
+    )
+    return [
+        PrivilegeRequestSummary(
+            id=request.public_id,
+            remote_state_code=request.remote_state_code,
+            status=PrivilegeRequestStatus(request.status),
+            submitted_at=request.submitted_at,
+        )
+        for request in requests
+    ]
 
 
 async def _get_privilege_summaries(

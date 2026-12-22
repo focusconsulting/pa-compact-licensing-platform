@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -40,10 +40,11 @@ if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
     from licensing_api.context import ChangeContext
 
+_APPLICATION_OWNER = DocumentOwnerType.PARTICIPATION_APPLICATION
 # The groups of profile fields a state verifies together. Each has its own
 # ``<group>_verified_by_state`` and ``<group>_verified_at`` columns on the practitioner.
-_APPLICATION_OWNER = DocumentOwnerType.PARTICIPATION_APPLICATION
-PROFILE_FIELD_GROUPS = ('identity', 'residence', 'contact', 'education', 'certification')
+ProfileFieldGroup = Literal['identity', 'residence', 'contact', 'education', 'certification']
+PROFILE_FIELD_GROUPS: tuple[ProfileFieldGroup, ...] = get_args(ProfileFieldGroup)
 
 
 class LicenseNotOnRecordError(Exception):

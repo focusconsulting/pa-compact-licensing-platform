@@ -19,6 +19,8 @@ export interface SelectFieldProps {
   showValuesInLabels?: boolean;
   /** What to fix, shown under the label; an empty string marks the field in error without a message. */
   error?: string;
+  /** What the field asks for, such as `address-level1`, so the browser can fill it in. */
+  autoComplete?: string;
 }
 
 /**
@@ -37,6 +39,7 @@ export function SelectField({
   required = false,
   showValuesInLabels = false,
   error,
+  autoComplete,
 }: SelectFieldProps) {
   const emptyToNull = (value: string) => (value === "" ? null : value);
   const register = useFormContext()?.register;
@@ -83,6 +86,7 @@ export function SelectField({
         defaultValue={defaultValue ?? ""}
         name={registration?.name ?? id ?? ""}
         required={required}
+        autoComplete={autoComplete}
         inputRef={
           (inputRef ?? registration?.ref) as
             React.RefObject<HTMLSelectElement> | undefined

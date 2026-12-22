@@ -149,7 +149,7 @@ async def test_get_checkout_session_returns_none_for_an_id_stripe_does_not_know(
     assert await stripe_payments.get_checkout_session('cs_test_unknown') is None
 
 
-async def test_a_call_with_a_key_stripe_refuses_raises_stripe_payments_error_with_401():
+async def test_a_call_with_a_key_stripe_refuses_raises_a_stripe_payments_error_with_401_not_worth_retrying():
     payments = create_stripe_payments(
         TEST_SETTINGS.model_copy(update={'stripe_secret_key': 'sk_test_wrong'})
     )
@@ -158,10 +158,10 @@ async def test_a_call_with_a_key_stripe_refuses_raises_stripe_payments_error_wit
         await _create_checkout(payments, _APPROVED_LINES)
 
     await payments.aclose()
-    assert raised.value.status_code == 401
+    assert (raised.value.status_code, raised.value.retryable) == (401, False)
 
 
-async def test_a_call_that_cannot_reach_stripe_raises_stripe_payments_error_with_no_status():
+async def test_a_call_that_cannot_reach_stripe_raises_a_stripe_payments_error_with_no_status_worth_retrying():
     http_client = stripe.HTTPXClient(timeout=1)
     client = stripe.StripeClient(
         TEST_SETTINGS.stripe_secret_key,
@@ -174,7 +174,7 @@ async def test_a_call_that_cannot_reach_stripe_raises_stripe_payments_error_with
         await payments.get_checkout_session('cs_test_any')
 
     await payments.aclose()
-    assert raised.value.status_code is None
+    assert (raised.value.status_code, raised.value.retryable) == (None, True)
 
 
 async def test_paying_a_total_ending_in_00_sends_an_event_read_as_paid(
@@ -330,3 +330,10 @@ async def test_each_call_is_logged_with_its_operation_outcome_and_duration_but_n
     assert calls == [('create_checkout_session', 'ok'), ('get_checkout_session', 'missing')]
     assert all(isinstance(r.__dict__['duration_ms'], int) for r in records)
     assert not any(_PA_EMAIL in r.getMessage() or _PA_EMAIL in str(r.__dict__) for r in records)
+
+
+@pytest.mark.parametrize(('status_code', 'retryable'), [(429, True), (500, True), (400, False)])
+def test_a_stripe_payments_error_is_worth_retrying_only_for_too_many_requests_or_a_stripe_failure(
+    status_code, retryable
+):
+    assert StripePaymentsError('Stripe failed', status_code=status_code).retryable is retryable

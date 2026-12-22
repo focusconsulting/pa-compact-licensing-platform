@@ -8,14 +8,17 @@ import DataTable from "src/components/DataTable";
 import InformationRequestThread, {
   type ThreadFile,
 } from "src/components/InformationRequestThread";
+import { type State, nameOfState } from "src/lib/application";
 import {
   type ApplicationCase,
   type CertificationLookup,
+  type GroupVerification,
   type InformationRequest,
   downloadDocument,
   withdrawHref,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
+import { formatPhone } from "src/lib/profile";
 
 const BYTES_PER_KILOBYTE = 1024;
 
@@ -210,32 +213,82 @@ export function Eligibility({
   );
 }
 
+/** The groups of the PA's details a state verifies, as the API names them in `verified`. */
+type VerifiedGroup =
+  "identity" | "residence" | "contact" | "education" | "certification";
+
+/** The items the PA can change after a state verifies them, as the API names them in `changed_at`. */
+type ChangeableDetail = "address" | "phone" | "email";
+
 interface PersonalItem {
   label: string;
   details: string;
+  /** The group the item belongs to. The NPI belongs to none, because no state verifies it. */
+  group?: VerifiedGroup;
+  detail?: ChangeableDetail;
+}
+
+/**
+ * The line under an item in a verified group: who entered it, if not the system, and which state
+ * verified it and when. When the item itself changed after that, the line says so, because the
+ * state never saw what it holds now. Another item of the group changing leaves the line as it is.
+ */
+function VerificationStamp({
+  verification,
+  changedAt,
+  states,
+}: {
+  verification: GroupVerification;
+  changedAt: string | undefined;
+  states: State[];
+}) {
+  const { t } = useTranslation("review");
+  return (
+    <span className="display-block usa-hint">
+      {verification.entered_by &&
+        `${t("case.personal.enteredBy", { name: verification.entered_by })} `}
+      {changedAt
+        ? t("case.personal.changedAfterVerification", {
+            changed: formatDate(changedAt),
+            state: nameOfState(states, verification.state_code),
+            verified: formatDate(verification.verified_at),
+          })
+        : t("case.personal.verifiedBy", {
+            state: nameOfState(states, verification.state_code),
+            date: formatDate(verification.verified_at),
+          })}
+    </span>
+  );
 }
 
 /** What the PA entered about themselves, one row for each item. */
 export function PersonalInformation({
   personal,
+  states,
 }: {
   personal: ApplicationCase["personal"];
+  states: State[];
 }) {
   const { t } = useTranslation("review");
   const none = t("case.personal.none");
   const joined = (parts: (string | number | null)[]) =>
     parts.filter(Boolean).join(", ") || none;
+  const date = (value: string | null) => (value ? formatDate(value) : none);
   const items: PersonalItem[] = [
-    { label: t("case.personal.legalName"), details: personal.legal_name },
     {
-      label: t("case.personal.dateOfBirth"),
-      details: personal.date_of_birth
-        ? formatDate(personal.date_of_birth)
-        : none,
+      label: t("case.personal.legalName"),
+      details: personal.legal_name,
+      group: "identity",
     },
     {
-      label: t("case.personal.email"),
-      details: personal.correspondence_email ?? none,
+      label: t("case.personal.dateOfBirth"),
+      details: date(personal.date_of_birth),
+      group: "identity",
+    },
+    {
+      label: t("case.personal.otherNames"),
+      details: joined(personal.other_names),
+      group: "identity",
     },
     {
       label: t("case.personal.residence"),
@@ -246,14 +299,20 @@ export function PersonalInformation({
         personal.residence_region,
         personal.residence_postal_code,
       ]),
+      group: "residence",
+      detail: "address",
     },
     {
-      label: t("case.personal.otherNames"),
-      details: joined(personal.other_names),
+      label: t("case.personal.email"),
+      details: personal.correspondence_email ?? none,
+      group: "contact",
+      detail: "email",
     },
     {
-      label: t("case.personal.nccpaNumber"),
-      details: personal.nccpa_certification_number ?? none,
+      label: t("case.personal.phone"),
+      details: personal.phone ? formatPhone(personal.phone) : none,
+      group: "contact",
+      detail: "phone",
     },
     {
       label: t("case.personal.program"),
@@ -261,24 +320,59 @@ export function PersonalInformation({
         personal.pa_program_name,
         personal.pa_program_graduation_year,
       ]),
+      group: "education",
     },
+    {
+      label: t("case.personal.nccpaNumber"),
+      details: personal.nccpa_certification_number ?? none,
+      group: "certification",
+    },
+    {
+      label: t("case.personal.nccpaStatus"),
+      details: personal.nccpa_certification_status ?? none,
+      group: "certification",
+    },
+    {
+      label: t("case.personal.nccpaExpires"),
+      details: date(personal.nccpa_certification_expires_on),
+      group: "certification",
+    },
+    { label: t("case.personal.npi"), details: personal.npi ?? none },
   ];
+  const rows = items.map((item) => ({
+    label: item.label,
+    details: (
+      <>
+        {item.details}
+        {item.group && personal.verified[item.group] && (
+          <VerificationStamp
+            verification={personal.verified[item.group]}
+            changedAt={
+              item.detail &&
+              personal.verified[item.group].changed_at[item.detail]
+            }
+            states={states}
+          />
+        )}
+      </>
+    ),
+  }));
   return (
     <CaseSection heading={t("case.personal.heading")}>
       <DataTable
         caption={t("case.personal.caption")}
-        rows={items}
-        rowKey={(item) => item.label}
+        rows={rows}
+        rowKey={(row) => row.label}
         columns={[
           {
             key: "item",
             header: t("case.personal.item"),
-            cell: (item) => item.label,
+            cell: (row) => row.label,
           },
           {
             key: "details",
             header: t("case.personal.details"),
-            cell: (item) => item.details,
+            cell: (row) => row.details,
           },
         ]}
       />

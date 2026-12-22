@@ -28,11 +28,11 @@ The logins from `just seed` are `admin` and see everything.
 
 ## The compact
 
-KS, OK, MO, and CO are members and live, each with a $100 privilege fee; the Commission's participation fee is $50.
+KS, OK, MO, and CO are members and live, each with a $100 privilege fee; the Commission's participation fee is $50. OK asks a PA applying for a privilege to accept its jurisprudence attestation, and MO asks for an uploaded proof that they met its jurisprudence requirement.
 
 ## Practitioners
 
-Each practitioner's surname names what they show. Kansas is the state of qualifying license (SQL) unless noted.
+Each practitioner's surname names what they show. Kansas is the state of qualifying license (SQL) unless noted. Kansas has verified every detail of each practitioner it found eligible, so those practitioners can change only their address, phone, and email.
 
 | Practitioner | Application | Privilege requests and privileges | Qualifying license | Compact eligibility |
 |---|---|---|---|---|
@@ -44,7 +44,7 @@ Each practitioner's surname names what they show. Kansas is the state of qualify
 | Dee Denied | `denied` (NCCPA not current) | | `inactive` | not barred |
 | Wren Withdrawn | `withdrawn` by Kansas, after a request went unanswered for 60 days | | `lapsed` | not barred |
 | Sol Superseded | `superseded`, then `eligible` for a change of SQL to MO | | `active` in KS and MO | not barred |
-| Avery Active | `eligible` | OK `issued`, privilege `active`; MO `submitted`, both paid in one transaction; CO `pending_payment`, with one checkout `expired` and one `initiated` | `active` | not barred; a closed SII report from MO |
+| Avery Active | `eligible` | OK `issued`, privilege `active`; MO `submitted`, both paid in one transaction; CO `pending_payment`, with one checkout `expired` | `active` | not barred; a closed SII report from MO |
 | Pia Expired | `eligible` | OK `issued`, privilege `expired`; MO `denied`; CO `withdrawn` | `active` | not barred |
 | Enzo Encumbered | `eligible` | OK `issued`, privilege `encumbered` by an OK suspension in force | `active` | not barred; an open SII report from OK |
 | Eli Withdrawn-Eligibility | `eligibility_withdrawn` | OK privilege `inactive` (eligibility withdrawn) | `active` | not barred |
@@ -54,7 +54,7 @@ Each practitioner's surname names what they show. Kansas is the state of qualify
 
 ## A demonstration
 
-1. Sign in as `avery.active@demo.example`: an eligible PA's license and privileges. `sam.submitted@demo.example` shows an application under review, `dee.denied@demo.example` a denial, and `bea.barred-until@demo.example` why a barred PA can't apply.
+1. Sign in as `avery.active@demo.example`: an eligible PA's license and privileges. `sam.submitted@demo.example` shows an application under review, `dee.denied@demo.example` a denial, and `bea.barred-until@demo.example` why a barred PA can't apply. `pia.expired@demo.example` can apply for privileges in OK, MO, and CO.
 2. Sign in as `kansas.staff@demo.example`: a state staff member, scoped to Kansas.
 3. Signed out, open `/verify` and search for Avery Active: public verification. Pia Expired shows an expired privilege; Lex License-Action and Enzo Encumbered show "Inactive" and no reason.
 4. Show the statuses the views compute, which the screens read:

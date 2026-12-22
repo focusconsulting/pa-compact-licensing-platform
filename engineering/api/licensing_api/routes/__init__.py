@@ -20,9 +20,11 @@ from licensing_api.routes import (
     commission_settings,
     dashboard,
     document,
+    email_change,
     health,
     payment,
     practitioner,
+    privilege_request,
     profile,
     public_verification,
     qualifying_license,
@@ -34,7 +36,17 @@ from licensing_api.routes import (
 
 NAMESPACES: Mapping[str, Sequence[APIRouter]] = {
     # A PA's own record, and the signed-in user's own account.
-    '/me': [user.router, document.me, application.me, profile.me, dashboard.me, payment.me],
+    '/me': [
+        user.router,
+        document.me,
+        application.me,
+        profile.me,
+        email_change.me,
+        dashboard.me,
+        payment.me,
+        payment.transactions,
+        privilege_request.me,
+    ],
     # Anyone, signed in or not: verification and published configuration.
     '/public': [catalogue.router, public_verification.router],
     # One state's staff, acting in the state named by the path.

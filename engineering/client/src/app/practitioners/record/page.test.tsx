@@ -103,6 +103,158 @@ describe("the PA record page", () => {
     ]);
   });
 
+  it("shows under each verified detail who entered it and which state verified it, and lists the PA's later changes", async () => {
+    const record = practitionerRecord();
+    await renderRecord({
+      ...record,
+      personal: {
+        ...record.personal,
+        phone: "7855550100",
+        npi: "1234567893",
+        verified: {
+          identity: {
+            state_code: "KS",
+            verified_at: "2026-10-20T17:00:00Z",
+            entered_by: "Jordan Sample",
+            changed_at: {},
+          },
+          residence: {
+            state_code: "OK",
+            verified_at: "2026-09-01T17:00:00Z",
+            entered_by: null,
+            changed_at: {},
+          },
+        },
+      },
+      history: [
+        {
+          at: "2026-11-02T17:00:00Z",
+          what: "address_changed",
+          by: "Jordan Sample",
+        },
+        {
+          at: "2026-11-02T17:00:00Z",
+          what: "phone_changed",
+          by: "Jordan Sample",
+        },
+        {
+          at: "2026-11-02T17:00:00Z",
+          what: "email_changed",
+          by: "Jordan Sample",
+        },
+      ],
+    });
+
+    const rows = within(
+      screen.getByRole("table", {
+        name: "What the PA entered about themselves",
+      }),
+    )
+      .getAllByRole("row")
+      .map((row) => Array.from(row.children).map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["Item", "Details"],
+      [
+        "Full legal name",
+        "Jordan Alex SampleEntered by Jordan Sample. Verified by Kansas on Oct 20, 2026.",
+      ],
+      [
+        "Date of birth",
+        "Mar 14, 1988Entered by Jordan Sample. Verified by Kansas on Oct 20, 2026.",
+      ],
+      [
+        "Other names used",
+        "NoneEntered by Jordan Sample. Verified by Kansas on Oct 20, 2026.",
+      ],
+      [
+        "Primary residence address",
+        "100 Sample Street, Sample City, KS, 66002Verified by Oklahoma on Sep 1, 2026.",
+      ],
+      ["Email for compact messages", "jordan@sample-pa.example"],
+      ["Telephone", "(785) 555-0100"],
+      ["PA program and year", "Sample University PA program, 2015"],
+      ["Current NCCPA certification number", "1234567"],
+      ["NCCPA certification status", "None"],
+      ["NCCPA certification expiration date", "None"],
+      ["National Provider Identifier (NPI)", "1234567893"],
+    ]);
+    expect(
+      within(screen.getByRole("table", { name: "History" }))
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.children[1].textContent),
+    ).toEqual(["Address changed", "Telephone number changed", "Email changed"]);
+  });
+
+  it("says under an address the PA changed after Kansas verified it when it changed", async () => {
+    const record = practitionerRecord();
+    await renderRecord({
+      ...record,
+      personal: {
+        ...record.personal,
+        verified: {
+          residence: {
+            state_code: "KS",
+            verified_at: "2026-10-20T17:00:00Z",
+            entered_by: "Jordan Sample",
+            changed_at: { address: "2026-11-02T17:00:00Z" },
+          },
+        },
+      },
+    });
+
+    const addressRow = within(
+      screen.getByRole("table", {
+        name: "What the PA entered about themselves",
+      }),
+    )
+      .getByRole("rowheader", { name: "Primary residence address" })
+      .closest("tr") as HTMLElement;
+    expect(addressRow.children[1].textContent).toBe(
+      "100 Sample Street, Sample City, KS, 66002Entered by Jordan Sample. Changed on Nov 2, 2026, after Kansas verified it on Oct 20, 2026.",
+    );
+  });
+
+  it("says a phone changed after Kansas verified the contact details only under the phone, not the email", async () => {
+    const record = practitionerRecord();
+    await renderRecord({
+      ...record,
+      personal: {
+        ...record.personal,
+        phone: "7855550199",
+        verified: {
+          contact: {
+            state_code: "KS",
+            verified_at: "2026-10-20T17:00:00Z",
+            entered_by: "Jordan Sample",
+            changed_at: { phone: "2026-11-02T17:00:00Z" },
+          },
+        },
+      },
+    });
+
+    const table = within(
+      screen.getByRole("table", {
+        name: "What the PA entered about themselves",
+      }),
+    );
+    const detailsOf = (item: string) =>
+      (
+        table
+          .getByRole("rowheader", { name: item })
+          .closest("tr") as HTMLElement
+      ).children[1].textContent;
+    expect([
+      detailsOf("Email for compact messages"),
+      detailsOf("Telephone"),
+    ]).toEqual([
+      "jordan@sample-pa.example" +
+        "Entered by Jordan Sample. Verified by Kansas on Oct 20, 2026.",
+      "(785) 555-0199" +
+        "Entered by Jordan Sample. Changed on Nov 2, 2026, after Kansas verified it on Oct 20, 2026.",
+    ]);
+  });
+
   it("leaves out of an eligible PA's summary each line the record has nothing for", async () => {
     await renderRecord(
       practitionerRecord({

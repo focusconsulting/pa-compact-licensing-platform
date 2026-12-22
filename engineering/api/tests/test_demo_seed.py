@@ -6,10 +6,12 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.repo.eligibility_decision import PROFILE_FIELD_GROUPS
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
 )
+from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.status import (
     CompactEligibility,
@@ -32,7 +34,8 @@ from seed.demo import (
 _EVERY_STATUS_BY_KIND = {
     'application': set(ApplicationStatus),
     'privilege_request': set(PrivilegeRequestStatus),
-    'transaction': set(TransactionStatus),
+    # A seeded checkout could never be paid, since the payment provider has never seen it.
+    'transaction': set(TransactionStatus) - {TransactionStatus.INITIATED},
     'privilege': set(PrivilegeComputedStatus),
     'license': set(LicenseComputedStatus),
     'eligibility': set(ELIGIBILITY_OUTCOMES),
@@ -139,3 +142,27 @@ async def test_the_application_of_the_pa_asked_twice_holds_the_second_request_an
         'The certificate is cut off. Upload both pages.',
         None,
     )
+
+
+async def test_a_pa_kansas_found_eligible_has_every_detail_verified_by_kansas_on_the_day_it_decided(
+    db_session, seeded_statuses
+):
+    user = await _fetch_user_by_email(db_session, 'avery.active@demo.example')
+    practitioner = (
+        await db_session.scalars(select(Practitioner).where(col(Practitioner.user_id) == user.id))
+    ).one()
+    application = (
+        await db_session.scalars(
+            select(ParticipationApplication).where(
+                col(ParticipationApplication.practitioner_id) == practitioner.id
+            )
+        )
+    ).one()
+
+    assert {
+        group: (
+            getattr(practitioner, f'{group}_verified_by_state'),
+            getattr(practitioner, f'{group}_verified_at'),
+        )
+        for group in PROFILE_FIELD_GROUPS
+    } == dict.fromkeys(PROFILE_FIELD_GROUPS, ('KS', application.decided_at))

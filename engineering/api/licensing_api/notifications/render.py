@@ -43,6 +43,8 @@ def create_template_environment(directories: Sequence[Path] = (TEMPLATES_DIR,)) 
         keep_trailing_newline=True,
     )
     environment.filters['long_date'] = format_long_date
+    environment.filters['dollars'] = format_dollars
+    environment.filters['and_list'] = format_and_list
     return environment
 
 
@@ -54,6 +56,18 @@ def format_long_date(iso_date: str) -> str:
     """
     day = date.fromisoformat(iso_date)
     return f'{day:%B} {day.day}, {day.year}'
+
+
+def format_dollars(cents: int) -> str:
+    """Format an amount in cents such as ``123450`` as ``$1,234.50``. Templates use this as the ``dollars`` filter."""
+    return f'${cents // 100:,}.{cents % 100:02d}'
+
+
+def format_and_list(names: list[str]) -> str:
+    """Join names as a sentence lists them: ``Kansas``, ``Kansas and Ohio``, ``Kansas, Ohio, and Utah``. Templates use this as the ``and_list`` filter."""
+    if len(names) <= 2:
+        return ' and '.join(names)
+    return f'{", ".join(names[:-1])}, and {names[-1]}'
 
 
 def list_template_names(directory: Path = TEMPLATES_DIR) -> list[str]:

@@ -229,7 +229,7 @@ function Record({
           decidingStateName={decidingStateName}
         />
       )}
-      <PersonalInformation personal={record.personal} />
+      <PersonalInformation personal={record.personal} states={states} />
       {application && (
         <>
           <Attestations

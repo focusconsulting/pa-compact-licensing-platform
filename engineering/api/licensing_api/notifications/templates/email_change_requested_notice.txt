@@ -1,0 +1,6 @@
+{% extends 'pa.txt' %}
+{% block subject %}Someone asked to change the email on your PA Compact account{% endblock %}
+{% block message %}Someone signed in to your PA Compact account and asked to change its email. We sent a code to the new address. Your email does not change until the code is entered.
+
+If this was you, you need do nothing more here. If it was not, sign in and change your password now.{% endblock %}
+{% block action %}Sign in: {{ client_base_url }}{% endblock %}

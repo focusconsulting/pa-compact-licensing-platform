@@ -9,6 +9,8 @@ from licensing_api.notifications.preview import SAMPLE_CONTEXTS
 from licensing_api.notifications.render import (
     TEMPLATES_DIR,
     create_template_environment,
+    format_and_list,
+    format_dollars,
     format_long_date,
     list_template_names,
     render_email,
@@ -117,3 +119,39 @@ def test_an_unknown_template_raises_template_not_found():
 
 def test_format_long_date_writes_an_iso_date_as_month_day_year():
     assert format_long_date('2027-12-01') == 'December 1, 2027'
+
+
+@pytest.mark.parametrize(
+    ('cents', 'written'), [(5, '$0.05'), (10_000, '$100.00'), (123_450, '$1,234.50')]
+)
+def test_format_dollars_writes_cents_as_dollars_and_cents(cents, written):
+    assert format_dollars(cents) == written
+
+
+@pytest.mark.parametrize(
+    ('names', 'written'),
+    [
+        (['Kansas'], 'Kansas'),
+        (['Kansas', 'Ohio'], 'Kansas and Ohio'),
+        (['Kansas', 'Ohio', 'Utah'], 'Kansas, Ohio, and Utah'),
+    ],
+)
+def test_format_and_list_joins_names_as_a_sentence_lists_them(names, written):
+    assert format_and_list(names) == written
+
+
+def test_a_receipt_for_one_state_names_that_state_in_place_of_each_state():
+    one_state = SAMPLE_CONTEXTS['payment_paid'] | {
+        'remote_state_names': ['Oklahoma'],
+        'fees': [{'description': 'Oklahoma Compact Privilege fee', 'amount_cents': 10_000}],
+        'total_cents': 10_000,
+    }
+
+    email = render_email(create_template_environment(), 'payment_paid', one_state, TEST_SETTINGS)
+
+    assert 'your Compact Privilege application in Oklahoma.' in email.text
+    assert (
+        'Don’t practice in Oklahoma until your Compact Privilege shows as active on your '
+        'dashboard. Oklahoma will review your application'
+    ) in email.text
+    assert '<strong>Don’t practice</strong> in Oklahoma until' in email.html

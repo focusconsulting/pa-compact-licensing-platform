@@ -35,6 +35,7 @@ from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.application_review import (
+    PERSONAL_INFORMATION_EXAMPLE,
     AcceptedStatementOut,
     PersonalInformationOut,
     build_personal_information,
@@ -82,21 +83,9 @@ _EXAMPLE_RECORD: dict[str, Any] = {
         'sworn_at': '2026-10-14T15:04:05Z',
         'documents': [],
     },
-    'personal': {
-        'legal_name': 'Jordan Alex Sample',
-        'date_of_birth': '1988-03-14',
-        'correspondence_email': 'jordan@sample-pa.example',
-        'residence_line1': '100 Sample Street',
-        'residence_line2': None,
-        'residence_city': 'Sample City',
-        'residence_region': 'KS',
-        'residence_postal_code': '66002',
-        'other_names': [],
-        'nccpa_certification_number': '1234567',
-        'pa_program_name': 'Sample University PA program',
-        'pa_program_graduation_year': 2015,
-    },
+    'personal': PERSONAL_INFORMATION_EXAMPLE,
     'history': [
+        {'at': '2026-11-02T09:30:00Z', 'what': 'address_changed', 'by': 'Jordan Sample'},
         {'at': '2026-10-20T16:00:00Z', 'what': 'decided_eligible', 'by': 'Taylor Sample'},
         {'at': '2026-10-14T15:04:05Z', 'what': 'application_submitted', 'by': 'Jordan Sample'},
     ],
@@ -171,9 +160,9 @@ class PractitionerRecordOut(BaseModel):
     name="Get a PA's record",
     description=(
         "A PA's details, the application they sent most recently with the decision on it, "
-        'and what has happened to it. A state reaches a PA who applied through it, sent it a '
-        'privilege request, or holds a license there; any other PA is `404`. Each read is '
-        'written to the audit log.'
+        'and what has happened to it and to their address, phone, and email. A state reaches '
+        'a PA who applied through it, sent it a privilege request, or holds a license there; '
+        'any other PA is `404`. Each read is written to the audit log.'
     ),
     responses=_NOT_FOUND,
 )
@@ -191,7 +180,7 @@ async def get_practitioner_record(
     await audit_log.write_audit_entry(session, ctx, 'practitioner.read', practitioner)
     await session.commit()
     application = await find_latest_application(session, practitioner)
-    events = await list_record_events(session, practitioner, application) if application else []
+    events = await list_record_events(session, practitioner, application)
     names = await _get_names_for_history(session, practitioner, application, events)
     record = PractitionerRecordOut(
         id=practitioner.public_id,

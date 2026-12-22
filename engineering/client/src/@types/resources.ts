@@ -14,6 +14,8 @@ import login from "../i18n/en/login.json";
 import dashboard from "../i18n/en/dashboard.json";
 import settings from "../i18n/en/settings.json";
 import review from "../i18n/en/review.json";
+import privileges from "../i18n/en/privileges.json";
+import profile from "../i18n/en/profile.json";
 
 const resources = {
   common,
@@ -31,6 +33,8 @@ const resources = {
   dashboard,
   settings,
   review,
+  privileges,
+  profile,
 } as const;
 
 export default resources;
