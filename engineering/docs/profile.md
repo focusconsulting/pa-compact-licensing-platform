@@ -16,7 +16,10 @@ routes are in
 In the client, a PA opens "Your profile" (`/profile`) from the last item in
 their menu or from their name in the header. It shows how they sign in, their
 address and phone, and the details their state verified. They change their
-address at `/profile/address` and their phone at `/profile/phone`.
+address at `/profile/address`, their phone at `/profile/phone`, their email at
+`/profile/email`, and their password at `/profile/password`. The password change
+goes from the browser straight to Cognito, with the current password; the API is
+not involved.
 
 ## The fields
 

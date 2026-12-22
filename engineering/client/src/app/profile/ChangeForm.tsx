@@ -15,6 +15,10 @@ export interface ChangeFormProps<Values extends FieldValues> {
   form: UseFormReturn<Values>;
   title: string;
   intro?: ReactNode;
+  /** The submit button's words, when not "Save". */
+  submitLabel?: string;
+  /** Links between the submit button and Cancel, such as "Request a new code". */
+  afterSubmit?: ReactNode;
   /** What to fix before saving, each linked to its input. */
   fixes: ErrorSummaryItem[];
   /** Which message to show, a key under `errors` in `src/i18n/en/profile.json`. */
@@ -25,11 +29,13 @@ export interface ChangeFormProps<Values extends FieldValues> {
   children: ReactNode;
 }
 
-/** A page for changing one of the PA's contact details: its heading, what to fix, the fields, Save, and Cancel back to the profile. */
+/** A page for changing one of the signed-in person's details: its heading, what to fix, the fields, Save, and Cancel back to the profile. */
 export default function ChangeForm<Values extends FieldValues>({
   form,
   title,
   intro,
+  submitLabel,
+  afterSubmit,
   fixes,
   failure,
   saving,
@@ -59,8 +65,9 @@ export default function ChangeForm<Values extends FieldValues>({
             <fieldset disabled={saving} className="usa-fieldset">
               {children}
               <Button type="submit" className="margin-top-4">
-                {t("save")}
+                {submitLabel ?? t("save")}
               </Button>
+              {afterSubmit}
             </fieldset>
             <p className="margin-top-3">
               <Link className="usa-link" href="/profile">

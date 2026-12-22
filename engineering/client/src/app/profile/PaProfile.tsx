@@ -80,10 +80,14 @@ function SigningIn({ profile }: { profile: Profile }) {
           label={t("signIn.email")}
           value={profile.email}
           hint={t("signIn.emailUse")}
+          linkHref="/profile/email"
+          linkLabel={t("change")}
         />
         <SummaryRow
           label={t("signIn.password")}
           value={t("signIn.passwordValue")}
+          linkHref="/profile/password"
+          linkLabel={t("change")}
         />
         <SummaryRow
           label={t("signIn.code")}
@@ -115,13 +119,13 @@ function ContactDetails({ profile }: { profile: Profile }) {
           label={t("contact.address")}
           value={address || t("contact.notEntered")}
           linkHref="/profile/address"
-          linkLabel={t("contact.change")}
+          linkLabel={t("change")}
         />
         <SummaryRow
           label={t("contact.phone")}
           value={phone ? formatPhone(phone) : t("contact.notEntered")}
           linkHref="/profile/phone"
-          linkLabel={t("contact.change")}
+          linkLabel={t("change")}
         />
       </dl>
       {/* Rule 3 §3.4(a)(3): a change of primary residence address is reported within 30 days. */}
