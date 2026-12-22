@@ -79,23 +79,27 @@ sign in with, so a change sets both `practitioners.correspondence_email` and
    its hash, and emails the code to the new address and a notice to the current one.
    The email's copy of the code is removed once the email is sent. When another account
    already has the new address, in the database or as a confirmed account in the PA pool,
-   the Worker cancels the request and emails only that address, saying so. A PA pool
-   account that was never confirmed does not count. The PA's reply is the same either
-   way, so the request route never tells anyone whether an address has an account.
+   the Worker emails only that address, saying so, and sends no code. A PA pool account
+   that was never confirmed does not count. The request stays open, so every code the PA
+   enters gets the same `422 CODE_INVALID` as a wrong code for a free address. Neither
+   route tells the PA whether an address has an account.
 3. `POST /me/email-change/confirm` takes the code within 15 minutes of its sending. A
    wrong or expired code gets `422 CODE_INVALID`, and the fifth cancels the request.
-   The right code changes both emails, writes the practitioner's history and a
+   Each wrong code is saved before the reply, so the count holds.
+4. With the right code, the API first changes the email of the PA's Cognito account,
+   marked verified. It finds the account by its Cognito ID, which never changes, not by
+   the old email. An account in the PA pool that has the new address and never confirmed
+   it is deleted first, because the PA has now confirmed it with the code. If Cognito
+   refuses the address, for example because an account confirmed it after the code was
+   sent, the PA gets `409 USER_EXISTS`, nothing is saved, and they still sign in with the
+   old email.
+5. Then it changes both emails, writes the practitioner's history and a
    `user.email_changed` audit entry, and emits `practitioner.profile_changed` and
    `practitioner.email_changed`. When the new address is already the PA's sign-in email,
-   only the correspondence email changes: no audit entry and no `practitioner.email_changed`.
-4. The Worker's `accounts.change_email` changes the email of the PA's Cognito account,
-   marked verified. An account in the PA pool that has the new address and never
-   confirmed it is deleted first, because the PA has now confirmed it with the code.
-   The PA signs in with the new email from then on. The API finds a user by their
-   Cognito ID, not their email, so their session goes on working.
+   Cognito is not called and only the correspondence email changes: no audit entry and no
+   `practitioner.email_changed`.
 
-If Cognito refuses the change, for example because an account confirmed the new address
-after the code was sent, the delivery is retried and then set aside as failed, and the
-`EventsDeadLettered` alarm fires. Until it is resolved the database has the new email
-and Cognito the old one, so the PA still signs in with the old one. Free the address in
-the PA pool, then replay the delivery ([platform contract](platform-contract.md)).
+The PA signs in with the new email from then on. The API finds a user by their Cognito
+ID, not their email, so their session goes on working. If saving fails after Cognito has
+changed, the PA signs in with the new email, and confirming again with the same code
+completes the change.
