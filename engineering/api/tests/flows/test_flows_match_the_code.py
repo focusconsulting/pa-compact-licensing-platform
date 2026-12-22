@@ -6,6 +6,8 @@ client's repository, so this directory is not delivered either (scripts/deliver/
 """
 
 import re
+from collections.abc import Mapping
+from enum import StrEnum
 from pathlib import Path
 
 from licensing_api.repo.domain_event import EventType
@@ -13,14 +15,18 @@ from licensing_api.repo.participation_application import (
     APPLICATION_TRANSITIONS,
     ApplicationStatus,
 )
+from licensing_api.repo.privilege_request import (
+    PRIVILEGE_REQUEST_TRANSITIONS,
+    PrivilegeRequestStatus,
+)
 
 _FLOWS = Path(__file__).parents[4] / 'product/context/flows'
 _FLOW_06 = _FLOWS / '06-state-machines.md'
 _FLOW_07 = _FLOWS / '07-domain-event-catalogue.md'
 
 
-def _read_diagram_transitions() -> set[tuple[str, str]]:
-    section = _FLOW_06.read_text().split('## Participation application')[1].split('\n## ')[0]
+def _read_diagram_transitions(heading: str) -> set[tuple[str, str]]:
+    section = _FLOW_06.read_text().split(f'## {heading}')[1].split('\n## ')[0]
     diagram = section.split('```mermaid')[1].split('```')[0]
     return {
         (source, target)
@@ -29,20 +35,38 @@ def _read_diagram_transitions() -> set[tuple[str, str]]:
     }
 
 
-def test_flow_06_has_exactly_the_coded_transitions():
-    coded = {
+def _coded_transitions[S: StrEnum](transitions: Mapping[S, frozenset[S]]) -> set[tuple[str, str]]:
+    return {
         (source.value, target.value)
-        for source, targets in APPLICATION_TRANSITIONS.items()
+        for source, targets in transitions.items()
         for target in targets
     }
 
-    assert _read_diagram_transitions() == coded
+
+def test_flow_06_has_exactly_the_coded_application_transitions():
+    assert _read_diagram_transitions('Participation application') == _coded_transitions(
+        APPLICATION_TRANSITIONS
+    )
 
 
-def test_every_status_is_reachable_in_flow_06():
-    named = {status for edge in _read_diagram_transitions() for status in edge}
+def test_every_application_status_is_reachable_in_flow_06():
+    named = {
+        status for edge in _read_diagram_transitions('Participation application') for status in edge
+    }
 
     assert named == {status.value for status in ApplicationStatus}
+
+
+def test_flow_06_has_exactly_the_coded_privilege_request_transitions():
+    assert _read_diagram_transitions('Privilege request') == _coded_transitions(
+        PRIVILEGE_REQUEST_TRANSITIONS
+    )
+
+
+def test_every_privilege_request_status_is_reachable_in_flow_06():
+    named = {status for edge in _read_diagram_transitions('Privilege request') for status in edge}
+
+    assert named == {status.value for status in PrivilegeRequestStatus}
 
 
 def _read_pilot_event_names() -> set[str]:
