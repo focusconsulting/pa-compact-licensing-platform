@@ -31,12 +31,12 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | `application.resubmitted` | `send_application_resubmitted` | | SQL `applications`: `application_resubmitted_state` | |
 | `application.eligible` / `.denied` | `send_application_decided` | `application_eligible` (how applying for privileges works) / `application_denied` (reason and appeal route) | | `application_decided_commission` |
 | `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` when the PA withdrew it / `application_withdrawn_incomplete` when the state did | SQL `applications`, only when the PA withdrew it: `application_withdrawn_state` | |
-| `application.eligibility_withdrawn` | `send_eligibility_withdrawn` | `application_eligibility_withdrawn` | `privileges` of each remote state where the PA's privilege is active or was deactivated for this: `application_eligibility_withdrawn_state` | |
+| `application.eligibility_withdrawn` | `send_eligibility_withdrawn` | `application_eligibility_withdrawn` (appeal route, never the reason) | `privileges` of each remote state where the PA's privilege is active or was deactivated by this withdrawal: `application_eligibility_withdrawn_state` | |
 | `payment.paid` | `send_payment_receipt` | `payment_paid` (one receipt per payment: each fee, the total, the payment reference) | | |
 | `privilege.requested` | `send_privilege_requested` | | RS `privileges`: `privilege_requested_state` | |
 | `privilege.issued` | `send_privilege_issued` | `privilege_issued` (number and expiry) | SQL `applications`: `privilege_issued_staff` | `privilege_issued_staff` |
 | `privilege.denied` | `send_privilege_denied` | `privilege_denied` (reason) | SQL `applications`: `privilege_denied_staff` | `privilege_denied_staff` |
-| `privilege.deactivated` | `send_privilege_deactivated` | `privilege_deactivated` (with the state's note) | RS `privileges`: `privilege_deactivated_state` | |
+| `privilege.deactivated` | `send_privilege_deactivated` | `privilege_deactivated` (with the state's note); nothing when eligibility was withdrawn, which has its own email | RS `privileges`: `privilege_deactivated_state`, with the same exception | |
 | `privilege.expiring` / `.expired` | `send_privilege_expiry` | `privilege_expiring` / `privilege_expired` | | |
 | `qualifying_license.status_changed` | `send_license_status_changed` | `license_status_changed` | `privileges` of each remote state whose privilege on this license is active or was deactivated by the license cascade: `license_status_changed_state` | |
 | `adverse_action.reported` / `.lifted` | `send_adverse_action` | `adverse_action_reported` / `_lifted` | `discipline` of every other state where the PA holds a license or privilege: `adverse_action_reported_staff` / `_lifted_staff` | same template (Rule 5 §5.6(b)) |

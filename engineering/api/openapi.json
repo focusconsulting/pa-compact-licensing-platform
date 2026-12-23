@@ -950,6 +950,19 @@
             ],
             "title": "Denial Reason Detail"
           },
+          "eligibility_withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the state withdrew your eligibility after finding you eligible",
+            "title": "Eligibility Withdrawn At"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1019,6 +1032,7 @@
           "opened_at",
           "decided_at",
           "withdrawn_at",
+          "eligibility_withdrawn_at",
           "denial_reason",
           "denial_reason_detail",
           "resubmit_by",
@@ -1999,6 +2013,18 @@
         "title": "Data[DocumentUpload]",
         "type": "object"
       },
+      "Data_EligibilityWithdrawalOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EligibilityWithdrawalOut"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Data[EligibilityWithdrawalOut]",
+        "type": "object"
+      },
       "Data_EmailChangeOut_": {
         "properties": {
           "data": {
@@ -2543,6 +2569,165 @@
           "checked_license_and_requirements"
         ],
         "title": "EligibilityDecisionCreate",
+        "type": "object"
+      },
+      "EligibilityWithdrawalCreate": {
+        "additionalProperties": false,
+        "description": "Why the PA no longer meets the compact's requirements. Only staff of the state that gives it can read it.",
+        "examples": [
+          {
+            "reason": "The NCCPA certification lapsed and was not renewed."
+          }
+        ],
+        "properties": {
+          "reason": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "EligibilityWithdrawalCreate",
+        "type": "object"
+      },
+      "EligibilityWithdrawalOut": {
+        "description": "The application after the PA's eligibility was withdrawn.\n\n``privilege_state_codes`` are the states where the PA held an active privilege, which\nended with it, in alphabetical order.",
+        "examples": [
+          {
+            "age_days": 6,
+            "days_left": null,
+            "decided_at": "2026-10-20T16:00:00Z",
+            "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+            "is_incomplete": false,
+            "name": "Jordan Sample",
+            "opened_at": "2026-10-14T15:04:05Z",
+            "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+            "privilege_state_codes": [
+              "OK"
+            ],
+            "requested_at": null,
+            "resubmit_by": null,
+            "status": "eligibility_withdrawn",
+            "withdrawn_at": null
+          }
+        ],
+        "properties": {
+          "age_days": {
+            "title": "Age Days",
+            "type": "integer"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_incomplete": {
+            "title": "Is Incomplete",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "practitioner_id": {
+            "format": "uuid",
+            "title": "Practitioner Id",
+            "type": "string"
+          },
+          "privilege_state_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Privilege State Codes",
+            "type": "array"
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          },
+          "resubmit_by": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resubmit By"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          }
+        },
+        "required": [
+          "id",
+          "practitioner_id",
+          "name",
+          "status",
+          "opened_at",
+          "age_days",
+          "requested_at",
+          "resubmit_by",
+          "days_left",
+          "is_incomplete",
+          "decided_at",
+          "withdrawn_at",
+          "privilege_state_codes"
+        ],
+        "title": "EligibilityWithdrawalOut",
         "type": "object"
       },
       "EmailChangeConfirmation": {
@@ -4207,6 +4392,7 @@
               "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
               "license_expires_on": "2027-06-30",
               "license_number": "PA-000123",
+              "may_withdraw_eligibility": true,
               "opened_at": "2026-10-14T15:04:05Z",
               "state_code": "KS",
               "statements": [
@@ -4696,7 +4882,7 @@
         "type": "object"
       },
       "PrivilegeRequestStatus": {
-        "description": "A privilege request's states.\n\nA request the PA does not complete becomes ``withdrawn``: Rule 3 \u00a73.7(b)(1) says an\nincomplete request is \"deemed incomplete and to have been withdrawn\".",
+        "description": "A privilege request's states.\n\nA request the PA does not complete becomes ``withdrawn``: Rule 3 \u00a73.7(b)(1) says an\nincomplete request is \"deemed incomplete and to have been withdrawn\". So does a request\nstill in progress when the PA stops being eligible.",
         "enum": [
           "pending_payment",
           "submitted",
@@ -5373,7 +5559,7 @@
         "type": "object"
       },
       "RecordApplicationOut": {
-        "description": "The application a PA sent most recently, and the decision on it.\n\nThe decision fields are null until the state decides. ``license_number`` and\n``license_expires_on`` are the license the state linked to the PA when it found them\neligible, and ``denial_reason`` the reason it gave for finding them not eligible.\n``documents`` are the files the state attached to its decision, which only that state sees.\n``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the\nstate withdrew it, because the PA did not send what it asked for in time. Otherwise the PA\nwithdrew it themselves.",
+        "description": "The application a PA sent most recently, and the decision on it.\n\nThe decision fields are null until the state decides. ``license_number`` and\n``license_expires_on`` are the license the state linked to the PA when it found them\neligible, and ``denial_reason`` the reason it gave for finding them not eligible.\n``documents`` are the files the state attached to its decision, which only that state sees.\n``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the\nstate withdrew it, because the PA did not send what it asked for in time. Otherwise the PA\nwithdrew it themselves.\n\n``eligibility_withdrawn_at`` is when the state withdrew the PA's eligibility after finding\nthem eligible. Its reason is null for staff of any other state. ``may_withdraw_eligibility``\nsays whether the reader may do so now: the PA is eligible through the reader's state, and the\nreader holds ``write`` there.",
         "properties": {
           "background_check_completed_on": {
             "anyOf": [
@@ -5428,6 +5614,29 @@
             "title": "Documents",
             "type": "array"
           },
+          "eligibility_withdrawal_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility Withdrawal Reason"
+          },
+          "eligibility_withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility Withdrawn At"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -5455,6 +5664,10 @@
               }
             ],
             "title": "License Number"
+          },
+          "may_withdraw_eligibility": {
+            "title": "May Withdraw Eligibility",
+            "type": "boolean"
           },
           "opened_at": {
             "format": "date-time",
@@ -5524,6 +5737,9 @@
           "decided_by",
           "withdrawn_at",
           "withdrawn_by_state",
+          "eligibility_withdrawn_at",
+          "eligibility_withdrawal_reason",
+          "may_withdraw_eligibility",
           "background_check_completed_on",
           "license_number",
           "license_expires_on",
@@ -9609,6 +9825,109 @@
           }
         ],
         "summary": "Withdraw An Incomplete Application",
+        "tags": [
+          "states"
+        ]
+      }
+    },
+    "/api/states/{state_code}/applications/{application_id}/withdraw-eligibility": {
+      "post": {
+        "description": "For a PA the state found eligible who no longer meets the requirements. Every active privilege the PA holds, in every state, is deactivated with it (Rule 3 \u00a73.9(b)), and each request awaiting payment or a decision is withdrawn, after any checkout still open for it is ended. The PA and each of those states are emailed, without the reason. Refused with `409 INVALID_TRANSITION` for an application that is not `eligible`, `409 CHECKOUT_ALREADY_PAID` (the PA paid in a checkout whose payment Stripe has not yet reported), or `503 PAYMENT_PROVIDER_UNAVAILABLE` (Stripe could not be reached to end an open checkout).",
+        "operationId": "Withdraw_a_PA_s_eligibility_api_states__state_code__applications__application_id__withdraw_eligibility_post",
+        "parameters": [
+          {
+            "description": "Two-letter state code",
+            "in": "path",
+            "name": "state_code",
+            "required": true,
+            "schema": {
+              "description": "Two-letter state code",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "State Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The application's ID",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "description": "The application's ID",
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EligibilityWithdrawalCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_EligibilityWithdrawalOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such application in this state"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`INVALID_TRANSITION` or `CHECKOUT_ALREADY_PAID`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`PAYMENT_PROVIDER_UNAVAILABLE`"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw A Pa'S Eligibility",
         "tags": [
           "states"
         ]

@@ -88,13 +88,14 @@ async def _make_deactivated_privilege(
     *,
     remote_state_code: str,
     deactivation_reason: DeactivationReason,
+    deactivated_at: datetime = _PRIVILEGE_DEACTIVATED_AT,
 ) -> None:
     await make_privilege(
         session,
         await make_submitted_request(session, application, remote_state_code=remote_state_code),
         administrator_status=AdministratorStatus.INACTIVE,
         deactivation_reason=deactivation_reason,
-        deactivated_at=_PRIVILEGE_DEACTIVATED_AT,
+        deactivated_at=deactivated_at,
     )
 
 
@@ -419,6 +420,36 @@ async def test_withdrawn_eligibility_emails_the_pa_and_a_remote_state_whose_priv
             'ok-privileges@demo.example',
             {'state_name': 'Kansas', 'remote_state_name': 'Oklahoma'},
         ),
+    ]
+
+
+async def test_withdrawn_eligibility_does_not_email_a_state_whose_privilege_an_earlier_withdrawal_ended(
+    db_session, state_contacts
+):
+    """A PA whose eligibility was withdrawn may apply again, be found eligible, and have it withdrawn again."""
+    application = await _make_eligible_kansas_application_for_pat(db_session)
+    await _make_deactivated_privilege(
+        db_session,
+        application,
+        remote_state_code='OK',
+        deactivation_reason=DeactivationReason.ELIGIBILITY_WITHDRAWN,
+        deactivated_at=_OPENED_AT,
+    )
+    _withdraw_eligibility(application)
+
+    queued = await run_handler(
+        db_session,
+        applications.send_eligibility_withdrawn,
+        EventType.APPLICATION_ELIGIBILITY_WITHDRAWN,
+        application,
+    )
+
+    assert queued == [
+        (
+            'application_eligibility_withdrawn',
+            'pat@demo.example',
+            {'first_name': 'Pat', 'state_name': 'Kansas'},
+        )
     ]
 
 

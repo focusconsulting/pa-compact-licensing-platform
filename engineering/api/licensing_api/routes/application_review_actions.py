@@ -14,15 +14,18 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from licensing_api.checkout import expire_open_checkouts_for_practitioner
 from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.days import get_compact_today, get_reference_time_zone
-from licensing_api.dependencies import get_db_session
+from licensing_api.dependencies import get_db_session, get_payment_provider
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.information_request import is_past_resubmit_by_date
+from licensing_api.payments import PaymentProvider, PaymentProviderError
 from licensing_api.permissions import Permission, require
 from licensing_api.repo.application_transition import (
     InvalidTransitionError,
+    check_application_transition,
     move_application_to_status,
 )
 from licensing_api.repo.base import utc_now
@@ -35,6 +38,7 @@ from licensing_api.repo.eligibility_decision import (
     list_eligibility_denial_reasons,
     record_eligibility_decision,
 )
+from licensing_api.repo.eligibility_withdrawal import withdraw_eligibility
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
@@ -42,6 +46,7 @@ from licensing_api.repo.participation_application import (
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.application_review import (
+    EXAMPLE_ROW,
     NOT_FOUND_RESPONSE,
     ApplicationId,
     ApplicationRowOut,
@@ -54,6 +59,11 @@ states = APIRouter(prefix='/applications')
 _WITHDRAWAL_ERRORS: dict[int | str, dict[str, Any]] = {
     **NOT_FOUND_RESPONSE,
     409: {'model': ErrorResponse, 'description': '`INVALID_TRANSITION`'},
+}
+_ELIGIBILITY_WITHDRAWAL_ERRORS: dict[int | str, dict[str, Any]] = {
+    **NOT_FOUND_RESPONSE,
+    409: {'model': ErrorResponse, 'description': '`INVALID_TRANSITION` or `CHECKOUT_ALREADY_PAID`'},
+    503: {'model': ErrorResponse, 'description': '`PAYMENT_PROVIDER_UNAVAILABLE`'},
 }
 
 
@@ -169,6 +179,93 @@ async def _require_application_is_incomplete(
             ErrorCode.InvalidTransition,
             ['The PA still has time to send what the state asked for'],
         )
+
+
+class EligibilityWithdrawalCreate(BaseModel):
+    """Why the PA no longer meets the compact's requirements. Only staff of the state that gives it can read it."""
+
+    model_config = ConfigDict(
+        extra='forbid',
+        json_schema_extra=example(reason='The NCCPA certification lapsed and was not renewed.'),
+    )
+
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class EligibilityWithdrawalOut(ApplicationRowOut):
+    """The application after the PA's eligibility was withdrawn.
+
+    ``privilege_state_codes`` are the states where the PA held an active privilege, which
+    ended with it, in alphabetical order.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra=example(
+            **{
+                **EXAMPLE_ROW,
+                'status': ApplicationStatus.ELIGIBILITY_WITHDRAWN,
+                'decided_at': '2026-10-20T16:00:00Z',
+                'privilege_state_codes': ['OK'],
+            }
+        )
+    )
+
+    privilege_state_codes: list[str]
+
+
+@states.post(
+    '/{application_id}/withdraw-eligibility',
+    name="Withdraw a PA's eligibility",
+    description=(
+        'For a PA the state found eligible who no longer meets the requirements. Every active '
+        'privilege the PA holds, in every state, is deactivated with it (Rule 3 §3.9(b)), and each '
+        'request awaiting payment or a decision is withdrawn, after any checkout still open for it '
+        'is ended. The PA and each of those states are emailed, without the reason. Refused with '
+        '`409 INVALID_TRANSITION` for an application that is not `eligible`, '
+        '`409 CHECKOUT_ALREADY_PAID` (the PA paid in a checkout whose payment Stripe has not yet '
+        'reported), or `503 PAYMENT_PROVIDER_UNAVAILABLE` (Stripe could not be reached to end an '
+        'open checkout).'
+    ),
+    responses=_ELIGIBILITY_WITHDRAWAL_ERRORS,
+)
+async def withdraw_practitioner_eligibility(
+    state_code: StateCodeInPath,
+    application_id: ApplicationId,
+    body: EligibilityWithdrawalCreate,
+    _caller: Annotated[User, require(Permission.WRITE, state_param='state_code')],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    provider: Annotated[PaymentProvider, Depends(get_payment_provider)],
+) -> Data[EligibilityWithdrawalOut]:
+    """Withdraw the PA's eligibility, and return the application with the states whose privileges ended."""
+    application = await find_application_in_state(
+        session, state_code, application_id, for_update=True
+    )
+    try:
+        # Refuse before Stripe is called, so a refused withdrawal ends no checkout.
+        check_application_transition(application, ApplicationStatus.ELIGIBILITY_WITHDRAWN)
+        # A checkout left open could still take the PA's money for a request withdrawn here.
+        await expire_open_checkouts_for_practitioner(
+            session, ctx, provider, application.practitioner_id
+        )
+        privileges = await withdraw_eligibility(session, ctx, application, body.reason)
+    except InvalidTransitionError as error:
+        raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
+    except PaymentProviderError as error:
+        # Nothing was committed. A call Stripe refused as sent would fail again, so it answers 500.
+        if not error.retryable:
+            raise
+        raise AppError(
+            503,
+            ErrorCode.PaymentProviderUnavailable,
+            ["The PA's open payment page could not be closed. Try again in a few minutes."],
+        ) from error
+    await session.commit()
+    row = (await build_application_rows(session, [application]))[0]
+    state_codes = sorted(privilege.remote_state_code for privilege in privileges)
+    return Data(
+        data=EligibilityWithdrawalOut(**row.model_dump(), privilege_state_codes=state_codes)
+    )
 
 
 _DECISION_ERRORS: dict[int | str, dict[str, Any]] = {

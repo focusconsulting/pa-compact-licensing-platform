@@ -120,6 +120,9 @@ class ApplicationSummary(BaseModel):
     opened_at: datetime | None
     decided_at: datetime | None
     withdrawn_at: datetime | None
+    eligibility_withdrawn_at: datetime | None = Field(
+        description='When the state withdrew your eligibility after finding you eligible'
+    )
     denial_reason: str | None
     denial_reason_detail: str | None
     resubmit_by: date | None = Field(
@@ -185,6 +188,7 @@ _EXAMPLE_APPLICATION = ApplicationSummary(
     opened_at=_EXAMPLE_OPENED_AT,
     decided_at=None,
     withdrawn_at=None,
+    eligibility_withdrawn_at=None,
     denial_reason=None,
     denial_reason_detail=None,
     resubmit_by=None,
@@ -407,6 +411,7 @@ async def _build_application_summary(
         opened_at=application.opened_at,
         decided_at=application.decided_at,
         withdrawn_at=application.withdrawn_at,
+        eligibility_withdrawn_at=application.eligibility_withdrawn_at,
         denial_reason=denial.label if denial else None,
         denial_reason_detail=application.denial_reason_detail,
         resubmit_by=get_resubmit_by_date(application.opened_at, time_zone)

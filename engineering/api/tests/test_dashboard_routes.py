@@ -194,6 +194,28 @@ def test_a_pa_whose_eligibility_was_withdrawn_may_apply_again(
     }
 
 
+def test_a_pa_whose_eligibility_was_withdrawn_sees_when_and_not_the_reason(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    _run_on_app_event_loop(
+        client,
+        lambda: make_eligible_application(
+            route_db_session,
+            practitioner,
+            status=ApplicationStatus.ELIGIBILITY_WITHDRAWN,
+            eligibility_withdrawn_at=datetime(2026, 12, 14, 17, tzinfo=timezone.utc),
+            eligibility_withdrawal_reason='License revoked',
+        ),
+    )
+
+    dashboard = _read_dashboard(client, pa_auth_header, email)
+
+    [application] = dashboard['applications']
+    assert application['eligibility_withdrawn_at'] == '2026-12-14T17:00:00Z'
+    assert 'License revoked' not in str(dashboard)
+
+
 def test_an_eligible_pa_may_apply_for_privileges(client, pa_auth_header, route_db_session, pa):
     email, practitioner = pa
     _run_on_app_event_loop(

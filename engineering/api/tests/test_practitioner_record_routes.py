@@ -20,6 +20,7 @@ from licensing_api.repo.eligibility_decision import (
     EligibilityDecision,
     record_eligibility_decision,
 )
+from licensing_api.repo.eligibility_withdrawal import withdraw_eligibility
 from licensing_api.repo.history import ParticipationApplicationHistory
 from licensing_api.repo.notification import Notification, NotificationStatus, queue_notification
 from licensing_api.repo.participation_application import (
@@ -268,6 +269,9 @@ def test_the_record_of_a_pa_found_eligible_returns_the_decision_and_a_history_ne
                 'decided_by': 'Taylor Sample',
                 'withdrawn_at': None,
                 'withdrawn_by_state': False,
+                'eligibility_withdrawn_at': None,
+                'eligibility_withdrawal_reason': None,
+                'may_withdraw_eligibility': True,
                 'background_check_completed_on': '2026-10-12',
                 'license_number': 'PA-000123',
                 'license_expires_on': '2027-06-30',
@@ -810,6 +814,85 @@ def test_the_state_that_decided_sees_the_document_it_attached_and_a_remote_state
 
     assert [d['id'] for d in as_kansas['application']['documents']] == [str(document.public_id)]
     assert as_oklahoma['application']['documents'] == []
+
+
+def test_the_state_that_withdrew_eligibility_sees_its_reason_and_a_remote_state_does_not(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
+    _decide_as(client, route_db_session, taylor, application, is_eligible=True)
+    # Jordan asks Oklahoma for a privilege, which lets Oklahoma's staff see Jordan's record.
+    _run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
+    oklahoma_staff = _make_staff(client, route_db_session, 'OK', ['read_private'], 'Morgan')
+    _run_on_app_event_loop(
+        client,
+        lambda: withdraw_eligibility(
+            route_db_session,
+            ChangeContext(taylor.id, 'req-record-test'),
+            application,
+            'The license was suspended.',
+        ),
+    )
+
+    as_kansas = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    oklahoma_response = _read_record(
+        client, auth_header, oklahoma_staff, practitioner, state_code='OK'
+    )
+
+    withdrawn_at = _to_json_time(application.eligibility_withdrawn_at)
+    assert [
+        (
+            record['application']['status'],
+            record['application']['eligibility_withdrawn_at'],
+            record['application']['eligibility_withdrawal_reason'],
+            record['history'][0]['what'],
+        )
+        for record in (as_kansas, oklahoma_response.json()['data'])
+    ] == [
+        (
+            'eligibility_withdrawn',
+            withdrawn_at,
+            'The license was suspended.',
+            'eligibility_withdrawn',
+        ),
+        ('eligibility_withdrawn', withdrawn_at, None, 'eligibility_withdrawn'),
+    ]
+    assert 'The license was suspended.' not in oklahoma_response.text
+
+
+@pytest.mark.parametrize(
+    ('reader_state', 'grants', 'is_eligible', 'may_withdraw_eligibility'),
+    [
+        pytest.param('KS', ['read_private', 'write'], True, True, id='deciding_state_with_write'),
+        pytest.param('KS', ['read_private'], True, False, id='deciding_state_without_write'),
+        pytest.param('KS', ['read_private', 'write'], False, False, id='pa_not_eligible'),
+        pytest.param('OK', ['read_private', 'write'], True, False, id='remote_state_with_write'),
+    ],
+)
+def test_a_pa_s_record_says_whether_the_reader_may_withdraw_eligibility(
+    client,
+    auth_header,
+    route_db_session,
+    taylor,
+    reader_state,
+    grants,
+    is_eligible,
+    may_withdraw_eligibility,
+):
+    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
+    _decide_as(client, route_db_session, taylor, application, is_eligible=is_eligible)
+    if reader_state == 'OK':
+        # A request to Oklahoma lets its staff see Jordan's record.
+        _run_on_app_event_loop(
+            client, lambda: make_submitted_request(route_db_session, application)
+        )
+    reader = _make_staff(client, route_db_session, reader_state, grants, 'Morgan')
+
+    record = _read_record(
+        client, auth_header, reader, practitioner, state_code=reader_state
+    ).json()['data']
+
+    assert record['application']['may_withdraw_eligibility'] is may_withdraw_eligibility
 
 
 def test_reading_a_pa_s_record_writes_an_audit_entry_naming_the_reader(

@@ -209,6 +209,26 @@ async def test_a_deactivation_emails_the_pa_the_states_note_and_tells_the_remote
     ]
 
 
+async def test_a_privilege_that_ended_because_eligibility_was_withdrawn_emails_no_one(db_session):
+    """The email about the withdrawn eligibility already tells the PA and the remote state."""
+    privilege = await make_privilege(
+        db_session,
+        await _make_privilege_request_from_pat_in_kansas(db_session, remote_state_code='OK'),
+        administrator_status=AdministratorStatus.INACTIVE,
+        deactivation_reason=DeactivationReason.ELIGIBILITY_WITHDRAWN,
+        deactivated_at=_DEACTIVATED_AT,
+    )
+
+    queued = await run_handler(
+        db_session,
+        privileges.send_privilege_deactivated,
+        EventType.PRIVILEGE_DEACTIVATED,
+        privilege,
+    )
+
+    assert queued == []
+
+
 @pytest.mark.parametrize(
     ('event_type', 'template'),
     [

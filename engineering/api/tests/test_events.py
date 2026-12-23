@@ -35,6 +35,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'application.withdrawn',
         'application.eligibility_withdrawn',
         'privilege.requested',
+        'privilege.withdrawn',
         'payment.declined',
         'privilege.issued',
         'privilege.denied',
@@ -59,7 +60,6 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'payment.paid',
         'payment.expired',
         'privilege.selected',
-        'privilege.withdrawn',
     }
 )
 # Event types that have been removed from EventType by the steps in "Renaming or removing an
