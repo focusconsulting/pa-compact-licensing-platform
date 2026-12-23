@@ -23,7 +23,7 @@ from licensing_api.repo.participation_application import (
 )
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.scope import related_to
-from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
+from licensing_api.repo.user import SYSTEM_USER_EMAIL, User, get_state_staff_user_ids
 
 
 class RecordEventKind(StrEnum):
@@ -37,6 +37,8 @@ class RecordEventKind(StrEnum):
     DECIDED_ELIGIBLE = 'decided_eligible'
     DECIDED_NOT_ELIGIBLE = 'decided_not_eligible'
     APPLICATION_WITHDRAWN = 'application_withdrawn'
+    # Withdrawn by the state, which it may do only when the PA did not answer in time.
+    APPLICATION_WITHDRAWN_AS_INCOMPLETE = 'application_withdrawn_as_incomplete'
     ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
     EMAIL_SENT = 'email_sent'
     ADDRESS_CHANGED = 'address_changed'
@@ -246,6 +248,7 @@ async def _list_status_changes(
             .order_by(col(ParticipationApplicationHistory.id))
         )
     ).all()
+    state_staff = await get_state_staff_user_ids(session, {row.changed_by for row in history})
     events: list[RecordEvent] = []
     # A submission that follows a request for information is the PA's reply to it.
     answers_a_request = False
@@ -258,6 +261,8 @@ async def _list_status_changes(
                 if answers_a_request
                 else RecordEventKind.APPLICATION_SUBMITTED,
             )
+        if new_status == ApplicationStatus.WITHDRAWN and row.changed_by in state_staff:
+            kinds = (RecordEventKind.APPLICATION_WITHDRAWN_AS_INCOMPLETE,)
         answers_a_request = new_status == ApplicationStatus.INFO_REQUESTED
         events += [RecordEvent(row.took_effect_at, kind, row.changed_by) for kind in kinds]
     return events

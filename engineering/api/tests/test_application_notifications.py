@@ -17,7 +17,9 @@ from licensing_api.notifications import applications
 from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
 from licensing_api.repo.notification import Notification
 from licensing_api.repo.participation_application import ApplicationStatus, ParticipationApplication
+from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
+from licensing_api.repo.user import User
 from tests.conftest import TEST_SETTINGS
 from tests.factories import (
     make_application,
@@ -65,6 +67,11 @@ async def _make_application_for_pat(
     return await make_application(
         session, pa, sql_state_code=sql_state_code, opened_at=opened_at, **overrides
     )
+
+
+async def _get_user_of_pa(session: AsyncSession, application: ParticipationApplication) -> User:
+    practitioner = await session.get_one(Practitioner, application.practitioner_id)
+    return await session.get_one(User, practitioner.user_id)
 
 
 async def _make_eligible_kansas_application_for_pat(
@@ -315,7 +322,7 @@ async def test_a_decision_queues_no_commission_email_when_no_commission_address_
     ]
 
 
-async def test_a_withdrawn_application_emails_the_pa_and_the_state_of_qualifying_license(
+async def test_an_application_the_pa_withdrew_emails_the_pa_and_the_state_of_qualifying_license(
     db_session, state_contacts
 ):
     application = await _make_application_for_pat(
@@ -330,6 +337,7 @@ async def test_a_withdrawn_application_emails_the_pa_and_the_state_of_qualifying
         applications.send_application_withdrawn,
         EventType.APPLICATION_WITHDRAWN,
         application,
+        caused_by=await _get_user_of_pa(db_session, application),
     )
 
     assert queued == [
@@ -339,6 +347,34 @@ async def test_a_withdrawn_application_emails_the_pa_and_the_state_of_qualifying
             {'first_name': 'Pat', 'state_name': 'Kansas'},
         ),
         ('application_withdrawn_state', 'ks-applications@demo.example', {'state_name': 'Kansas'}),
+    ]
+
+
+@pytest.mark.parametrize('role', ['state_staff', 'state_admin'])
+async def test_an_application_the_state_withdrew_emails_only_the_pa_with_the_day_the_60_days_ended(
+    db_session, state_contacts, role
+):
+    application = await _make_application_for_pat(
+        db_session,
+        sql_state_code='KS',
+        status=ApplicationStatus.WITHDRAWN,
+        withdrawn_at=_WITHDRAWN_AT,
+    )
+
+    queued = await run_handler(
+        db_session,
+        applications.send_application_withdrawn,
+        EventType.APPLICATION_WITHDRAWN,
+        application,
+        caused_by=await make_user(db_session, role=role, state_code='KS'),
+    )
+
+    assert queued == [
+        (
+            'application_withdrawn_incomplete',
+            'pat@demo.example',
+            {'first_name': 'Pat', 'state_name': 'Kansas', 'resubmit_by': _RESUBMIT_BY},
+        )
     ]
 
 

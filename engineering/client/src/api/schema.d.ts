@@ -929,7 +929,7 @@ export interface paths {
     };
     /**
      * List A State'S Decided Applications
-     * @description The applications this state found eligible or not eligible, including those whose eligibility later ended. Newest decision first by default. It is a list of its own, not a filter on the list to review, because the two are ordered differently.
+     * @description The applications this state found eligible or not eligible, including those whose eligibility later ended, and those that were withdrawn before a decision. Newest first by default, by the day each was decided or withdrawn. It is a list of its own, not a filter on the list to review, because the two are ordered differently.
      */
     get: operations["List_a_state_s_decided_applications_api_states__state_code__applications_decided_get"];
     put?: never;
@@ -996,6 +996,26 @@ export interface paths {
      * @description Sends the application back to the PA with a note saying what the state needs (Rule 3 §3.4(a)(6)). The PA is emailed a link, never the note itself, and answers by resubmitting. The state may ask as many times as it needs, but only while it has the application: one that is waiting on the PA, decided, or withdrawn is `409 INVALID_TRANSITION`.
      */
     post: operations["Ask_a_PA_for_more_information_api_states__state_code__applications__application_id__information_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/states/{state_code}/applications/{application_id}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Withdraw An Incomplete Application
+     * @description Withdraws an application whose PA did not send what the state asked for within 60 days of the state receiving it (Rule 3 §3.7(a)(1)). The PA is emailed and may apply again. Refused with `409 INVALID_TRANSITION` through the last day to answer, and for an application that is not waiting on the PA.
+     */
+    post: operations["Withdraw_an_incomplete_application_api_states__state_code__applications__application_id__withdraw_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1381,6 +1401,8 @@ export interface components {
      *     must have the PA's answer if it asks for information: 60 days from the day the state received
      *     the application, however often it asks (Rule 3 §3.7(a)(1)). ``may_review`` says whether the caller may ask
      *     for information or record a decision now: they hold ``write`` and the application is submitted.
+     *     ``may_withdraw`` says whether they may withdraw it now: they hold ``write`` and the
+     *     application is incomplete.
      *     ``may_find_eligible`` says whether that decision may be eligible, which also needs a license
      *     to link to the PA: the state's record, or one FSMB reported, under the number the PA gave.
      *     ``denial_reasons`` are the reasons to choose from for a decision of not eligible.
@@ -1406,6 +1428,7 @@ export interface components {
      *       "earlier_denial": null,
      *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
      *       "information_requests": [],
+     *       "is_incomplete": false,
      *       "license": {
      *         "claimed_expires_on": "2027-06-30",
      *         "claimed_number": "PA-000123",
@@ -1441,6 +1464,7 @@ export interface components {
      *       },
      *       "may_find_eligible": true,
      *       "may_review": true,
+     *       "may_withdraw": false,
      *       "name": "Jordan Sample",
      *       "opened_at": "2026-10-14T15:04:05Z",
      *       "personal": {
@@ -1480,7 +1504,8 @@ export interface components {
      *       ],
      *       "status": "submitted",
      *       "sworn_at": "2026-10-14T15:04:05Z",
-     *       "sworn_name": "Jordan Alex Sample"
+     *       "sworn_name": "Jordan Alex Sample",
+     *       "withdrawn_at": null
      *     }
      */
     ApplicationCaseOut: {
@@ -1506,11 +1531,15 @@ export interface components {
       id: string;
       /** Information Requests */
       information_requests: components["schemas"]["InformationRequestOut"][];
+      /** Is Incomplete */
+      is_incomplete: boolean;
       license: components["schemas"]["LicenseComparisonOut"];
       /** May Find Eligible */
       may_find_eligible: boolean;
       /** May Review */
       may_review: boolean;
+      /** May Withdraw */
+      may_withdraw: boolean;
       /** Name */
       name: string;
       /**
@@ -1535,6 +1564,8 @@ export interface components {
       sworn_at: string | null;
       /** Sworn Name */
       sworn_name: string | null;
+      /** Withdrawn At */
+      withdrawn_at: string | null;
     };
     /**
      * ApplicationCreate
@@ -1637,18 +1668,22 @@ export interface components {
      *
      *     ``age_days`` counts from the day the state received it. While the application waits on the
      *     PA, ``requested_at`` is when the state asked, ``resubmit_by`` the last day it must have the
-     *     answer (Rule 3 §3.7(a)(1)), and ``days_left`` the days until then; all three are null otherwise.
+     *     answer (Rule 3 §3.7(a)(1)), and ``days_left`` the days until then, which stops at 0; all
+     *     three are null otherwise. ``is_incomplete`` is true once that last day has ended without an
+     *     answer. ``withdrawn_at`` is when the PA or the state withdrew the application.
      * @example {
      *       "age_days": 6,
      *       "days_left": null,
      *       "decided_at": null,
      *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+     *       "is_incomplete": false,
      *       "name": "Jordan Sample",
      *       "opened_at": "2026-10-14T15:04:05Z",
      *       "practitioner_id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
      *       "requested_at": null,
      *       "resubmit_by": null,
-     *       "status": "submitted"
+     *       "status": "submitted",
+     *       "withdrawn_at": null
      *     }
      */
     ApplicationRowOut: {
@@ -1663,6 +1698,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Is Incomplete */
+      is_incomplete: boolean;
       /** Name */
       name: string;
       /**
@@ -1680,6 +1717,8 @@ export interface components {
       /** Resubmit By */
       resubmit_by: string | null;
       status: components["schemas"]["ApplicationStatus"];
+      /** Withdrawn At */
+      withdrawn_at: string | null;
     };
     /**
      * ApplicationStatus
@@ -2641,9 +2680,16 @@ export interface components {
     };
     /**
      * InformationRequestOut
-     * @description A request the state made, and the PA's reply with the files sent with it. ``replied_at`` is null until the PA resubmits.
+     * @description A request the state made, and the PA's reply with the files sent with it.
+     *
+     *     ``asked_by`` is the name of who asked, or null when the system recorded the request, and
+     *     ``asked_by_caller`` says it was the caller. ``replied_at`` is null until the PA resubmits.
      */
     InformationRequestOut: {
+      /** Asked By */
+      asked_by: string | null;
+      /** Asked By Caller */
+      asked_by_caller: boolean;
       /** Documents */
       documents: components["schemas"]["DocumentOut"][];
       /** Note */
@@ -3112,7 +3158,8 @@ export interface components {
      *         ],
      *         "status": "eligible",
      *         "sworn_at": "2026-10-14T15:04:05Z",
-     *         "sworn_name": "Jordan Alex Sample"
+     *         "sworn_name": "Jordan Alex Sample",
+     *         "withdrawn_by_state": false
      *       },
      *       "history": [
      *         {
@@ -3658,6 +3705,9 @@ export interface components {
      *     ``license_expires_on`` are the license the state linked to the PA when it found them
      *     eligible, and ``denial_reason`` the reason it gave for finding them not eligible.
      *     ``documents`` are the files the state attached to its decision, which only that state sees.
+     *     ``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the
+     *     state withdrew it, because the PA did not send what it asked for in time. Otherwise the PA
+     *     withdrew it themselves.
      */
     RecordApplicationOut: {
       /** Background Check Completed On */
@@ -3693,6 +3743,10 @@ export interface components {
       sworn_at: string | null;
       /** Sworn Name */
       sworn_name: string | null;
+      /** Withdrawn At */
+      withdrawn_at: string | null;
+      /** Withdrawn By State */
+      withdrawn_by_state: boolean;
     };
     /**
      * RecordEventKind
@@ -3708,6 +3762,7 @@ export interface components {
       | "decided_eligible"
       | "decided_not_eligible"
       | "application_withdrawn"
+      | "application_withdrawn_as_incomplete"
       | "eligibility_withdrawn"
       | "email_sent"
       | "address_changed"
@@ -6006,6 +6061,58 @@ export interface operations {
       };
       /** @description No such application in this state */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Withdraw_an_incomplete_application_api_states__state_code__applications__application_id__withdraw_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Two-letter state code */
+        state_code: string;
+        /** @description The application's ID */
+        application_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_ApplicationRowOut_"];
+        };
+      };
+      /** @description No such application in this state */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description `INVALID_TRANSITION` */
+      409: {
         headers: {
           [name: string]: unknown;
         };

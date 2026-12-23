@@ -266,6 +266,8 @@ def test_the_record_of_a_pa_found_eligible_returns_the_decision_and_a_history_ne
                 'opened_at': '2026-10-14T17:00:00Z',
                 'decided_at': decided_at,
                 'decided_by': 'Taylor Sample',
+                'withdrawn_at': None,
+                'withdrawn_by_state': False,
                 'background_check_completed_on': '2026-10-12',
                 'license_number': 'PA-000123',
                 'license_expires_on': '2027-06-30',
@@ -372,6 +374,55 @@ def test_a_pa_s_history_tells_a_reply_to_a_request_from_the_first_submission_and
         ('information_requested', 'Taylor Sample'),
         ('application_submitted', 'Jordan Sample'),
     ]
+    assert (record['application']['withdrawn_at'], record['application']['withdrawn_by_state']) == (
+        _to_json_time(application.withdrawn_at),
+        False,
+    )
+
+
+def test_the_record_of_a_pa_whose_application_the_state_withdrew_says_it_was_incomplete(
+    client, auth_header, route_db_session, taylor
+):
+    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
+
+    async def _ask_then_withdraw_as_taylor() -> None:
+        as_taylor = ChangeContext(taylor.id, 'req-record-test')
+        await move_application_to_status(
+            route_db_session,
+            as_taylor,
+            application,
+            ApplicationStatus.INFO_REQUESTED,
+            EventType.APPLICATION_INFO_REQUESTED,
+            request_note='Please send your transcript.',
+        )
+        await move_application_to_status(
+            route_db_session,
+            as_taylor,
+            application,
+            ApplicationStatus.WITHDRAWN,
+            EventType.APPLICATION_WITHDRAWN,
+            withdrawn_at=utc_now(),
+        )
+
+    _run_on_app_event_loop(client, _ask_then_withdraw_as_taylor)
+
+    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+
+    assert (
+        record['application']['status'],
+        record['application']['withdrawn_at'],
+        record['application']['withdrawn_by_state'],
+        [(row['what'], row['by']) for row in record['history']],
+    ) == (
+        'withdrawn',
+        _to_json_time(application.withdrawn_at),
+        True,
+        [
+            ('application_withdrawn_as_incomplete', 'Taylor Sample'),
+            ('information_requested', 'Taylor Sample'),
+            ('application_submitted', 'Jordan Sample'),
+        ],
+    )
 
 
 def test_a_pa_s_history_leaves_out_an_email_that_was_not_sent_and_one_about_another_application(

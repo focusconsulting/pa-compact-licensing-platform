@@ -14,7 +14,9 @@ export function applicationRow(
     requested_at: null,
     resubmit_by: null,
     days_left: null,
+    is_incomplete: false,
     decided_at: null,
+    withdrawn_at: null,
     ...overrides,
   };
 }
@@ -113,6 +115,7 @@ export function applicationCase(
     earlier_denial: null,
     answer_by_if_asked: "2026-12-13",
     may_review: true,
+    may_withdraw: false,
     may_find_eligible: true,
     denial_reasons: [
       {

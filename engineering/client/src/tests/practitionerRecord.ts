@@ -16,6 +16,8 @@ export function recordApplication(
     opened_at: "2026-10-14T17:00:00Z",
     decided_at: "2026-10-20T17:00:00Z",
     decided_by: "Taylor Sample",
+    withdrawn_at: null,
+    withdrawn_by_state: false,
     background_check_completed_on: "2026-10-19",
     license_number: "PA-000123",
     license_expires_on: "2027-06-30",

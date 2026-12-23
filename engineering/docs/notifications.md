@@ -30,7 +30,7 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | `application.info_requested` | `send_application_info_requested` | `application_info_requested` (a link, never the note) | | |
 | `application.resubmitted` | `send_application_resubmitted` | | SQL `applications`: `application_resubmitted_state` | |
 | `application.eligible` / `.denied` | `send_application_decided` | `application_eligible` (how applying for privileges works) / `application_denied` (reason and appeal route) | | `application_decided_commission` |
-| `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` | SQL `applications`: `application_withdrawn_state` | |
+| `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` when the PA withdrew it / `application_withdrawn_incomplete` when the state did | SQL `applications`, only when the PA withdrew it: `application_withdrawn_state` | |
 | `application.eligibility_withdrawn` | `send_eligibility_withdrawn` | `application_eligibility_withdrawn` | `privileges` of each remote state where the PA's privilege is active or was deactivated for this: `application_eligibility_withdrawn_state` | |
 | `payment.paid` | `send_payment_receipt` | `payment_paid` (one receipt per payment: each fee, the total, the payment reference) | | |
 | `privilege.requested` | `send_privilege_requested` | | RS `privileges`: `privilege_requested_state` | |

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 
 from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
@@ -26,7 +26,11 @@ from licensing_api.days import (
 )
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
-from licensing_api.information_request import get_latest_information_request, get_resubmit_by_date
+from licensing_api.information_request import (
+    get_latest_information_request,
+    get_resubmit_by_date,
+    is_past_resubmit_by_date,
+)
 from licensing_api.nccpa import CertificationStatus
 from licensing_api.permissions import Permission, get_held_permissions, require
 from licensing_api.repo import audit_log
@@ -81,6 +85,7 @@ _DECIDED_STATUSES = (
     ApplicationStatus.DENIED,
     ApplicationStatus.ELIGIBILITY_WITHDRAWN,
     ApplicationStatus.SUPERSEDED,
+    ApplicationStatus.WITHDRAWN,
 )
 PERSONAL_INFORMATION_EXAMPLE: dict[str, Any] = {
     'legal_name': 'Jordan Alex Sample',
@@ -118,7 +123,9 @@ _EXAMPLE_ROW: dict[str, Any] = {
     'requested_at': None,
     'resubmit_by': None,
     'days_left': None,
+    'is_incomplete': False,
     'decided_at': None,
+    'withdrawn_at': None,
 }
 
 _EXAMPLE_CASE: dict[str, Any] = {
@@ -178,6 +185,7 @@ _EXAMPLE_CASE: dict[str, Any] = {
     'earlier_denial': None,
     'answer_by_if_asked': '2026-12-13',
     'may_review': True,
+    'may_withdraw': False,
     'may_find_eligible': True,
     'denial_reasons': [
         {'code': 'nccpa_not_current', 'label': 'Does not hold current NCCPA certification'}
@@ -190,7 +198,9 @@ class ApplicationRowOut(BaseModel):
 
     ``age_days`` counts from the day the state received it. While the application waits on the
     PA, ``requested_at`` is when the state asked, ``resubmit_by`` the last day it must have the
-    answer (Rule 3 §3.7(a)(1)), and ``days_left`` the days until then; all three are null otherwise.
+    answer (Rule 3 §3.7(a)(1)), and ``days_left`` the days until then, which stops at 0; all
+    three are null otherwise. ``is_incomplete`` is true once that last day has ended without an
+    answer. ``withdrawn_at`` is when the PA or the state withdrew the application.
     """
 
     model_config = ConfigDict(json_schema_extra=example(**_EXAMPLE_ROW))
@@ -204,7 +214,9 @@ class ApplicationRowOut(BaseModel):
     requested_at: datetime | None
     resubmit_by: date | None
     days_left: int | None
+    is_incomplete: bool
     decided_at: datetime | None
+    withdrawn_at: datetime | None
 
 
 class LicenseOnRecordOut(BaseModel):
@@ -336,9 +348,15 @@ class AcceptedStatementOut(BaseModel):
 
 
 class InformationRequestOut(BaseModel):
-    """A request the state made, and the PA's reply with the files sent with it. ``replied_at`` is null until the PA resubmits."""
+    """A request the state made, and the PA's reply with the files sent with it.
+
+    ``asked_by`` is the name of who asked, or null when the system recorded the request, and
+    ``asked_by_caller`` says it was the caller. ``replied_at`` is null until the PA resubmits.
+    """
 
     requested_at: datetime
+    asked_by: str | None
+    asked_by_caller: bool
     note: str | None
     replied_at: datetime | None
     reply: str | None
@@ -369,6 +387,8 @@ class ApplicationCaseOut(ApplicationRowOut):
     must have the PA's answer if it asks for information: 60 days from the day the state received
     the application, however often it asks (Rule 3 §3.7(a)(1)). ``may_review`` says whether the caller may ask
     for information or record a decision now: they hold ``write`` and the application is submitted.
+    ``may_withdraw`` says whether they may withdraw it now: they hold ``write`` and the
+    application is incomplete.
     ``may_find_eligible`` says whether that decision may be eligible, which also needs a license
     to link to the PA: the state's record, or one FSMB reported, under the number the PA gave.
     ``denial_reasons`` are the reasons to choose from for a decision of not eligible.
@@ -386,6 +406,7 @@ class ApplicationCaseOut(ApplicationRowOut):
     earlier_denial: EarlierDenialOut | None
     answer_by_if_asked: date
     may_review: bool
+    may_withdraw: bool
     may_find_eligible: bool
     denial_reasons: list[DenialReasonOut]
 
@@ -413,7 +434,8 @@ async def list_applications_to_review(
     name="List a state's decided applications",
     description=(
         'The applications this state found eligible or not eligible, including those whose '
-        'eligibility later ended. Newest decision first by default. It is a list of its own, '
+        'eligibility later ended, and those that were withdrawn before a decision. Newest '
+        'first by default, by the day each was decided or withdrawn. It is a list of its own, '
         'not a filter on the list to review, because the two are ordered differently.'
     ),
 )
@@ -423,7 +445,7 @@ async def list_decided_applications(
     query: Annotated[PageQuery, page_query('decided_at', default_sort='-decided_at')],
     session: Session,
 ) -> Paged[ApplicationRowOut]:
-    """Return one page of the applications this state has decided."""
+    """Return one page of the applications this state has finished with: decided or withdrawn."""
     return await _list_applications_in_statuses(session, state_code, _DECIDED_STATUSES, query)
 
 
@@ -448,8 +470,7 @@ async def get_application_case(
     application = await find_application_in_state(session, state_code, application_id)
     await audit_log.write_audit_entry(session, ctx, 'participation_application.read', application)
     await session.commit()
-    may_write = Permission.WRITE in get_held_permissions(caller, state_code)
-    return Data(data=await _build_case_response(session, application, may_write=may_write))
+    return Data(data=await _build_case_response(session, application, caller, state_code))
 
 
 async def find_application_in_state(
@@ -485,7 +506,11 @@ async def _list_applications_in_statuses(
         query,
         columns={
             'opened_at': col(ParticipationApplication.opened_at),
-            'decided_at': col(ParticipationApplication.decided_at),
+            # A withdrawn application has no decision, so its place is the day it was withdrawn.
+            'decided_at': func.coalesce(
+                col(ParticipationApplication.withdrawn_at),
+                col(ParticipationApplication.decided_at),
+            ),
         },
         tiebreaker=col(ParticipationApplication.id),
     )
@@ -528,12 +553,6 @@ async def _build_application_row_fields(
     time_zone: ZoneInfo,
 ) -> dict[str, Any]:
     opened_at: datetime = application.opened_at  # type: ignore[assignment]  # the database requires a received date on every application that is not a draft
-    application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
-    requested_at = resubmit_by = None
-    if application.status == ApplicationStatus.INFO_REQUESTED:
-        request = await get_latest_information_request(session, application_id)
-        requested_at = request.took_effect_at  # type: ignore[union-attr]  # an application waiting on the PA always has the request that put it there
-        resubmit_by = get_resubmit_by_date(opened_at, time_zone)
     return {
         'id': application.public_id,
         'practitioner_id': practitioner.public_id,
@@ -541,10 +560,35 @@ async def _build_application_row_fields(
         'status': application.status,
         'opened_at': opened_at,
         'age_days': days_between(compact_date_at(opened_at, time_zone), today),
-        'requested_at': requested_at,
-        'resubmit_by': resubmit_by,
-        'days_left': days_between(today, resubmit_by) if resubmit_by else None,
         'decided_at': application.decided_at,
+        'withdrawn_at': application.withdrawn_at,
+        **await _build_open_request_fields(session, application, opened_at, today, time_zone),
+    }
+
+
+async def _build_open_request_fields(
+    session: AsyncSession,
+    application: ParticipationApplication,
+    opened_at: datetime,
+    today: date,
+    time_zone: ZoneInfo,
+) -> dict[str, Any]:
+    """Return the row's fields about the request the PA has not answered, which are empty when there is none."""
+    if application.status != ApplicationStatus.INFO_REQUESTED:
+        return {
+            'requested_at': None,
+            'resubmit_by': None,
+            'days_left': None,
+            'is_incomplete': False,
+        }
+    application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
+    request = await get_latest_information_request(session, application_id)
+    resubmit_by = get_resubmit_by_date(opened_at, time_zone)
+    return {
+        'requested_at': request.took_effect_at,  # type: ignore[union-attr]  # an application waiting on the PA always has the request that put it there
+        'resubmit_by': resubmit_by,
+        'days_left': max(days_between(today, resubmit_by), 0),
+        'is_incomplete': is_past_resubmit_by_date(opened_at, today, time_zone),
     }
 
 
@@ -554,28 +598,30 @@ def join_names(*parts: str | None) -> str:
 
 
 async def _build_case_response(
-    session: AsyncSession, application: ParticipationApplication, *, may_write: bool
+    session: AsyncSession, application: ParticipationApplication, caller: User, state_code: str
 ) -> ApplicationCaseOut:
+    may_write = Permission.WRITE in get_held_permissions(caller, state_code)
     practitioner = await session.get_one(Practitioner, application.practitioner_id)
     today, time_zone = await get_compact_today(session), await get_reference_time_zone(session)
     application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
-    requests = await list_information_requests(session, application_id)
     earlier = await find_earlier_denial(session, application)
     may_review = may_write and application.status == ApplicationStatus.SUBMITTED
     license = await _compare_claimed_license_with_record(session, application)
+    row = await _build_application_row_fields(session, application, practitioner, today, time_zone)
     return ApplicationCaseOut(
-        **await _build_application_row_fields(session, application, practitioner, today, time_zone),
+        **row,
         license=license,
         personal=await build_personal_information(session, practitioner),
         certification=await _build_certification_lookup(session, application_id, practitioner),
         statements=await get_accepted_statements(session, application_id),
         sworn_name=application.sworn_name,
         sworn_at=application.sworn_at,
-        information_requests=[_build_information_request_response(r) for r in reversed(requests)],
+        information_requests=await _list_requests_newest_first(session, application_id, caller),
         earlier_denial=_build_earlier_denial_response(practitioner, earlier),
         # The database requires a received date on every application that is not a draft.
         answer_by_if_asked=get_resubmit_by_date(cast(datetime, application.opened_at), time_zone),
         may_review=may_review,
+        may_withdraw=may_write and row['is_incomplete'],
         may_find_eligible=may_review and _has_license_to_link(license),
         denial_reasons=await _list_denial_reasons_to_choose_from(session),
     )
@@ -606,9 +652,24 @@ def _build_earlier_denial_response(
     )
 
 
-def _build_information_request_response(request: InformationRequest) -> InformationRequestOut:
+async def _list_requests_newest_first(
+    session: AsyncSession, application_id: int, caller: User
+) -> list[InformationRequestOut]:
+    requests = await list_information_requests(session, application_id)
+    names = await get_names_of_users(session, {request.asked_by_user_id for request in requests})
+    return [
+        _build_information_request_response(request, names[request.asked_by_user_id], caller)
+        for request in reversed(requests)
+    ]
+
+
+def _build_information_request_response(
+    request: InformationRequest, asked_by: str | None, caller: User
+) -> InformationRequestOut:
     return InformationRequestOut(
         requested_at=request.requested_at,
+        asked_by=asked_by,
+        asked_by_caller=request.asked_by_user_id == caller.id,
         note=request.note,
         replied_at=request.replied_at,
         reply=request.reply,

@@ -93,6 +93,15 @@ async def get_user_emails_by_id(session: AsyncSession, user_ids: Iterable[int]) 
     return dict((await session.execute(statement)).tuples().all())
 
 
+async def get_state_staff_user_ids(session: AsyncSession, user_ids: Iterable[int]) -> set[int]:
+    """Return the IDs among ``user_ids`` of users who work for a state: state staff and state admins."""
+    statement = select(col(User.id)).where(
+        col(User.id).in_(set(user_ids)),
+        col(User.role).in_([Role.STATE_STAFF, Role.STATE_ADMIN]),
+    )
+    return set((await session.scalars(statement)).all())
+
+
 async def email_taken(
     session: AsyncSession, email: str, *, except_user_id: int | None = None
 ) -> bool:

@@ -254,6 +254,7 @@
         "decided_eligible": "Decision recorded: Eligible",
         "decided_not_eligible": "Decision recorded: Not eligible",
         "application_withdrawn": "Application withdrawn",
+        "application_withdrawn_as_incomplete": "Application withdrawn: incomplete after 60 days",
         "eligibility_withdrawn": "Eligibility withdrawn",
         "email_sent": "Email sent to the PA",
         "address_changed": "Address changed",
