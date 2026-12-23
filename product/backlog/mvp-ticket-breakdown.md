@@ -398,8 +398,8 @@ Design: wireframe = queue + case view with 4-item checklist (basis, license, CBC
 #### L-06 · Abandonment (applications and unpaid privilege requests) and eligibility withdrawal `rule`
 
 **1d · rule · A · L-05, F-13 → —**
-Job `abandon_stale_cases` (R3r §3.6): participation applications 60 days after `opened_at` still `submitted|info_requested` → `withdrawn` + `application.withdrawn`; privilege requests left `pending_payment` 60 days → `abandoned`. SQL action "withdraw eligibility" → `application.eligibility_withdrawn` + all privileges cancelled atomically (`deactivation_reason=eligibility_withdrawn`) + PA email with the 30-day appeal note (R3r §3.8(b)) + RS emails.
-AC: cascade atomic; withdrawn PA blocked from P-01; boundary tests with `freezegun` for both clocks.
+Revised 2026-12-17 (SCRUM-118). SQL action "withdraw application" (R3r §3.7(a)(1)): an application still `info_requested` 60 days after `opened_at` shows as incomplete, and SQL staff withdraw it → `withdrawn` + `application.withdrawn`. No job does it. SQL action "rescind eligibility" → `application.eligibility_withdrawn` + all privileges deactivated (`deactivation_reason=eligibility_withdrawn`) and all open privilege requests `withdrawn`, atomically, with no refund + PA email that says they can appeal to the SQL under its law (R3r §3.9(b)) + an email to each RS where a privilege ended. Unpaid privilege requests left 60 days are SCRUM-257.
+AC: cascade atomic; withdrawn PA blocked from P-01; boundary tests for the 60 days.
 
 ---
 
