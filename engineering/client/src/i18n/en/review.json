@@ -235,7 +235,7 @@
         "eligible": "Eligible to participate in the compact",
         "denied": "Not eligible to participate in the compact",
         "withdrawn": "Application withdrawn",
-        "eligibility_withdrawn": "Eligibility withdrawn",
+        "eligibility_withdrawn": "Eligibility rescinded",
         "superseded": "Application replaced by a newer one"
       },
       "stateOfLicense": "{{state}} is {{name, possessive}} State of Qualifying License.",
@@ -244,6 +244,8 @@
       "backgroundCheck": "Background check completed {{date}}.",
       "decided": "Decision recorded by {{by}} on {{date}}.",
       "reason": "Reason: {{reason}}.",
+      "rescinded": "{{state}} rescinded {{name, possessive}} eligibility on {{date}}.",
+      "rescissionReason": "Reason: {{reason}}",
       "appeal": "{{name}} can appeal to {{state}} under its law and rules.",
       "applied": "Applied to {{state}} on {{date}}.",
       "withdrawnByState": "{{state}} withdrew {{name, possessive}} application for PA Compact eligibility on {{date}}.",
@@ -258,6 +260,13 @@
     },
     "documents": {
       "heading": "Documents attached to the decision"
+    },
+    "rescind": "Rescind eligibility",
+    "rescinded": {
+      "heading": "Rescission recorded",
+      "noPrivileges": "The PA Compact Commission emailed {{name}}. {{name}} held no Compact Privileges, so no state was emailed.",
+      "privileges_one": "The PA Compact Commission emailed {{name}}. {{name, possessive}} Compact Privilege in {{states}} was terminated.",
+      "privileges_other": "The PA Compact Commission emailed {{name}}. {{name, possessive}} Compact Privileges in {{states}} were terminated."
     },
     "privileges": {
       "heading": "Compact Privileges",
@@ -279,7 +288,7 @@
         "decided_not_eligible": "Decision recorded: Not eligible",
         "application_withdrawn": "Application withdrawn",
         "application_withdrawn_as_incomplete": "Application withdrawn: incomplete after 60 days",
-        "eligibility_withdrawn": "Eligibility withdrawn",
+        "eligibility_withdrawn": "Eligibility rescinded",
         "email_sent": "Email sent to the PA",
         "address_changed": "Address changed",
         "phone_changed": "Telephone number changed",
@@ -349,6 +358,20 @@
       "futureDate": "The date the background check was completed can’t be in the future.",
       "other": "Something went wrong. Try again."
     }
+  },
+  "rescind": {
+    "heading": "Rescind {{name, possessive}} eligibility?",
+    "text": "Any Compact Privileges {{name}} holds are terminated. PA Compact Commission emails {{name}} and the states where {{name}} holds one. {{name}} can appeal to {{state}} under its law and rules.",
+    "requiredNote": "A red asterisk (*) indicates a required field.",
+    "label": "Reason",
+    "hint": "Why {{name}} no longer meets the PA Compact’s eligibility requirements. Don’t include background check results.",
+    "submit": "Rescind eligibility",
+    "cancel": "Cancel",
+    "errorHeading": "There is a problem",
+    "reasonRequired": "Enter the reason",
+    "failed": "We couldn’t rescind {{name, possessive}} eligibility. A colleague may have rescinded it already. Go back to the record and try again.",
+    "mayNotRescind": "You can’t rescind this PA’s eligibility. They may not be eligible now, another state may have found them eligible, or you don’t have permission to rescind it.",
+    "back": "Back to the record"
   },
   "licenseEntry": {
     "heading": "Enter the license from your records",

@@ -79,6 +79,9 @@
     "withdrawnAsked": "{{state}} asked you for more information on {{date}}.",
     "withdrawnIncomplete": "You didn't send it by {{date}}, 60 days after {{state}} received your application, so {{state}} withdrew your application as incomplete.",
     "applyAgain": "To apply for PA Compact eligibility again, submit a new application.",
+    "rescindedOn": "{{state}} rescinded your PA Compact eligibility on {{date}}",
+    "rescindedPrivileges": "Any Compact Privileges you held are terminated.",
+    "rescindedAppeal": "You can appeal to {{state}} under its law. To find out how and by when, contact {{state}}.",
     "decidedOn": "{{state}} decided on {{date}}",
     "deniedAppeal": "{{state}} found you not eligible. You can appeal to {{state}} under its law. To find out how and by when, contact {{state}}.",
     "deniedAgain": "You can apply again through {{state}} or another state where you hold a license.",
@@ -113,7 +116,7 @@
       "withdrawn": "Your application to {{state}} was withdrawn.",
       "eligible": "{{state}} confirmed you're eligible.",
       "denied": "{{state}} decided you're not eligible.",
-      "eligibility_withdrawn": "{{state}} withdrew your eligibility.",
+      "eligibility_withdrawn": "{{state}} rescinded your PA Compact eligibility.",
       "superseded": "A new state of qualifying license replaced this application.",
       "privilege_requested": "You applied for a Compact Privilege in {{state}}."
     },
