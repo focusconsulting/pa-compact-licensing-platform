@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,7 +13,9 @@ import {
   type ApplicationCase,
   type CertificationLookup,
   type GroupVerification,
+  type InformationRequest,
   downloadDocument,
+  withdrawHref,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 import { formatPhone } from "src/lib/profile";
@@ -23,17 +26,73 @@ const BYTES_PER_KILOBYTE = 1024;
 const fileType = (fileName: string) =>
   fileName.slice(fileName.lastIndexOf(".") + 1).toUpperCase();
 
+/** What to do about the request the PA did not answer in time: why the application is incomplete, and a link to withdraw it for staff who may. */
+function WithdrawIncomplete({ application }: { application: ApplicationCase }) {
+  const { t } = useTranslation("review");
+  return (
+    <>
+      <p className="margin-top-0">
+        {t("case.thread.incomplete", {
+          name: application.name,
+          // The API gives the day to answer by on every application that waits on its PA.
+          date: formatDate(String(application.resubmit_by)),
+        })}{" "}
+        {application.may_withdraw && t("case.thread.withdrawToClose")}
+      </p>
+      {application.may_withdraw && (
+        <Link className="usa-button" href={withdrawHref(application.id)}>
+          {t("case.thread.withdraw")}
+        </Link>
+      )}
+    </>
+  );
+}
+
+/** Returns the line saying who asked and when. A request the system recorded names no one, so the state is named instead. */
+function useAskedLine(stateName: string) {
+  const { t } = useTranslation("review");
+  return (request: InformationRequest) => {
+    const date = formatDate(request.requested_at);
+    return request.asked_by_caller
+      ? t("case.thread.asked", { date })
+      : t("case.thread.askedBy", { by: request.asked_by ?? stateName, date });
+  };
+}
+
+/** Returns the line saying when the PA replied, or that they have not. */
+function useRepliedLine(application: ApplicationCase) {
+  const { t } = useTranslation("review");
+  const { name } = application;
+  const canStillReplyInTime =
+    application.status === "info_requested" && !application.is_incomplete;
+  return (request: InformationRequest) => {
+    if (request.replied_at) {
+      return t("case.thread.replied", {
+        name,
+        date: formatDate(request.replied_at),
+      });
+    }
+    return canStillReplyInTime
+      ? t("case.thread.waiting", { name })
+      : t("case.thread.unanswered", { name });
+  };
+}
+
 /** Each request the state made on the application, newest first, with the PA's reply. A file opens in a new tab. */
 export function InformationRequested({
   application,
   stateCode,
+  stateName,
 }: {
   application: ApplicationCase;
   stateCode: string;
+  stateName: string;
 }) {
   const { t } = useTranslation("review");
   const [failedFile, setFailedFile] = useState<string | null>(null);
-  const { name, information_requests: requests } = application;
+  const askedLine = useAskedLine(stateName);
+  const repliedLine = useRepliedLine(application);
+  const { information_requests: requests } = application;
   if (requests.length === 0) return null;
 
   const openFile = (file: ThreadFile) => {
@@ -52,16 +111,9 @@ export function InformationRequested({
         onOpenFile={openFile}
         entries={requests.map((request) => ({
           key: request.requested_at,
-          askedLine: t("case.thread.asked", {
-            date: formatDate(request.requested_at),
-          }),
+          askedLine: askedLine(request),
           note: request.note,
-          repliedLine: request.replied_at
-            ? t("case.thread.replied", {
-                name,
-                date: formatDate(request.replied_at),
-              })
-            : t("case.thread.waiting", { name }),
+          repliedLine: repliedLine(request),
           reply: request.reply,
           files: request.documents.map((document) => ({
             id: document.id,
@@ -71,6 +123,9 @@ export function InformationRequested({
               size: Math.ceil(document.size_bytes / BYTES_PER_KILOBYTE),
             }),
           })),
+          nextStep: application.is_incomplete && !request.replied_at && (
+            <WithdrawIncomplete application={application} />
+          ),
         }))}
       />
     </CaseSection>

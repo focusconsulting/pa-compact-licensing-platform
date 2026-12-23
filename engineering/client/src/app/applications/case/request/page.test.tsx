@@ -62,7 +62,7 @@ describe("the ask for more information page", () => {
       screen.getByRole("heading", { level: 2, name: "License details" }),
     ).toBeInTheDocument();
     expect(noteField()).toHaveAccessibleDescription(
-      "The PA Compact Commission emails Jordan Sample a link to the application. Jordan Sample sees your note there, not in the email. If Jordan Sample doesn’t resubmit by Dec 13, 2026, the application is withdrawn. Don’t include background check results.",
+      "The PA Compact Commission emails Jordan Sample a link to the application. Jordan Sample sees your note there, not in the email. If Jordan Sample doesn’t resubmit by Dec 13, 2026, your state can withdraw the application. Don’t include background check results.",
     );
     expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
       "href",

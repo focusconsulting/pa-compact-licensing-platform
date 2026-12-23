@@ -43,12 +43,13 @@ function columnsFor(t: TFunction<"review">): Column<ApplicationRow>[] {
     {
       key: "decided",
       header: t("columns.decided"),
-      cell: (row) => row.decided_at && formatDate(row.decided_at),
+      // A withdrawn application has no decision, so its date is the day it was withdrawn. The API gives every application in this list one of the two.
+      cell: (row) => formatDate(String(row.withdrawn_at ?? row.decided_at)),
     },
   ];
 }
 
-/** The applications the signed-in user's state has decided, newest decision first. */
+/** The applications the signed-in user's state has decided and those withdrawn before a decision, newest first. */
 function DecidedApplications() {
   const { t } = useTranslation("review");
   const applications = useStateApplications(loadDecidedApplications);
