@@ -102,6 +102,8 @@ export function FilePickerField({
     try {
       setStatus({ state: "uploading", name });
       const document = await uploadDocument(target, file, kind);
+      // The user may have chosen another file, or left the page, while this one uploaded.
+      controller.signal.throwIfAborted();
       setStatus({ state: "scanning", name });
       await waitForScan(target, document.id, controller.signal);
       form?.setValue(id, { id: document.id, fileName: name });

@@ -110,7 +110,8 @@ export async function uploadDocument(
  * Asks the API for the document every `pollIntervalMs` until its malware scan
  * finishes. Resolves to the clean document. Rejects with an `UploadError`
  * whose reason is `rejected` when malware was found and `failed` when the
- * file could not be checked. Stops when `signal` aborts.
+ * file could not be checked. Stops when `signal` aborts, and ignores an answer
+ * that arrives after that.
  */
 export async function waitForScan(
   target: UploadTarget,
@@ -119,6 +120,7 @@ export async function waitForScan(
   pollIntervalMs = SCAN_POLL_INTERVAL_MS,
 ): Promise<DocumentDetails> {
   const { data } = await fetchDocumentDetails(target, documentId);
+  signal.throwIfAborted();
   if (!data) {
     throw new UploadError("failed");
   }
@@ -132,7 +134,6 @@ export async function waitForScan(
   if (scanStatus === "error") {
     throw new UploadError("failed");
   }
-  signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, pollIntervalMs);
     signal.addEventListener(
