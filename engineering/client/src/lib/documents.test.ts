@@ -230,4 +230,21 @@ describe("waitForScan", () => {
 
     await expect(waiting).rejects.toThrow("gone");
   });
+
+  it.each(["clean", "infected"])(
+    "rejects with the abort reason when aborted before a read answers %s",
+    async (status) => {
+      const controller = new AbortController();
+      routeFetch({
+        [`GET /api/me/documents/${PENDING_DOCUMENT.id}`]: () => {
+          controller.abort(new Error("gone"));
+          return documentResponseWithScanStatus(status);
+        },
+      });
+
+      await expect(
+        waitForScan({ kind: "me" }, PENDING_DOCUMENT.id, controller.signal),
+      ).rejects.toThrow("gone");
+    },
+  );
 });

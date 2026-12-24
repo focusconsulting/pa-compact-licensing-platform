@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 
@@ -48,6 +48,71 @@ function routeUploadWithScanStatus(scanStatus: string | string[]) {
       Response.json({ data: { ...PENDING_DOCUMENT, scan_status } }),
     ),
   });
+}
+
+const FIRST_DOCUMENT_ID = "0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e71";
+const SECOND_DOCUMENT_ID = "0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e72";
+
+/** The API's answer to creating the document `id`, with the form to post its file to storage with. */
+function documentCreatedResponse(id: string) {
+  return Response.json(
+    {
+      data: {
+        document: { ...PENDING_DOCUMENT, id },
+        upload: {
+          url: "http://storage.test/documents",
+          fields: { key: `documents/${id}` },
+          expires_at: "2026-11-05T15:09:05Z",
+        },
+      },
+    },
+    { status: 201 },
+  );
+}
+
+/**
+ * Answers the requests of two uploads, one after the other, whose scans are both clean. The first
+ * upload's answer at `heldStage` waits until the returned `releaseFirstUpload` is called.
+ */
+function routeTwoUploadsHoldingTheFirst(heldStage: "storage" | "scan") {
+  let release: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stored = new Response(null, { status: 204 });
+  const scannedClean = (id: string) =>
+    Response.json({ data: { ...PENDING_DOCUMENT, id, scan_status: "clean" } });
+  const fetchSpy = routeFetch({
+    "POST /api/me/documents": [
+      documentCreatedResponse(FIRST_DOCUMENT_ID),
+      documentCreatedResponse(SECOND_DOCUMENT_ID),
+    ],
+    "POST /documents": [
+      heldStage === "storage" ? () => released.then(() => stored) : stored,
+      stored,
+    ],
+    [`GET /api/me/documents/${FIRST_DOCUMENT_ID}`]:
+      heldStage === "scan"
+        ? () => released.then(() => scannedClean(FIRST_DOCUMENT_ID))
+        : scannedClean(FIRST_DOCUMENT_ID),
+    [`GET /api/me/documents/${SECOND_DOCUMENT_ID}`]:
+      scannedClean(SECOND_DOCUMENT_ID),
+  });
+  const requestsUntilHeld = heldStage === "storage" ? 2 : 3;
+  return {
+    firstUploadIsHeld: () =>
+      vi.waitFor(() =>
+        expect(fetchSpy).toHaveBeenCalledTimes(requestsUntilHeld),
+      ),
+    // Waits for a new task after releasing, so all that the answer sets off has run.
+    releaseFirstUpload: () =>
+      act(async () => {
+        release();
+        await new Promise((resolve) => {
+          setTimeout(resolve);
+        });
+      }),
+  };
 }
 
 function fileInput() {
@@ -269,6 +334,68 @@ describe("FilePickerField component", () => {
       "tool.exe is not a PDF",
     );
   });
+
+  it.each(["storage", "scan"] as const)(
+    "keeps the second file when the first file's %s answer arrives after it",
+    async (heldStage) => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const { firstUploadIsHeld, releaseFirstUpload } =
+        routeTwoUploadsHoldingTheFirst(heldStage);
+      renderWithForm(
+        <FilePickerField
+          id="doc"
+          label="Upload document"
+          kind="proof"
+          optional
+        />,
+        { onSubmit },
+      );
+      await user.upload(fileInput(), new File(["%"], "first.pdf"));
+      await firstUploadIsHeld();
+      await user.upload(fileInput(), new File(["%"], "second.pdf"));
+      await screen.findByText("second.pdf uploaded.");
+
+      await releaseFirstUpload();
+
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "second.pdf uploaded.",
+      );
+      await user.click(screen.getByRole("button", { name: "Submit" }));
+      expect(onSubmit.mock.calls[0][0].doc).toEqual({
+        id: SECOND_DOCUMENT_ID,
+        fileName: "second.pdf",
+      });
+    },
+  );
+
+  it.each(["storage", "scan"] as const)(
+    "stays empty when the chosen file is cleared before its %s answer arrives",
+    async (heldStage) => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const { firstUploadIsHeld, releaseFirstUpload } =
+        routeTwoUploadsHoldingTheFirst(heldStage);
+      renderWithForm(
+        <FilePickerField
+          id="doc"
+          label="Upload document"
+          kind="proof"
+          optional
+        />,
+        { onSubmit },
+      );
+      await user.upload(fileInput(), new File(["%"], "first.pdf"));
+      await firstUploadIsHeld();
+      fireEvent.change(fileInput(), { target: { files: [] } });
+
+      await releaseFirstUpload();
+
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      await user.click(screen.getByRole("button", { name: "Submit" }));
+      expect(onSubmit.mock.calls[0][0].doc).toBeUndefined();
+    },
+  );
 
   it("sends no more requests after it unmounts while a scan is running", async () => {
     const user = userEvent.setup();
