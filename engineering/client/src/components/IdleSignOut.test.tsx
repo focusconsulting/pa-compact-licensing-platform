@@ -49,7 +49,7 @@ const isWarningOpen = () =>
   document.getElementById("idle-warning")?.classList.contains("is-visible");
 
 /** Moves the clock on, running the checks that fall due, and lets a sign-out finish. */
-async function waitFor(ms: number) {
+async function advanceClockBy(ms: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
@@ -65,7 +65,7 @@ describe("IdleSignOut", () => {
   it("does not warn at nine minutes and 29 seconds without input", async () => {
     signedInAfterInput();
 
-    await waitFor(9 * MINUTE + 29 * SECOND);
+    await advanceClockBy(9 * MINUTE + 29 * SECOND);
 
     expect(isWarningOpen()).toBe(false);
   });
@@ -73,7 +73,7 @@ describe("IdleSignOut", () => {
   it("asks whether the person is still there at nine and a half minutes, with the time left", async () => {
     const { baseElement } = signedInAfterInput();
 
-    await waitFor(9 * MINUTE + 30 * SECOND);
+    await advanceClockBy(9 * MINUTE + 30 * SECOND);
 
     expect(isWarningOpen()).toBe(true);
     expect(
@@ -90,10 +90,10 @@ describe("IdleSignOut", () => {
 
   it("keeps the person signed in for another ten minutes when they choose to stay", async () => {
     signedInAfterInput();
-    await waitFor(9 * MINUTE + 45 * SECOND);
+    await advanceClockBy(9 * MINUTE + 45 * SECOND);
 
     fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
-    await waitFor(9 * MINUTE + 29 * SECOND);
+    await advanceClockBy(9 * MINUTE + 29 * SECOND);
 
     expect(isWarningOpen()).toBe(false);
     expect(mockSignOut).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe("IdleSignOut", () => {
 
     for (let extension = 0; extension < 10; extension += 1) {
       // eslint-disable-next-line no-await-in-loop -- each extension follows the warning before it
-      await waitFor(9 * MINUTE + 31 * SECOND);
+      await advanceClockBy(9 * MINUTE + 31 * SECOND);
       expect(isWarningOpen()).toBe(true);
       fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
     }
@@ -115,9 +115,9 @@ describe("IdleSignOut", () => {
   it("signs a staff member out once at ten minutes and sends them to the staff sign-in page, saying why", async () => {
     signedInAfterInput();
 
-    await waitFor(10 * MINUTE);
+    await advanceClockBy(10 * MINUTE);
     // The checks go on until the page leaves; none signs out a second time.
-    await waitFor(5 * SECOND);
+    await advanceClockBy(5 * SECOND);
 
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith("/login?signedOut=idle");
@@ -127,17 +127,17 @@ describe("IdleSignOut", () => {
     localStorage.setItem("pa-compact.signInEntry", "pa");
     signedInAfterInput();
 
-    await waitFor(10 * MINUTE);
+    await advanceClockBy(10 * MINUTE);
 
     expect(mockPush).toHaveBeenCalledWith("/pa/login?signedOut=idle");
   });
 
   it("counts input in another tab", async () => {
     signedInAfterInput();
-    await waitFor(9 * MINUTE);
+    await advanceClockBy(9 * MINUTE);
 
     recordActivity(Date.now());
-    await waitFor(9 * MINUTE);
+    await advanceClockBy(9 * MINUTE);
 
     expect(isWarningOpen()).toBe(false);
     expect(mockSignOut).not.toHaveBeenCalled();
@@ -158,10 +158,10 @@ describe("IdleSignOut", () => {
 
   it("does not close the warning on input other than the button", async () => {
     signedInAfterInput();
-    await waitFor(9 * MINUTE + 40 * SECOND);
+    await advanceClockBy(9 * MINUTE + 40 * SECOND);
 
     fireEvent.scroll(window);
-    await waitFor(SECOND);
+    await advanceClockBy(SECOND);
 
     expect(isWarningOpen()).toBe(true);
   });
@@ -180,7 +180,7 @@ describe("IdleSignOut", () => {
     recordActivity(Date.now() - 20 * MINUTE);
 
     render(<IdleSignOut />);
-    await waitFor(0);
+    await advanceClockBy(0);
 
     expect(mockSignOut).toHaveBeenCalledTimes(1);
   });
@@ -193,7 +193,7 @@ describe("IdleSignOut", () => {
     const { container } = render(<IdleSignOut />);
     fireEvent.pointerDown(window);
 
-    await waitFor(15 * MINUTE);
+    await advanceClockBy(15 * MINUTE);
 
     expect(container).toBeEmptyDOMElement();
     expect(mockSignOut).not.toHaveBeenCalled();
