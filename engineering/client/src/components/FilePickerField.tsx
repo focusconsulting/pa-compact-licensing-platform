@@ -3,7 +3,14 @@ import { useTranslation } from "react-i18next";
 
 import "src/styles/form.scss";
 import { useFormContext } from "react-hook-form";
-import { ChangeEvent, useEffect, useRef, useState } from "react";
+import {
+  ChangeEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   MAX_UPLOAD_BYTES,
@@ -31,6 +38,17 @@ export interface FilePickerFieldProps {
   hint?: string;
   optional?: boolean;
   disabled?: boolean;
+  /**
+   * A document uploaded before the page loaded whose malware scan had not finished. The field
+   * waits for the scan as it does for a file just chosen, and stores the document once clean.
+   */
+  scanningDocument?: UploadedDocument;
+  /**
+   * Called with whether a file is being uploaded or scanned, since the stored value is empty
+   * until the scan finds the file clean. A form uses it to keep the user from continuing
+   * before the file is ready.
+   */
+  onInProgressChange?: (inProgress: boolean) => void;
 }
 
 /** Where the chosen file is on its way to being stored and scanned, or why it was not accepted. `name` is the file's name. */
@@ -49,6 +67,7 @@ const OWN_DOCUMENTS: UploadTarget = { kind: "me" };
  * and stores `{ id, fileName }` in the form once the scan finds it clean. A
  * file that fails to upload or fails the scan leaves the field empty. When the
  * form starts with a value for the field, that document shows as the chosen file.
+ * So does `scanningDocument`, which is stored once its scan finds it clean.
  */
 export function FilePickerField({
   id,
@@ -59,26 +78,77 @@ export function FilePickerField({
   hint,
   optional = false,
   disabled = false,
+  scanningDocument,
+  onInProgressChange,
 }: FilePickerFieldProps) {
   const { t } = useTranslation("common");
   const form = useFormContext();
   const fileInputRef = useRef<FileInputRef | null>(null);
   const scanInProgress = useRef<AbortController | null>(null);
   const [status, setStatus] = useState<UploadStatus>({ state: "idle" });
+  // The same place as `target`, kept as one object until the place changes. A caller may pass a
+  // new object on every render, which would otherwise start the wait for a scan again each time.
+  const stateCode = target.kind === "state" ? target.stateCode : null;
+  const uploadTarget = useMemo<UploadTarget>(
+    () => (stateCode ? { kind: "state", stateCode } : OWN_DOCUMENTS),
+    [stateCode],
+  );
+
+  /**
+   * Waits for a document's malware scan and stores the document in the form once the scan finds
+   * it clean. `getDocumentId` resolves to the document's ID, uploading the file first when it
+   * was just chosen. A failure shows why, unless another file has replaced this one since.
+   */
+  const storeDocumentOnceClean = useCallback(
+    async (name: string, getDocumentId: () => Promise<string>) => {
+      scanInProgress.current?.abort();
+      const controller = new AbortController();
+      scanInProgress.current = controller;
+      try {
+        const documentId = await getDocumentId();
+        setStatus({ state: "scanning", name });
+        await waitForScan(uploadTarget, documentId, controller.signal);
+        form?.setValue(id, { id: documentId, fileName: name });
+        setStatus({ state: "uploaded", name });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const reason = error instanceof UploadError ? error.reason : "failed";
+        setStatus({ state: reason, name });
+      }
+    },
+    [form, id, uploadTarget],
+  );
 
   useEffect(() => {
-    // Show the document the form already holds as the chosen file. The input cannot be given
-    // the real file, so an empty file with the same name stands in for it.
+    // Show the document the form already holds, or the one still being scanned, as the chosen
+    // file. The input cannot be given the real file, so an empty file with the same name
+    // stands in for it.
     const alreadyUploaded = form?.getValues(id) as UploadedDocument | undefined;
-    if (alreadyUploaded?.fileName && fileInputRef.current) {
-      fileInputRef.current.files[0] = new File([], alreadyUploaded.fileName);
-      fileInputRef.current.input!.required = false;
-      setStatus({ state: "uploaded", name: alreadyUploaded.fileName });
+    const shown = alreadyUploaded?.fileName
+      ? alreadyUploaded
+      : scanningDocument;
+    if (!shown || !fileInputRef.current) {
+      return;
     }
-  }, [id, form]);
+    fileInputRef.current.files[0] = new File([], shown.fileName);
+    fileInputRef.current.input!.required = false;
+    if (shown === scanningDocument) {
+      void storeDocumentOnceClean(shown.fileName, async () => shown.id);
+    } else {
+      setStatus({ state: "uploaded", name: shown.fileName });
+    }
+  }, [id, form, scanningDocument, storeDocumentOnceClean]);
 
   // Stop waiting for the scan when the field is removed from the page.
   useEffect(() => () => scanInProgress.current?.abort(), []);
+
+  const inProgress =
+    status.state === "uploading" || status.state === "scanning";
+  useEffect(() => {
+    onInProgressChange?.(inProgress);
+  }, [inProgress, onInProgressChange]);
 
   const uploadChosenFile = async (event: ChangeEvent<HTMLInputElement>) => {
     scanInProgress.current?.abort();
@@ -97,22 +167,10 @@ export function FilePickerField({
       setStatus({ state: "tooLarge", name });
       return;
     }
-    const controller = new AbortController();
-    scanInProgress.current = controller;
-    try {
+    await storeDocumentOnceClean(name, async () => {
       setStatus({ state: "uploading", name });
-      const document = await uploadDocument(target, file, kind);
-      setStatus({ state: "scanning", name });
-      await waitForScan(target, document.id, controller.signal);
-      form?.setValue(id, { id: document.id, fileName: name });
-      setStatus({ state: "uploaded", name });
-    } catch (error) {
-      if (controller.signal.aborted) {
-        return;
-      }
-      const reason = error instanceof UploadError ? error.reason : "failed";
-      setStatus({ state: reason, name });
-    }
+      return (await uploadDocument(uploadTarget, file, kind)).id;
+    });
   };
 
   const isError = ["tooLarge", "wrongType", "rejected", "failed"].includes(

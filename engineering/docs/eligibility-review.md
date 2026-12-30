@@ -86,7 +86,12 @@ The request is a note of up to 4,000 characters.
    note, because the note may hold personal details.
 3. The PA reads the note on their application, replies, and resubmits. The
    status returns to `submitted`, and the request appears with its reply under
-   "Requests for information".
+   "Requests for information". The PA may upload one file with the reply. The
+   application's `response_document` is the newest file they uploaded since
+   the request, and a resubmission attaches only that file: any other document
+   is refused with `404`, one still being scanned with
+   `409 DOCUMENT_SCAN_NOT_FINISHED`, and one the scan did not find clean with
+   `409 DOCUMENT_NOT_CLEAN`.
 
 A state may ask as many times as it needs. It may ask only while it has the
 application: one that is waiting on the PA, decided, or withdrawn is refused
