@@ -527,7 +527,7 @@ export interface paths {
     put?: never;
     /**
      * Submit My Application
-     * @description Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each accepted since the request), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`).
+     * @description Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each accepted since the request), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`). A resubmission takes only the application's `response_document`: `404` for any other, `409 DOCUMENT_SCAN_NOT_FINISHED` while its malware scan is running, and `409 DOCUMENT_NOT_CLEAN` once the scan has refused it.
      */
     post: operations["Submit_my_application_api_me_applications__application_id__submit_post"];
     delete?: never;
@@ -590,26 +590,6 @@ export interface paths {
      * @description Creates a `pending` document and returns a form, valid for five minutes, that uploads exactly `size_bytes` of `content_type` straight to storage. The file is scanned for malware before anyone can download it.
      */
     post: operations["Upload_my_document_api_me_documents_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/me/documents/unattached": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List My Unattached Documents
-     * @description Documents you uploaded that no application or request holds yet, newest first.
-     */
-    get: operations["List_my_unattached_documents_api_me_documents_unattached_get"];
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1579,7 +1559,9 @@ export interface components {
      *     and ``response_note`` the PA's reply.
      *     While the application waits on information, ``requested_at`` says when that state asked,
      *     ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
-     *     holds only what the PA accepted since the request reached them.
+     *     holds only what the PA accepted since the request reached them. ``response_document`` is the
+     *     document the PA has uploaded to send with their reply, whatever its ``scan_status``, or null
+     *     when they have uploaded none. ``documents`` holds what earlier submissions sent.
      * @example {
      *       "attestations": [],
      *       "claimed_license_expires_on": "2027-12-31",
@@ -1590,6 +1572,7 @@ export interface components {
      *       "opened_at": null,
      *       "request_note": null,
      *       "requested_at": null,
+     *       "response_document": null,
      *       "response_note": null,
      *       "resubmit_by": null,
      *       "sql_state_code": "KS",
@@ -1619,6 +1602,7 @@ export interface components {
       request_note: string | null;
       /** Requested At */
       requested_at: string | null;
+      response_document: components["schemas"]["DocumentOut"] | null;
       /** Response Note */
       response_note: string | null;
       /** Resubmit By */
@@ -1698,6 +1682,8 @@ export interface components {
     /**
      * ApplicationSubmit
      * @description The sworn statement, and the PA's unattached uploads to send with the application.
+     *
+     *     A resubmission takes one document at most: the application's ``response_document``.
      * @example {
      *       "document_ids": [],
      *       "sworn": true,
@@ -2219,11 +2205,6 @@ export interface components {
       /** Data */
       data: components["schemas"]["AttestationOut"][];
     };
-    /** Data[list[DocumentOut]] */
-    Data_list_DocumentOut__: {
-      /** Data */
-      data: components["schemas"]["DocumentOut"][];
-    };
     /** Data[list[MemberContactOut]] */
     Data_list_MemberContactOut__: {
       /** Data */
@@ -2479,6 +2460,7 @@ export interface components {
       | "FORBIDDEN"
       | "NOT_FOUND"
       | "DOCUMENT_NOT_CLEAN"
+      | "DOCUMENT_SCAN_NOT_FINISHED"
       | "APPLICATION_OPEN"
       | "ALREADY_ELIGIBLE"
       | "VERIFIED_BY_STATE"
@@ -5239,35 +5221,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Data_DocumentUpload_"];
-        };
-      };
-      /** @description Unprocessable Content */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  List_my_unattached_documents_api_me_documents_unattached_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Data_list_DocumentOut__"];
         };
       };
       /** @description Unprocessable Content */

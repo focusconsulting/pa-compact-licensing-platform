@@ -264,6 +264,7 @@ def test_starting_an_application_returns_a_new_draft(client, pa_auth_header, pa)
         'opened_at': None,
         'request_note': None,
         'response_note': None,
+        'response_document': None,
         'requested_at': None,
         'resubmit_by': None,
         'withdrawn_at': None,
@@ -1183,6 +1184,274 @@ def test_a_second_request_for_information_clears_the_reply_to_the_first(
     assert (shown['request_note'], shown['response_note']) == ('Sign page 2.', None)
     latest_row = _fetch_application_history(client, route_db_session, application['id'])[-1]
     assert latest_row.removed == {'response_note': 'Attached my certificate.'}
+
+
+def _make_application_ready_to_resubmit(
+    client: TestClient, pa_auth_header: AuthHeaderBuilder, session: AsyncSession, email: str
+) -> dict:
+    """Start and submit a Kansas application, have the state ask for information, and accept every attestation again, so that only the uploads decide whether a resubmission is taken. Return the draft as it was when started."""
+    application = _submit_application_then_request_information(
+        client, pa_auth_header, session, email
+    )
+    _accept_all_attestations(client, pa_auth_header, email, application['id'])
+    return application
+
+
+def test_an_application_waiting_on_information_returns_the_newest_reply_upload_as_its_response_document(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    application = _submit_application_then_request_information(
+        client, pa_auth_header, route_db_session, email
+    )
+    _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        file_name='first-try.pdf',
+        scan_status=ScanStatus.INFECTED,
+    )
+    newest_id = _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        file_name='certificate.pdf',
+        scan_status=ScanStatus.PENDING,
+    )
+
+    response_document = _read_application(client, pa_auth_header, email, application['id'])[
+        'response_document'
+    ]
+
+    del response_document['created_at']  # The time the test inserted the row.
+    assert response_document == {
+        'id': newest_id,
+        'file_name': 'certificate.pdf',
+        'content_type': 'application/pdf',
+        'size_bytes': 1000,
+        'kind': 'information_response',
+        'scan_status': 'pending',
+    }
+
+
+def test_an_upload_of_another_kind_is_not_the_response_document(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    application = _submit_application_then_request_information(
+        client, pa_auth_header, route_db_session, email
+    )
+    # The kind of the proof a PA uploads when applying for a privilege.
+    _insert_document_uploaded_by(client, route_db_session, practitioner, kind='jurisprudence_proof')
+
+    shown = _read_application(client, pa_auth_header, email, application['id'])
+
+    assert shown['response_document'] is None
+
+
+def test_a_reply_upload_made_before_the_state_asked_is_not_the_response_document(
+    client, pa_auth_header, route_db_session, pa
+):
+    """A file left over from an earlier request must not be offered as the reply to this one."""
+    email, practitioner = pa
+    _insert_document_uploaded_by(
+        client, route_db_session, practitioner, kind='information_response'
+    )
+    application = _submit_application_then_request_information(
+        client, pa_auth_header, route_db_session, email
+    )
+
+    shown = _read_application(client, pa_auth_header, email, application['id'])
+
+    assert shown['response_document'] is None
+
+
+def test_resubmitting_with_the_response_document_attaches_it_and_not_an_older_infected_upload(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    application = _make_application_ready_to_resubmit(
+        client, pa_auth_header, route_db_session, email
+    )
+    _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        scan_status=ScanStatus.INFECTED,
+    )
+    clean_and_newest_id = _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        scan_status=ScanStatus.CLEAN,
+    )
+
+    response = _submit_application(
+        client, pa_auth_header, email, application['id'], document_ids=[clean_and_newest_id]
+    )
+
+    assert response.status_code == 200
+    assert [d['id'] for d in response.json()['data']['documents']] == [clean_and_newest_id]
+
+
+# ``error`` is what the scan records for a file that never reached storage, such as an upload
+# the PA abandoned. Neither file can ever be sent, so neither may stop the PA resubmitting.
+@pytest.mark.parametrize('scan_status', [ScanStatus.INFECTED, ScanStatus.ERROR])
+def test_resubmitting_without_a_document_succeeds_when_the_scan_refused_the_reply_upload(
+    client, pa_auth_header, route_db_session, pa, scan_status
+):
+    email, practitioner = pa
+    application = _make_application_ready_to_resubmit(
+        client, pa_auth_header, route_db_session, email
+    )
+    _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        scan_status=scan_status,
+    )
+
+    response = _submit_application(client, pa_auth_header, email, application['id'])
+
+    resubmitted = response.json()['data']
+    assert (response.status_code, resubmitted['status'], resubmitted['documents']) == (
+        200,
+        'submitted',
+        [],
+    )
+
+
+def test_resubmitting_without_a_document_attaches_none_of_the_pa_s_clean_uploads(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    application = _make_application_ready_to_resubmit(
+        client, pa_auth_header, route_db_session, email
+    )
+    _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        scan_status=ScanStatus.CLEAN,
+    )
+    _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='jurisprudence_proof',
+        scan_status=ScanStatus.CLEAN,
+    )
+
+    response = _submit_application(client, pa_auth_header, email, application['id'])
+
+    assert (response.status_code, response.json()['data']['documents']) == (200, [])
+
+
+# A resubmission takes only the application's response document. Each case names a clean
+# upload of the PA's own that is not it.
+@pytest.mark.parametrize(
+    'refused_document',
+    ['replaced_by_a_newer_upload', 'of_another_kind', 'uploaded_before_the_state_asked'],
+)
+def test_resubmitting_with_an_upload_that_is_not_the_response_document_returns_404(
+    client, pa_auth_header, route_db_session, pa, refused_document
+):
+    email, practitioner = pa
+    if refused_document == 'uploaded_before_the_state_asked':
+        refused_id = _insert_document_uploaded_by(
+            client, route_db_session, practitioner, kind='information_response'
+        )
+    application = _make_application_ready_to_resubmit(
+        client, pa_auth_header, route_db_session, email
+    )
+    if refused_document == 'replaced_by_a_newer_upload':
+        refused_id = _insert_document_uploaded_by(
+            client, route_db_session, practitioner, kind='information_response'
+        )
+        _insert_document_uploaded_by(
+            client, route_db_session, practitioner, kind='information_response'
+        )
+    elif refused_document == 'of_another_kind':
+        refused_id = _insert_document_uploaded_by(
+            client, route_db_session, practitioner, kind='jurisprudence_proof'
+        )
+
+    response = _submit_application(
+        client, pa_auth_header, email, application['id'], document_ids=[refused_id]
+    )
+
+    assert (response.status_code, response.json()) == (
+        404,
+        {'code': 'NOT_FOUND', 'details': ['No such document']},
+    )
+    assert (
+        _fetch_application_status(client, route_db_session, application['id']) == 'info_requested'
+    )
+
+
+def test_resubmitting_while_the_response_document_s_scan_is_running_returns_409(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, practitioner = pa
+    application = _make_application_ready_to_resubmit(
+        client, pa_auth_header, route_db_session, email
+    )
+    document_id = _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        file_name='certificate.pdf',
+        scan_status=ScanStatus.PENDING,
+    )
+
+    response = _submit_application(
+        client, pa_auth_header, email, application['id'], document_ids=[document_id]
+    )
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {'code': 'DOCUMENT_SCAN_NOT_FINISHED', 'details': ['certificate.pdf']},
+    )
+    assert (
+        _fetch_application_status(client, route_db_session, application['id']) == 'info_requested'
+    )
+
+
+@pytest.mark.parametrize('scan_status', [ScanStatus.INFECTED, ScanStatus.ERROR])
+def test_resubmitting_with_a_response_document_the_scan_refused_returns_409(
+    client, pa_auth_header, route_db_session, pa, scan_status
+):
+    email, practitioner = pa
+    application = _make_application_ready_to_resubmit(
+        client, pa_auth_header, route_db_session, email
+    )
+    document_id = _insert_document_uploaded_by(
+        client,
+        route_db_session,
+        practitioner,
+        kind='information_response',
+        file_name='certificate.pdf',
+        scan_status=scan_status,
+    )
+
+    response = _submit_application(
+        client, pa_auth_header, email, application['id'], document_ids=[document_id]
+    )
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {'code': 'DOCUMENT_NOT_CLEAN', 'details': ['certificate.pdf']},
+    )
+    assert (
+        _fetch_application_status(client, route_db_session, application['id']) == 'info_requested'
+    )
 
 
 def test_saving_a_reply_on_a_draft_returns_409(client, pa_auth_header, pa):
