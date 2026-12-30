@@ -16,7 +16,7 @@ Proposed. Amends [ADR-0010](0010-local-sign-in-uses-password-auth.md). Amended b
 
 ## Context
 
-SCRUM-104 requires TOTP at every sign-in (F-04, D4). The client answers
+TOTP is required at every sign-in. The client answers
 Cognito's challenges: enrolment (`MFA_SETUP`) and a code at each sign-in
 (`SOFTWARE_TOKEN_MFA`). The API will check the ID token's `amr` claim,
 which Cognito sets to `["pwd", "otp", "mfa"]` after a TOTP sign-in.
@@ -28,7 +28,7 @@ The local Cognito mock cannot run that flow, and no emulator can:
 | cognito-local (pinned) | No: `AssociateSoftwareToken` refuses a session | Yes, for a user already enrolled | No |
 | moto | Only after a new password | One secret shared by every user | No |
 | Magnito | Unconfirmed | Yes | No |
-| AWS Emulator | Open fidelity issues on `MFA_SETUP` (SCRUM-196) | Unconfirmed | No |
+| AWS Emulator | Open fidelity issues on `MFA_SETUP` | Unconfirmed | No |
 
 A Cognito stand-in of our own could do all three. It would be several
 hundred lines, maintained for local use only, and it would prove our
@@ -53,8 +53,7 @@ for an SRP sign-in has to be checked against the pool.
    Everything else, the database included, stays local.
 3. **TOTP and SRP are tried by hand against staging.** This is how a
    developer checks a sign-in change before it reaches staging, and how
-   SCRUM-104 checks that staging's tokens carry `amr` before the API
-   requires it.
+   staging's tokens are checked for `amr` before the API requires it.
 
 ## Pros and cons
 
@@ -88,9 +87,9 @@ for an SRP sign-in has to be checked against the pool.
 
 ## Consequences
 
-- Tokens from cognito-local carry no `amr`. When the API requires it
-  (SCRUM-104, part 4), local sign-in against the mock needs a decision of
-  its own: an exception to Principle IV, recorded in that part's ADR, or
+- Tokens from cognito-local carry no `amr`. When the API requires it,
+  local sign-in against the mock needs a decision of
+  its own: an exception to Principle IV, recorded in that change's ADR, or
   enrolled mock users and a stand-in that issues the claim.
 - A user who first signs in through the mock is linked to the mock's
   `sub`, so the same email cannot then sign in from staging's pool
@@ -106,4 +105,3 @@ for an SRP sign-in has to be checked against the pool.
 - [ADR-0024](0024-qrcode-react-for-totp-enrolment.md): the enrolment QR
   code.
 - Constitution Principle IV (no mock code in production).
-- SCRUM-104; SCRUM-196 (AWS Emulator as the local Cognito).

@@ -63,7 +63,7 @@ The call is addressed by the PA's FID (FSMB's nine-digit Federation ID), which a
 ### Calling FSMB's demo server everywhere
 
 - Pro: real responses, with no stand-in to drift.
-- Con: needs credentials on every laptop and in CI, which Principles VII and XII forbid.
+- Con: needs credentials on every developer's machine and in CI, which Principles VII and XII forbid.
 
 ## Consequences
 

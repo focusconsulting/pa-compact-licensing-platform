@@ -16,8 +16,8 @@ Proposed. Amends [ADR-0025](0025-local-totp-against-the-staging-pool.md). Amende
 
 ## Context
 
-SCRUM-104 requires a second factor at every sign-in, for PAs, state staff,
-and Commission staff alike (F-04, D4). The client already answers Cognito's
+A second factor is required at every sign-in, for PAs, state staff,
+and Commission staff alike. The client already answers Cognito's
 TOTP challenges: enrolment with a QR code, then a code at each sign-in.
 Requiring them is left to the pool and the API.
 
@@ -92,7 +92,7 @@ Lambda stand-in, adds `amr` to every token.
 - The client has no handling of its own for `MFA_REQUIRED`. A user meets
   it only when the pool and the API disagree, as they would if a pool
   issued no `amr`.
-- The PA pool (SCRUM-106) is created the same way.
+- The PA pool is created the same way.
 
 ## Related
 
@@ -102,4 +102,3 @@ Lambda stand-in, adds `amr` to every token.
 - [ADR-0018](0018-pyjwt-for-cognito-token-verification.md): how the API
   verifies tokens.
 - Constitution Principles II and IV.
-- SCRUM-104.

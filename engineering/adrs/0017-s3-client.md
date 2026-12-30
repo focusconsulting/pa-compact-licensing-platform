@@ -16,7 +16,7 @@ Proposed
 
 ## Context
 
-SCRUM-81 stores uploaded documents in a private bucket (backlog D9): S3 deployed, RustFS locally, reached by the same client (Principle IV). Browsers upload and download through presigned links, so file bytes never pass through the API. What the API itself does with the bucket is small:
+Uploaded documents are stored in a private bucket: S3 deployed, RustFS locally, reached by the same client (Principle IV). Browsers upload and download through presigned links, so file bytes never pass through the API. What the API itself does with the bucket is small:
 
 - sign a POST policy that fixes one key, an exact size, and a content type;
 - sign a short GET that forces a download;

@@ -88,12 +88,6 @@ The `_mask_sensitive_values` function is applied unconditionally inside `JsonFor
 - Custom `JsonFormatter` must be kept in sync with Uvicorn's `log_config` schema — Mitigation: covered by integration tests that start the app and verify log format.
 - Logs are harder to read in a terminal without a JSON pretty-printer — Mitigation: developers can pipe to `jq` or `python -m json.tool`; `LOG_LEVEL=DEBUG` already indicates a dev context.
 
-## Related
-
-- GitHub Issue: N/A
-- Jira: N/A (predates the SCRUM project)
-- Implementation Plan: `thoughts/shared/plans/api/2026-04-03-structured-logging.md`
-
 ## Notes
 
 Uvicorn's `log_config` dict follows the standard `logging.config.dictConfig` schema. The `'()'` key in `formatters` is the factory callable form, required when passing a class instance rather than a dotted string path.

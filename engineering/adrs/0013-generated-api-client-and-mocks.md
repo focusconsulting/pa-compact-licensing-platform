@@ -16,7 +16,7 @@ Proposed
 
 ## Context
 
-The client describes each API response by hand (`client/src/app/page.tsx`'s `CurrentUser`), so a change to a route's model reaches the client only when someone notices. SCRUM-79 asks for a TypeScript client generated from the API's OpenAPI document, mocks from the same document so Storybook and tests run with no API, one command that regenerates both, and a CI check that fails when the committed document drifts from the code.
+The client describes each API response by hand (`client/src/app/page.tsx`'s `CurrentUser`), so a change to a route's model reaches the client only when someone notices. What is needed is a TypeScript client generated from the API's OpenAPI document, mocks from the same document so Storybook and tests run with no API, one command that regenerates both, and a CI check that fails when the committed document drifts from the code.
 
 FastAPI already produces the document (`app.openapi()`). What remains is choosing the generators and the runtime client.
 
@@ -24,7 +24,7 @@ FastAPI already produces the document (`app.openapi()`). What remains is choosin
 
 1. **The document is committed.** `just openapi` writes `engineering/api/openapi.json` with sorted keys. `tests/test_openapi.py` fails while it differs from the code, so drift fails the API's existing test job.
 2. **Types from [openapi-typescript](https://openapi-ts.dev/).** `pnpm generate` writes `src/api/schema.d.ts`: types only, no runtime code.
-3. **Calls through [openapi-fetch](https://openapi-ts.dev/openapi-fetch/).** A typed `fetch` wrapper over those types; middleware adds the Cognito token (SCRUM-79 part 3).
+3. **Calls through [openapi-fetch](https://openapi-ts.dev/openapi-fetch/).** A typed `fetch` wrapper over those types; middleware adds the Cognito token.
 4. **A mock server from the API's examples, outside the client.** `just mock-api` runs [Prism](https://github.com/stoplightio/prism) in Docker against the committed document. It answers each route with its success status and the examples on the API's response models, which `tests/test_openapi.py` requires; the `Data` and `Paged` envelopes are built around them. The client reaches it through its production code, pointed at `http://localhost:4010` by `NEXT_PUBLIC_API_BASE_URL`, so no mocking code is committed in the client.
 5. **One command, one check.** `just generate` writes the document and the types. The client's CI regenerates the types from the committed document and fails on any difference in `src/api`.
 
@@ -72,7 +72,7 @@ FastAPI already produces the document (`app.openapi()`). What remains is choosin
 ### Hand-written types and mocks (today)
 
 - Pro: no dependencies.
-- Con: nothing tells the client when the API changes; the drift SCRUM-79 asks CI to catch is invisible.
+- Con: nothing tells the client when the API changes; the drift CI should catch is invisible.
 
 ## Consequences
 

@@ -16,9 +16,9 @@ Proposed.
 
 ## Context
 
-U-01 in `product/backlog/mvp-ticket-breakdown.md` asks that a session end
-after 10 minutes without input, with a 30-second warning, and that a request
-after 10 idle minutes be refused. The SCRUM-102 wireframe IS1 draws the warning
+A session must end
+after 10 minutes without input, with a 30-second warning, and a request
+after 10 idle minutes must be refused. The warning appears
 on any signed-in page, for PAs and staff alike. WCAG 2.1 success criterion
 2.2.1 asks that a person can extend such a limit at least ten times.
 
@@ -85,4 +85,3 @@ timer, such as the document scan poll.
 
 - [ADR-0029](0029-a-user-pool-for-pas.md): the PA user pool.
 - [ADR-0026](0026-totp-required-at-every-sign-in.md): TOTP at every sign-in.
-- U-01 in `product/backlog/mvp-ticket-breakdown.md`.

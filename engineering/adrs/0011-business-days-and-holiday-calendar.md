@@ -8,7 +8,7 @@ date: 2026-10-21
 
 ## Status
 
-Proposed. Succeeds point 5 of [ADR-0006](0006-reference-time-zone-and-dates.md). The Commission confirms the calendar through [Q-30](https://github.com/focusconsulting/pa-compact-licensing-platform/blob/main/product/backlog/mvp-ticket-breakdown.md#settle-during-phase-1); the rules and the SOW name no holiday calendar.
+Proposed. Succeeds point 5 of [ADR-0006](0006-reference-time-zone-and-dates.md). The Commission is asked to confirm the calendar; the rules and the SOW name no holiday calendar.
 
 ## Date
 
@@ -31,7 +31,7 @@ The Commission is a multi-state body whose administrator follows the federal cal
 
 - **The `holidays` package** (PyPI): covers every country and US state. Rejected: a dependency, with its ADR and the Commission's consent, for eleven rules that fit in one function, and its state calendars are the part this decision does not use.
 - **A holiday table in the database**: lets the Commission add a closure without a release. Rejected for now: someone must load each year, and a missing year silently shortens every deadline. It remains the path if the Commission wants ad-hoc closures.
-- **Each state's own calendar**: what a state's staff would expect. Rejected: a report crosses states, the rules set one deadline, and the dashboard (C-01) compares states on the same clock.
+- **Each state's own calendar**: what a state's staff would expect. Rejected: a report crosses states, the rules set one deadline, and the Commission's dashboard compares states on the same clock.
 
 ## Consequences
 

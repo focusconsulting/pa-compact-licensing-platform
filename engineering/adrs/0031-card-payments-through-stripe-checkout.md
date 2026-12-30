@@ -16,11 +16,11 @@ Proposed
 
 ## Context
 
-A PA pays for one or more privilege requests in one payment: each remote state's privilege fee, plus the Commission's fee per privilege when it is above $0 ([FLOW-03](../../product/context/flows/03-payment-and-remote-state-issuance.md)). A request moves from `pending_payment` to `submitted` only when the payment is approved, and the remote state issues only on a paid request. The Commission bears the processor's costs, and Focus is not responsible for reconciliation or settlement (SOW §7.4).
+A PA pays for one or more privilege requests in one payment: each remote state's privilege fee, plus the Commission's fee per privilege when it is above $0. A request moves from `pending_payment` to `submitted` only when the payment is approved, and the remote state issues only on a paid request. The Commission bears the processor's costs, and the system's developer is not responsible for reconciliation or settlement (SOW §7.4).
 
-The processor is Stripe. FLOW-03 was drawn for Authorize.net's Accept UI lightbox, which no longer applies. The constitution requires:
+The processor is Stripe. The payment flow was first drawn for Authorize.net's Accept UI lightbox, which no longer applies. The constitution requires:
 
-- **Principle IV:** a local stand-in that the API reaches through its production client, with no credentials on a laptop or in CI.
+- **Principle IV:** a local stand-in that the API reaches through its production client, with no credentials on a developer's machine or in CI.
 - **Principle VI:** a request writes its rows, history, and events in one database transaction and calls no other service.
 - **Principle VII:** card data never reaches our systems, and a webhook checks its signature over the raw body before acting on it.
 
@@ -82,7 +82,7 @@ Stripe offers three ways to take a card. **Checkout** is a payment page Stripe h
 ## Consequences
 
 - The constitution's technology list names Stripe Checkout as the processor.
-- `privilege_requests` moves only along `PRIVILEGE_REQUEST_TRANSITIONS`, and `tests/flows/test_flows_match_the_code.py` keeps FLOW-06 equal to it.
+- `privilege_requests` moves only along `PRIVILEGE_REQUEST_TRANSITIONS`.
 - A declined card leaves no record in the system. Stripe's dashboard has it.
 - A Stripe outage stops new checkouts. The PA sees an error and tries again, and nothing is left half-written.
 - An expired checkout sends nothing to the PA. Their requests stay `pending_payment` until they pay, cancel, or the 60-day job withdraws them.

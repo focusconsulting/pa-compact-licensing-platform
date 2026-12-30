@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; partly superseded by [ADR-0009](0009-route-authorization-and-change-context.md). The token's `sub` still identifies the request's user. Permissions are read from the database per request (backlog D5), so there is no Redis cache; and because every request loads the caller's `users` row to check them, writes use that row's `id` rather than resolving `sub` in a subquery.
+Accepted; partly superseded by [ADR-0009](0009-route-authorization-and-change-context.md). The token's `sub` still identifies the request's user. Permissions are read from the database per request, so there is no Redis cache; and because every request loads the caller's `users` row to check them, writes use that row's `id` rather than resolving `sub` in a subquery.
 
 ## Date
 
@@ -79,9 +79,9 @@ Mutation helpers accept the full `AuthClaims` object and look up the user intern
 
 `AuthClaims` is the single source of truth for user identity on secured requests. Audit columns (`created_by`, `updated_by`) remain integer FK references to `users.id` — no schema changes are proposed. Instead, mutation queries are written to resolve `public_id → users.id` internally (e.g., via a subquery on the indexed `users.public_id` column), so the resolve and write happen in a single database call over the network.
 
-For permission caching: permissions will be stored in Redis using `AuthClaim.sub` (the Cognito subject UUID) as the key suffix (e.g., `permissions:{sub}`). This key is stable, already available at the start of every request, and meaningful across services without a DB lookup.
+For permission caching: permissions will be stored in Redis using `AuthClaims.sub` (the Cognito subject UUID) as the key suffix (e.g., `permissions:{sub}`). This key is stable, already available at the start of every request, and meaningful across services without a DB lookup.
 
-> **Update (2026-10-19):** Redis was removed (SCRUM-72); permissions are read from Postgres on each request and nothing is cached. The identity decision above stands. If a cache is reintroduced, key it on `sub` as described.
+> **Update (2026-10-19):** Redis was removed; permissions are read from Postgres on each request and nothing is cached. The identity decision above stands. If a cache is reintroduced, key it on `sub` as described.
 
 ## Consequences
 
@@ -99,10 +99,8 @@ For permission caching: permissions will be stored in Redis using `AuthClaim.sub
 
 ## Related
 
-- GitHub Issue: N/A
-- Jira: N/A
 - ADR-0003: `0003-users-table-schema-and-auth-design.md` (established `public_id` as the external identifier)
 
 ## Notes
 
-`AuthClaims.sub` maps to the Cognito subject claim (`"sub"` in the JWT payload). It is typed as `uuid.UUID` after `AuthClaims.model_validate(claims)` runs in `get_auth_claims` (`auth.py:67-73`). Route handlers receive it as `claims.sub` with no additional parsing needed.
+`AuthClaims.sub` maps to the Cognito subject claim (`"sub"` in the JWT payload). It is typed as `uuid.UUID` after `AuthClaims.model_validate(claims)` runs in `get_auth_claims` (`auth.py`). Route handlers receive it as `claims.sub` with no additional parsing needed.

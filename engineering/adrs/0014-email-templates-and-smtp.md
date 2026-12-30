@@ -16,7 +16,7 @@ Proposed
 
 ## Context
 
-Handlers queue email as `notifications` rows with `queue_notification` (backlog D7); nothing sends them yet. SCRUM-80 asks for the sender: HTML and text templates kept in the repo, a banner outside prod so test-system email is never mistaken for real, snapshot tests of every template, and delivery through SES deployed and maildev locally. The [platform contract](../docs/platform-contract.md) fixes the transport as SMTP, so the same code reaches maildev and SES's SMTP interface and only settings differ (Principle IV).
+Handlers queue email as `notifications` rows with `queue_notification`; nothing sends them yet. The sender needs: HTML and text templates kept in the repo, a banner outside prod so test-system email is never mistaken for real, snapshot tests of every template, and delivery through SES deployed and maildev locally. The [platform contract](../docs/platform-contract.md) fixes the transport as SMTP, so the same code reaches maildev and SES's SMTP interface and only settings differ (Principle IV).
 
 Two choices remain: how templates are rendered, and how the Worker, which is async, talks SMTP.
 

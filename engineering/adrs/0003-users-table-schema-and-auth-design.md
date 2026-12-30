@@ -225,9 +225,3 @@ transactional migrations matter more than the minor ergonomic benefit of a named
   Apple) only send name claims on the first login. If a reliably present display name is needed
   in the future, a `display_name TEXT` column set explicitly at provisioning time should be
   added rather than deriving it from these fields.
-
-## Related
-
-- GitHub Issue: N/A
-- Jira: N/A (predates the SCRUM project)
-- Implementation Plan: `thoughts/shared/plans/cross-cutting/2026-04-15-cognito-auth.md`
