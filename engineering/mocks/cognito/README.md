@@ -66,7 +66,8 @@ curl -s localhost:9229/_aws/ses
   answers the same.
 - **A pool closed to new accounts still accepts them.** Floci accepts a
   sign-up even on a pool where only an administrator may create accounts.
-- **An authenticator cannot be removed**, so `just user reset-mfa` fails
-  locally.
+- **`just totp` knows only the authenticators created at startup.** After
+  `just user reset-mfa`, it prints codes for the authenticator that was
+  removed, so set up the new one in a real authenticator app.
 - **`just infra` creates the users again**, with new IDs and new signing keys,
   so restart a running API afterwards.

@@ -78,7 +78,7 @@
     "heading": "If you can't get a sign-in code",
     "whereFrom": "Your sign-in code comes from the authenticator app you set up, such as Google Authenticator or Microsoft Authenticator.",
     "whoToContactHeading": "If you've lost the app or the device it's on",
-    "whoToContact": "Contact {contact}. They'll check who you are before they reset your sign-in code.",
+    "whoToContact": "If you are state or Commission staff, ask the administrator who created your account. If you are a PA, contact the PA Compact Commission. They'll check who you are before they reset your sign-in code.",
     "whatNextHeading": "What happens next",
     "whatNext": "Once your sign-in code is reset, sign in with your email address and password. You'll then set up a sign-in code again, with the app on your new device.",
     "backToSignIn": "Back to sign in"
