@@ -70,14 +70,17 @@ just infra-down
 
 Tests never touch your local data. Each run drops and recreates its own empty
 database, `<DB_NAME>_test`, and migrates it ([`conftest.py`](./conftest.py)).
-The first argument to `just test` is the env file.
+Arguments to `just test` go to pytest.
 
 ```bash
 # Run all tests
 just test
 
+# Run one file
+just test tests/test_health.py
+
 # Run a specific test by name
-just test .env -k test_live_returns_200
+just test -k test_live_returns_200
 
 # Run with coverage report printed to terminal
 just test-coverage
