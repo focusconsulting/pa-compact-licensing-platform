@@ -85,9 +85,9 @@ Authorization: Bearer {access_token}
   `None`, and the caller has to find the PA another way.
 - Search never adds anyone to the roster.
 
-Nothing calls `search_physicians` yet. The caller stores the FID it finds on the
-practitioner (`practitioners.fsmb_fid`, not built yet). Reading the report
-still needs the PA on the Commission's roster with a report generated; the
+The Worker calls `search_physicians` and saves the FID it finds on the
+practitioner, in `practitioners.fsmb_fid` ([What calls FSMB](#what-calls-fsmb)).
+Reading the report still needs the PA on the Commission's roster with a report generated; the
 system does neither, so until both have happened the report call answers
 `404` or `204`.
 
@@ -331,10 +331,9 @@ a body that doesn't fit. A search it refuses raises `ValueError` with no call.
   leaving the system, to the party that holds the same physician's record; the
   data-sharing agreement with FSMB has to cover it. Search never adds anyone
   to the roster.
-- **Flow.** FSMB → the Worker or a job, over TLS with a bearer scoped to
-  `pdc.member_read pdc.search`. Nothing calls the client yet. The ticket that does decides
-  which fields are stored, and stores no more than the uniform data set and
-  eligibility checks need.
+- **Flow.** FSMB → the Worker, over TLS with a bearer scoped to
+  `pdc.member_read pdc.search`. Only the Worker calls the client, and it stores
+  each report whole ([What calls FSMB](#what-calls-fsmb)).
 - **Protection.** The client ID and secret live in Secrets Manager, readable
   only by the ECS execution role. The bearer is held in memory and never
   logged.

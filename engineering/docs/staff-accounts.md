@@ -54,7 +54,7 @@ Before running any other command, sign in with your email, password, and authent
 just staff login
 ```
 
-The command prints when the sign-in expires, an hour later by default. Once it has expired, the other commands refuse to run until you sign in again.
+The sign-in lasts 10 minutes, and the command prints the time it expires. From a minute before that time, the other commands refuse to run until you sign in again.
 
 The sign-in is kept in a file in `~/.cache/pa-compact-staff/` that only you can read, one for each environment. Anyone who copies that file can act as you until it expires, so sign out when you finish:
 
@@ -165,7 +165,7 @@ just user reset-mfa pat.morgan@example.com
 
 The PA sets up a new authenticator app the next time they sign in.
 
-The local Cognito cannot remove an authenticator app, so locally the Worker logs the refusal and tries again. Try a reset against a deployed environment.
+Locally, the reset works as it does in a deployed environment. `just totp` still prints codes for the authenticator app that was removed, so the person sets up the new one in a real authenticator app.
 
 ## Commission accounts
 

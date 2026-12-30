@@ -10,8 +10,7 @@ import { type Entry, lastSignInEntry, SIGN_IN_PATHS } from "src/lib/auth";
 /**
  * Help for someone whose authenticator app is lost: where the sign-in code
  * comes from, whom to contact, and what happens after. An administrator resets
- * the code once they have checked who the person is. `{contact}` is kept
- * as written until the Commission names who that is.
+ * the code once they have checked who the person is.
  */
 export default function CantGetACodePage() {
   const { t } = useTranslation("login");

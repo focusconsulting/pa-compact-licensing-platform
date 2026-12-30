@@ -252,6 +252,92 @@ _FSMB_ID_WHOSE_REPORT_IS_NOT_READY = '999999931'
 _FSMB_ID_NOT_ON_THE_ROSTER = '123456789'
 _FSMB_ID_FSMB_IS_UNAVAILABLE_FOR = '999999949'
 
+# The whole report the local FSMB mock gives for Alexa Checkey
+# (engineering/mocks/fsmb/mappings/report-999999907-cleared.json).
+_ALEXA_CHECKEY_FSMB_REPORT = {
+    'fid': '999999907',
+    'reportId': 2447718,
+    'asOfDateTimeUtc': '2023-01-18T19:23:07Z',
+    'generatedByUser': 'apiuser',
+    'boardActionStatus': 'Cleared',
+    'boardOrders': [],
+    'names': {
+        'legal': {
+            'firstName': 'Alexa',
+            'middleName': 'Wood',
+            'lastName': 'Checkey',
+            'suffix': '',
+            'reportDate': '2020-05-04T00:00:00',
+        },
+        'other': [],
+    },
+    'birthDate': {
+        'month': '09',
+        'day': '02',
+        'year': '1988',
+        'date': '1988-09-02T00:00:00',
+        'reportDate': '2020-05-04T00:00:00',
+    },
+    'medicalEducation': {
+        'school': {
+            'name': 'Ohio University Heritage College of Osteopathic Medicine',
+            'alternateNames': ['Ohio University College of Osteopathic Medicine'],
+            'cibisCode': '039120',
+            'schoolTypeCode': 'DO',
+            'schoolTypeDescription': 'Doctor of Osteopathy',
+            'city': 'Athens',
+            'stateCode': 'OH',
+            'stateDescription': 'Ohio',
+            'countryCode': 'US',
+            'countryDescription': 'UNITED STATES',
+            'isVerified': True,
+            'reportDate': '2020-05-04T00:00:00',
+        },
+        'graduationDate': {'year': '2014', 'isVerified': True, 'reportDate': '2020-05-04T00:00:00'},
+        'degree': {
+            'code': 'DO',
+            'description': 'Doctor of Osteopathy',
+            'isVerified': True,
+            'reportDate': '2020-05-04T00:00:00',
+        },
+    },
+    'licenses': [
+        {
+            'reportDate': '2020-05-04T00:00:00',
+            'licenseType': 'Full',
+            'issuerName': 'OH',
+            'issuerDescription': 'State Medical Board of Ohio',
+            'status': 'Active',
+            'licenseNumber': 'TEST4444',
+            'issueDate': '2017-07-01T00:00:00',
+            'expirationDate': '2027-01-31T00:00:00',
+        }
+    ],
+    'npi': [
+        {'npiNumber': '1588667638', 'entityType': 'Individual', 'reportDate': '2020-05-04T00:00:00'}
+    ],
+    'abms': {'certifications': []},
+    'aoa': {
+        'certifications': [
+            {
+                'aoaId': '123456',
+                'reportDate': '2022-02-28T00:00:00',
+                'boardName': 'American Osteopathic Board of Family Physicians',
+                'certificationName': 'Family Medicine/OMT',
+                'certificationStatus': 'Active',
+                'certificationType': 'Primary',
+                'isOccParticipating': True,
+                'isOccRequired': True,
+                'certificationIssueDate': '2018-01-01T00:00:00',
+                'certificationEndDate': None,
+                'recertificationIssueDate': None,
+                'recertificationExpireDate': '2026-12-31T00:00:00',
+            }
+        ]
+    },
+    'dea': {'certifications': []},
+}
+
 
 async def _make_application_from(session: AsyncSession, **profile: Any) -> ParticipationApplication:
     """Insert a PA with the ``profile`` fields given, and the application they sent to Ohio."""
@@ -279,7 +365,6 @@ async def test_a_pa_fsmb_finds_once_has_their_licenses_and_fsmb_s_whole_report_s
     event = await _emit_event_and_run_handler(db_session, look_up_fsmb_licenses, application)
 
     (lookup,) = await _fetch_lookups(db_session)
-    whole_report = lookup.raw_response
     assert _pick_stored_answer(lookup) == {
         'practitioner_id': application.practitioner_id,
         'application_id': application.id,
@@ -300,12 +385,8 @@ async def test_a_pa_fsmb_finds_once_has_their_licenses_and_fsmb_s_whole_report_s
                 }
             ],
         },
-        'raw_response': whole_report,
+        'raw_response': _ALEXA_CHECKEY_FSMB_REPORT,
     }
-    assert (whole_report['fid'], whole_report['licenses'][0]['issuerName']) == (
-        _ALEXA_CHECKEY_FSMB_ID,
-        'OH',
-    )
 
 
 async def test_the_id_fsmb_gives_a_pa_it_finds_once_is_saved_on_the_pa(

@@ -199,11 +199,11 @@ await nccpa.aclose()
 ## Security impact assessment
 
 - **Data and tier.** A response is PII: the PA's name and NCCPA PA ID, with
-  their certification status and dates. Whether a status is shown to the PA
-  or the public is decided by the ticket that stores it. The request carries
+  their certification status and dates. NCCPA's answer is shown only
+  to the state reviewing the PA's application. The request carries
   only the PA ID; the client never sends an SSN, though NCCPA accepts one.
-- **Flow.** NCCPA → the Worker or a job, over TLS with an hour-long bearer.
-  Nothing calls the client yet.
+- **Flow.** NCCPA → the Worker, over TLS with an hour-long bearer. Only the
+  Worker calls the client ([What calls NCCPA](#what-calls-nccpa)).
 - **Protection.** The client ID and secret will live in Secrets Manager,
   readable only by the ECS execution role. The bearer is held in memory and
   never logged or stored.

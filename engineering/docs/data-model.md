@@ -42,7 +42,7 @@ A person who can sign in, or the system user that workers and jobs write as. Tie
 | `given_name`, `family_name` | TEXT | From Cognito |
 | `role` | TEXT, CHECK | `licensee`, `state_staff`, `state_admin`, `compact_admin`, `admin` (see [Roles and Permissions](roles-and-permissions.md)) |
 | `state_code` | CHAR(2), FK `states`, NULL | The staff member's state. Required for `state_staff` and `state_admin`; NULL for `admin` and `compact_admin`; NULL for `licensee`, because a PA signs up before designating a state |
-| `is_active` | BOOLEAN | An inactive user cannot sign in |
+| `is_active` | BOOLEAN | An inactive user can still sign in, but the API refuses every request they make (`403 USER_INACTIVE`) |
 | `permissions` | JSONB object | Per-state grants, e.g. `{"KS": ["write", "read_private"]}` (D5; see [Roles and Permissions](roles-and-permissions.md#grants)) |
 
 The system user is `system@pa-compact.invalid`: inactive, no `public_id`, its own creator.

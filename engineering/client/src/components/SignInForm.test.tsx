@@ -505,6 +505,27 @@ describe("SignInForm", () => {
       ).toBeInTheDocument();
     });
 
+    it("says the code was not accepted, not that the sign-in timed out, when Cognito refuses a code with a NotAuthorizedException that is not about the session", async () => {
+      const { user } = await renderAndSignIn({
+        type: "totpRequired",
+        user: {},
+      });
+      mockAnswerTotp.mockRejectedValue(
+        Object.assign(new Error("Incorrect username or password."), {
+          code: "NotAuthorizedException",
+        }),
+      );
+
+      await enterAuthenticationCode(user);
+
+      expect(
+        await screen.findByText("The code was not accepted. Try again."),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Your sign-in timed out. Sign in again."),
+      ).not.toBeInTheDocument();
+    });
+
     it("returns to the sign-in form, with no error, when Start over is clicked at the code step", async () => {
       const { user } = await renderAndSignIn({
         type: "totpRequired",
