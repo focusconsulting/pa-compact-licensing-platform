@@ -60,8 +60,12 @@ Content-Type: application/json
 ### The response
 
 `NccpaCertificationStatusResponse` mirrors the document's
-`CertificationStatusResponse`: the same six fields, none required, the same
-nullability and types, and any other field rejected.
+`CertificationStatusResponse`: the same six fields, the same nullability and
+types, and any other field rejected. It differs in one place. The document
+requires no field, and the model requires `certificationStatus`: an answer that
+leaves the status out or sends `null` for it, such as `{}`, says nothing about
+the PA, so it raises `NccpaError`. `DEVIATIONS` in
+[`test_nccpa_openapi.py`](../api/tests/test_nccpa_openapi.py) records this.
 
 | Field | Holds |
 |---|---|
@@ -89,14 +93,19 @@ by hand against the sandbox, point a local env file at it and run:
 
 ```bash
 cd engineering/api
-just nccpa-check 1234560 .env.nccpa-sandbox   # says whether the response fits; prints no PA data
+just env-file=.env.nccpa-sandbox nccpa-check 1234560   # says whether the response fits; prints no PA data
 ```
 
 Then change the field in `nccpa.py`, add it to `DEVIATIONS` in
 `test_nccpa_openapi.py` with the evidence (environment, PA ID, what NCCPA sent,
 date), make the mock send the real shape, and tell `apisupport@nccpa.net`.
-When NCCPA changes the document, `just nccpa-openapi` and `just test
-tests/test_nccpa_openapi.py` say what changed.
+When NCCPA changes the document:
+
+```bash
+cd engineering/api
+just nccpa-openapi                    # refresh tests/nccpa_openapi.json
+just test tests/test_nccpa_openapi.py # fails on each field or response that changed
+```
 
 ## Open questions for NCCPA
 
@@ -108,7 +117,7 @@ client, the mock, or both.
 | 1 | What are the sandbox's API and token URLs? The FAQ says a sandbox "will be provided". | Nothing: no environment reaches NCCPA. |
 | 2 | Is production's base URL `https://api.nccpa.net`, with no version prefix? The document has no `servers`. | Yes. An unauthenticated `POST https://api.nccpa.net/CertificationStatus` answers `401` with `WWW-Authenticate: Bearer`, so the path exists there. |
 | 3 | Does the client credentials grant need a `scope`? None is documented. | No scope. |
-| 4 | What does `/CertificationStatus` answer for a PA NCCPA doesn't know? Only `200`, `429`, and `503` are documented; `/CertificationStatus/Report` answers `400`. | `404`, read as "no such PA". A `400` or an empty `200` would raise `NccpaError`. |
+| 4 | What does `/CertificationStatus` answer for a PA NCCPA doesn't know? Only `200`, `429`, and `503` are documented; `/CertificationStatus/Report` answers `400`. | `404`, read as "no such PA". A `400`, or a `200` with no body or no `certificationStatus`, would raise `NccpaError`. |
 | 5 | What body do errors carry, and does a `429` send `Retry-After`? What is the rate limit? | No body is read. Any status but `200`, `401`, and `404` raises. |
 | 6 | Is the PA ID a PA gives us (their "NCCPA ID" or certification number, `practitioner.nccpa_certification_number`) the `paId` this call takes? | Yes. |
 | 7 | How does NCCPA tell a 9-digit PA ID from an SSN in `id`? | We send only PA IDs, so it doesn't matter to us unless PA IDs reach 9 digits. |
@@ -137,12 +146,14 @@ only (constitution Principle VI).
 
 ## Run locally
 
-`just infra` (or `just up`) starts `nccpa-mock` with the other local services.
-Its PAs and answers are listed in
+`nccpa-mock` is one of the local services. Its PAs and answers are listed in
 [`engineering/mocks/nccpa/README.md`](../mocks/nccpa/README.md): a PA ID
-ending `0` is certified and one ending `9` has lapsed. To call it by hand:
+ending `0` is certified and one ending `9` has lapsed. To start the services
+from the repository root and call it by hand:
 
 ```bash
+just services
+
 NCCPA_BEARER=$(curl -s -X POST localhost:8082/oauth/token \
   -d 'grant_type=client_credentials&client_id=local-nccpa-client&client_secret=local-nccpa-secret' \
   | jq -r .access_token)
@@ -165,9 +176,9 @@ waits on it.
    the two dates, and NCCPA's name for the PA, with NCCPA's whole answer beside
    them.
 3. When NCCPA has no such PA, the row's outcome is `no_match`. When NCCPA
-   cannot be asked, the outcome is `failed` and the handler still succeeds: the
-   state can decide without the answer, and the PA's next resubmission asks
-   again.
+   cannot be asked, or its answer raises `NccpaError`, the outcome is `failed`
+   and the handler still succeeds: the state can decide without the answer, and
+   the PA's next resubmission asks again.
 
 The state reviewing the application sees the newest answer beside the number
 the PA gave ([eligibility review](eligibility-review.md#one-application)).
@@ -189,7 +200,8 @@ await nccpa.aclose()
 
 | Outcome | What the client does |
 |---|---|
-| `200` | Returns `NccpaCertificationStatusResponse` |
+| `200` with a `certificationStatus` | Returns `NccpaCertificationStatusResponse` |
+| `200` with no `certificationStatus`, with no body, or with any other body the model rejects | Raises `NccpaError` |
 | `404` | Returns `None` |
 | `401` | Fetches a new bearer and retries once; a second `401` raises `NccpaError` |
 | `429`, `503` (maintenance), credentials refused, any other status, or a connection failure (after two connection retries) | Raises `NccpaError` |

@@ -56,6 +56,13 @@ step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
   Bar-Ended's application, the test of an invited staff member sets up an
   authenticator app for `backfill@example.com`, and `staff-profile.spec.ts`
   changes the password of `casey.admin@example.org`. Before running the tests
-  again, reset the local data: `just infra` in `engineering/api`, then
-  restart `just up` and run `just seed demo`. `just infra` gives the local
-  Cognito new signing keys, which a running API does not know.
+  again, stop `just up` and reset the local data, from the repo root:
+
+  ```bash
+  (cd engineering/api && just infra)   # deletes the local data
+  just up                              # in one terminal
+  just seed demo                       # in another, once `just up` is running
+  ```
+
+  `just up` is restarted because `just infra` gives the local Cognito new
+  signing keys, which a running API does not know.

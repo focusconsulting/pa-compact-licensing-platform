@@ -49,5 +49,5 @@ Each handler's handler name is `notifications.<handler>`, which keys its deliver
 ## Adding a notification
 
 1. Add `<name>.txt` (blocks `subject` and `message`) and `<name>.html` (block `message`), extending `pa` or `staff`.
-2. Add a sample context to `SAMPLE_CONTEXTS` in `licensing_api/notifications/preview.py` and run `UPDATE_SNAPSHOTS=1 just test tests/test_email_render.py`; review the new snapshot files.
+2. Add a sample context to `SAMPLE_CONTEXTS` in `licensing_api/notifications/preview.py` and run `UPDATE_SNAPSHOTS=1 just test tests/test_email_render.py` in `engineering/api`; review the new snapshot files.
 3. Queue it from a handler with `recipients.queue_email_to_recipients`, register the handler in `licensing_api/handlers.py`, and add a row to the table above.
