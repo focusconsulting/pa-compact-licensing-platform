@@ -5,13 +5,25 @@ the API makes to the Federation of State Medical Boards (FSMB): get a token,
 read a practitioner's report, and search for a practitioner. The calls are
 described in [`engineering/docs/fsmb.md`](../../docs/fsmb.md).
 
-It needs no setup: `just infra` or `just up` starts it on
+It needs no setup. It starts with the other local services, on
 <http://localhost:8083>, and the `FSMB_*` values in
 [`engineering/api/.env.example`](../../api/.env.example) point the API at it.
+From the repository root:
+
+```bash
+just up
+```
+
 `just fsmb-try` (repository root) opens the report call in Swagger UI.
 
-To add or change an answer, edit a file in [`mappings/`](mappings/) and run
-`just infra`, which rebuilds the mock and deletes all local data.
+To add or change an answer, edit a file in [`mappings/`](mappings/) and
+rebuild the mock. This deletes all local data. From the repository root:
+
+```bash
+cd engineering/api
+just infra
+```
+
 [`test_fsmb_openapi.py`](../../api/tests/test_fsmb_openapi.py) checks every
 report against FSMB's OpenAPI document, and every search answer against what
 the API expects.

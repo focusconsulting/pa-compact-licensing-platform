@@ -161,9 +161,8 @@ just dev               # Run API with hot reload (localhost:8000/docs)
 just worker            # Run the Worker, which sends email and runs event handlers
 just job heartbeat     # Run one scheduled job once
 just staff --help      # Manage staff accounts as yourself (engineering/docs/staff-accounts.md)
+just test              # Run the tests; they use the services `just infra` started
 ```
-
-`just test` also needs `just infra` running.
 
 ### Client
 
@@ -193,6 +192,7 @@ From `engineering/api/`:
 just infra             # Start the local services
 just infra-down        # Stop them and delete their data
 just test              # Run tests
+just test tests/test_health.py   # Run one file; arguments go to pytest
 just test-coverage     # Run tests with coverage
 just lint              # Run all linting (ruff + pyright)
 just format            # Format code

@@ -3,8 +3,8 @@
 `just seed demo` fills a migrated local database with a practitioner in every application, privilege request, privilege, and license status, so a demonstration can show screens before the features that create the data exist. It is local tooling: never a migration, never in the image (constitution Principle IV).
 
 ```bash
-just infra          # reset the local services (deletes local data)
 cd engineering/api
+just infra          # reset the local services (deletes local data)
 just migrate
 just seed           # the administrator logins
 just seed demo

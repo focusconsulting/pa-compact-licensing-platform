@@ -172,7 +172,7 @@ local env file at FSMB's demo server, then:
 
 ```bash
 cd engineering/api
-just fsmb-check 999999915 .env.fsmb-demo   # says whether the report fits; prints no report data
+just env-file=.env.fsmb-demo fsmb-check 999999915   # says whether the report fits; prints no report data
 ```
 
 #### Recording a difference
@@ -234,12 +234,13 @@ Then force a new Worker deployment so its tasks read the new value.
 
 ## Run locally
 
-`just infra` (or `just up`) starts `fsmb-mock` with the other local services.
-Its reports and answers are listed in
-[`engineering/mocks/fsmb/README.md`](../mocks/fsmb/README.md). To call it by
-hand:
+`fsmb-mock` is one of the local services. Its reports and answers are listed
+in [`engineering/mocks/fsmb/README.md`](../mocks/fsmb/README.md). To start the
+services from the repository root and call it by hand:
 
 ```bash
+just services
+
 FSMB_BEARER=$(curl -s -X POST localhost:8083/connect/token \
   -d 'grant_type=client_credentials&client_id=local-fsmb-client&client_secret=local-fsmb-secret&scope=pdc.member_read pdc.search' \
   | jq -r .access_token)

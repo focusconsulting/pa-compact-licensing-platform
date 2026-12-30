@@ -1,9 +1,10 @@
 """The Worker's lookups of a PA's NCCPA certification and FSMB licenses, against the local NCCPA and FSMB mocks."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -12,7 +13,7 @@ from licensing_api.context import get_system_context
 from licensing_api.credential_checks import credential_check_handlers
 from licensing_api.events import Handler
 from licensing_api.fsmb import create_fsmb_client
-from licensing_api.nccpa import create_nccpa_client
+from licensing_api.nccpa import TOKEN_PATH, NccpaClient, create_nccpa_client
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.credential_lookup import CredentialLookup
 from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
@@ -196,6 +197,74 @@ async def test_an_error_from_nccpa_is_stored_as_failed_and_not_raised(
 
     (lookup,) = await _fetch_lookups(db_session)
     assert (lookup.outcome, lookup.result, lookup.raw_response) == ('failed', {}, None)
+
+
+@pytest.fixture
+async def get_nccpa_lookup_answered_with() -> AsyncGenerator[Callable[[dict[str, Any]], Handler]]:
+    """A function that returns the NCCPA lookup handler, with a stand-in for NCCPA that answers every certification request with the body given."""
+    fsmb = create_fsmb_client(TEST_SETTINGS)
+
+    def get_handler(answer: dict[str, Any]) -> Handler:
+        def answer_request(request: httpx.Request) -> httpx.Response:
+            if request.url.path == TOKEN_PATH:
+                return httpx.Response(
+                    200, json={'access_token': 'bearer', 'token_type': 'bearer', 'expires_in': 3599}
+                )
+            return httpx.Response(200, json=answer)
+
+        http = httpx.AsyncClient(
+            transport=httpx.MockTransport(answer_request), base_url='https://nccpa.test'
+        )
+        nccpa = NccpaClient(http, client_id='id', client_secret='secret')
+        look_up_nccpa_certification, _ = credential_check_handlers(nccpa, fsmb)
+        return look_up_nccpa_certification
+
+    yield get_handler
+    await fsmb.aclose()
+
+
+async def test_an_answer_from_nccpa_with_no_certification_status_is_stored_as_failed(
+    db_session, get_nccpa_lookup_answered_with
+):
+    """NCCPA's API document allows an answer of ``{}``. It says nothing about the PA, so it is not stored as found."""
+    application = await _make_submitted_application(db_session, _CERTIFIED_PA_ID)
+    look_up_nccpa_certification = get_nccpa_lookup_answered_with({})
+
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert (lookup.outcome, lookup.result, lookup.raw_response) == ('failed', {}, None)
+
+
+async def test_an_answer_from_nccpa_with_only_a_certification_status_is_stored_as_found(
+    db_session, get_nccpa_lookup_answered_with
+):
+    application = await _make_submitted_application(db_session, _CERTIFIED_PA_ID)
+    look_up_nccpa_certification = get_nccpa_lookup_answered_with(
+        {'certificationStatus': 'Not Certified'}
+    )
+
+    await _emit_event_and_run_handler(db_session, look_up_nccpa_certification, application)
+
+    (lookup,) = await _fetch_lookups(db_session)
+    assert (lookup.outcome, lookup.result, lookup.raw_response) == (
+        'found',
+        {
+            'certification_status': 'Not Certified',
+            'certification_date': None,
+            'expiration_date': None,
+            'first_name': None,
+            'last_name': None,
+        },
+        {
+            'paId': None,
+            'firstName': None,
+            'lastName': None,
+            'certificationStatus': 'Not Certified',
+            'certificationDate': None,
+            'expirationDate': None,
+        },
+    )
 
 
 async def test_running_the_handler_twice_for_one_event_stores_one_lookup(
