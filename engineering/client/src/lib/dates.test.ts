@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatDate, isRealDate } from "./dates";
 
-describe("formatDate", () => {
+describe("formatting a date for display", () => {
   it("formats 2026-10-20 as Oct 20, 2026", () => {
     expect(formatDate("2026-10-20")).toBe("Oct 20, 2026");
   });
@@ -17,7 +17,7 @@ describe("formatDate", () => {
   });
 });
 
-describe("isRealDate", () => {
+describe("checking that a date exists", () => {
   it("accepts 2026-10-20", () => {
     expect(isRealDate("2026-10-20")).toBe(true);
   });

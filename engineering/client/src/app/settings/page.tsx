@@ -30,7 +30,8 @@ import {
   saveStateSettings,
 } from "src/lib/settings";
 
-type Notice =
+/** The result of what the Commission just did on the page, shown above the forms: the fee was saved, a state was made live (and whether the list could be reloaded to show it), or the change failed. */
+type CompactSettingsNotice =
   | { kind: "feeSaved" }
   | { kind: "madeLive"; state: string }
   | { kind: "madeLiveNotShown"; state: string }
@@ -42,15 +43,16 @@ function CompactSettingsPage() {
   const router = useRouter();
   const [settings, setSettings] = useState<CompactSettings | null>(null);
   const [failed, setFailed] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [badFee, setBadFee] = useState(false);
+  const [notice, setNotice] = useState<CompactSettingsNotice | null>(null);
+  const [isFeeInvalid, setIsFeeInvalid] = useState(false);
   // While the fee saves, its form is disabled so it can't be sent twice.
-  const [savingFee, setSavingFee] = useState(false);
+  const [isSavingFee, setIsSavingFee] = useState(false);
   const [noStateChosen, setNoStateChosen] = useState(false);
   const feeForm = useForm<{ fee: string }>();
-  const addForm = useForm<{ addMember: string | null }>();
+  const addMemberForm = useForm<{ addMember: string | null }>();
 
-  const show = useCallback(
+  /** Shows `loaded` on the page, and puts its fee in the fee form. */
+  const showCompactSettings = useCallback(
     (loaded: CompactSettings) => {
       setSettings(loaded);
       feeForm.reset({ fee: centsToDollars(loaded.compact_fee_cents) });
@@ -60,24 +62,24 @@ function CompactSettingsPage() {
 
   useEffect(() => {
     loadCompactSettings()
-      .then(show)
+      .then(showCompactSettings)
       .catch(() => setFailed(true));
-  }, [show]);
+  }, [showCompactSettings]);
 
   const saveFee = (event: FormEvent) => {
     event.preventDefault();
     const cents = dollarsToCents(feeForm.getValues("fee"));
-    setBadFee(cents === null);
+    setIsFeeInvalid(cents === null);
     setNotice(null);
-    if (cents === null || savingFee) return;
-    setSavingFee(true);
+    if (cents === null || isSavingFee) return;
+    setIsSavingFee(true);
     saveCompactFee(cents)
       .then((saved) => {
-        show(saved);
+        showCompactSettings(saved);
         setNotice({ kind: "feeSaved" });
       })
       .catch(() => setNotice({ kind: "failed" }))
-      .finally(() => setSavingFee(false));
+      .finally(() => setIsSavingFee(false));
   };
 
   const makeLive = (state: StateStatus) => {
@@ -87,7 +89,7 @@ function CompactSettingsPage() {
       () =>
         loadCompactSettings()
           .then((loaded) => {
-            show(loaded);
+            showCompactSettings(loaded);
             setNotice({ kind: "madeLive", state: state.name });
           })
           .catch(() =>
@@ -99,15 +101,15 @@ function CompactSettingsPage() {
 
   const addMember = (event: FormEvent) => {
     event.preventDefault();
-    const code = addForm.getValues("addMember");
-    setNoStateChosen(!code);
-    if (code) router.push(`/settings/state?code=${code}`);
+    const stateCode = addMemberForm.getValues("addMember");
+    setNoStateChosen(!stateCode);
+    if (stateCode) router.push(`/settings/state?code=${stateCode}`);
   };
 
   if (failed) return <LoadFailed />;
   if (!settings) return null;
   const members = settings.states.filter((state) => state.is_member);
-  const others = settings.states.filter((state) => !state.is_member);
+  const nonMemberStates = settings.states.filter((state) => !state.is_member);
   return (
     <>
       <PageHeading title={t("compact.title")} />
@@ -134,18 +136,18 @@ function CompactSettingsPage() {
       <FormProvider {...feeForm}>
         <Form onSubmit={saveFee} large noValidate>
           <h2>{t("compact.feeHeading")}</h2>
-          {badFee && (
+          {isFeeInvalid && (
             <ErrorSummary
               heading={t("fix.heading")}
               items={[{ id: "fee", message: t("fix.fee") }]}
             />
           )}
-          <fieldset disabled={savingFee} className="usa-fieldset">
+          <fieldset disabled={isSavingFee} className="usa-fieldset">
             <FeeField
               id="fee"
               label={t("compact.fee")}
               hint={t("compact.feeHint")}
-              error={badFee ? t("fix.fee") : undefined}
+              error={isFeeInvalid ? t("fix.fee") : undefined}
             />
             <p>{t("state.feeHistory")}</p>
             <Button type="submit">{t("compact.saveFee")}</Button>
@@ -156,13 +158,13 @@ function CompactSettingsPage() {
       <p>{t("compact.statesIntro")}</p>
       <StatesTable states={members} onMakeLive={makeLive} />
       <p>{t("compact.statesFootnote")}</p>
-      <FormProvider {...addForm}>
+      <FormProvider {...addMemberForm}>
         <Form onSubmit={addMember} noValidate>
           <SelectField
             id="addMember"
             label={t("compact.addMember")}
             hint={t("compact.addMemberHint")}
-            options={others.map((state) => [state.code, state.name])}
+            options={nonMemberStates.map((state) => [state.code, state.name])}
             error={noStateChosen ? t("compact.chooseState") : undefined}
           />
           <Button type="submit">{t("compact.add")}</Button>
@@ -173,27 +175,28 @@ function CompactSettingsPage() {
 }
 
 /** A state administrator's own state's settings. */
-function OwnStateSettings({ code }: { code: string }) {
+function OwnStateSettings({ stateCode }: { stateCode: string }) {
   const [settings, setSettings] = useState<StateSettings | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    loadStateSettings(code)
+    loadStateSettings(stateCode)
       .then(setSettings)
       .catch(() => setFailed(true));
-  }, [code]);
+  }, [stateCode]);
 
   if (failed) return <LoadFailed />;
   if (!settings) return null;
   return (
     <StateSettingsForm
       settings={settings}
-      onSave={(body) => saveStateSettings(code, body)}
+      onSave={(body) => saveStateSettings(stateCode, body)}
     />
   );
 }
 
-function Settings() {
+/** The settings the signed-in user may change: the Commission's, their own state's for a state administrator, or a message that they have none. */
+function SettingsForSignedInUser() {
   const { t } = useTranslation("settings");
   const { user } = useCurrentUser();
   if (!user) return null;
@@ -205,7 +208,7 @@ function Settings() {
   if (portalFor(user.permissions) === "commission")
     page = <CompactSettingsPage />;
   else if (user.state_code && user.permissions.includes("admin"))
-    page = <OwnStateSettings code={user.state_code} />;
+    page = <OwnStateSettings stateCode={user.state_code} />;
   return (
     <div className="usa-section">
       <div className="grid-container">
@@ -217,11 +220,11 @@ function Settings() {
   );
 }
 
-/** Settings: the Commission's for a Commission user, the state's own for a state administrator. */
+/** The settings page: the Commission's for a Commission user, the state's own for a state administrator. */
 export default function Page() {
   return (
     <ProtectedRoute>
-      <Settings />
+      <SettingsForSignedInUser />
     </ProtectedRoute>
   );
 }

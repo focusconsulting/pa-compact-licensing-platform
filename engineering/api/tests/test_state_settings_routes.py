@@ -2,19 +2,31 @@
 and the Commission read."""
 
 from datetime import date
+from typing import Any
 
 import pytest
-from sqlalchemy import update
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
 from licensing_api.config import UserPool
+from licensing_api.days import get_compact_today
 from licensing_api.repo.domain_event import DomainEvent, EventType
-from licensing_api.repo.fee import Fee, FeeType
+from licensing_api.repo.fee import Fee
 from licensing_api.repo.history import FeeHistory, StateContactHistory, StateHistory
 from licensing_api.repo.state import State
 from licensing_api.repo.state_contact import ContactPurpose, StateContact
 from licensing_api.repo.user import User
-from tests.factories import make_practitioner, make_state_contact, make_user
+from tests.conftest import AuthHeaderBuilder
+from tests.factories import (
+    get_system_user_id,
+    make_practitioner,
+    make_privilege_fee,
+    make_state_contact,
+    make_user,
+)
+from tests.route_helpers import run_on_app_event_loop, set_state_columns
 
 _KS_SETTINGS_ENDPOINT = '/api/states/KS/settings'
 _KS_SETTINGS_FORM = {
@@ -29,94 +41,16 @@ _KS_SETTINGS_FORM = {
     'discipline_emails': [],
     'administrator': {'name': 'Kai Kansas', 'email': 'kai@ks.example', 'phone': '555-0100'},
 }
-# The state form with what only the Commission sets: here, a state that is not a member.
-_COMMISSION_FORM = _KS_SETTINGS_FORM | {
+# The form the Commission saves for one state: the state's own settings, and the three fields
+# only the Commission may set. Here they describe a state that is not a member.
+_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER = _KS_SETTINGS_FORM | {
     'member_effective_on': None,
     'can_be_sql': False,
     'can_be_sql_note': None,
 }
-
-
-def _run_on_app_event_loop(client, coroutine_function):
-    return client.portal.call(coroutine_function)
-
-
-def _set_state(client, session, code, **values):
-    async def _update_state_columns():
-        await session.execute(update(State).where(col(State.code) == code).values(**values))
-
-    _run_on_app_event_loop(client, _update_state_columns)
-
-
-@pytest.fixture
-def ks_and_ok_live_members(client, route_db_session):
-    """Kansas and Oklahoma live members, which can be states of qualifying license; Nebraska not a member."""
-    for code in ('KS', 'OK'):
-        _set_state(
-            client,
-            route_db_session,
-            code,
-            is_member=True,
-            member_effective_on=date(2026, 1, 1),
-            is_live=True,
-            can_be_sql=True,
-        )
-
-
-@pytest.fixture
-def ks_admin(client, route_db_session, ks_and_ok_live_members):
-    user = _run_on_app_event_loop(
-        client,
-        lambda: make_user(
-            route_db_session, role='state_admin', state_code='KS', permissions={'KS': ['admin']}
-        ),
-    )
-    return user.email
-
-
-@pytest.fixture
-def commission(client, route_db_session):
-    return _run_on_app_event_loop(
-        client, lambda: make_user(route_db_session, role='compact_admin')
-    ).email
-
-
-def _fetch_event_types(client, session, *types: EventType) -> list[str]:
-    async def _fetch():
-        statement = (
-            select(DomainEvent.type)
-            .where(col(DomainEvent.type).in_(types))
-            .order_by(col(DomainEvent.id))
-        )
-        return list((await session.scalars(statement)).all())
-
-    return _run_on_app_event_loop(client, _fetch)
-
-
-def _fetch_rows(client, session, statement):
-    async def _fetch():
-        session.expunge_all()
-        return list((await session.scalars(statement)).all())
-
-    return _run_on_app_event_loop(client, _fetch)
-
-
-def _fetch_contact_rows(client, session, code='KS') -> list[tuple[str, str, bool]]:
-    rows = _fetch_rows(
-        client,
-        session,
-        select(StateContact)
-        .where(col(StateContact.state_code) == code)
-        .order_by(col(StateContact.purpose), col(StateContact.email)),
-    )
-    return [(row.purpose, row.email, row.retired_at is None) for row in rows]
-
-
-# A state's administrator
-
-
-# Kansas's standing as the ks_and_ok_live_members fixture sets it; only the Commission changes it.
-_KS_STATUS = {
+# The membership status the Commission's routes return for Kansas once the
+# ks_and_ok_live_members fixture (tests/conftest.py) has run. Only the Commission changes it.
+_KS_MEMBERSHIP_STATUS = {
     'code': 'KS',
     'name': 'Kansas',
     'is_member': True,
@@ -125,92 +59,252 @@ _KS_STATUS = {
     'can_be_sql': True,
     'can_be_sql_note': None,
 }
+# The membership status of Nebraska once the ne_is_not_a_member fixture has run.
+_NE_NOT_A_MEMBER_STATUS = {
+    'code': 'NE',
+    'name': 'Nebraska',
+    'is_member': False,
+    'member_effective_on': None,
+    'is_live': False,
+    'can_be_sql': False,
+    'can_be_sql_note': None,
+}
+_NO_ACCESS_TO_OK_RESPONSE_BODY = {'code': 'FORBIDDEN', 'details': ['You have no access to OK']}
+_COMPACT_ADMIN_NEEDED_RESPONSE_BODY = {
+    'code': 'FORBIDDEN',
+    'details': ['You need the compact_admin permission'],
+}
+_NO_SUCH_MEMBER_STATE_NE_RESPONSE_BODY = {
+    'code': 'NOT_FOUND',
+    'details': ['No such member state: NE'],
+}
+# What both contacts directories return once Kansas has saved _KS_SETTINGS_FORM: Oklahoma is a
+# member and has saved no contact.
+_KS_AND_OK_MEMBER_CONTACTS = [
+    {
+        'state_code': 'KS',
+        'state_name': 'Kansas',
+        'contact': {'name': 'Kai Kansas', 'email': 'kai@ks.example', 'phone': '555-0100'},
+    },
+    {'state_code': 'OK', 'state_name': 'Oklahoma', 'contact': None},
+]
 
 
-def test_saving_settings_returns_them_as_reading_them_does(client, auth_header, ks_admin):
-    response = client.put(
-        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin)
+@pytest.fixture
+def ne_is_not_a_member(client: TestClient, route_db_session: AsyncSession) -> None:
+    """Make Nebraska a state that is not a member, whatever the database held for it."""
+    set_state_columns(
+        client,
+        route_db_session,
+        ['NE'],
+        is_member=False,
+        member_effective_on=None,
+        is_live=False,
+        can_be_sql=False,
+        can_be_sql_note=None,
     )
 
-    assert response.status_code == 200
-    assert response.json()['data'] == {'status': _KS_STATUS, **_KS_SETTINGS_FORM}
-    read = client.get(_KS_SETTINGS_ENDPOINT, headers=auth_header(ks_admin))
-    assert read.json()['data'] == response.json()['data']
+
+@pytest.fixture
+def ks_state_admin_email(
+    client: TestClient, route_db_session: AsyncSession, ks_and_ok_live_members: None
+) -> str:
+    """Insert a Kansas state administrator, with Kansas a live member, and return their email."""
+    ks_state_admin = run_on_app_event_loop(
+        client,
+        lambda: make_user(
+            route_db_session, role='state_admin', state_code='KS', permissions={'KS': ['admin']}
+        ),
+    )
+    return ks_state_admin.email
+
+
+@pytest.fixture
+def compact_admin_email(client: TestClient, route_db_session: AsyncSession) -> str:
+    """Insert a Commission administrator and return their email."""
+    return run_on_app_event_loop(
+        client, lambda: make_user(route_db_session, role='compact_admin')
+    ).email
+
+
+def _fetch_types_of_recorded_events_among(
+    client: TestClient, session: AsyncSession, *event_types: EventType
+) -> list[str]:
+    """Return the type of every recorded event that is one of ``event_types``, whatever record it is about, oldest first."""
+
+    async def _fetch_types_of_events_of_the_given_types() -> list[str]:
+        statement = (
+            select(DomainEvent.type)
+            .where(col(DomainEvent.type).in_(event_types))
+            .order_by(col(DomainEvent.id))
+        )
+        return list((await session.scalars(statement)).all())
+
+    return run_on_app_event_loop(client, _fetch_types_of_events_of_the_given_types)
+
+
+def _fetch_all_rows_for_statement[RowModel](
+    client: TestClient, session: AsyncSession, statement: SelectOfScalar[RowModel]
+) -> list[RowModel]:
+    """Return every row ``statement`` selects, read from the database and not from objects the session already holds."""
+
+    async def _fetch_rows_ignoring_cached_objects() -> list[RowModel]:
+        session.expunge_all()
+        return list((await session.scalars(statement)).all())
+
+    return run_on_app_event_loop(client, _fetch_rows_ignoring_cached_objects)
+
+
+def _fetch_contact_purpose_email_and_is_current(
+    client: TestClient, session: AsyncSession, state_code: str
+) -> list[tuple[str, str, bool]]:
+    """Return ``(purpose, email, is still in use)`` for every contact row of the state, in that order."""
+    state_contacts = _fetch_all_rows_for_statement(
+        client,
+        session,
+        select(StateContact)
+        .where(col(StateContact.state_code) == state_code)
+        .order_by(col(StateContact.purpose), col(StateContact.email)),
+    )
+    return [
+        (state_contact.purpose, state_contact.email, state_contact.retired_at is None)
+        for state_contact in state_contacts
+    ]
+
+
+def _fetch_ks_contacts_with_purpose(
+    client: TestClient, session: AsyncSession, *purposes: str
+) -> list[tuple[str, str, bool]]:
+    """Return ``(purpose, email, is still in use)`` for the Kansas contact rows with one of ``purposes``."""
+    return [
+        contact
+        for contact in _fetch_contact_purpose_email_and_is_current(client, session, 'KS')
+        if contact[0] in purposes
+    ]
+
+
+def _fetch_status_of_every_state(client: TestClient, session: AsyncSession) -> list[dict[str, Any]]:
+    """Return the membership status of every state in the database, as the Commission's settings list it: by state name."""
+    all_states = _fetch_all_rows_for_statement(
+        client, session, select(State).order_by(col(State.name))
+    )
+    return [
+        {
+            'code': state.code,
+            'name': state.name,
+            'is_member': state.is_member,
+            'member_effective_on': (
+                state.member_effective_on and state.member_effective_on.isoformat()
+            ),
+            'is_live': state.is_live,
+            'can_be_sql': state.can_be_sql,
+            'can_be_sql_note': state.can_be_sql_note,
+        }
+        for state in all_states
+    ]
+
+
+# A state's administrator
+
+
+def test_saved_settings_are_returned_by_the_save_and_by_a_later_read(
+    client, auth_header, ks_state_admin_email
+):
+    saved_settings = {'status': _KS_MEMBERSHIP_STATUS, **_KS_SETTINGS_FORM}
+
+    save_response = client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
+    read_response = client.get(_KS_SETTINGS_ENDPOINT, headers=auth_header(ks_state_admin_email))
+
+    assert (save_response.status_code, save_response.json()) == (200, {'data': saved_settings})
+    assert (read_response.status_code, read_response.json()) == (200, {'data': saved_settings})
 
 
 def test_saving_settings_records_one_event_and_the_changed_columns(
-    client, auth_header, route_db_session, ks_admin
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
 
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
-        'state.configured'
-    ]
-    history = _fetch_rows(
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.STATE_CONFIGURED
+    ) == ['state.configured']
+    ks_history = _fetch_all_rows_for_statement(
         client, route_db_session, select(StateHistory).where(col(StateHistory.state_code) == 'KS')
     )
-    assert history[-1].updated == {
+    # A state starts with every requirement 'none' and no link, so these three are the only
+    # columns of the states table the form changes. The fee and the emails are other tables.
+    assert ks_history[-1].updated == {
         'jurisprudence_requirement': 'attestation',
         'prescriptive_authority_requirement': 'proof_upload',
         'practice_requirements_url': 'https://ks.example/pa-practice',
     }
 
 
-def test_saving_the_same_settings_again_records_nothing(
-    client, auth_header, route_db_session, ks_admin
+def test_saving_the_same_settings_again_records_no_second_event(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
 
     response = client.put(
-        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin)
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
     )
 
     assert response.status_code == 200
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
-        'state.configured'
-    ]
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.STATE_CONFIGURED
+    ) == ['state.configured']
 
 
-def test_saving_the_same_settings_in_another_order_with_no_fee_records_nothing(
-    client, auth_header, route_db_session, ks_admin
+def test_saving_the_stored_addresses_reordered_repeated_and_in_capitals_with_no_fee_records_no_second_event(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    # Each address is stored once and in no order, and an empty fee keeps the fee in force, so
-    # this form asks for exactly what is stored.
-    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
-    reordered = _KS_SETTINGS_FORM | {
+    # Each address is stored once, in lower case and in no order, and an empty fee keeps the fee
+    # in force, so this form asks for exactly what is stored.
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
+    form_equal_to_what_is_stored = _KS_SETTINGS_FORM | {
         'privilege_fee_cents': None,
         'privileges_emails': ['second@ks.example', 'PRIVILEGES@ks.example', 'second@ks.example'],
     }
 
-    response = client.put(_KS_SETTINGS_ENDPOINT, json=reordered, headers=auth_header(ks_admin))
-
-    assert response.status_code == 200
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
-        'state.configured'
-    ]
-
-
-_NO_ACCESS_TO_OK = {'code': 'FORBIDDEN', 'details': ['You have no access to OK']}
-
-
-def test_reading_another_state_s_settings_returns_403(client, auth_header, ks_admin):
-    response = client.get('/api/states/OK/settings', headers=auth_header(ks_admin))
-
-    assert (response.status_code, response.json()) == (403, _NO_ACCESS_TO_OK)
-
-
-def test_saving_another_state_s_settings_returns_403(client, auth_header, ks_admin):
     response = client.put(
-        '/api/states/OK/settings', json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin)
+        _KS_SETTINGS_ENDPOINT,
+        json=form_equal_to_what_is_stored,
+        headers=auth_header(ks_state_admin_email),
     )
 
-    assert (response.status_code, response.json()) == (403, _NO_ACCESS_TO_OK)
+    assert response.status_code == 200
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.STATE_CONFIGURED
+    ) == ['state.configured']
 
 
-def test_state_staff_without_the_admin_permission_cannot_change_settings(
+def test_reading_another_states_settings_returns_403(client, auth_header, ks_state_admin_email):
+    response = client.get('/api/states/OK/settings', headers=auth_header(ks_state_admin_email))
+
+    assert (response.status_code, response.json()) == (403, _NO_ACCESS_TO_OK_RESPONSE_BODY)
+
+
+def test_saving_another_states_settings_returns_403(client, auth_header, ks_state_admin_email):
+    response = client.put(
+        '/api/states/OK/settings',
+        json=_KS_SETTINGS_FORM,
+        headers=auth_header(ks_state_admin_email),
+    )
+
+    assert (response.status_code, response.json()) == (403, _NO_ACCESS_TO_OK_RESPONSE_BODY)
+
+
+def test_state_staff_without_the_admin_grant_saving_settings_returns_403(
     client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    staff = _run_on_app_event_loop(
+    ks_staff_with_write_grant = run_on_app_event_loop(
         client,
         lambda: make_user(
             route_db_session, role='state_staff', state_code='KS', permissions={'KS': ['write']}
@@ -218,41 +312,47 @@ def test_state_staff_without_the_admin_permission_cannot_change_settings(
     )
 
     response = client.put(
-        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(staff.email)
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM,
+        headers=auth_header(ks_staff_with_write_grant.email),
     )
 
-    assert (response.status_code, response.json()['code']) == (403, 'FORBIDDEN')
+    assert (response.status_code, response.json()) == (
+        403,
+        {'code': 'FORBIDDEN', 'details': ['You need the admin permission']},
+    )
 
 
-def test_settings_for_a_state_that_is_not_a_member_returns_404(
-    client, auth_header, route_db_session
+def test_reading_settings_for_a_state_that_is_not_a_member_returns_404(
+    client, auth_header, route_db_session, ne_is_not_a_member
 ):
-    admin = _run_on_app_event_loop(
+    ne_state_admin = run_on_app_event_loop(
         client,
         lambda: make_user(
             route_db_session, role='state_admin', state_code='NE', permissions={'NE': ['admin']}
         ),
     )
 
-    response = client.get('/api/states/NE/settings', headers=auth_header(admin.email))
+    response = client.get('/api/states/NE/settings', headers=auth_header(ne_state_admin.email))
 
-    assert (response.status_code, response.json()) == (
-        404,
-        {'code': 'NOT_FOUND', 'details': ['No such member state: NE']},
-    )
+    assert (response.status_code, response.json()) == (404, _NO_SUCH_MEMBER_STATE_NE_RESPONSE_BODY)
 
 
-def test_settings_for_an_unknown_state_code_returns_404(
+def test_reading_settings_for_an_unknown_state_code_returns_404(
     client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    admin = _run_on_app_event_loop(
+    # ZZ is no state's code. The grant names it so that the refusal is the missing state and not
+    # a missing grant.
+    state_admin_with_a_grant_in_zz = run_on_app_event_loop(
         client,
         lambda: make_user(
             route_db_session, role='state_admin', state_code='KS', permissions={'ZZ': ['admin']}
         ),
     )
 
-    response = client.get('/api/states/ZZ/settings', headers=auth_header(admin.email))
+    response = client.get(
+        '/api/states/ZZ/settings', headers=auth_header(state_admin_with_a_grant_in_zz.email)
+    )
 
     assert (response.status_code, response.json()) == (
         404,
@@ -260,76 +360,111 @@ def test_settings_for_an_unknown_state_code_returns_404(
     )
 
 
-@pytest.mark.parametrize('left_out', ['administrator', 'applications_emails'])
-def test_a_form_with_a_field_left_out_is_rejected_and_keeps_the_contacts(
-    client, auth_header, route_db_session, ks_admin, left_out
+@pytest.mark.parametrize('missing_field', ['administrator', 'applications_emails'])
+def test_a_form_missing_a_field_returns_422_and_keeps_the_contacts(
+    client, auth_header, route_db_session, ks_state_admin_email, missing_field
 ):
-    headers = auth_header(ks_admin)
+    headers = auth_header(ks_state_admin_email)
     client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
-    before = _fetch_contact_rows(client, route_db_session)
-    form = {name: value for name, value in _KS_SETTINGS_FORM.items() if name != left_out}
+    contacts_before = _fetch_contact_purpose_email_and_is_current(client, route_db_session, 'KS')
+    form_missing_the_field = {
+        name: value for name, value in _KS_SETTINGS_FORM.items() if name != missing_field
+    }
 
-    response = client.put(_KS_SETTINGS_ENDPOINT, json=form, headers=headers)
+    response = client.put(_KS_SETTINGS_ENDPOINT, json=form_missing_the_field, headers=headers)
 
-    assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
-    assert _fetch_contact_rows(client, route_db_session) == before
+    assert (response.status_code, response.json()) == (
+        422,
+        {'code': 'VALIDATION_ERROR', 'details': [f'body.{missing_field}: Field required']},
+    )
+    assert (
+        _fetch_contact_purpose_email_and_is_current(client, route_db_session, 'KS')
+        == contacts_before
+    )
 
 
 @pytest.mark.parametrize(
-    'change',
+    ('invalid_change', 'message'),
     [
-        {'practice_requirements_url': 'http://ks.example/pa-practice'},
-        {'applications_emails': ['not-an-address']},
-        {'privilege_fee_cents': -1},
-        {'jurisprudence_requirement': 'exam'},
-        {'administrator': {'name': '', 'email': 'kai@ks.example'}},
-        {'unknown': 'field'},
+        (
+            {'practice_requirements_url': 'http://ks.example/pa-practice'},
+            "body.practice_requirements_url: String should match pattern '^https://\\S+$'",
+        ),
+        (
+            {'applications_emails': ['not-an-address']},
+            "body.applications_emails.0: String should match pattern '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'",
+        ),
+        (
+            {'privilege_fee_cents': -1},
+            'body.privilege_fee_cents: Input should be greater than or equal to 0',
+        ),
+        (
+            {'jurisprudence_requirement': 'exam'},
+            "body.jurisprudence_requirement: Input should be 'none', 'attestation' or 'proof_upload'",
+        ),
+        (
+            {'administrator': {'name': '', 'email': 'kai@ks.example'}},
+            'body.administrator.name: String should have at least 1 character',
+        ),
+        ({'unknown': 'field'}, 'body.unknown: Extra inputs are not permitted'),
     ],
-    ids=['http_link', 'bad_address', 'negative_fee', 'unknown_proof', 'unnamed_contact', 'extra'],
+    ids=[
+        'practice_requirements_link_that_is_not_https',
+        'applications_email_that_is_not_an_address',
+        'negative_fee',
+        'unknown_jurisprudence_requirement',
+        'administrator_with_a_blank_name',
+        'unknown_field',
+    ],
 )
-def test_an_invalid_form_returns_422(client, auth_header, ks_admin, change):
+def test_an_invalid_form_returns_422(
+    client, auth_header, ks_state_admin_email, invalid_change, message
+):
     response = client.put(
-        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM | change, headers=auth_header(ks_admin)
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | invalid_change,
+        headers=auth_header(ks_state_admin_email),
     )
 
-    assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
+    assert (response.status_code, response.json()) == (
+        422,
+        {'code': 'VALIDATION_ERROR', 'details': [message]},
+    )
 
 
 # Fees
 
 
-def test_a_new_fee_is_a_new_row_from_today_and_earlier_fees_are_kept(
-    client, auth_header, route_db_session, ks_admin
+def test_saving_a_new_fee_adds_a_row_from_today_and_keeps_the_earlier_fee(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    async def _earlier_fee():
-        route_db_session.add(
-            Fee(
-                state_code='KS',
-                fee_type=FeeType.PRIVILEGE,
-                amount_cents=5000,
-                effective_from=date(2026, 1, 1),
-                created_by=1,
-            )
-        )
-        await route_db_session.flush()
+    run_on_app_event_loop(
+        client,
+        lambda: make_privilege_fee(
+            route_db_session, 'KS', amount_cents=5000, effective_from=date(2026, 1, 1)
+        ),
+    )
+    today = run_on_app_event_loop(client, lambda: get_compact_today(route_db_session))
 
-    _run_on_app_event_loop(client, _earlier_fee)
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
 
-    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
-
-    fees = _fetch_rows(
+    ks_fees = _fetch_all_rows_for_statement(
         client,
         route_db_session,
         select(Fee).where(col(Fee.state_code) == 'KS').order_by(col(Fee.effective_from)),
     )
-    assert [fee.amount_cents for fee in fees] == [5000, 10000]
-    assert fees[0].effective_from == date(2026, 1, 1)
+    assert [(fee.amount_cents, fee.effective_from) for fee in ks_fees] == [
+        (5000, date(2026, 1, 1)),
+        (10000, today),
+    ]
 
 
-def test_a_second_fee_change_the_same_day_updates_that_day_s_row(
-    client, auth_header, route_db_session, ks_admin
+def test_a_second_fee_change_the_same_day_updates_that_days_row(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    headers = auth_header(ks_admin)
+    headers = auth_header(ks_state_admin_email)
     client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
 
     response = client.put(
@@ -338,19 +473,34 @@ def test_a_second_fee_change_the_same_day_updates_that_day_s_row(
         headers=headers,
     )
 
-    assert response.json()['data']['privilege_fee_cents'] == 12500
-    fees = _fetch_rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS'))
-    assert [fee.amount_cents for fee in fees] == [12500]
-    history = _fetch_rows(
-        client, route_db_session, select(FeeHistory).where(col(FeeHistory.entity_id) == fees[0].id)
+    assert response.json() == {
+        'data': {
+            'status': _KS_MEMBERSHIP_STATUS,
+            **_KS_SETTINGS_FORM,
+            'privilege_fee_cents': 12500,
+        }
+    }
+    ks_fees = _fetch_all_rows_for_statement(
+        client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS')
     )
-    assert [row.updated['amount_cents'] for row in history] == [10000, 12500]
+    assert [fee.amount_cents for fee in ks_fees] == [12500]
+    fee_history = _fetch_all_rows_for_statement(
+        client,
+        route_db_session,
+        select(FeeHistory).where(col(FeeHistory.entity_id) == ks_fees[0].id),
+    )
+    # The first history row holds every column of the new fee row, its timestamps included, so
+    # only the amount is compared.
+    assert [(history_row.updated or {})['amount_cents'] for history_row in fee_history] == [
+        10000,
+        12500,
+    ]
 
 
 def test_saving_other_changes_without_a_fee_leaves_the_fee_as_it_is(
-    client, auth_header, route_db_session, ks_admin
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    headers = auth_header(ks_admin)
+    headers = auth_header(ks_state_admin_email)
     client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
 
     # The discipline list changes too, so the save runs rather than finding nothing to change.
@@ -361,18 +511,53 @@ def test_saving_other_changes_without_a_fee_leaves_the_fee_as_it_is(
         headers=headers,
     )
 
-    assert response.json()['data']['privilege_fee_cents'] == 10000
-    fees = _fetch_rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS'))
-    assert [fee.amount_cents for fee in fees] == [10000]
+    assert response.json() == {
+        'data': {
+            'status': _KS_MEMBERSHIP_STATUS,
+            **_KS_SETTINGS_FORM,
+            'discipline_emails': ['enforcement@ks.example'],
+        }
+    }
+    ks_fees = _fetch_all_rows_for_statement(
+        client, route_db_session, select(Fee).where(col(Fee.state_code) == 'KS')
+    )
+    assert [fee.amount_cents for fee in ks_fees] == [10000]
 
 
-# Email lists and the contact for other states
+# Email lists, and the contact for other states: the one person a state names for other member
+# states and the Commission to reach. An address or contact that is removed keeps its row, which
+# is marked as no longer in use.
 
 
-def test_saving_a_list_retires_addresses_left_out_and_brings_back_one_added_again(
-    client, auth_header, route_db_session, ks_admin
+def test_saving_an_email_list_without_a_stored_address_marks_that_address_as_no_longer_in_use(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    headers = auth_header(ks_admin)
+    headers = auth_header(ks_state_admin_email)
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
+
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'privileges_emails': ['privileges@ks.example']},
+        headers=headers,
+    )
+
+    assert response.json() == {
+        'data': {
+            'status': _KS_MEMBERSHIP_STATUS,
+            **_KS_SETTINGS_FORM,
+            'privileges_emails': ['privileges@ks.example'],
+        }
+    }
+    assert _fetch_ks_contacts_with_purpose(client, route_db_session, 'privileges') == [
+        ('privileges', 'privileges@ks.example', True),
+        ('privileges', 'second@ks.example', False),
+    ]
+
+
+def test_saving_an_email_list_with_an_address_removed_earlier_puts_its_row_back_in_use(
+    client, auth_header, route_db_session, ks_state_admin_email
+):
+    headers = auth_header(ks_state_admin_email)
     client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
     client.put(
         _KS_SETTINGS_ENDPOINT,
@@ -380,27 +565,49 @@ def test_saving_a_list_retires_addresses_left_out_and_brings_back_one_added_agai
         headers=headers,
     )
 
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
+
+    # Two rows and not three: the row for second@ks.example is the one first stored.
+    assert _fetch_ks_contacts_with_purpose(client, route_db_session, 'privileges') == [
+        ('privileges', 'privileges@ks.example', True),
+        ('privileges', 'second@ks.example', True),
+    ]
+    contact_history = _fetch_all_rows_for_statement(
+        client, route_db_session, select(StateContactHistory)
+    )
+    # A history row that removed ``retired_at`` is a contact row put back in use.
+    assert [
+        list(history_row.removed)
+        for history_row in contact_history
+        if history_row.removed is not None
+    ] == [['retired_at']]
+
+
+def test_saving_one_address_twice_in_different_capitals_stores_it_once_in_lower_case(
+    client, auth_header, route_db_session, ks_state_admin_email
+):
     response = client.put(
         _KS_SETTINGS_ENDPOINT,
         json=_KS_SETTINGS_FORM | {'privileges_emails': ['SECOND@ks.example', 'second@ks.example']},
-        headers=headers,
+        headers=auth_header(ks_state_admin_email),
     )
 
-    assert response.json()['data']['privileges_emails'] == ['second@ks.example']
-    privileges = [c for c in _fetch_contact_rows(client, route_db_session) if c[0] == 'privileges']
-    assert privileges == [
-        ('privileges', 'privileges@ks.example', False),
-        ('privileges', 'second@ks.example', True),
+    assert response.json() == {
+        'data': {
+            'status': _KS_MEMBERSHIP_STATUS,
+            **_KS_SETTINGS_FORM,
+            'privileges_emails': ['second@ks.example'],
+        }
+    }
+    assert _fetch_ks_contacts_with_purpose(client, route_db_session, 'privileges') == [
+        ('privileges', 'second@ks.example', True)
     ]
-    history = _fetch_rows(client, route_db_session, select(StateContactHistory))
-    brought_back = [row for row in history if row.removed is not None]
-    assert [list(row.removed) for row in brought_back] == [['retired_at']]
 
 
 def test_a_stored_address_in_capitals_is_kept_rather_than_added_again(
-    client, auth_header, route_db_session, ks_admin
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    async def _stored_in_capitals():
+    async def _insert_ks_contacts_with_capitals_in_their_emails() -> None:
         await make_state_contact(
             route_db_session, 'KS', ContactPurpose.APPLICATIONS, 'Licensing@KS.example'
         )
@@ -410,30 +617,62 @@ def test_a_stored_address_in_capitals_is_kept_rather_than_added_again(
                 purpose=ContactPurpose.ADMINISTRATOR,
                 email='Kai@KS.example',
                 name='Kai Kansas',
-                created_by=1,
+                created_by=await get_system_user_id(route_db_session),
             )
         )
         await route_db_session.flush()
 
-    _run_on_app_event_loop(client, _stored_in_capitals)
+    run_on_app_event_loop(client, _insert_ks_contacts_with_capitals_in_their_emails)
 
-    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
+    # The form holds the same two addresses in lower case.
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
 
-    contacts = _fetch_contact_rows(client, route_db_session)
-    assert [c for c in contacts if c[0] in ('applications', 'administrator')] == [
+    assert _fetch_ks_contacts_with_purpose(
+        client, route_db_session, 'applications', 'administrator'
+    ) == [
         ('administrator', 'Kai@KS.example', True),
         ('applications', 'Licensing@KS.example', True),
     ]
 
 
-def test_changing_the_contact_retires_the_old_one_and_reuses_a_returning_address(
-    client, auth_header, route_db_session, ks_admin
+def test_saving_a_new_contact_for_other_states_marks_the_old_one_as_no_longer_in_use(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    headers = auth_header(ks_admin)
+    headers = auth_header(ks_state_admin_email)
     client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
-    new = {'name': 'Kim Kansas', 'email': 'kim@ks.example', 'phone': None}
+    new_administrator = {'name': 'Kim Kansas', 'email': 'kim@ks.example', 'phone': None}
+
+    response = client.put(
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'administrator': new_administrator},
+        headers=headers,
+    )
+
+    assert response.json() == {
+        'data': {
+            'status': _KS_MEMBERSHIP_STATUS,
+            **_KS_SETTINGS_FORM,
+            'administrator': new_administrator,
+        }
+    }
+    assert _fetch_ks_contacts_with_purpose(client, route_db_session, 'administrator') == [
+        ('administrator', 'kai@ks.example', False),
+        ('administrator', 'kim@ks.example', True),
+    ]
+
+
+def test_saving_an_earlier_contact_for_other_states_again_puts_its_row_back_in_use_with_the_new_name(
+    client, auth_header, route_db_session, ks_state_admin_email
+):
+    headers = auth_header(ks_state_admin_email)
+    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
+    new_administrator = {'name': 'Kim Kansas', 'email': 'kim@ks.example', 'phone': None}
     client.put(
-        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM | {'administrator': new}, headers=headers
+        _KS_SETTINGS_ENDPOINT,
+        json=_KS_SETTINGS_FORM | {'administrator': new_administrator},
+        headers=headers,
     )
 
     response = client.put(
@@ -442,122 +681,115 @@ def test_changing_the_contact_retires_the_old_one_and_reuses_a_returning_address
         headers=headers,
     )
 
-    assert response.json()['data']['administrator'] == {
-        'name': 'Kai K.',
-        'email': 'kai@ks.example',
-        'phone': None,
+    assert response.json() == {
+        'data': {
+            'status': _KS_MEMBERSHIP_STATUS,
+            **_KS_SETTINGS_FORM,
+            'administrator': {'name': 'Kai K.', 'email': 'kai@ks.example', 'phone': None},
+        }
     }
-    administrators = [
-        c for c in _fetch_contact_rows(client, route_db_session) if c[0] == 'administrator'
-    ]
-    assert administrators == [
+    # Two rows and not three: the row for kai@ks.example is the one first stored.
+    assert _fetch_ks_contacts_with_purpose(client, route_db_session, 'administrator') == [
         ('administrator', 'kai@ks.example', True),
         ('administrator', 'kim@ks.example', False),
     ]
 
 
-def test_removing_the_contact_retires_it(client, auth_header, route_db_session, ks_admin):
-    headers = auth_header(ks_admin)
+def test_saving_no_contact_for_other_states_marks_the_stored_one_as_no_longer_in_use(
+    client, auth_header, route_db_session, ks_state_admin_email
+):
+    headers = auth_header(ks_state_admin_email)
     client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=headers)
 
     response = client.put(
         _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM | {'administrator': None}, headers=headers
     )
 
-    assert response.json()['data']['administrator'] is None
-    assert ('administrator', 'kai@ks.example', False) in _fetch_contact_rows(
-        client, route_db_session
+    assert response.json() == {
+        'data': {'status': _KS_MEMBERSHIP_STATUS, **_KS_SETTINGS_FORM, 'administrator': None}
+    }
+    assert _fetch_ks_contacts_with_purpose(client, route_db_session, 'administrator') == [
+        ('administrator', 'kai@ks.example', False)
+    ]
+
+
+def test_saving_no_contact_for_other_states_when_none_is_stored_records_no_second_event(
+    client, auth_header, route_db_session, ks_state_admin_email
+):
+    form_with_no_contact = _KS_SETTINGS_FORM | {'administrator': None}
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=form_with_no_contact, headers=auth_header(ks_state_admin_email)
     )
 
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=form_with_no_contact, headers=auth_header(ks_state_admin_email)
+    )
 
-def test_saving_with_no_contact_when_there_is_none_changes_nothing(
-    client, auth_header, route_db_session, ks_admin
-):
-    form = _KS_SETTINGS_FORM | {'administrator': None}
-    client.put(_KS_SETTINGS_ENDPOINT, json=form, headers=auth_header(ks_admin))
-
-    client.put(_KS_SETTINGS_ENDPOINT, json=form, headers=auth_header(ks_admin))
-
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
-        'state.configured'
-    ]
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.STATE_CONFIGURED
+    ) == ['state.configured']
 
 
 # The contacts directory
 
 
-def test_state_staff_and_the_commission_see_every_member_state_s_contact(
-    client, auth_header, route_db_session, ks_admin, commission
+def test_state_staff_reading_the_contacts_directory_get_every_member_states_contact(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
-    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
-    staff = _run_on_app_event_loop(
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
+    ok_state_staff = run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='state_staff', state_code='OK')
     )
 
-    for_state = client.get('/api/states/OK/member-contacts', headers=auth_header(staff.email))
-    for_commission = client.get('/api/commission/member-contacts', headers=auth_header(commission))
-
-    assert for_state.status_code == for_commission.status_code == 200
-    assert for_state.json()['data'] == for_commission.json()['data']
-    assert for_state.json()['data'] == [
-        {
-            'state_code': 'KS',
-            'state_name': 'Kansas',
-            'contact': {'name': 'Kai Kansas', 'email': 'kai@ks.example', 'phone': '555-0100'},
-        },
-        {'state_code': 'OK', 'state_name': 'Oklahoma', 'contact': None},
-    ]
-
-
-def test_commission_staff_see_every_member_state_s_contact(
-    client, auth_header, route_db_session, ks_admin
-):
-    client.put(_KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_admin))
-    commission = _run_on_app_event_loop(
-        client, lambda: make_user(route_db_session, role='compact_admin')
+    response = client.get(
+        '/api/states/OK/member-contacts', headers=auth_header(ok_state_staff.email)
     )
 
-    response = client.get('/api/commission/member-contacts', headers=auth_header(commission.email))
-
-    assert response.status_code == 200
-    assert response.json()['data'] == [
-        {
-            'state_code': 'KS',
-            'state_name': 'Kansas',
-            'contact': {'name': 'Kai Kansas', 'email': 'kai@ks.example', 'phone': '555-0100'},
-        },
-        {'state_code': 'OK', 'state_name': 'Oklahoma', 'contact': None},
-    ]
+    assert (response.status_code, response.json()) == (200, {'data': _KS_AND_OK_MEMBER_CONTACTS})
 
 
-def test_state_staff_using_the_commission_s_contacts_directory_returns_403(
+def test_a_commission_administrator_reading_the_contacts_directory_gets_every_member_states_contact(
+    client, auth_header, ks_state_admin_email, compact_admin_email
+):
+    client.put(
+        _KS_SETTINGS_ENDPOINT, json=_KS_SETTINGS_FORM, headers=auth_header(ks_state_admin_email)
+    )
+
+    response = client.get(
+        '/api/commission/member-contacts', headers=auth_header(compact_admin_email)
+    )
+
+    assert (response.status_code, response.json()) == (200, {'data': _KS_AND_OK_MEMBER_CONTACTS})
+
+
+def test_state_staff_reading_the_commissions_contacts_directory_returns_403(
     client, auth_header, route_db_session, ks_and_ok_live_members
 ):
-    staff = _run_on_app_event_loop(
+    ks_state_staff = run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='state_staff', state_code='KS')
     )
 
-    response = client.get('/api/commission/member-contacts', headers=auth_header(staff.email))
-
-    assert (response.status_code, response.json()) == (
-        403,
-        {'code': 'FORBIDDEN', 'details': ['You need the compact_admin permission']},
+    response = client.get(
+        '/api/commission/member-contacts', headers=auth_header(ks_state_staff.email)
     )
+
+    assert (response.status_code, response.json()) == (403, _COMPACT_ADMIN_NEEDED_RESPONSE_BODY)
 
 
 def test_the_contacts_directory_for_staff_in_a_state_that_is_not_a_member_returns_404(
-    client, auth_header, route_db_session, ks_and_ok_live_members
+    client, auth_header, route_db_session, ks_and_ok_live_members, ne_is_not_a_member
 ):
-    staff = _run_on_app_event_loop(
+    ne_state_staff = run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='state_staff', state_code='NE')
     )
 
-    response = client.get('/api/states/NE/member-contacts', headers=auth_header(staff.email))
-
-    assert (response.status_code, response.json()) == (
-        404,
-        {'code': 'NOT_FOUND', 'details': ['No such member state: NE']},
+    response = client.get(
+        '/api/states/NE/member-contacts', headers=auth_header(ne_state_staff.email)
     )
+
+    assert (response.status_code, response.json()) == (404, _NO_SUCH_MEMBER_STATE_NE_RESPONSE_BODY)
 
 
 @pytest.mark.parametrize(
@@ -571,10 +803,10 @@ def test_the_contacts_directory_for_staff_in_a_state_that_is_not_a_member_return
 def test_a_pa_reading_the_contacts_directory_returns_403(
     client, auth_header, route_db_session, ks_and_ok_live_members, path, refusal
 ):
-    practitioner = _run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
-    user = _run_on_app_event_loop(client, lambda: route_db_session.get(User, practitioner.user_id))
+    practitioner = run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
+    pa = run_on_app_event_loop(client, lambda: route_db_session.get(User, practitioner.user_id))
 
-    response = client.get(path, headers=auth_header(user.email, UserPool.PA))
+    response = client.get(path, headers=auth_header(pa.email, UserPool.PA))
 
     assert (response.status_code, response.json()) == (
         403,
@@ -601,248 +833,454 @@ def test_reading_the_contacts_directory_without_signing_in_returns_401(
 # The Commission
 
 
-def test_the_commission_fee_is_zero_until_set_and_lists_every_state(
-    client, auth_header, commission
+def test_the_commissions_settings_show_a_zero_fee_and_every_state_before_anything_is_saved(
+    client, auth_header, route_db_session, compact_admin_email
 ):
-    response = client.get('/api/commission/settings', headers=auth_header(commission))
+    # No test inserts a Commission fee, and with no fee row the Commission's fee is 0. The states
+    # are the rows the migrations insert.
+    status_of_every_state = _fetch_status_of_every_state(client, route_db_session)
 
-    data = response.json()['data']
-    assert data['compact_fee_cents'] == 0
-    assert len(data['states']) == 56
+    response = client.get('/api/commission/settings', headers=auth_header(compact_admin_email))
+
+    assert (response.status_code, response.json()) == (
+        200,
+        {'data': {'compact_fee_cents': 0, 'states': status_of_every_state}},
+    )
 
 
-def test_the_commission_saves_its_fee_once_per_change(
-    client, auth_header, route_db_session, commission
+def test_saving_the_same_commission_fee_twice_records_one_event_and_one_fee_row(
+    client, auth_header, route_db_session, compact_admin_email
 ):
-    headers = auth_header(commission)
+    headers = auth_header(compact_admin_email)
+    status_of_every_state = _fetch_status_of_every_state(client, route_db_session)
 
-    first = client.put('/api/commission/fee', json={'amount_cents': 1000}, headers=headers)
+    first_response = client.put('/api/commission/fee', json={'amount_cents': 1000}, headers=headers)
     client.put('/api/commission/fee', json={'amount_cents': 1000}, headers=headers)
 
-    assert first.json()['data']['compact_fee_cents'] == 1000
-    assert _fetch_event_types(client, route_db_session, EventType.COMPACT_FEE_SET) == [
-        'compact.fee_set'
-    ]
-    fees = _fetch_rows(client, route_db_session, select(Fee).where(col(Fee.state_code).is_(None)))
-    assert [(fee.fee_type, fee.amount_cents) for fee in fees] == [('privilege', 1000)]
+    assert first_response.json() == {
+        'data': {'compact_fee_cents': 1000, 'states': status_of_every_state}
+    }
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.COMPACT_FEE_SET
+    ) == ['compact.fee_set']
+    # A fee row with no state code is the Commission's.
+    commission_fees = _fetch_all_rows_for_statement(
+        client, route_db_session, select(Fee).where(col(Fee.state_code).is_(None))
+    )
+    assert [(fee.fee_type, fee.amount_cents) for fee in commission_fees] == [('privilege', 1000)]
 
 
-def test_the_commission_adds_a_member_and_makes_it_live(
-    client, auth_header, route_db_session, commission
+def test_saving_the_commission_fee_already_in_force_by_default_records_nothing(
+    client, auth_header, route_db_session, compact_admin_email
 ):
-    headers = auth_header(commission)
-    form = _COMMISSION_FORM | {'member_effective_on': '2026-03-01', 'can_be_sql': True}
+    status_of_every_state = _fetch_status_of_every_state(client, route_db_session)
 
-    saved = client.put('/api/commission/states/NE', json=form, headers=headers)
-    live = client.post('/api/commission/states/NE/go-live', headers=headers)
-    again = client.post('/api/commission/states/NE/go-live', headers=headers)
+    # With no fee row the Commission's fee is 0, so saving 0 changes nothing.
+    response = client.put(
+        '/api/commission/fee', json={'amount_cents': 0}, headers=auth_header(compact_admin_email)
+    )
 
-    assert saved.json()['data']['status']['is_member'] is True
-    assert saved.json()['data']['status']['member_effective_on'] == '2026-03-01'
-    assert live.json()['data']['status']['is_live'] is True
-    assert (again.status_code, again.json()['code']) == (409, 'INVALID_TRANSITION')
-    assert _fetch_event_types(
+    assert response.json() == {'data': {'compact_fee_cents': 0, 'states': status_of_every_state}}
+    assert (
+        _fetch_types_of_recorded_events_among(client, route_db_session, EventType.COMPACT_FEE_SET)
+        == []
+    )
+    commission_fees = _fetch_all_rows_for_statement(
+        client, route_db_session, select(Fee).where(col(Fee.state_code).is_(None))
+    )
+    assert commission_fees == []
+
+
+def test_the_commission_saving_a_membership_start_date_makes_the_state_a_member(
+    client, auth_header, route_db_session, ne_is_not_a_member, compact_admin_email
+):
+    form_for_a_member = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
+        'member_effective_on': '2026-03-01',
+        'can_be_sql': True,
+    }
+
+    response = client.put(
+        '/api/commission/states/NE',
+        json=form_for_a_member,
+        headers=auth_header(compact_admin_email),
+    )
+
+    assert (response.status_code, response.json()) == (
+        200,
+        {
+            'data': {
+                'status': _NE_NOT_A_MEMBER_STATUS
+                | {'is_member': True, 'member_effective_on': '2026-03-01', 'can_be_sql': True},
+                **_KS_SETTINGS_FORM,
+            }
+        },
+    )
+    assert _fetch_types_of_recorded_events_among(
         client, route_db_session, EventType.STATE_CONFIGURED, EventType.STATE_WENT_LIVE
-    ) == ['state.configured', 'state.went_live']
-    response = client.get('/api/commission/states/NE', headers=headers)
-    assert response.json()['data']['status']['is_live'] is True
+    ) == ['state.configured']
 
 
-def test_the_commission_saving_the_same_form_again_records_nothing(
-    client, auth_header, route_db_session, commission
+@pytest.fixture
+def ne_is_a_member_that_is_not_live(
+    client: TestClient,
+    route_db_session: AsyncSession,
+    compact_admin_email: str,
+    auth_header: AuthHeaderBuilder,
+) -> None:
+    """Have the Commission save Nebraska as a member from 1 March 2026 that can be a state of qualifying license, with a privilege fee."""
+    client.put(
+        '/api/commission/states/NE',
+        json=_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER
+        | {'member_effective_on': '2026-03-01', 'can_be_sql': True},
+        headers=auth_header(compact_admin_email),
+    )
+
+
+_NE_LIVE_MEMBER_SETTINGS = {
+    'status': _NE_NOT_A_MEMBER_STATUS
+    | {
+        'is_member': True,
+        'member_effective_on': '2026-03-01',
+        'is_live': True,
+        'can_be_sql': True,
+    },
+    **_KS_SETTINGS_FORM,
+}
+
+
+def test_making_a_member_live_returns_it_as_live_to_this_and_later_reads_and_records_one_event(
+    client,
+    auth_header,
+    route_db_session,
+    ne_is_not_a_member,
+    ne_is_a_member_that_is_not_live,
+    compact_admin_email,
 ):
-    headers = auth_header(commission)
-    form = _COMMISSION_FORM | {'member_effective_on': '2026-03-01', 'can_be_sql_note': 'x'}
+    headers = auth_header(compact_admin_email)
+
+    go_live_response = client.post('/api/commission/states/NE/go-live', headers=headers)
+    read_response = client.get('/api/commission/states/NE', headers=headers)
+
+    assert (go_live_response.status_code, go_live_response.json()) == (
+        200,
+        {'data': _NE_LIVE_MEMBER_SETTINGS},
+    )
+    assert read_response.json() == {'data': _NE_LIVE_MEMBER_SETTINGS}
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.STATE_WENT_LIVE
+    ) == ['state.went_live']
+
+
+def test_making_a_live_state_live_again_returns_409(
+    client,
+    auth_header,
+    route_db_session,
+    ne_is_not_a_member,
+    ne_is_a_member_that_is_not_live,
+    compact_admin_email,
+):
+    headers = auth_header(compact_admin_email)
+    client.post('/api/commission/states/NE/go-live', headers=headers)
+
+    second_go_live = client.post('/api/commission/states/NE/go-live', headers=headers)
+
+    assert (second_go_live.status_code, second_go_live.json()) == (
+        409,
+        {'code': 'INVALID_TRANSITION', 'details': ['Nebraska is already live']},
+    )
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.STATE_WENT_LIVE
+    ) == ['state.went_live']
+
+
+def test_the_commission_saving_the_same_form_again_records_no_second_event(
+    client, auth_header, route_db_session, ne_is_not_a_member, compact_admin_email
+):
+    headers = auth_header(compact_admin_email)
+    form = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
+        'member_effective_on': '2026-03-01',
+        'can_be_sql_note': 'Background check not in place',
+    }
     client.put('/api/commission/states/NE', json=form, headers=headers)
 
     response = client.put('/api/commission/states/NE', json=form, headers=headers)
 
     assert response.status_code == 200
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_CONFIGURED) == [
-        'state.configured'
-    ]
+    assert _fetch_types_of_recorded_events_among(
+        client, route_db_session, EventType.STATE_CONFIGURED
+    ) == ['state.configured']
 
 
-def test_the_commission_adds_a_member_before_the_state_sets_its_fee(
-    client, auth_header, route_db_session, commission
+def test_the_commission_saving_a_member_with_no_fee_stores_no_fee_row(
+    client, auth_header, route_db_session, ne_is_not_a_member, compact_admin_email
 ):
-    form = _COMMISSION_FORM | {'privilege_fee_cents': None, 'member_effective_on': '2026-03-01'}
+    # The Commission may add a member before the state has set its fee.
+    form_with_no_fee = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
+        'privilege_fee_cents': None,
+        'member_effective_on': '2026-03-01',
+    }
 
-    response = client.put('/api/commission/states/NE', json=form, headers=auth_header(commission))
+    response = client.put(
+        '/api/commission/states/NE', json=form_with_no_fee, headers=auth_header(compact_admin_email)
+    )
 
-    assert response.json()['data']['privilege_fee_cents'] is None
+    assert (response.status_code, response.json()) == (
+        200,
+        {
+            'data': {
+                'status': _NE_NOT_A_MEMBER_STATUS
+                | {'is_member': True, 'member_effective_on': '2026-03-01'},
+                **_KS_SETTINGS_FORM,
+                'privilege_fee_cents': None,
+            }
+        },
+    )
     assert (
-        _fetch_rows(client, route_db_session, select(Fee).where(col(Fee.state_code) == 'NE')) == []
+        _fetch_all_rows_for_statement(
+            client, route_db_session, select(Fee).where(col(Fee.state_code) == 'NE')
+        )
+        == []
     )
 
 
-def test_a_state_that_is_not_a_member_cannot_go_live(client, auth_header, commission):
-    response = client.post('/api/commission/states/NE/go-live', headers=auth_header(commission))
+def test_making_a_state_that_is_not_a_member_live_returns_409(
+    client, auth_header, ne_is_not_a_member, compact_admin_email
+):
+    response = client.post(
+        '/api/commission/states/NE/go-live', headers=auth_header(compact_admin_email)
+    )
 
-    assert (response.status_code, response.json()['code']) == (409, 'INVALID_TRANSITION')
+    assert (response.status_code, response.json()) == (
+        409,
+        {
+            'code': 'INVALID_TRANSITION',
+            'details': ['Nebraska must be a member before it goes live'],
+        },
+    )
 
 
-@pytest.mark.parametrize(
-    ('state', 'membership', 'message'),
-    [
-        ('KS', {'member_effective_on': None}, 'Kansas is live, so it stays a member'),
-        (
-            'KS',
-            {'member_effective_on': '2026-01-01', 'can_be_sql': False},
-            'Kansas is live, so it stays a state of qualifying license',
-        ),
-    ],
-    ids=['live_state_stays_a_member', 'live_state_stays_a_state_of_qualifying_license'],
-)
-def test_the_commission_cannot_set_a_standing_the_compact_does_not_allow(
-    client, auth_header, ks_and_ok_live_members, commission, state, membership, message
+def test_removing_membership_from_a_live_state_returns_409(
+    client, auth_header, ks_and_ok_live_members, compact_admin_email
 ):
     response = client.put(
-        f'/api/commission/states/{state}',
-        json=_COMMISSION_FORM | membership,
-        headers=auth_header(commission),
+        '/api/commission/states/KS',
+        json=_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {'member_effective_on': None},
+        headers=auth_header(compact_admin_email),
     )
 
-    assert response.status_code == 409
-    assert response.json() == {'code': 'INVALID_TRANSITION', 'details': [message]}
+    assert (response.status_code, response.json()) == (
+        409,
+        {'code': 'INVALID_TRANSITION', 'details': ['Kansas is live, so it stays a member']},
+    )
 
 
-def test_the_note_is_cleared_once_a_state_can_be_a_state_of_qualifying_license(
-    client, auth_header, ks_and_ok_live_members, commission
+def test_saving_a_live_state_as_unable_to_be_a_state_of_qualifying_license_returns_409(
+    client, auth_header, ks_and_ok_live_members, compact_admin_email
 ):
-    headers = auth_header(commission)
-    standing = {'member_effective_on': '2026-01-01', 'can_be_sql': False}
-    not_yet = client.put(
+    response = client.put(
+        '/api/commission/states/KS',
+        json=_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER
+        | {'member_effective_on': '2026-01-01', 'can_be_sql': False},
+        headers=auth_header(compact_admin_email),
+    )
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {
+            'code': 'INVALID_TRANSITION',
+            'details': ['Kansas is live, so it stays a state of qualifying license'],
+        },
+    )
+
+
+def test_the_note_on_why_a_state_cannot_be_a_state_of_qualifying_license_is_cleared_once_it_can_be(
+    client, auth_header, ne_is_not_a_member, compact_admin_email
+):
+    headers = auth_header(compact_admin_email)
+    form_for_a_member = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
+        'member_effective_on': '2026-01-01'
+    }
+    ne_member_status = _NE_NOT_A_MEMBER_STATUS | {
+        'is_member': True,
+        'member_effective_on': '2026-01-01',
+    }
+    saved_as_unable_to_be_one = client.put(
         '/api/commission/states/NE',
-        json=_COMMISSION_FORM | standing | {'can_be_sql_note': 'Background check not in place'},
+        json=form_for_a_member
+        | {'can_be_sql': False, 'can_be_sql_note': 'Background check not in place'},
         headers=headers,
     )
 
-    accepting = client.put(
+    # The note sent with ``can_be_sql`` true is not stored: a state that can be one has no reason
+    # to give.
+    saved_as_able_to_be_one = client.put(
         '/api/commission/states/NE',
-        json=_COMMISSION_FORM | standing | {'can_be_sql': True, 'can_be_sql_note': 'x'},
+        json=form_for_a_member
+        | {'can_be_sql': True, 'can_be_sql_note': 'Background check now in place'},
         headers=headers,
     )
 
-    assert not_yet.json()['data']['status']['can_be_sql_note'] == ('Background check not in place')
-    assert accepting.json()['data']['status']['can_be_sql'] is True
-    assert accepting.json()['data']['status']['can_be_sql_note'] is None
+    assert saved_as_unable_to_be_one.json()['data']['status'] == ne_member_status | {
+        'can_be_sql_note': 'Background check not in place'
+    }
+    assert saved_as_able_to_be_one.json()['data']['status'] == ne_member_status | {
+        'can_be_sql': True
+    }
 
 
-def test_an_unknown_state_is_not_found(client, auth_header, commission):
-    response = client.get('/api/commission/states/ZZ', headers=auth_header(commission))
-
-    assert response.status_code == 404
-    assert response.json() == {'code': 'NOT_FOUND', 'details': ['No such state: ZZ']}
-
-
-@pytest.mark.parametrize('left_out', ['member_effective_on', 'can_be_sql', 'can_be_sql_note'])
-def test_a_commission_form_with_a_standing_field_left_out_is_rejected(
-    client, auth_header, ks_and_ok_live_members, commission, left_out
+def test_reading_the_commissions_settings_for_an_unknown_state_code_returns_404(
+    client, auth_header, compact_admin_email
 ):
-    live_member = _COMMISSION_FORM | {
+    response = client.get('/api/commission/states/ZZ', headers=auth_header(compact_admin_email))
+
+    assert (response.status_code, response.json()) == (
+        404,
+        {'code': 'NOT_FOUND', 'details': ['No such state: ZZ']},
+    )
+
+
+@pytest.mark.parametrize('missing_field', ['member_effective_on', 'can_be_sql', 'can_be_sql_note'])
+def test_a_commission_form_missing_a_membership_field_returns_422_and_changes_nothing(
+    client, auth_header, ks_and_ok_live_members, compact_admin_email, missing_field
+):
+    form_for_a_live_member = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'member_effective_on': '2026-01-01',
         'can_be_sql': True,
     }
-    form = {name: value for name, value in live_member.items() if name != left_out}
+    form_missing_the_field = {
+        name: value for name, value in form_for_a_live_member.items() if name != missing_field
+    }
 
-    response = client.put('/api/commission/states/KS', json=form, headers=auth_header(commission))
+    response = client.put(
+        '/api/commission/states/KS',
+        json=form_missing_the_field,
+        headers=auth_header(compact_admin_email),
+    )
 
-    assert (response.status_code, response.json()['code']) == (422, 'VALIDATION_ERROR')
-    status = client.get('/api/commission/states/KS', headers=auth_header(commission))
-    assert status.json()['data']['status']['is_member'] is True
-    assert status.json()['data']['status']['can_be_sql'] is True
+    assert (response.status_code, response.json()) == (
+        422,
+        {'code': 'VALIDATION_ERROR', 'details': [f'body.{missing_field}: Field required']},
+    )
+    read_response = client.get(
+        '/api/commission/states/KS', headers=auth_header(compact_admin_email)
+    )
+    assert read_response.json()['data']['status'] == _KS_MEMBERSHIP_STATUS
 
 
-def test_a_state_cannot_go_live_before_its_membership_starts(
-    client, auth_header, route_db_session, commission
+def test_making_a_state_live_before_its_membership_starts_returns_409(
+    client, auth_header, route_db_session, ne_is_not_a_member, compact_admin_email
 ):
-    headers = auth_header(commission)
-    form = _COMMISSION_FORM | {'member_effective_on': '2099-01-01'}
-    client.put('/api/commission/states/NE', json=form, headers=headers)
+    headers = auth_header(compact_admin_email)
+    # 2099 is later than any day these tests run.
+    form_for_a_member_from_2099 = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
+        'member_effective_on': '2099-01-01'
+    }
+    client.put('/api/commission/states/NE', json=form_for_a_member_from_2099, headers=headers)
 
     response = client.post('/api/commission/states/NE/go-live', headers=headers)
 
-    assert response.status_code == 409
-    assert response.json()['details'] == ['Nebraska cannot go live before its membership starts']
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_WENT_LIVE) == []
+    assert (response.status_code, response.json()) == (
+        409,
+        {
+            'code': 'INVALID_TRANSITION',
+            'details': ['Nebraska cannot go live before its membership starts'],
+        },
+    )
+    assert (
+        _fetch_types_of_recorded_events_among(client, route_db_session, EventType.STATE_WENT_LIVE)
+        == []
+    )
 
 
-def test_a_state_that_cannot_be_a_state_of_qualifying_license_going_live_returns_409(
-    client, auth_header, route_db_session, commission
+def test_making_a_state_that_cannot_be_a_state_of_qualifying_license_live_returns_409(
+    client, auth_header, route_db_session, ne_is_not_a_member, compact_admin_email
 ):
-    headers = auth_header(commission)
-    form = _COMMISSION_FORM | {
+    headers = auth_header(compact_admin_email)
+    form_for_a_member_that_cannot_be_one = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'member_effective_on': '2026-03-01',
         'can_be_sql': False,
         'can_be_sql_note': 'Background check not in place',
     }
-    client.put('/api/commission/states/NE', json=form, headers=headers)
+    client.put(
+        '/api/commission/states/NE', json=form_for_a_member_that_cannot_be_one, headers=headers
+    )
 
     response = client.post('/api/commission/states/NE/go-live', headers=headers)
 
-    assert response.json() == {
-        'code': 'INVALID_TRANSITION',
-        'details': [
-            'Nebraska must be able to be a state of qualifying license before it goes live'
-        ],
-    }
-    assert response.status_code == 409
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_WENT_LIVE) == []
+    assert (response.status_code, response.json()) == (
+        409,
+        {
+            'code': 'INVALID_TRANSITION',
+            'details': [
+                'Nebraska must be able to be a state of qualifying license before it goes live'
+            ],
+        },
+    )
+    assert (
+        _fetch_types_of_recorded_events_among(client, route_db_session, EventType.STATE_WENT_LIVE)
+        == []
+    )
 
 
-def test_a_state_cannot_go_live_without_a_privilege_fee(
-    client, auth_header, route_db_session, commission
+def test_making_a_state_with_no_privilege_fee_live_returns_409(
+    client, auth_header, route_db_session, ne_is_not_a_member, compact_admin_email
 ):
-    headers = auth_header(commission)
-    form = _COMMISSION_FORM | {
+    headers = auth_header(compact_admin_email)
+    form_for_a_member_with_no_fee = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'privilege_fee_cents': None,
         'member_effective_on': '2026-03-01',
         'can_be_sql': True,
     }
-    client.put('/api/commission/states/NE', json=form, headers=headers)
+    client.put('/api/commission/states/NE', json=form_for_a_member_with_no_fee, headers=headers)
 
     response = client.post('/api/commission/states/NE/go-live', headers=headers)
 
-    assert response.status_code == 409
-    assert response.json()['details'] == ['Nebraska needs a privilege fee before it goes live']
-    assert _fetch_event_types(client, route_db_session, EventType.STATE_WENT_LIVE) == []
+    assert (response.status_code, response.json()) == (
+        409,
+        {
+            'code': 'INVALID_TRANSITION',
+            'details': ['Nebraska needs a privilege fee before it goes live'],
+        },
+    )
+    assert (
+        _fetch_types_of_recorded_events_among(client, route_db_session, EventType.STATE_WENT_LIVE)
+        == []
+    )
 
 
-def test_the_commission_removes_a_member_that_is_not_live(
-    client, auth_header, route_db_session, commission
+def test_the_commission_saving_no_start_date_for_a_member_that_is_not_live_removes_its_membership(
+    client, auth_header, route_db_session, ne_is_not_a_member, compact_admin_email
 ):
-    headers = auth_header(commission)
+    headers = auth_header(compact_admin_email)
     client.put(
         '/api/commission/states/NE',
-        json=_COMMISSION_FORM | {'member_effective_on': '2026-03-01'},
+        json=_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {'member_effective_on': '2026-03-01'},
         headers=headers,
     )
 
-    response = client.put('/api/commission/states/NE', json=_COMMISSION_FORM, headers=headers)
+    response = client.put(
+        '/api/commission/states/NE', json=_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER, headers=headers
+    )
 
-    assert response.status_code == 200
-    assert response.json()['data']['status']['is_member'] is False
+    assert (response.status_code, response.json()) == (
+        200,
+        {'data': {'status': _NE_NOT_A_MEMBER_STATUS, **_KS_SETTINGS_FORM}},
+    )
 
 
-def test_saving_the_commission_fee_it_already_has_by_default_records_nothing(
-    client, auth_header, route_db_session, commission
+def test_a_state_admin_reading_the_commissions_settings_returns_403(
+    client, auth_header, ks_state_admin_email
+):
+    response = client.get('/api/commission/settings', headers=auth_header(ks_state_admin_email))
+
+    assert (response.status_code, response.json()) == (403, _COMPACT_ADMIN_NEEDED_RESPONSE_BODY)
+
+
+def test_a_state_admin_saving_the_commission_fee_returns_403(
+    client, auth_header, route_db_session, ks_state_admin_email
 ):
     response = client.put(
-        '/api/commission/fee', json={'amount_cents': 0}, headers=auth_header(commission)
+        '/api/commission/fee', json={'amount_cents': 0}, headers=auth_header(ks_state_admin_email)
     )
 
-    assert response.json()['data']['compact_fee_cents'] == 0
-    assert _fetch_event_types(client, route_db_session, EventType.COMPACT_FEE_SET) == []
-    fees = _fetch_rows(client, route_db_session, select(Fee).where(col(Fee.state_code).is_(None)))
-    assert fees == []
-
-
-def test_state_staff_cannot_use_the_commission_s_settings(client, auth_header, ks_admin):
-    headers = auth_header(ks_admin)
-
-    assert client.get('/api/commission/settings', headers=headers).status_code == 403
-    assert (
-        client.put('/api/commission/fee', json={'amount_cents': 0}, headers=headers).status_code
-        == 403
-    )
+    assert (response.status_code, response.json()) == (403, _COMPACT_ADMIN_NEEDED_RESPONSE_BODY)

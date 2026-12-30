@@ -25,8 +25,11 @@ from licensing_api.notifications.recipients import (
     queue_email_to_recipients,
 )
 from licensing_api.repo.domain_event import DomainEvent, EventType
-from licensing_api.repo.participation_application import ParticipationApplication
-from licensing_api.repo.practitioner import Practitioner
+from licensing_api.repo.participation_application import (
+    ParticipationApplication,
+    get_received_at,
+)
+from licensing_api.repo.practitioner import Practitioner, join_name_parts
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.state_contact import ContactPurpose
@@ -35,6 +38,7 @@ from licensing_api.repo.state_contact import ContactPurpose
 async def _get_application_for_event(
     session: AsyncSession, event: DomainEvent
 ) -> ParticipationApplication:
+    """Return the application ``event`` is about."""
     statement = select(ParticipationApplication).where(
         col(ParticipationApplication.id) == event.aggregate_id
     )
@@ -70,7 +74,9 @@ async def send_application_submitted(
     # The state's email names the PA and links to the application, so staff open the right one.
     state_context = context | {
         'pa_name': await _get_legal_first_and_last_name(session, application),
-        'applied_on': await _get_compact_date(session, application.opened_at),
+        'applied_on': await _format_day_in_reference_time_zone(
+            session, get_received_at(application)
+        ),
         'application_id': str(application.public_id),
     }
     await queue_email_to_recipients(
@@ -130,10 +136,15 @@ async def send_application_decided(
     context: dict[str, object] = {
         'first_name': pa.first_name,
         'state_name': licensing_state_name,
-        'decided_on': await _get_compact_date(session, application.decided_at),
+        # The database requires a decision date on every decided application.
+        'decided_on': await _format_day_in_reference_time_zone(
+            session, cast(datetime, application.decided_at)
+        ),
     }
     if eligible:
-        context['applied_on'] = await _get_compact_date(session, application.opened_at)
+        context['applied_on'] = await _format_day_in_reference_time_zone(
+            session, get_received_at(application)
+        )
     else:
         context['denial_reason'] = await _get_denial_reason_label(session, application)
     template = 'application_eligible' if eligible else 'application_denied'
@@ -149,28 +160,25 @@ async def send_application_decided(
     )
 
 
-async def _get_compact_date(session: AsyncSession, instant: datetime | None) -> str:
-    """Return the calendar day of ``instant`` in the system's reference time zone, as ``YYYY-MM-DD``.
-
-    ``instant`` is when an application was received or decided, which the database requires
-    of every application these emails are about.
-    """
+async def _format_day_in_reference_time_zone(session: AsyncSession, instant: datetime) -> str:
+    """Return the calendar day of ``instant`` in the system's reference time zone, as ``YYYY-MM-DD``."""
     time_zone = await get_reference_time_zone(session)
-    return compact_date_at(cast(datetime, instant), time_zone).isoformat()
+    return compact_date_at(instant, time_zone).isoformat()
 
 
 async def _get_legal_first_and_last_name(
     session: AsyncSession, application: ParticipationApplication
 ) -> str:
+    """Return the legal first and last name of the PA who made the application, as one string."""
     practitioner = await session.get_one(Practitioner, application.practitioner_id)
-    names = (practitioner.legal_first_name, practitioner.legal_last_name)
-    return ' '.join(name for name in names if name)
+    return join_name_parts(practitioner.legal_first_name, practitioner.legal_last_name)
 
 
 async def _get_denial_reason_label(
     session: AsyncSession, application: ParticipationApplication
 ) -> str:
-    # A denied application always has a reason (chk_participation_applications_denial_reason).
+    """Return the words the PA is shown for the reason a denied application was denied."""
+    # The database requires a reason on every denied application.
     statement = select(col(RefDenialReason.label)).where(
         col(RefDenialReason.code) == application.denial_reason_code
     )

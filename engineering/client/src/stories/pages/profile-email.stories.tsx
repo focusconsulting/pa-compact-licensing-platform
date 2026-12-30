@@ -2,7 +2,11 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 import { userEvent, within } from "storybook/test";
 
 import EmailChange from "../../app/profile/email/page";
-import { apiErrorResponse, currentUser, stubApi } from "../../tests/stubApi";
+import {
+  apiErrorResponse,
+  makeCurrentUser,
+  stubApi,
+} from "../../tests/stubApi";
 
 const meta: Meta<typeof EmailChange> = {
   title: "App/Profile/Email",
@@ -17,7 +21,7 @@ const SEND_CODE = "POST /api/me/email-change";
 const CONFIRM_CODE = "POST /api/me/email-change/confirm";
 
 const signedInPaWhoseCodeWasSent = {
-  "GET /api/me": currentUser(),
+  "GET /api/me": makeCurrentUser(),
   [SEND_CODE]: {
     new_email: "jordan.new@example.com",
     requested_at: "2026-12-16T15:00:00Z",

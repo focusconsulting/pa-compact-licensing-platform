@@ -41,8 +41,9 @@ from licensing_api.routes.application_review import (
     ApplicationId,
     ApplicationRowOut,
     build_application_rows,
-    find_application_in_state,
+    get_application_in_state_or_404,
 )
+from licensing_api.routes.qualifying_license import build_linked_to_another_pa_error
 
 states = APIRouter(prefix='/applications')
 
@@ -83,7 +84,7 @@ async def request_information(
     The response is the list's row, not the whole application, because the caller needs
     ``write`` only and the whole application shows fields that need ``read_private``.
     """
-    application = await find_application_in_state(
+    application = await get_application_in_state_or_404(
         session, state_code, application_id, for_update=True
     )
     try:
@@ -101,7 +102,7 @@ async def request_information(
     return Data(data=(await build_application_rows(session, [application]))[0])
 
 
-_DECISION_ERRORS: dict[int | str, dict[str, Any]] = {
+_DECISION_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **NOT_FOUND_RESPONSE,
     409: {
         'model': ErrorResponse,
@@ -141,6 +142,7 @@ class EligibilityDecisionCreate(BaseModel):
 
     @model_validator(mode='after')
     def _require_a_reason_only_when_not_eligible(self) -> Self:
+        """Reject a not-eligible decision with no reason, and an eligible decision with one."""
         if (self.decision == 'not_eligible') != (self.denial_reason_code is not None):
             raise ValueError('denial_reason_code is given with not_eligible, and only then')
         return self
@@ -163,7 +165,7 @@ class EligibilityDecisionCreate(BaseModel):
         '`409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean '
         '(the file names are in `details`). A refused decision saves nothing.'
     ),
-    responses=_DECISION_ERRORS,
+    responses=_DECISION_ERROR_RESPONSES,
 )
 async def record_decision(
     state_code: StateCodeInPath,
@@ -174,7 +176,7 @@ async def record_decision(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[ApplicationRowOut]:
     """Record the decision and return the application as the state's list now shows it."""
-    application = await find_application_in_state(
+    application = await get_application_in_state_or_404(
         session, state_code, application_id, for_update=True
     )
     await _require_decision_is_acceptable(session, body)
@@ -231,7 +233,7 @@ async def _get_clean_unattached_state_uploads(
         col(Document.public_id).in_(document_ids),
         col(Document.created_by) == caller.id,
         col(Document.owner_type).is_(None),
-        col(Document.uploaded_in_state) == state_code.upper(),
+        col(Document.uploaded_in_state) == state_code,
     )
     documents = list((await session.scalars(statement)).all())
     if len(documents) != len(set(document_ids)):
@@ -245,7 +247,7 @@ async def _get_clean_unattached_state_uploads(
 
 
 def _build_decision_refusal(error: Exception) -> AppError:
-    """Return the ``409`` that tells the caller why the decision was not recorded."""
+    """Build the ``409`` that tells the caller why the decision was not recorded, from the error the decision raised."""
     if isinstance(error, LicenseNotOnRecordError):
         return AppError(
             409,
@@ -253,9 +255,5 @@ def _build_decision_refusal(error: Exception) -> AppError:
             ['Neither the state nor FSMB has a license under the number the PA gave'],
         )
     if isinstance(error, LicenseLinkedToAnotherPaError):
-        return AppError(
-            409,
-            ErrorCode.LinkedToAnotherPa,
-            ['This license is linked to another PA; check who it belongs to'],
-        )
+        return build_linked_to_another_pa_error()
     return AppError(409, ErrorCode.InvalidTransition, [str(error)])

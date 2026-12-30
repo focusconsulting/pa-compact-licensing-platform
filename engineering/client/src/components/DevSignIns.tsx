@@ -8,12 +8,12 @@ import {
 } from "@trussworks/react-uswds";
 import { useEffect, useState } from "react";
 
-import type { Entry } from "src/lib/auth";
+import type { SignInEntry } from "src/lib/auth";
 import { listMockUsers } from "src/lib/devSignIns";
 
 export interface DevSignInsProps {
   /** Whose pool to list: the PA sign-in page lists PAs, and the staff page staff. */
-  entry: Entry;
+  entry: SignInEntry;
   onPick: (email: string) => void;
 }
 

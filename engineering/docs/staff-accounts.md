@@ -22,13 +22,13 @@ Then sign in as one of them, such as `kansas.admin@demo.example` ([`demo.md`](de
 just totp kansas.admin@demo.example
 ```
 
-Locally, an invitation is not emailed: the local Cognito keeps it instead. The newest email to the new person's address holds their temporary password:
+Locally, an invitation is not emailed: the Cognito mock ([`engineering/mocks/cognito`](../mocks/cognito/README.md)) keeps it instead. The newest email to the new person's address holds their temporary password:
 
 ```bash
 curl -s localhost:9229/_aws/ses
 ```
 
-Its wording is the local Cognito's, not that of the invitation a deployed environment sends.
+Its wording is the Cognito mock's, not that of the invitation a deployed environment sends.
 
 Against a deployed environment, the tool reads the environment's Cognito pool, its address, and its site password if it has one. For that you need:
 
@@ -69,8 +69,6 @@ Against a deployed environment, name it in both commands, as in `just env=stagin
 Every command needs someone to sign in, so a new environment starts with one system operator (`admin`) created by a command run against the environment. Locally, `just up` already adds several, such as `alex.admin@example.org`.
 
 You need the same tools as for any deployed environment ([Before you start](#before-you-start)), with AWS credentials that are allowed to run ECS tasks.
-
-Both commands run from `engineering/infrastructure`:
 
 1. Go to the infrastructure directory from the repository root:
 

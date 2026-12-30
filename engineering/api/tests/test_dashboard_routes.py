@@ -1,6 +1,5 @@
 """The PA's dashboard: what it shows, read from the database, and why an action is unavailable."""
 
-from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
@@ -18,47 +17,36 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import QualifyingLicense
-from licensing_api.repo.user import User
+from tests.conftest import AuthHeaderBuilder
 from tests.factories import (
     get_system_user_id,
     make_adverse_action,
     make_application,
     make_eligible_application,
-    make_practitioner,
     make_privilege,
     make_qualifying_license,
     make_submitted_request,
     make_user,
 )
+from tests.route_helpers import make_pa_with_sign_in_email_on_app_event_loop, run_on_app_event_loop
 
 _DASHBOARD_ENDPOINT = '/api/me/dashboard'
 # When the state of qualifying license received each application these tests insert.
 _OPENED_AT = datetime(2026, 10, 1, tzinfo=timezone.utc)
+# The last day to resubmit an application opened at _OPENED_AT and then asked for information.
+# _OPENED_AT is midnight UTC on Oct 1, which is Sep 30 in the compact's time zone, and the last
+# day is 60 days after the day the application was opened (Rule 3 §3.7(a)(1)).
+_LAST_DAY_TO_RESUBMIT = '2026-11-29'
 _INFORMATION_REQUEST_NOTE = 'Upload your NCCPA certificate.'
 # make_privilege issues at midnight UTC on June 3, which is June 2 in the compact's time zone.
 _ISSUED_ON = '2026-06-02'
 
-# The type of the ``pa_auth_header`` fixture.
-type AuthHeaderBuilder = Callable[..., dict]
-
 
 @pytest.fixture
-def pa(client, route_db_session):
+def pa(client: TestClient, route_db_session: AsyncSession) -> tuple[str, Practitioner]:
     """Insert a PA with no applications. Return their sign-in email and practitioner record."""
 
-    async def _make() -> tuple[str, Practitioner]:
-        practitioner = await make_practitioner(route_db_session)
-        return (await route_db_session.get(User, practitioner.user_id)).email, practitioner
-
-    return client.portal.call(_make)
-
-
-def _run_on_app_event_loop[T](
-    client: TestClient, coroutine_function: Callable[[], Awaitable[T]]
-) -> T:
-    """Run ``coroutine_function`` on the event loop the app runs on, where ``route_db_session`` lives, and return its result."""
-    assert client.portal is not None
-    return client.portal.call(coroutine_function)
+    return make_pa_with_sign_in_email_on_app_event_loop(client, route_db_session)
 
 
 def _read_dashboard(client: TestClient, pa_auth_header: AuthHeaderBuilder, email: str) -> dict:
@@ -67,7 +55,7 @@ def _read_dashboard(client: TestClient, pa_auth_header: AuthHeaderBuilder, email
     return response.json()['data']
 
 
-async def _move_application(
+async def _move_application_to_status(
     session: AsyncSession,
     application: ParticipationApplication,
     to_status: ApplicationStatus,
@@ -85,7 +73,7 @@ async def _insert_submitted_application(
 ) -> ParticipationApplication:
     """Insert an application and submit it at ``_OPENED_AT`` the way the route does, so that its history starts as the route's does. Return the application."""
     application = await make_application(session, practitioner)
-    await _move_application(
+    await _move_application_to_status(
         session,
         application,
         ApplicationStatus.SUBMITTED,
@@ -98,11 +86,11 @@ async def _insert_submitted_application(
     return application
 
 
-async def _request_information(
+async def _request_information_on_application(
     session: AsyncSession, application: ParticipationApplication, note: str
 ) -> None:
     """Move a submitted application to waiting on information, with ``note`` as what the state asks for."""
-    await _move_application(
+    await _move_application_to_status(
         session,
         application,
         ApplicationStatus.INFO_REQUESTED,
@@ -124,21 +112,35 @@ def test_a_pa_with_no_application_is_offered_participation(client, pa_auth_heade
     }
 
 
-@pytest.mark.parametrize('status', ['draft', 'denied', 'withdrawn'])
+@pytest.mark.parametrize(
+    ('status', 'fields_the_database_requires_in_that_status'),
+    [
+        ('draft', {}),
+        (
+            'denied',
+            {
+                'opened_at': _OPENED_AT,
+                'decided_at': _OPENED_AT,
+                'denial_reason_code': 'nccpa_not_current',
+            },
+        ),
+        ('withdrawn', {'opened_at': _OPENED_AT, 'withdrawn_at': _OPENED_AT}),
+    ],
+    ids=['draft', 'denied', 'withdrawn'],
+)
 def test_a_pa_whose_only_application_is_a_draft_denied_or_withdrawn_is_offered_participation(
-    client, pa_auth_header, route_db_session, pa, status
+    client,
+    pa_auth_header,
+    route_db_session,
+    pa,
+    status,
+    fields_the_database_requires_in_that_status,
 ):
     email, practitioner = pa
-    # The fields the database requires of an application in each status.
-    fields = {'opened_at': _OPENED_AT, 'withdrawn_at': _OPENED_AT} if status == 'withdrawn' else {}
+    fields = dict(fields_the_database_requires_in_that_status)
     if status == 'denied':
-        fields = {
-            'opened_at': _OPENED_AT,
-            'decided_at': _OPENED_AT,
-            'decided_by': practitioner.created_by,
-            'denial_reason_code': 'nccpa_not_current',
-        }
-    _run_on_app_event_loop(
+        fields['decided_by'] = practitioner.created_by
+    run_on_app_event_loop(
         client,
         lambda: make_application(route_db_session, practitioner, status=status, **fields),
     )
@@ -153,12 +155,13 @@ def test_a_pa_whose_only_application_is_a_draft_denied_or_withdrawn_is_offered_p
 @pytest.mark.parametrize(
     ('status', 'reason'),
     [('submitted', 'application_in_review'), ('info_requested', 'information_requested')],
+    ids=['submitted', 'info_requested'],
 )
 def test_applying_for_privileges_is_unavailable_while_the_state_has_not_decided_the_application(
     client, pa_auth_header, route_db_session, pa, status, reason
 ):
     email, practitioner = pa
-    _run_on_app_event_loop(
+    run_on_app_event_loop(
         client,
         lambda: make_application(
             route_db_session, practitioner, status=status, opened_at=_OPENED_AT
@@ -176,7 +179,7 @@ def test_a_pa_whose_eligibility_was_withdrawn_may_apply_again(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
-    _run_on_app_event_loop(
+    run_on_app_event_loop(
         client,
         lambda: make_eligible_application(
             route_db_session,
@@ -196,9 +199,7 @@ def test_a_pa_whose_eligibility_was_withdrawn_may_apply_again(
 
 def test_an_eligible_pa_may_apply_for_privileges(client, pa_auth_header, route_db_session, pa):
     email, practitioner = pa
-    _run_on_app_event_loop(
-        client, lambda: make_eligible_application(route_db_session, practitioner)
-    )
+    run_on_app_event_loop(client, lambda: make_eligible_application(route_db_session, practitioner))
 
     assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_privileges',
@@ -223,7 +224,7 @@ def test_an_eligible_pa_with_a_submitted_application_to_change_state_may_apply_f
             opened_at=_OPENED_AT,
         )
 
-    _run_on_app_event_loop(client, _insert_eligible_application_and_submitted_change_of_state)
+    run_on_app_event_loop(client, _insert_eligible_application_and_submitted_change_of_state)
 
     assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_privileges',
@@ -253,7 +254,7 @@ def test_an_adverse_action_against_the_license_makes_applying_for_privileges_una
             effective_from=date(2026, 1, 1),
         )
 
-    _run_on_app_event_loop(client, _insert_eligible_pa_with_adverse_action_against_license)
+    run_on_app_event_loop(client, _insert_eligible_pa_with_adverse_action_against_license)
 
     assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_privileges',
@@ -280,7 +281,7 @@ def test_an_adverse_action_against_the_license_makes_applying_to_participate_una
             effective_from=date(2026, 1, 1),
         )
 
-    _run_on_app_event_loop(client, _insert_license_with_adverse_action)
+    run_on_app_event_loop(client, _insert_license_with_adverse_action)
 
     assert _read_dashboard(client, pa_auth_header, email)['primary_action'] == {
         'kind': 'apply_for_participation',
@@ -296,14 +297,16 @@ def test_the_timeline_has_a_step_for_each_status_change_and_none_for_other_chang
 
     async def _submit_request_information_then_change_license_number() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
+        await _request_information_on_application(
+            route_db_session, application, _INFORMATION_REQUEST_NOTE
+        )
         # A history row that changes no status.
         ctx = ChangeContext(await get_system_user_id(route_db_session), 'req-dash')
         before = history.snapshot_entity(application)
         application.claimed_license_number = 'PA-9'
         await history.write_history(route_db_session, ctx, application, before=before)
 
-    _run_on_app_event_loop(client, _submit_request_information_then_change_license_number)
+    run_on_app_event_loop(client, _submit_request_information_then_change_license_number)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [(step['kind'], step['status'], step['note']) for step in application['timeline']] == [
@@ -319,14 +322,14 @@ def test_an_application_waiting_on_information_shows_the_last_day_to_resubmit(
 
     async def _submit_then_request_information() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
+        await _request_information_on_application(
+            route_db_session, application, _INFORMATION_REQUEST_NOTE
+        )
 
-    _run_on_app_event_loop(client, _submit_then_request_information)
+    run_on_app_event_loop(client, _submit_then_request_information)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
-    # The application was opened at _OPENED_AT: midnight UTC on Oct 1, which is Sep 30 in the
-    # compact's time zone. The last day is 60 days later (Rule 3 §3.7(a)(1)).
-    assert application['resubmit_by'] == '2026-11-29'
+    assert application['resubmit_by'] == _LAST_DAY_TO_RESUBMIT
 
 
 def test_the_timeline_names_a_resubmission_and_a_withdrawal_by_the_pa(
@@ -336,15 +339,17 @@ def test_the_timeline_names_a_resubmission_and_a_withdrawal_by_the_pa(
 
     async def _submit_request_information_resubmit_then_withdraw_as_the_pa() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
-        await _move_application(
+        await _request_information_on_application(
+            route_db_session, application, _INFORMATION_REQUEST_NOTE
+        )
+        await _move_application_to_status(
             route_db_session,
             application,
             ApplicationStatus.SUBMITTED,
             EventType.APPLICATION_RESUBMITTED,
             practitioner.user_id,
         )
-        await _move_application(
+        await _move_application_to_status(
             route_db_session,
             application,
             ApplicationStatus.WITHDRAWN,
@@ -353,7 +358,7 @@ def test_the_timeline_names_a_resubmission_and_a_withdrawal_by_the_pa(
             withdrawn_at=_OPENED_AT,
         )
 
-    _run_on_app_event_loop(client, _submit_request_information_resubmit_then_withdraw_as_the_pa)
+    run_on_app_event_loop(client, _submit_request_information_resubmit_then_withdraw_as_the_pa)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [step['kind'] for step in application['timeline']] == [
@@ -371,8 +376,10 @@ def test_an_application_withdrawn_while_waiting_on_information_has_no_last_day_t
 
     async def _submit_request_information_then_withdraw() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
-        await _move_application(
+        await _request_information_on_application(
+            route_db_session, application, _INFORMATION_REQUEST_NOTE
+        )
+        await _move_application_to_status(
             route_db_session,
             application,
             ApplicationStatus.WITHDRAWN,
@@ -381,7 +388,7 @@ def test_an_application_withdrawn_while_waiting_on_information_has_no_last_day_t
             withdrawn_at=_OPENED_AT,
         )
 
-    _run_on_app_event_loop(client, _submit_request_information_then_withdraw)
+    run_on_app_event_loop(client, _submit_request_information_then_withdraw)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert application['resubmit_by'] is None
@@ -395,18 +402,18 @@ def test_each_information_request_in_the_timeline_keeps_its_own_note_even_when_t
 
     async def _submit_then_request_information_three_times() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, notes[0])
+        await _request_information_on_application(route_db_session, application, notes[0])
         for note in notes[1:]:
-            await _move_application(
+            await _move_application_to_status(
                 route_db_session,
                 application,
                 ApplicationStatus.SUBMITTED,
                 EventType.APPLICATION_RESUBMITTED,
                 practitioner.user_id,
             )
-            await _request_information(route_db_session, application, note)
+            await _request_information_on_application(route_db_session, application, note)
 
-    _run_on_app_event_loop(client, _submit_then_request_information_three_times)
+    run_on_app_event_loop(client, _submit_then_request_information_three_times)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [(step['kind'], step['note']) for step in application['timeline']] == [
@@ -426,7 +433,7 @@ def test_the_first_step_of_a_second_application_is_named_applied_again(
 
     async def _submit_and_withdraw_one_application_then_submit_another() -> None:
         first = await _insert_submitted_application(route_db_session, practitioner)
-        await _move_application(
+        await _move_application_to_status(
             route_db_session,
             first,
             ApplicationStatus.WITHDRAWN,
@@ -436,22 +443,22 @@ def test_the_first_step_of_a_second_application_is_named_applied_again(
         )
         await _insert_submitted_application(route_db_session, practitioner)
 
-    _run_on_app_event_loop(client, _submit_and_withdraw_one_application_then_submit_another)
+    run_on_app_event_loop(client, _submit_and_withdraw_one_application_then_submit_another)
 
     second, first = _read_dashboard(client, pa_auth_header, email)['applications']
     assert [step['kind'] for step in second['timeline']] == ['applied_again']
     assert [step['kind'] for step in first['timeline']] == ['applied', 'withdrawn_by_pa']
 
 
-async def _insert_state_staff_user_id(session: AsyncSession) -> int:
+async def _insert_ks_state_staff_and_return_their_id(session: AsyncSession) -> int:
     """Insert a Kansas state staff user who may write there, and return their ID."""
-    staff = await make_user(
+    ks_state_staff = await make_user(
         session, role='state_staff', state_code='KS', permissions={'KS': ['write']}
     )
-    return staff.id
+    return ks_state_staff.id
 
 
-# The day after the last day to resubmit an application sent at _OPENED_AT: 2026-11-29.
+# The day after _LAST_DAY_TO_RESUBMIT.
 _DAY_AFTER_LAST_DAY_TO_RESUBMIT = datetime(2026, 11, 30, 15, tzinfo=timezone.utc)
 
 
@@ -459,7 +466,7 @@ async def _withdraw_application(
     session: AsyncSession, application: ParticipationApplication, withdrawn_by_user_id: int
 ) -> None:
     """Withdraw the application as the user ``withdrawn_by_user_id``, the day after its last day to resubmit."""
-    await _move_application(
+    await _move_application_to_status(
         session,
         application,
         ApplicationStatus.WITHDRAWN,
@@ -469,47 +476,49 @@ async def _withdraw_application(
     )
 
 
-def test_the_state_s_withdrawal_of_an_unanswered_request_shows_the_missed_last_day(
+def test_a_withdrawal_by_state_staff_of_an_unanswered_request_shows_the_missed_last_day(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
     async def _submit_request_information_then_withdraw_as_state_staff() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
-        staff_id = await _insert_state_staff_user_id(route_db_session)
-        await _withdraw_application(route_db_session, application, staff_id)
+        await _request_information_on_application(
+            route_db_session, application, _INFORMATION_REQUEST_NOTE
+        )
+        ks_state_staff_id = await _insert_ks_state_staff_and_return_their_id(route_db_session)
+        await _withdraw_application(route_db_session, application, ks_state_staff_id)
 
-    _run_on_app_event_loop(client, _submit_request_information_then_withdraw_as_state_staff)
+    run_on_app_event_loop(client, _submit_request_information_then_withdraw_as_state_staff)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert (
         [step['kind'] for step in application['timeline']],
         application['resubmit_by'],
-    ) == (['applied', 'info_requested', 'withdrawn_by_state'], '2026-11-29')
+    ) == (['applied', 'info_requested', 'withdrawn_by_state'], _LAST_DAY_TO_RESUBMIT)
 
 
-def test_the_state_s_withdrawal_after_the_pa_resubmitted_shows_no_last_day(
+def test_a_withdrawal_by_state_staff_after_the_pa_resubmitted_shows_no_last_day(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
 
     async def _submit_request_information_resubmit_then_withdraw_as_state_staff() -> None:
         application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
-        await _move_application(
+        await _request_information_on_application(
+            route_db_session, application, _INFORMATION_REQUEST_NOTE
+        )
+        await _move_application_to_status(
             route_db_session,
             application,
             ApplicationStatus.SUBMITTED,
             EventType.APPLICATION_RESUBMITTED,
             practitioner.user_id,
         )
-        staff_id = await _insert_state_staff_user_id(route_db_session)
-        await _withdraw_application(route_db_session, application, staff_id)
+        ks_state_staff_id = await _insert_ks_state_staff_and_return_their_id(route_db_session)
+        await _withdraw_application(route_db_session, application, ks_state_staff_id)
 
-    _run_on_app_event_loop(
-        client, _submit_request_information_resubmit_then_withdraw_as_state_staff
-    )
+    run_on_app_event_loop(client, _submit_request_information_resubmit_then_withdraw_as_state_staff)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert (
@@ -518,25 +527,49 @@ def test_the_state_s_withdrawal_after_the_pa_resubmitted_shows_no_last_day(
     ) == (['applied', 'info_requested', 'resubmitted', 'withdrawn_by_state'], None)
 
 
-def test_a_withdrawal_by_the_system_user_is_named_withdrawn_and_shows_no_last_day(
+async def _submit_request_information_then_withdraw_as_the_system_user(
+    session: AsyncSession, practitioner: Practitioner
+) -> None:
+    """Insert a submitted application for ``practitioner``, ask for information, and withdraw it as the system user the day after the last day to resubmit."""
+    application = await _insert_submitted_application(session, practitioner)
+    await _request_information_on_application(session, application, _INFORMATION_REQUEST_NOTE)
+    await _withdraw_application(session, application, await get_system_user_id(session))
+
+
+def test_a_withdrawal_by_the_system_user_is_named_withdrawn_in_the_timeline(
     client, pa_auth_header, route_db_session, pa
 ):
+    """The system user is neither the PA nor state staff, so the step names no one."""
     email, practitioner = pa
-
-    async def _submit_request_information_then_withdraw_as_the_system_user() -> None:
-        application = await _insert_submitted_application(route_db_session, practitioner)
-        await _request_information(route_db_session, application, _INFORMATION_REQUEST_NOTE)
-        await _withdraw_application(
-            route_db_session, application, await get_system_user_id(route_db_session)
-        )
-
-    _run_on_app_event_loop(client, _submit_request_information_then_withdraw_as_the_system_user)
+    run_on_app_event_loop(
+        client,
+        lambda: _submit_request_information_then_withdraw_as_the_system_user(
+            route_db_session, practitioner
+        ),
+    )
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
-    assert (
-        [step['kind'] for step in application['timeline']],
-        application['resubmit_by'],
-    ) == (['applied', 'info_requested', 'withdrawn'], None)
+    assert [step['kind'] for step in application['timeline']] == [
+        'applied',
+        'info_requested',
+        'withdrawn',
+    ]
+
+
+def test_a_withdrawal_by_the_system_user_of_an_unanswered_request_shows_no_last_day(
+    client, pa_auth_header, route_db_session, pa
+):
+    """Only a state may withdraw an application because its request went unanswered (Rule 3 §3.7(a)(1)), so only a withdrawal by state staff shows the last day that was missed."""
+    email, practitioner = pa
+    run_on_app_event_loop(
+        client,
+        lambda: _submit_request_information_then_withdraw_as_the_system_user(
+            route_db_session, practitioner
+        ),
+    )
+
+    [application] = _read_dashboard(client, pa_auth_header, email)['applications']
+    assert application['resubmit_by'] is None
 
 
 def test_a_timeline_step_is_dated_when_the_change_took_effect_not_when_it_was_recorded(
@@ -556,17 +589,17 @@ def test_a_timeline_step_is_dated_when_the_change_took_effect_not_when_it_was_re
         )
         await emit_event(route_db_session, ctx, EventType.APPLICATION_WITHDRAWN, application)
 
-    _run_on_app_event_loop(client, _record_a_withdrawal_now_that_took_effect_earlier)
+    run_on_app_event_loop(client, _record_a_withdrawal_now_that_took_effect_earlier)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
     assert application['timeline'][-1]['at'] == '2026-10-05T15:00:00Z'
 
 
-def test_a_denied_application_shows_its_reason_in_words_and_the_state_s_detail(
+def test_a_denied_application_shows_its_reason_in_words_and_the_detail_the_state_gave(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
-    _run_on_app_event_loop(
+    run_on_app_event_loop(
         client,
         lambda: make_application(
             route_db_session,
@@ -600,16 +633,17 @@ def test_the_qualifying_license_of_an_eligible_pa_shows_when_its_state_verified_
         )
         return await route_db_session.get(QualifyingLicense, application.qualifying_license_id)
 
-    license = _run_on_app_event_loop(client, _insert_eligible_application_with_a_kansas_license)
+    license = run_on_app_event_loop(client, _insert_eligible_application_with_a_kansas_license)
 
     shown = _read_dashboard(client, pa_auth_header, email)['qualifying_license']
 
-    # Active until the license expires on 2027-12-31, make_qualifying_license's default.
-    assert shown.pop('status') in {'active', 'expired'}
     assert shown == {
         'state_code': 'KS',
         'license_number': license.license_number,
         'expires_on': '2027-12-31',
+        # The database works the status out from today's date: active until the license expires
+        # on 2027-12-31, make_qualifying_license's default, and expired after.
+        'status': 'active' if date.today() <= date(2027, 12, 31) else 'expired',
         'verified_at': '2026-06-01T00:00:00Z',
     }
 
@@ -633,7 +667,7 @@ def test_a_license_its_new_state_has_not_verified_has_no_verified_date(
             qualifying_license_id=earlier.qualifying_license_id,
         )
 
-    _run_on_app_event_loop(client, _insert_superseded_application_and_submitted_change_of_state)
+    run_on_app_event_loop(client, _insert_superseded_application_and_submitted_change_of_state)
 
     assert (
         _read_dashboard(client, pa_auth_header, email)['qualifying_license']['verified_at'] is None
@@ -662,7 +696,7 @@ def test_an_active_privilege_shows_its_number_and_the_days_until_it_expires(
 ):
     email, practitioner = pa
 
-    privilege, _ = _run_on_app_event_loop(
+    privilege, _ = run_on_app_event_loop(
         client, lambda: _insert_issued_privilege(route_db_session, practitioner)
     )
 
@@ -672,11 +706,11 @@ def test_an_active_privilege_shows_its_number_and_the_days_until_it_expires(
     assert shown['expires_in_days'] > 0
 
 
-def test_a_privilege_s_history_starts_active_on_the_day_it_was_issued(
+def test_the_history_of_a_privilege_starts_active_on_the_day_it_was_issued(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
-    _run_on_app_event_loop(client, lambda: _insert_issued_privilege(route_db_session, practitioner))
+    run_on_app_event_loop(client, lambda: _insert_issued_privilege(route_db_session, practitioner))
 
     [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
 
@@ -703,7 +737,7 @@ def test_a_deactivated_privilege_is_inactive_from_the_day_the_deactivation_took_
         await history.write_history(route_db_session, ctx, privilege, before=before)
         await emit_event(route_db_session, ctx, EventType.PRIVILEGE_DEACTIVATED, privilege)
 
-    _run_on_app_event_loop(client, _deactivate_a_privilege_then_add_a_note)
+    run_on_app_event_loop(client, _deactivate_a_privilege_then_add_a_note)
 
     [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
     assert (shown['status'], shown['expires_in_days']) == ('inactive', None)
@@ -728,7 +762,7 @@ def test_a_privilege_is_encumbered_on_the_days_an_adverse_action_against_it_is_i
         )
         await make_adverse_action(route_db_session, privilege, effective_from=date(2026, 9, 15))
 
-    _run_on_app_event_loop(client, _insert_privilege_with_an_ended_and_an_open_adverse_action)
+    run_on_app_event_loop(client, _insert_privilege_with_an_ended_and_an_open_adverse_action)
 
     [shown] = _read_dashboard(client, pa_auth_header, email)['privileges']
     assert shown['status'] == 'encumbered'
@@ -746,7 +780,7 @@ def test_a_privilege_is_expired_from_the_day_after_its_expiry_date(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
-    _run_on_app_event_loop(
+    run_on_app_event_loop(
         client,
         lambda: _insert_issued_privilege(
             route_db_session, practitioner, expires_on=date(2026, 8, 31)
@@ -766,12 +800,14 @@ def test_requests_awaiting_payment_or_paid_for_show_in_state_order_and_unpaid_wi
 ):
     email, practitioner = pa
 
-    async def _insert_requests() -> list[PrivilegeRequest]:
+    async def _insert_issued_unpaid_denied_submitted_and_withdrawn_requests() -> list[
+        PrivilegeRequest
+    ]:
         application = await make_eligible_application(route_db_session, practitioner)
         system_id = await get_system_user_id(route_db_session)
         issued = await make_submitted_request(route_db_session, application, remote_state_code='CO')
         await make_privilege(route_db_session, issued)
-        awaiting = await make_submitted_request(
+        awaiting_payment = await make_submitted_request(
             route_db_session,
             application,
             remote_state_code='MO',
@@ -796,9 +832,11 @@ def test_requests_awaiting_payment_or_paid_for_show_in_state_order_and_unpaid_wi
             submitted_at=None,
             withdrawn_at=datetime(2026, 6, 5, tzinfo=timezone.utc),
         )
-        return [issued, awaiting, denied, submitted]
+        return [issued, awaiting_payment, denied, submitted]
 
-    issued, awaiting, denied, submitted = _run_on_app_event_loop(client, _insert_requests)
+    issued, awaiting_payment, denied, submitted = run_on_app_event_loop(
+        client, _insert_issued_unpaid_denied_submitted_and_withdrawn_requests
+    )
 
     assert _read_dashboard(client, pa_auth_header, email)['privilege_requests'] == [
         {
@@ -808,7 +846,7 @@ def test_requests_awaiting_payment_or_paid_for_show_in_state_order_and_unpaid_wi
             'submitted_at': '2026-06-02T00:00:00Z',
         },
         {
-            'id': str(awaiting.public_id),
+            'id': str(awaiting_payment.public_id),
             'remote_state_code': 'MO',
             'status': 'pending_payment',
             'submitted_at': None,
@@ -831,7 +869,7 @@ def test_requests_awaiting_payment_or_paid_for_show_in_state_order_and_unpaid_wi
 def test_reading_the_dashboard_without_a_practitioner_record_returns_404(
     client, pa_auth_header, route_db_session
 ):
-    user_without_practitioner = _run_on_app_event_loop(
+    user_without_practitioner = run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='licensee')
     )
 
@@ -852,7 +890,7 @@ def test_an_application_submitted_after_one_read_shows_on_the_next_read(
     email, practitioner = pa
     assert _read_dashboard(client, pa_auth_header, email)['applications'] == []
 
-    _run_on_app_event_loop(
+    run_on_app_event_loop(
         client, lambda: _insert_submitted_application(route_db_session, practitioner)
     )
 

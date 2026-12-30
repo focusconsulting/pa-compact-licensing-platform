@@ -4,8 +4,8 @@ import { render, screen } from "@testing-library/react";
 import { expectNoAxeViolations } from "src/tests/axe";
 import PageHeading from "./PageHeading";
 
-describe("PageHeading", () => {
-  it("renders the title as a level 1 heading, with no intro paragraph when given none", () => {
+describe("the heading at the top of a page", () => {
+  it("shows the title as a level 1 heading, with no intro paragraph when given no intro", () => {
     render(<PageHeading title="Applications to review" />);
 
     expect(
@@ -14,7 +14,7 @@ describe("PageHeading", () => {
     expect(screen.queryByRole("paragraph")).toBeNull();
   });
 
-  it("renders the intro as a paragraph when given one", async () => {
+  it("shows the intro as a paragraph when given one", async () => {
     const { container } = render(
       <PageHeading title="Sample State" intro="PAs who chose Sample State." />,
     );

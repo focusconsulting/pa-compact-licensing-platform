@@ -10,24 +10,25 @@ from sqlmodel import col, select
 from licensing_api import operators
 from licensing_api.operators import EmailTakenError, create_operator
 from licensing_api.repo.audit_log import AuditLogEntry
-from licensing_api.repo.domain_event import DomainEvent
 from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
+from tests.event_helpers import fetch_event_types_about_records
 from tests.factories import get_system_user_id, make_user
 
 _OPERATOR_EMAIL = 'pat.morgan@example.org'
 
 
 async def _fetch_operator_records(session: AsyncSession, email: str) -> dict[str, Any]:
-    """The account with ``email``, the audit entries about it, and the types of the events about it."""
+    """Return the account with ``email``, the audit entries about it, and the types of the events about it."""
     account = (await session.scalars(select(User).where(col(User.email) == email))).one()
     return {
         'account': _account_fields(account),
         'audit_entries': await _fetch_audit_entries(session, account.id),
-        'event_types': await _fetch_event_types(session, account.id),
+        'event_types': await fetch_event_types_about_records(session, account),
     }
 
 
 def _account_fields(account: User) -> dict[str, Any]:
+    """Return the fields of ``account`` that the tests compare, which leaves out its IDs and timestamps."""
     return account.model_dump(
         include={
             'email',
@@ -51,17 +52,8 @@ async def _fetch_audit_entries(session: AsyncSession, user_id: int) -> list[dict
     return [entry.model_dump(include={'action', 'actor_user_id', 'after'}) for entry in entries]
 
 
-async def _fetch_event_types(session: AsyncSession, user_id: int) -> list[str]:
-    event_types = await session.scalars(
-        select(col(DomainEvent.type)).where(
-            col(DomainEvent.aggregate_type) == 'users', col(DomainEvent.aggregate_id) == user_id
-        )
-    )
-    return list(event_types)
-
-
 def _expected_operator_account(system_user_id: int) -> dict[str, Any]:
-    """The fields of Pat Morgan's account, as an active system operator the system user made."""
+    """Return the fields ``_account_fields`` gives for Pat Morgan's account: an active system operator, whose role is ``admin``, created by the system user."""
     return {
         'email': _OPERATOR_EMAIL,
         'given_name': 'Pat',
@@ -160,5 +152,6 @@ async def test_the_command_rejects_an_invalid_argument_with_a_usage_error(argv, 
     with pytest.raises(SystemExit) as exit_info:
         await operators.main(argv)
 
+    # 2 is the exit code argparse gives a command line it cannot use.
     assert exit_info.value.code == 2
     assert message in capsys.readouterr().err

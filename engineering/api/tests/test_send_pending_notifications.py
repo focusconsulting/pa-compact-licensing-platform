@@ -26,7 +26,7 @@ from licensing_api.notifications.sender import (
 )
 from licensing_api.repo.notification import Notification, NotificationStatus, queue_notification
 from tests.conftest import TEST_SETTINGS, get_received_emails
-from tests.test_email_render import TEST_TEMPLATES_DIR
+from tests.notification_helpers import TEST_TEMPLATES_DIR
 
 _EXAMPLE_TEMPLATE_CONTEXT = {
     'state_name': 'Kansas',
@@ -198,6 +198,7 @@ async def test_a_notification_that_fails_max_attempts_times_is_marked_failed_and
 
 
 async def test_a_sent_notification_keeps_its_context_without_the_code(committed_sessions, maildev):
+    """The code confirms a new email address, so it is removed from the stored notification once it is no longer needed to send the email."""
     await _queue_notification(
         committed_sessions, 'event-1:tests.example', context=_CONTEXT_WITH_A_CODE
     )

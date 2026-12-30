@@ -44,7 +44,8 @@ def _read_documented_field_groups() -> dict[str, list[str]]:
     }
 
 
-def _practitioner_column_names() -> set[str]:
+def _get_practitioner_column_names() -> set[str]:
+    # The ignore: SQLModel adds __table__ when the class is created, so the type checker does not see it.
     return set(Practitioner.__table__.columns.keys())  # type: ignore[attr-defined]
 
 
@@ -54,11 +55,11 @@ def test_every_documented_group_has_its_entered_by_and_verified_columns():
         for group in _read_documented_field_groups()
         for suffix in _COLUMN_SUFFIXES_OF_EVERY_GROUP
     }
-    assert expected <= _practitioner_column_names()
+    assert expected <= _get_practitioner_column_names()
 
 
 def test_every_profile_column_is_documented_in_exactly_one_group():
-    columns = _practitioner_column_names()
+    columns = _get_practitioner_column_names()
     listed = [
         name
         for fields in _read_documented_field_groups().values()
@@ -72,7 +73,7 @@ def test_every_profile_column_is_documented_in_exactly_one_group():
 def test_every_documented_name_that_is_not_a_column_is_a_table():
     # A group may list a table, such as one holding several rows for each practitioner.
     tables = set(SQLModel.metadata.tables)
-    columns = _practitioner_column_names()
+    columns = _get_practitioner_column_names()
     others = {
         name
         for fields in _read_documented_field_groups().values()

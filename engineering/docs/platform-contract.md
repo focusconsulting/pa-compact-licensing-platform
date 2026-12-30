@@ -1,6 +1,6 @@
 # Platform Contract
 
-The functions every feature calls to record a change and declare a route, and their signatures. Decided in [ADR-0009](../adrs/0009-route-authorization-and-change-context.md). Changing a signature here is a platform change: it needs the technical lead's review.
+The functions every feature calls to record a change and declare a route, and their signatures. Decided in [ADR-0009](../adrs/0009-route-authorization-and-change-context.md). Every feature calls these functions, so a change to a signature here is reviewed as a change to every feature.
 
 This page is not for business logic. How an application, privilege request, or privilege moves, and who may move it, is not described here.
 
@@ -46,7 +46,7 @@ Request IDs come from `RequestIdMiddleware`: the caller's `X-Request-ID` when it
 | `history.write_history(session, ctx, entity, *, before, effective_at=None) -> HistoryRecord \| None` | `repo/history.py` | `before=None` for a new row. Writes nothing when nothing changed. Raises `ValueError` for a model with no history table |
 | `audit_log.write_audit_entry(session, ctx, action, entity, *, before=None, after=None, reason=None) -> AuditLogEntry` | `repo/audit_log.py` | Reads of private data and security events only. `action` is `<entity>.<verb>`. `before`/`after` are for security events on rows with no history, such as a permission change. Never pass an SSN or an expunged value |
 | `handler(name, *event_types)` | `events.py` | Decorator returning a frozen `Handler`; `name` is `<owning module>.<what it does>` and never changes while its deliveries exist |
-| `HandlerRegistry(handlers)` | `events.py` | Built by the Worker from `worker_handlers(identity)` (`handlers.py`), which passes the Cognito client to the handlers that need it; rejects duplicate names |
+| `HandlerRegistry(handlers)` | `events.py` | Built by the Worker from `build_worker_handlers(identity)` (`handlers.py`), which passes the Cognito client to the handlers that need it; rejects duplicate names |
 | `deactivate_privileges(session, ctx, *, practitioner_id, reason, effective_at, note=None, remote_state_code=None) -> list[Privilege]` | `repo/cascade.py` | Deactivates every active privilege of the practitioner, or only those in one remote state, in the caller's transaction: status, reason, `deactivated_at` (`effective_at`), note, one history row and one `privilege.deactivated` event each. Already inactive privileges keep their first reason |
 | `dispatch_events(session_factory, registry, *, batch_size=100) -> int` | `worker.py` | Fans new events out to a delivery per registered handler, then runs up to `batch_size` due deliveries, each in its own transaction ([ADR-0012](../adrs/0012-outbox-dispatcher.md)). Returns the number attempted. Tests drain the outbox by calling it |
 | `queue_notification(session, ctx, *, template, recipient_email, recipient_user_id=None, context, idempotency_key) -> Notification` | `repo/notification.py` | Queues one email as a `pending` row; the Worker sends it. A repeated key queues nothing and returns the first row. Called from handlers, not routes. Copies the address at call time |
@@ -129,16 +129,16 @@ A route that needs two permissions, such as the Commission SSN reveal, declares 
 
 ### Relationships
 
-`licensing_api/repo/scope.py`. Each predicate is a `ColumnElement[bool]` correlated on the `practitioner_id` column it is given, which must belong to a table in the query's `FROM`: `select(Practitioner).where(related_to(st, Practitioner.id))`, or `select(PrivilegeRequest).where(related_to(st, PrivilegeRequest.practitioner_id))`. Given a column from any other table, SQLAlchemy adds that table to the subquery, and every row matches. A relationship, once formed, persists: denials, withdrawals, and expiry do not end it ([ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md)).
+`licensing_api/repo/scope.py`. Each predicate is a `ColumnElement[bool]` correlated on the `practitioner_id` column it is given, which must belong to a table in the query's `FROM`: `select(Practitioner).where(practitioner_is_related_to_state(st, Practitioner.id))`, or `select(PrivilegeRequest).where(practitioner_is_related_to_state(st, PrivilegeRequest.practitioner_id))`. Given a column from any other table, SQLAlchemy adds that table to the subquery, and every row matches. A relationship, once formed, persists: denials, withdrawals, and expiry do not end it ([ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md)).
 
 | Predicate | True when |
 |---|---|
-| `has_applied_through(state_code, practitioner_id)` | A participation application names the state as `sql_state_code` and has left `draft` |
-| `has_submitted_privilege_request_to(state_code, practitioner_id)` | A privilege request names the state as `remote_state_code` and has been submitted (`submitted_at` is set), which payment approval does: an unpaid request withdrawn after 60 days never reached the state |
-| `holds_license_in(state_code, practitioner_id)` | A qualifying license in the state is linked to the practitioner |
-| `related_to(state_code, practitioner_id)` | Any of the three: the PAs whose uniform data set the state may see (Rule 4 §4.6(a)) |
+| `has_applied_through_state(state_code, practitioner_id_column)` | A participation application names the state as `sql_state_code` and has left `draft` |
+| `has_submitted_privilege_request_to_state(state_code, practitioner_id_column)` | A privilege request names the state as `remote_state_code` and has been submitted (`submitted_at` is set), which payment approval does: an unpaid request withdrawn after 60 days never reached the state |
+| `holds_license_in_state(state_code, practitioner_id_column)` | A qualifying license in the state is linked to the practitioner |
+| `practitioner_is_related_to_state(state_code, practitioner_id_column)` | Any of the three: the PAs whose uniform data set the state may see (Rule 4 §4.6(a)) |
 
-An action on one record checks that record's state column, not `related_to`. A Kansas user can read a PA whose SQL is Kansas and who holds a privilege in Missouri, but can decide only the application whose `sql_state_code` is `KS`.
+An action on one record checks that record's state column, not `practitioner_is_related_to_state`. A Kansas user can read a PA whose SQL is Kansas and who holds a privilege in Missouri, but can decide only the application whose `sql_state_code` is `KS`.
 
 ## Response shapes
 

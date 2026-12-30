@@ -26,7 +26,10 @@ from licensing_api.days import (
     get_reference_time_zone,
 )
 from licensing_api.dependencies import get_db_session
-from licensing_api.information_request import get_request_note_after, get_resubmit_by_date
+from licensing_api.information_request import (
+    get_request_note_after_history_row,
+    get_resubmit_by_date,
+)
 from licensing_api.permissions import Permission, Role, require
 from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
@@ -388,7 +391,7 @@ async def _build_application_summary(
                 ),
                 status=status,
                 at=row.took_effect_at,
-                note=get_request_note_after(row)
+                note=get_request_note_after_history_row(row)
                 if status == ApplicationStatus.INFO_REQUESTED
                 else None,
             )

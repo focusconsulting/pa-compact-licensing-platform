@@ -1,4 +1,4 @@
-"""Fails a route test whose transaction changes a record without an event (Principle VI)."""
+"""Fails a route test whose transaction changes a record without an event (constitution Principle VI)."""
 
 from __future__ import annotations
 
@@ -17,15 +17,18 @@ class RecordGuard:
     """
 
     def __init__(self, session: AsyncSession) -> None:
+        """Start watching ``session``."""
         self.violations: list[str] = []
         self._history_tables: set[str] = set()
-        self._emitted = False
-        sync = session.sync_session
-        event.listen(sync, 'do_orm_execute', self._on_execute)
-        event.listen(sync, 'before_commit', self._on_commit)
-        event.listen(sync, 'after_rollback', self._reset)
+        self._event_emitted = False
+        # SQLAlchemy's events fire on the synchronous session that the async session wraps.
+        sync_session = session.sync_session
+        event.listen(sync_session, 'do_orm_execute', self._note_inserted_row)
+        event.listen(sync_session, 'before_commit', self._record_violation_on_commit)
+        event.listen(sync_session, 'after_rollback', self._forget_inserted_rows)
 
-    def _on_execute(self, state: ORMExecuteState) -> None:
+    def _note_inserted_row(self, state: ORMExecuteState) -> None:
+        """Note an insert into a history table or into ``domain_events``; ignore every other statement."""
         statement = state.statement
         if not isinstance(statement, Insert):
             return
@@ -33,15 +36,17 @@ class RecordGuard:
         if table.endswith('_history'):
             self._history_tables.add(table)
         elif table == 'domain_events':
-            self._emitted = True
+            self._event_emitted = True
 
-    def _on_commit(self, session: Session) -> None:
-        if self._history_tables and not self._emitted:
+    def _record_violation_on_commit(self, session: Session) -> None:
+        """Add a violation when the transaction being committed wrote history and no event, then start counting again."""
+        if self._history_tables and not self._event_emitted:
             self.violations.append(
                 f'Committed {", ".join(sorted(self._history_tables))} with no domain_events row'
             )
-        self._reset(session)
+        self._forget_inserted_rows(session)
 
-    def _reset(self, _session: Session) -> None:
+    def _forget_inserted_rows(self, _session: Session) -> None:
+        """Forget what the finished transaction inserted. SQLAlchemy passes the session, which is not used."""
         self._history_tables.clear()
-        self._emitted = False
+        self._event_emitted = False

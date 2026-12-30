@@ -35,7 +35,6 @@ import StepIndicator from "src/components/StepIndicator";
 import { TextField } from "src/components/TextField";
 import {
   Application,
-  ApplicationError,
   State,
   loadApplications,
   loadStates,
@@ -45,6 +44,7 @@ import {
   saveApplication,
   startApplication,
 } from "src/lib/application";
+import { ApiError } from "src/lib/apiError";
 import { Profile, loadProfile, saveProfile } from "src/lib/profile";
 import { formatDate } from "src/lib/dates";
 
@@ -275,7 +275,7 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
       router.push("/application/statements");
     } catch (error) {
       const notLive =
-        error instanceof ApplicationError && error.code === "STATE_NOT_LIVE";
+        error instanceof ApiError && error.code === "STATE_NOT_LIVE";
       setErrorKey(notLive ? "stateNotLive" : "save");
     }
   }
@@ -372,7 +372,7 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
           )}
           className="legend-lg margin-top-3"
         />
-        <h2>{t("start.sqlHeading")}</h2>
+        <h2>{t("start.stateOfQualifyingLicenseHeading")}</h2>
         {isDraft ? (
           <SelectField
             id="sqlStateCode"

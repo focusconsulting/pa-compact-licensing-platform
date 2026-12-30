@@ -1,3 +1,5 @@
+"""Serving the API over TLS: the self-signed certificate, and handing the process to gunicorn."""
+
 import socket
 import ssl
 import stat
@@ -18,12 +20,12 @@ def test_a_client_trusting_only_the_certificate_completes_a_handshake_with_local
     listener = socket.create_server(('127.0.0.1', 0))
     port = listener.getsockname()[1]
 
-    def accept_one() -> None:
+    def _accept_one_tls_connection() -> None:
         connection, _ = listener.accept()
         with server_context.wrap_socket(connection, server_side=True) as tls:
             tls.recv(1)
 
-    server = threading.Thread(target=accept_one)
+    server = threading.Thread(target=_accept_one_tls_connection)
     server.start()
     try:
         # The context the container's health check builds (ecs.tf).

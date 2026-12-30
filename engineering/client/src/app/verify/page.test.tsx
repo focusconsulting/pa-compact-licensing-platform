@@ -10,10 +10,10 @@ import {
 } from "src/tests/verification";
 import Page from "./page";
 
-const push = vi.fn();
+const routerPush = vi.fn();
 let queryString = "";
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push: routerPush }),
   useSearchParams: () => new URLSearchParams(queryString),
 }));
 
@@ -53,7 +53,7 @@ describe("the public verification page", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
 
-    expect(push).toHaveBeenCalledWith(
+    expect(routerPush).toHaveBeenCalledWith(
       "/verify?first_name=Jordan&last_name=Sample",
     );
   });
@@ -99,7 +99,7 @@ describe("the public verification page", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: /Next/ }));
 
-    expect(push).toHaveBeenCalledWith(
+    expect(routerPush).toHaveBeenCalledWith(
       "/verify?privilege_number=PA-OK-000001&page=3",
     );
   });
@@ -186,7 +186,7 @@ describe("the public verification page", () => {
     ["fails", {}],
   ])(
     "renders nothing when the search %s after the page is unmounted",
-    async (_, routes) => {
+    async (_caseName, routes) => {
       queryString = "first_name=Jordan&last_name=Sample";
       const fetchSpy = routeFetch(routes);
       const { unmount, container } = render(<Page />);

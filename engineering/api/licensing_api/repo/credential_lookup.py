@@ -15,7 +15,10 @@ from sqlmodel import Field, col, select
 from licensing_api.repo.audit_log import write_audit_entry
 from licensing_api.repo.base import AuditColumns, TimestampTZ, utc_now
 from licensing_api.repo.domain_event import DomainEvent
-from licensing_api.repo.participation_application import ParticipationApplication
+from licensing_api.repo.participation_application import (
+    ParticipationApplication,
+    get_application_id,
+)
 from licensing_api.repo.state import State
 
 if TYPE_CHECKING:
@@ -48,8 +51,9 @@ class CredentialLookup(AuditColumns, table=True):
     """One answer from NCCPA or FSMB about a PA. Confidentiality tier: States and Commission.
 
     A row is written once and never changed: the ``prevent_mutation`` database trigger rejects
-    updates and deletes. ``result`` holds the fields the reviewing state is shown.
-    ``raw_response`` holds the provider's whole answer, and no route returns it.
+    updates and deletes. ``result`` holds the fields the reviewing state is shown, and the
+    routes build their responses from it alone. ``raw_response`` holds the provider's whole
+    answer, kept to investigate a lookup.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -99,7 +103,7 @@ async def find_latest_lookup(
     return (await session.scalars(statement)).one_or_none()
 
 
-async def record_lookup(
+async def record_credential_lookup(
     session: AsyncSession,
     ctx: ChangeContext,
     application: ParticipationApplication,
@@ -117,7 +121,7 @@ async def record_lookup(
     """
     lookup = CredentialLookup(
         practitioner_id=application.practitioner_id,
-        application_id=application.id,  # type: ignore[arg-type]  # a loaded application has its id
+        application_id=get_application_id(application),
         event_id=event.event_id,
         provider=provider,
         outcome=outcome,

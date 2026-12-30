@@ -8,56 +8,64 @@ import { useTranslation } from "react-i18next";
 
 import ChangeForm from "src/app/profile/ChangeForm";
 import ProfilePageFrame from "src/app/profile/ProfilePageFrame";
-import { apiErrorFix, useChange } from "src/app/profile/useChange";
+import {
+  problemFromApiError,
+  useChangeFormState,
+} from "src/app/profile/useChangeFormState";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import { TextField } from "src/components/TextField";
 import { confirmEmailChange, requestEmailChange } from "src/lib/profile";
 
-/** What is wrong with the new address, or why no code was sent to it. */
-type EmailFix = "email" | "emailInvalid" | "emailRateLimited";
+/** What is wrong with the new email address: left empty, not one the API takes, or asked for too often to send another code. */
+type EmailProblem = "email" | "emailInvalid" | "emailRateLimited";
 
 /** What is wrong with the code, or why the change can't be finished with it. */
-type CodeFix =
+type EmailCodeProblem =
   "code" | "codeFormat" | "codeInvalid" | "codeCancelled" | "emailTaken";
 
-// The API refuses a code that is not six digits with 422 VALIDATION_ERROR, so the page checks first.
-const SIX_DIGITS = /^\d{6}$/;
+// A code is six digits. The API refuses any other with a validation error, so the page checks first.
+const SIX_DIGIT_CODE_PATTERN = /^\d{6}$/;
 
-// The API answers 422 both for an address that isn't one and for the PA's current address.
-const emailFixFor = apiErrorFix<EmailFix>({
+// The problem shown for each error code the API gives when asked to send a code. It gives a
+// validation error both for an address that isn't one and for the PA's current address.
+const emailProblemFromApiError = problemFromApiError<EmailProblem>({
   VALIDATION_ERROR: "emailInvalid",
   RATE_LIMITED: "emailRateLimited",
 });
 
-// A 404 means no request is waiting: the fifth wrong code or a newer request cancelled it. When
+// The problem shown for each error code the API gives when it refuses a code. `NOT_FOUND` means
+// no request is waiting: the fifth wrong code or a newer request cancelled it. When
 // another account has the new address, no code is sent and every code gets CODE_INVALID, so the
 // page says the same for a taken address as for a wrong code, and points the PA to the email.
-const codeFixFor = apiErrorFix<CodeFix>({
+const codeProblemFromApiError = problemFromApiError<EmailCodeProblem>({
   VALIDATION_ERROR: "codeFormat",
   CODE_INVALID: "codeInvalid",
   NOT_FOUND: "codeCancelled",
   USER_EXISTS: "emailTaken",
 });
 
-// Asking for a new code goes to the same address the API already accepted, so only the limit applies.
-const resendFixFor = apiErrorFix<"emailRateLimited">({
+// The problem shown when the API refuses to send a new code. The address is one the API already
+// accepted, so the only refusal is for asking too often.
+const resendProblemFromApiError = problemFromApiError<"emailRateLimited">({
   RATE_LIMITED: "emailRateLimited",
 });
 
-function NewEmail({ onCodeSent }: { onCodeSent: (email: string) => void }) {
+/** The first step: the PA types their new email address, and the API emails a code to it. `onCodeSent` is called with the address once the code is sent. */
+function NewEmailForm({ onCodeSent }: { onCodeSent: (email: string) => void }) {
   const { t } = useTranslation("profile");
   const form = useForm<{ email: string }>();
-  const change = useChange<EmailFix>();
+  const changeState = useChangeFormState<EmailProblem>();
 
+  /** Asks the API to email a code to the address typed, unless it is empty. */
   const sendCode = () => {
     const email = form.getValues("email").trim();
     if (!email) {
-      change.setFix("email");
+      changeState.setProblem("email");
       return;
     }
-    change.send(
+    changeState.sendChange(
       () => requestEmailChange(email).then(() => onCodeSent(email)),
-      emailFixFor,
+      emailProblemFromApiError,
     );
   };
 
@@ -67,11 +75,13 @@ function NewEmail({ onCodeSent }: { onCodeSent: (email: string) => void }) {
       title={t("emailTitle")}
       intro={t("email.intro")}
       submitLabel={t("email.sendCode")}
-      fixes={
-        change.fix ? [{ id: "email", message: t(`fix.${change.fix}`) }] : []
+      problemsToFix={
+        changeState.problem
+          ? [{ id: "email", message: t(`fix.${changeState.problem}`) }]
+          : []
       }
-      failure={change.failure}
-      saving={change.saving}
+      failure={changeState.failure}
+      isSaving={changeState.isSaving}
       onSave={sendCode}
     >
       <TextField
@@ -79,13 +89,16 @@ function NewEmail({ onCodeSent }: { onCodeSent: (email: string) => void }) {
         type="email"
         autoComplete="email"
         label={t("email.label")}
-        error={change.fix ? t(`fix.${change.fix}`) : undefined}
+        error={
+          changeState.problem ? t(`fix.${changeState.problem}`) : undefined
+        }
       />
     </ChangeForm>
   );
 }
 
-function EmailCode({
+/** The second step: the PA types the code emailed to `email`, which changes their email. They can ask for a new code, or go back to use a different address. */
+function EmailCodeForm({
   email,
   onUseDifferent,
 }: {
@@ -95,35 +108,41 @@ function EmailCode({
   const { t } = useTranslation("profile");
   const router = useRouter();
   const form = useForm<{ code: string }>();
-  const change = useChange<CodeFix | "emailRateLimited">();
-  const fixMessage = change.fix ? t(`fix.${change.fix}`, { email }) : undefined;
-  const [resent, setResent] = useState(false);
+  const changeState = useChangeFormState<
+    EmailCodeProblem | "emailRateLimited"
+  >();
+  const problemMessage = changeState.problem
+    ? t(`fix.${changeState.problem}`, { email })
+    : undefined;
+  const [wasCodeResent, setWasCodeResent] = useState(false);
 
-  const confirm = () => {
+  /** Sends the code typed to the API, unless it is empty or not six digits, then goes back to the profile. */
+  const confirmEmailWithCode = () => {
     const code = form.getValues("code").trim();
     if (!code) {
-      change.setFix("code");
+      changeState.setProblem("code");
       return;
     }
-    if (!SIX_DIGITS.test(code)) {
-      change.setFix("codeFormat");
+    if (!SIX_DIGIT_CODE_PATTERN.test(code)) {
+      changeState.setProblem("codeFormat");
       return;
     }
-    change.send(
+    changeState.sendChange(
       () =>
         confirmEmailChange(code).then(() =>
           router.push("/profile?saved=email"),
         ),
-      codeFixFor,
+      codeProblemFromApiError,
     );
   };
 
-  const resend = () => {
-    setResent(false);
+  /** Asks the API to email a new code to the same address, and clears the code typed. */
+  const resendCode = () => {
+    setWasCodeResent(false);
     form.reset({ code: "" });
-    change.send(
-      () => requestEmailChange(email).then(() => setResent(true)),
-      resendFixFor,
+    changeState.sendChange(
+      () => requestEmailChange(email).then(() => setWasCodeResent(true)),
+      resendProblemFromApiError,
     );
   };
 
@@ -131,12 +150,12 @@ function EmailCode({
     <ChangeForm
       form={form}
       title={t("emailConfirmTitle")}
-      intro={t(resent ? "email.resent" : "email.codeSent", { email })}
+      intro={t(wasCodeResent ? "email.resent" : "email.codeSent", { email })}
       submitLabel={t("email.confirm")}
       afterSubmit={
         <>
           <p className="margin-top-3">
-            <Button type="button" unstyled onClick={resend}>
+            <Button type="button" unstyled onClick={resendCode}>
               {t("email.resend")}
             </Button>
           </p>
@@ -147,10 +166,12 @@ function EmailCode({
           </p>
         </>
       }
-      fixes={fixMessage ? [{ id: "code", message: fixMessage }] : []}
-      failure={change.failure}
-      saving={change.saving}
-      onSave={confirm}
+      problemsToFix={
+        problemMessage ? [{ id: "code", message: problemMessage }] : []
+      }
+      failure={changeState.failure}
+      isSaving={changeState.isSaving}
+      onSave={confirmEmailWithCode}
     >
       <TextField
         id="code"
@@ -159,7 +180,7 @@ function EmailCode({
         pattern="[0-9]{6}"
         maxLength={6}
         label={t("email.code")}
-        error={fixMessage}
+        error={problemMessage}
       />
     </ChangeForm>
   );
@@ -172,9 +193,9 @@ function EmailCode({
 function EmailChange() {
   const [newEmail, setNewEmail] = useState<string | null>(null);
   return newEmail ? (
-    <EmailCode email={newEmail} onUseDifferent={() => setNewEmail(null)} />
+    <EmailCodeForm email={newEmail} onUseDifferent={() => setNewEmail(null)} />
   ) : (
-    <NewEmail onCodeSent={setNewEmail} />
+    <NewEmailForm onCodeSent={setNewEmail} />
   );
 }
 

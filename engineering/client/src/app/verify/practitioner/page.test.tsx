@@ -40,7 +40,9 @@ describe("a PA's public page", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Kansas")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
     ).toEqual(["Oklahoma", "Missouri", "Colorado"]);
     expect(screen.getByText("PA-OK-000001")).toBeInTheDocument();
     expect(screen.getByText("Oct 23, 2026")).toBeInTheDocument();
@@ -99,18 +101,21 @@ describe("a PA's public page", () => {
   it.each([
     ["no PA has the id", "NOT_FOUND", 404],
     ["the id is malformed", "VALIDATION_ERROR", 422],
-  ])("says the PA could not be found when %s", async (_, code, status) => {
-    routeFetch({ [HOLDER_ROUTE]: errorResponse(code, status) });
-    const { container } = render(<Page />);
+  ])(
+    "says the PA could not be found when %s",
+    async (_caseName, code, status) => {
+      routeFetch({ [HOLDER_ROUTE]: errorResponse(code, status) });
+      const { container } = render(<Page />);
 
-    expect(
-      await screen.findByRole("heading", {
-        level: 1,
-        name: "We couldn't find that PA",
-      }),
-    ).toBeInTheDocument();
-    await expectNoAxeViolations(container);
-  });
+      expect(
+        await screen.findByRole("heading", {
+          level: 1,
+          name: "We couldn't find that PA",
+        }),
+      ).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+    },
+  );
 
   it("says the PA could not be found, without calling the API, when the address has no id", () => {
     queryString = "";
@@ -135,14 +140,17 @@ describe("a PA's public page", () => {
   it.each([
     ["the API fails", { [HOLDER_ROUTE]: errorResponse("INTERNAL_ERROR", 500) }],
     ["the API cannot be reached", {}],
-  ])("says the PA could not be looked up when %s", async (_, routes) => {
-    routeFetch(routes);
-    render(<Page />);
+  ])(
+    "says the PA could not be looked up when %s",
+    async (_caseName, routes) => {
+      routeFetch(routes);
+      render(<Page />);
 
-    expect(
-      await screen.findByText("We couldn't look that up. Try again later."),
-    ).toBeInTheDocument();
-  });
+      expect(
+        await screen.findByText("We couldn't look that up. Try again later."),
+      ).toBeInTheDocument();
+    },
+  );
 
   // Protects against updating a page that is no longer on screen.
   it.each([
@@ -150,7 +158,7 @@ describe("a PA's public page", () => {
     ["fails", {}],
   ])(
     "renders nothing when the lookup %s after the page is unmounted",
-    async (_, routes) => {
+    async (_caseName, routes) => {
       const fetchSpy = routeFetch(routes);
       const { unmount, container } = render(<Page />);
       unmount();

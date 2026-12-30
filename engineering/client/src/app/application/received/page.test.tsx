@@ -1,9 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAuth } from "src/contexts/AuthContext";
-import { getCurrentSession } from "src/lib/auth";
 import {
   STATES,
   errorResponse,
@@ -12,15 +9,17 @@ import {
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
+import { signInAsPa } from "src/tests/signIn";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
-const replace = vi.fn();
+const routerReplace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace }),
+  useRouter: () => ({ push: vi.fn(), replace: routerReplace }),
 }));
 
+/** An application the PA sent to Kansas on Oct 14, 2026. */
 const SUBMITTED_APPLICATION = makeApplication({
   status: "submitted",
   opened_at: "2026-10-14T15:00:00Z",
@@ -28,27 +27,17 @@ const SUBMITTED_APPLICATION = makeApplication({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "pa@example.com",
-    signOut: vi.fn(),
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-    verifyTotpSetup: vi.fn(),
-    answerTotp: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  signInAsPa();
 });
 
-/** Answers the page's requests with a submitted application, unless `overrides` says otherwise. */
-function routeReceivedPageRequests(overrides: Record<string, Response> = {}) {
+/** Answers the page's requests with a submitted application and the list of states. `routeOverrides` replaces the answer of either request. */
+function routeReceivedPageRequests(
+  routeOverrides: Record<string, Response> = {},
+) {
   return routeFetch({
     "GET /api/me/applications": successResponse([SUBMITTED_APPLICATION]),
     "GET /api/public/states": successResponse(STATES),
-    ...overrides,
+    ...routeOverrides,
   });
 }
 
@@ -144,7 +133,9 @@ describe("the application received page", () => {
     });
     render(<Page />);
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/application"));
+    await waitFor(() =>
+      expect(routerReplace).toHaveBeenCalledWith("/application"),
+    );
   });
 
   it("says the application cannot be loaded when the API answers 404", async () => {
@@ -166,8 +157,8 @@ describe("the application received page", () => {
     ["fails", { "GET /api/me/applications": errorResponse("NOT_FOUND", 404) }],
   ])(
     "renders nothing when the application %s after the page is unmounted",
-    async (_, overrides) => {
-      routeReceivedPageRequests(overrides);
+    async (_caseName, routeOverrides) => {
+      routeReceivedPageRequests(routeOverrides);
       const { unmount, container } = render(<Page />);
       unmount();
 

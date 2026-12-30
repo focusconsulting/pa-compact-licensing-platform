@@ -1,7 +1,8 @@
 import { Metadata } from "next";
 
-// The page itself is a client component, which cannot export metadata.
-export const metadata: Metadata = { title: "State contacts" };
+import settings from "src/i18n/en/settings.json";
+
+export const metadata: Metadata = { title: settings.contacts.title };
 
 /** Layout for the state contacts directory; exists only to set the page title. */
 export default function ContactsLayout({

@@ -1,6 +1,5 @@
 import type { components } from "src/api/schema";
 import { api, responseDataOrThrow } from "src/lib/api";
-import { ApiError } from "src/lib/apiError";
 
 export type Application = components["schemas"]["ApplicationOut"];
 export type Attestation = components["schemas"]["AttestationOut"];
@@ -9,9 +8,6 @@ export type State = components["schemas"]["StateOut"];
 export type Dashboard = components["schemas"]["Dashboard"];
 export type QualifyingLicense =
   components["schemas"]["QualifyingLicenseSummary"];
-
-/** A failed application call; the same as any API call's error. */
-export const ApplicationError = ApiError;
 
 /** The statuses in which the PA can still change their answers. */
 const EDITABLE_STATUSES = new Set<Application["status"]>([

@@ -5,14 +5,11 @@ import userEvent from "@testing-library/user-event";
 import { ModalToggleButton, type ModalRef } from "@trussworks/react-uswds";
 
 import { expectNoAxeViolations } from "src/tests/axe";
+import { giveEveryElementASize } from "src/tests/page";
 import ConfirmModal from "./ConfirmModal";
 
-// The modal's focus trap counts an element as visible only if it has layout, which jsdom never gives.
-beforeAll(() => {
-  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
-    {},
-  ] as unknown as DOMRectList);
-});
+// The dialog needs something it can focus.
+beforeAll(giveEveryElementASize);
 
 function PageWithConfirmModal({
   onConfirm,
@@ -52,7 +49,7 @@ async function renderAndOpenModal(onConfirm = vi.fn(), cancelLabel?: string) {
   return onConfirm;
 }
 
-describe("ConfirmModal", () => {
+describe("the dialog that asks a person to confirm", () => {
   it("opens as a dialog named by its heading and described by its text", async () => {
     await renderAndOpenModal();
 
@@ -84,13 +81,13 @@ describe("ConfirmModal", () => {
     expect(isModalOpen()).toBe(false);
   });
 
-  it("labels the go-back button with cancelLabel when given one", async () => {
+  it("labels the Go back button with cancelLabel when given one", async () => {
     await renderAndOpenModal(vi.fn(), "Cancel");
 
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
-  it("has no axe violations while open", async () => {
+  it("has no accessibility errors while open", async () => {
     await renderAndOpenModal();
 
     await expectNoAxeViolations(document.body);

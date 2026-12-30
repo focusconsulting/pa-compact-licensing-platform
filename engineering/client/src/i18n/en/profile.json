@@ -44,7 +44,7 @@
     "nccpaStatus": "NCCPA certification status",
     "nccpaExpires": "NCCPA certification expiration date"
   },
-  "changeSql": "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
+  "changeStateOfQualifyingLicense": "To change your state of qualifying license, contact the PA Compact Commission at {data system email}. Your current Compact Privileges end when a new state of qualifying license is approved.",
   "saved": {
     "address": "Your address is saved.",
     "phone": "Your telephone number is saved.",

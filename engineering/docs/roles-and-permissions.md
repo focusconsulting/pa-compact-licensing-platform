@@ -117,17 +117,17 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | `/me`: the caller's account | `require()` | The caller | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `/me/...`: profile, email change, applications, privilege requests, payments | `manage_own_record` | The caller's practitioner | own | — | — | — | — |
 | `/public/...`: verification, live states, fees | `public()` | Public tier only | Anyone, signed in or not | | | | |
-| `/states/{st}/practitioners/...`: search, profile, history, documents | `read_general` | [`related_to(st)`](platform-contract.md#relationships) | — | ✓ | ✓ | — | — |
+| `/states/{st}/practitioners/...`: search, profile, history, documents | `read_general` | [`practitioner_is_related_to_state(st)`](platform-contract.md#relationships) | — | ✓ | ✓ | — | — |
 | The private fields in those responses | `read_private` in `st` | Same | — | grant | grant | — | — |
 | `/states/{st}/practitioners/{id}`: one PA's record with their private fields, audited | `read_private` | Same | — | grant | grant | — | — |
-| `/states/{st}/practitioners/{id}/ssn`: reveal, audited | `read_ssn` | `related_to(st)` | — | grant | grant | — | — |
+| `/states/{st}/practitioners/{id}/ssn`: reveal, audited | `read_ssn` | `practitioner_is_related_to_state(st)` | — | grant | grant | — | — |
 | `/states/{st}/applications`, `/applications/decided`: the lists of applications to review and of decided ones | `read_general` | `sql_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
 | `/states/{st}/applications/{id}`: one application with the PA's private fields, audited | `read_private` | Same | — | grant | grant | — | — |
 | `/states/{st}/applications/{id}/...`: verify, request information, decide, withdraw eligibility | `write` | Same | — | grant | grant | — | — |
 | `/states/{st}/qualifying-licenses`, `/license-ingestions`: enter, update, upload | `write` | `state_code = st` | — | grant | grant | — | — |
 | `/states/{st}/privilege-requests`: remote-state queue and case view | `read_general` | `remote_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
 | `/states/{st}/privilege-requests/{id}/...`, `/privileges/{id}/...`: issue, deny, change status | `write` | `remote_state_code = st` | — | grant | grant | — | — |
-| `/states/{st}/adverse-actions`, `/sii-reports`: read | `read_general` | The practitioner is `related_to(st)` | — | ✓ | ✓ | — | — |
+| `/states/{st}/adverse-actions`, `/sii-reports`: read | `read_general` | The practitioner is `practitioner_is_related_to_state(st)` | — | ✓ | ✓ | — | — |
 | The same: report, update, lift, close | `write` | Reported by `st` | — | grant | grant | — | — |
 | `/states/{st}/settings`: fees, proofs, contacts, practice requirements | `admin` | The state itself | — | grant | grant | — | — |
 | `/states/{st}/staff`: create, change grants, deactivate, reset an authenticator | `admin` | Staff whose `state_code` is `st` | — | grant | grant | — | — |
@@ -153,4 +153,4 @@ caller: Annotated[User, require(Permission.WRITE, state_param='state_code')]
 - **A new permission:** add it to `Permission`, describe it in the Permissions table above, and give it to a role in `ROLE_PERMISSIONS` or make it grantable in `GRANTABLE_PERMISSIONS`.
 - **A new role:** a migration extending the `chk_users_role` constraint, a `Role` member, and entries in `ROLE_PERMISSIONS` and `GRANTABLE_PERMISSIONS`.
 
-`tests/docs/test_roles_and_permissions_doc.py` fails when these tables and the code disagree, and `tests/test_permissions.py` when `require()` does not enforce a cell of the permission matrix. A change to a role or permission is a platform change and needs the technical lead's review.
+`tests/docs/test_roles_and_permissions_doc.py` fails when these tables and the code disagree, and `tests/test_permissions.py` when `require()` does not enforce a cell of the permission matrix. A change to a role or permission affects every route, so it is reviewed as a change to the whole API.

@@ -99,3 +99,8 @@ class PractitionerOtherName(AuditColumns, table=True):
     last_name: str
     name_suffix: str | None = None
     removed_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
+
+
+def join_name_parts(*parts: str | None) -> str:
+    """Join the parts of a person's name that are given, with a space between each."""
+    return ' '.join(part for part in parts if part)

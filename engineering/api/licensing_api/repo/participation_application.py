@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, datetime
 from enum import StrEnum
+from typing import cast
 from uuid import UUID, uuid4
 
 from sqlmodel import Field
@@ -98,3 +99,20 @@ class ParticipationApplication(AuditColumns, table=True):
     # The sworn statement (Rule 3 §3.4(a)(1)), set by submit and by each resubmission.
     sworn_name: str | None = None
     sworn_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
+
+
+def get_application_id(application: ParticipationApplication) -> int:
+    """Return the ID of an application that was read from the database or saved to it.
+
+    ``id`` is typed as optional because a new application has none until it is saved.
+    """
+    return cast(int, application.id)
+
+
+def get_received_at(application: ParticipationApplication) -> datetime:
+    """Return when the state received an application that is not a draft.
+
+    The database requires a received date (``opened_at``) on every application that is not a
+    draft, so call this only for one of those.
+    """
+    return cast(datetime, application.opened_at)

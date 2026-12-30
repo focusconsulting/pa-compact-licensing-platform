@@ -66,13 +66,13 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
 
 # The key in users.permissions that holds a Commission user's grants (ADR-0021). The key is
 # not a state code, so a grant under it gives no access to any one state's routes.
-COMMISSION_KEY = '*'
+COMMISSION_GRANTS_KEY = '*'
 
 _STATE_GRANTABLE_PERMISSIONS = frozenset(
     {Permission.READ_PRIVATE, Permission.READ_SSN, Permission.WRITE, Permission.ADMIN}
 )
 
-# What each role may be granted: staff per state, a compact_admin under COMMISSION_KEY. Any other
+# What each role may be granted: staff per state, a compact_admin under COMMISSION_GRANTS_KEY. Any other
 # grant matches nothing, so a bad value in users.permissions denies rather than escalates.
 GRANTABLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.LICENSEE: frozenset(),
@@ -101,16 +101,16 @@ _ROUTE_ACCESS_ATTRIBUTE = '__route_access__'
 def get_held_permissions(user: User, state_code: str | None) -> frozenset[str]:
     """Return every permission ``user`` holds in ``state_code``: their role's permissions plus their grants in that state.
 
-    When ``state_code`` is None, the grants are the ones held under ``COMMISSION_KEY``.
+    When ``state_code`` is None, the grants are the ones held under ``COMMISSION_GRANTS_KEY``.
     """
-    key = COMMISSION_KEY if state_code is None else state_code.upper()
+    key = COMMISSION_GRANTS_KEY if state_code is None else state_code.upper()
     return ROLE_PERMISSIONS[Role(user.role)] | _get_granted_permissions(user, key)
 
 
 def has_standing_in_state(user: User, state_code: str) -> bool:
     """Return whether ``user`` may act in ``state_code``: it is the state they work for, or they hold a grant there (ADR-0021)."""
     state_code = state_code.upper()
-    if state_code == COMMISSION_KEY:
+    if state_code == COMMISSION_GRANTS_KEY:
         return False
     return state_code == user.state_code or bool(_get_granted_permissions(user, state_code))
 
@@ -119,9 +119,9 @@ def _get_granted_permissions(user: User, key: str) -> frozenset[Permission]:
     """Return the permissions ``user`` was granted under ``key`` in ``users.permissions``, less any their role may not be granted.
 
     State staff hold grants under state codes. Commission users, who have no state, hold
-    theirs under ``COMMISSION_KEY``.
+    theirs under ``COMMISSION_GRANTS_KEY``.
     """
-    if (key == COMMISSION_KEY) != (user.state_code is None):
+    if (key == COMMISSION_GRANTS_KEY) != (user.state_code is None):
         return frozenset()
     return GRANTABLE_PERMISSIONS[Role(user.role)] & frozenset(user.permissions.get(key, []))
 
@@ -141,6 +141,7 @@ def require(permission: Permission | None = None, *, state_param: str | None = N
     async def check_caller_access(
         request: Request, user: Annotated[User, Depends(get_current_user)]
     ) -> User:
+        """Return the caller, or raise 403 when they may not use the route."""
         if state_param is None:
             state = user.state_code
         else:
@@ -156,6 +157,7 @@ def require(permission: Permission | None = None, *, state_param: str | None = N
 
 
 async def _allow_anyone() -> None:
+    """Do nothing: the dependency of a public route, which exists only to carry its ``RouteAccess``."""
     return None
 
 
@@ -173,6 +175,7 @@ def get_route_access(route: RouteContext) -> RouteAccess | None:
 
 
 def _find_route_access(dependant: Dependant) -> RouteAccess | None:
+    """Return the first ``RouteAccess`` found on ``dependant``'s dependencies or theirs, or None when there is none."""
     for dependency in dependant.dependencies:
         access = getattr(dependency.call, _ROUTE_ACCESS_ATTRIBUTE, None)
         if isinstance(access, RouteAccess):

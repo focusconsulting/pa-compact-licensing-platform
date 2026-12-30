@@ -19,13 +19,14 @@ import { ApiError } from "src/lib/apiError";
 import { type State, loadStates } from "src/lib/application";
 import { loadProfile, saveProfile } from "src/lib/profile";
 
+/** The form where the PA types their primary residence address, starting with the one saved. */
 function AddressChange() {
   const { t } = useTranslation(["profile", "application"]);
   const router = useRouter();
   const form = useForm<ResidenceValues>();
   const [states, setStates] = useState<State[] | null>(null);
   const [failure, setFailure] = useState<ChangeFailure | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [fieldsToFix, setFieldsToFix] = useState<RequiredResidenceField[]>([]);
 
   useEffect(() => {
@@ -37,30 +38,32 @@ function AddressChange() {
       .catch(() => setFailure("load"));
   }, [form]);
 
-  const save = () => {
+  /** Saves the address typed, unless a required field is empty, then goes back to the profile. */
+  const validateThenSaveAddress = () => {
     const values = form.getValues();
-    const empty = REQUIRED_RESIDENCE_FIELDS.filter(
+    const emptyRequiredFields = REQUIRED_RESIDENCE_FIELDS.filter(
       (field) => !String(values[field] ?? "").trim(),
     );
-    setFieldsToFix(empty);
+    setFieldsToFix(emptyRequiredFields);
     setFailure(null);
-    if (empty.length > 0) return;
-    setSaving(true);
+    if (emptyRequiredFields.length > 0) return;
+    setIsSaving(true);
     saveProfile({ residence: residenceToSave(values) })
       .then(() => router.push("/profile?saved=address"))
       .catch((error: unknown) => {
-        // The API answers 422 for an address it doesn't take, which trying again won't change.
+        // The API gives a validation error for an address it doesn't take, which trying again won't change.
         setFailure(
           error instanceof ApiError && error.code === "VALIDATION_ERROR"
             ? "addressRefused"
             : "save",
         );
-        setSaving(false);
+        setIsSaving(false);
       });
   };
 
   if (!states && failure !== "load") return null;
-  const fixMessage = (field: RequiredResidenceField) =>
+  /** Returns the message to show at `field`, or undefined when the field was filled in. */
+  const errorMessageForField = (field: RequiredResidenceField) =>
     fieldsToFix.includes(field) ? t(`application:fix.${field}`) : undefined;
   return (
     <ChangeForm
@@ -68,20 +71,23 @@ function AddressChange() {
       title={t("addressTitle")}
       // Rule 3 §3.4(a)(3): the PA consents to service of process by mail at this address.
       intro={t("addressIntro")}
-      fixes={fieldsToFix.map((field) => ({
+      problemsToFix={fieldsToFix.map((field) => ({
         id: field,
         message: t(`application:fix.${field}`),
       }))}
       failure={failure}
-      saving={saving}
-      onSave={save}
+      isSaving={isSaving}
+      onSave={validateThenSaveAddress}
     >
       <ResidenceFields
         onItsOwnPage
         className="margin-top-3"
         states={states ?? []}
         errors={Object.fromEntries(
-          REQUIRED_RESIDENCE_FIELDS.map((field) => [field, fixMessage(field)]),
+          REQUIRED_RESIDENCE_FIELDS.map((field) => [
+            field,
+            errorMessageForField(field),
+          ]),
         )}
       />
     </ChangeForm>

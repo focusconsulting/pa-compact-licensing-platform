@@ -30,9 +30,15 @@ from licensing_api.repo.license_record import LicenseFields, record_license
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
+    get_application_id,
 )
 from licensing_api.repo.practitioner import Practitioner
-from licensing_api.repo.qualifying_license import LicenseSource, LicenseStatus, QualifyingLicense
+from licensing_api.repo.qualifying_license import (
+    LicenseSource,
+    LicenseStatus,
+    QualifyingLicense,
+    normalize_license_number,
+)
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.state import State
 
@@ -40,7 +46,6 @@ if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports the repo package, so a runtime import would be circular.
     from licensing_api.context import ChangeContext
 
-_APPLICATION_OWNER = DocumentOwnerType.PARTICIPATION_APPLICATION
 # The groups of profile fields a state verifies together. Each has its own
 # ``<group>_verified_by_state`` and ``<group>_verified_at`` columns on the practitioner.
 ProfileFieldGroup = Literal['identity', 'residence', 'contact', 'education', 'certification']
@@ -93,7 +98,9 @@ async def record_eligibility_decision(
     }
     if decision.is_eligible:
         license = await _link_and_verify_license(session, ctx, application, now)
-        await _mark_profile_verified(session, ctx, application, now)
+        await _mark_profile_verified_and_set_state_of_qualifying_license(
+            session, ctx, application, now
+        )
         fields['qualifying_license_id'] = license.id
         status, event = ApplicationStatus.ELIGIBLE, EventType.APPLICATION_ELIGIBLE
     else:
@@ -102,7 +109,11 @@ async def record_eligibility_decision(
     await move_application_to_status(session, ctx, application, status, event, **fields)
     for document in decision.documents:
         await attach_document_to_owner(
-            session, ctx, document, owner_type=_APPLICATION_OWNER, owner_id=application.id
+            session,
+            ctx,
+            document,
+            owner_type=DocumentOwnerType.PARTICIPATION_APPLICATION,
+            owner_id=application.id,
         )
 
 
@@ -140,16 +151,16 @@ async def find_fsmb_license_with_claimed_number(
 ) -> dict[str, Any] | None:
     """Return the license FSMB last reported from the application's state under the number the PA gave, or None.
 
-    The number is compared without surrounding spaces and in capitals, as it is with the state's record.
+    None also when FSMB has not been asked, or the PA gave no number. The numbers are compared
+    as ``normalize_license_number`` returns them, as they are with the state's record.
     """
-    claimed_number = (application.claimed_license_number or '').strip().upper()
-    application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
-    lookup = await find_latest_lookup(session, application_id, LookupProvider.FSMB)
+    claimed_number = normalize_license_number(application.claimed_license_number)
+    lookup = await find_latest_lookup(session, get_application_id(application), LookupProvider.FSMB)
     if lookup is None or not claimed_number:
         return None
     state = await session.get_one(State, application.sql_state_code)
     for license in pick_licenses_issued_by_state(lookup, state):
-        if (license['license_number'] or '').strip().upper() == claimed_number:
+        if normalize_license_number(license['license_number']) == claimed_number:
             return license
     return None
 
@@ -221,10 +232,11 @@ def _copy_license_fields(license: QualifyingLicense) -> LicenseFields:
 
 
 def _parse_iso_date(value: str | None) -> date | None:
+    """Return the date in a ``YYYY-MM-DD`` string, or None for a date FSMB did not give."""
     return date.fromisoformat(value) if value else None
 
 
-async def _mark_profile_verified(
+async def _mark_profile_verified_and_set_state_of_qualifying_license(
     session: AsyncSession,
     ctx: ChangeContext,
     application: ParticipationApplication,

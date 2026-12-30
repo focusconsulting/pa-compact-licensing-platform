@@ -11,7 +11,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, SQLModel, col
 
+from licensing_api.repo.audit_log import write_audit_entry
 from licensing_api.repo.base import TimestampTZ, utc_now
+from licensing_api.repo.domain_event import EventType, emit_event
 
 if TYPE_CHECKING:
     # Annotations only: licensing_api.context imports this module, so a runtime import would be circular.
@@ -93,10 +95,10 @@ async def get_user_emails_by_id(session: AsyncSession, user_ids: Iterable[int]) 
     return dict((await session.execute(statement)).tuples().all())
 
 
-async def email_taken(
+async def is_email_taken(
     session: AsyncSession, email: str, *, except_user_id: int | None = None
 ) -> bool:
-    """Whether any user, in any role, has ``email``, whatever its letter case.
+    """Return whether any user, in any role, has ``email``, whatever its letter case.
 
     ``except_user_id`` leaves that user out, for a user asking whether someone else has it.
     """
@@ -106,13 +108,14 @@ async def email_taken(
     return (await session.execute(statement)).first() is not None
 
 
-async def find_staff(
-    session: AsyncSession, email: str, *, roles: Iterable[str], state_code: str | None = None
+async def find_user_by_email_and_roles(
+    session: AsyncSession, email: str, *, roles: Iterable[Role], state_code: str | None = None
 ) -> User | None:
-    """The user with ``email`` whose role is one of ``roles``, or None.
+    """Return the user with ``email`` whose role is one of ``roles``, or None when there is none.
 
-    With ``state_code``, only a user whose own state it is; a route answers None with ``404``,
-    so a caller learns nothing about a user outside their scope.
+    With ``state_code``, only a user who works for that state is returned. With None, the user's
+    state is not checked. A route answers None with ``404``, so a caller learns nothing about a
+    user outside their scope.
     """
     statement = select(User).where(
         func.lower(col(User.email)) == email.lower(), col(User.role).in_(set(roles))
@@ -129,13 +132,14 @@ async def create_user(
     email: str,
     given_name: str | None,
     family_name: str | None,
-    role: str,
+    role: Role,
     state_code: str | None,
     permissions: dict[str, list[str]],
     public_id: UUID | None = None,
 ) -> User:
-    """A new active user.
+    """Add an active user and return them, with the ID the database gave them.
 
+    ``state_code`` is the state a state staff member works for, and None for everyone else.
     ``public_id`` is the ID of their Cognito account. Without it, the user is linked to their
     account when they first sign in.
     """
@@ -156,14 +160,52 @@ async def create_user(
     return user
 
 
-def set_grants(ctx: ChangeContext, user: User, key: str, grants: list[str]) -> None:
-    """Replace ``user``'s grants under ``key``, a state code or ``*``; their other grants stay."""
+async def create_user_with_audit_entry_and_invitation(
+    session: AsyncSession,
+    ctx: ChangeContext,
+    *,
+    email: str,
+    given_name: str,
+    family_name: str,
+    role: Role,
+    state_code: str | None,
+    permissions: dict[str, list[str]],
+) -> User:
+    """Add an active staff user, write the ``user.created`` audit entry, and emit ``user.invited``.
+
+    The event has the Worker create the user in Cognito, which emails them a temporary
+    password. The arguments are ``create_user``'s. Returns the user; the caller commits.
+    """
+    user = await create_user(
+        session,
+        ctx,
+        email=email,
+        given_name=given_name,
+        family_name=family_name,
+        role=role,
+        state_code=state_code,
+        permissions=permissions,
+    )
+    after = {'role': role.value, 'state_code': state_code, 'permissions': user.permissions}
+    await write_audit_entry(session, ctx, 'user.created', user, after=after)
+    await emit_event(session, ctx, EventType.USER_INVITED, user)
+    return user
+
+
+def replace_user_grants_under_key(
+    ctx: ChangeContext, user: User, grants_key: str, grants: list[str]
+) -> None:
+    """Replace the grants ``user`` holds under ``grants_key``; their grants under other keys stay.
+
+    ``grants_key`` is a state code, or ``permissions.COMMISSION_GRANTS_KEY`` for a Commission user.
+    ``grants`` are ``Permission`` values.
+    """
     # A new dict, not an edit in place: SQLAlchemy sees a JSONB change only when the value is replaced.
-    user.permissions = {**user.permissions, key: grants}
+    user.permissions = {**user.permissions, grants_key: grants}
     user.updated_by = ctx.user_id
 
 
-def deactivate(ctx: ChangeContext, user: User) -> None:
-    """Refuse ``user``'s requests from now on. Their Cognito account stays as it is."""
+def deactivate_user(ctx: ChangeContext, user: User) -> None:
+    """Mark ``user`` inactive, so the API refuses their requests from now on. Their Cognito account stays as it is."""
     user.is_active = False
     user.updated_by = ctx.user_id

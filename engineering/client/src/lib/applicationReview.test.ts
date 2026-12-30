@@ -1,55 +1,70 @@
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "src/lib/apiError";
 import {
-  caseHref,
+  applicationCaseHref,
   loadApplicationsToReview,
   loadDecidedApplications,
   recordDecision,
   requestInformation,
   saveLicense,
 } from "src/lib/applicationReview";
-import { getCurrentSession } from "src/lib/auth";
-import { errorResponse, successResponse } from "src/tests/application";
 import {
-  WAITING_ON_THE_PA,
-  applicationRow,
-  listResponse,
+  APPLICATION_ID,
+  errorResponse,
+  successResponse,
+} from "src/tests/application";
+import {
+  APPLICATION_ROW_WAITING_ON_THE_PA,
+  makeApplicationRow,
+  applicationListResponse,
 } from "src/tests/applicationReview";
-import { routeFetch } from "src/tests/fetch";
+import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
+import { answerCurrentSessionAsSignedIn } from "src/tests/signIn";
 
 vi.mock("src/lib/auth");
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  answerCurrentSessionAsSignedIn();
 });
 
 describe("loading a state's applications", () => {
   it("returns the applications to review and how many the state has in all", async () => {
-    const fetchSpy = routeFetch({
-      "GET /api/states/KS/applications": listResponse([applicationRow()], 3),
+    routeFetch({
+      "GET /api/states/KS/applications": applicationListResponse(
+        [makeApplicationRow()],
+        3,
+      ),
     });
 
     expect(await loadApplicationsToReview("KS")).toEqual({
-      rows: [applicationRow()],
+      rows: [makeApplicationRow()],
       total: 3,
     });
+  });
+
+  it("asks the API for the first 100 applications, the most the page shows", async () => {
+    const fetchSpy = routeFetch({
+      "GET /api/states/KS/applications": applicationListResponse([]),
+    });
+
+    await loadApplicationsToReview("KS");
+
     const request = fetchSpy.mock.calls[0][0] as Request;
     expect(new URL(request.url).search).toBe("?page_size=100");
   });
 
   it("returns the decided applications", async () => {
-    const eligible = applicationRow({ status: "eligible" });
+    const eligibleApplicationRow = makeApplicationRow({ status: "eligible" });
     routeFetch({
-      "GET /api/states/KS/applications/decided": listResponse([eligible]),
+      "GET /api/states/KS/applications/decided": applicationListResponse([
+        eligibleApplicationRow,
+      ]),
     });
 
     expect(await loadDecidedApplications("KS")).toEqual({
-      rows: [eligible],
+      rows: [eligibleApplicationRow],
       total: 1,
     });
   });
@@ -76,50 +91,74 @@ describe("loading a state's applications", () => {
 });
 
 describe("asking a PA for more information", () => {
-  it("sends the note and returns the application as the lists now show it", async () => {
+  const REQUEST_ROUTE = `POST /api/states/KS/applications/${APPLICATION_ID}/information-requests`;
+
+  it("sends the note to the API", async () => {
     const fetchSpy = routeFetch({
-      "POST /api/states/KS/applications/3d7e2a91/information-requests":
-        successResponse(WAITING_ON_THE_PA, 201),
+      [REQUEST_ROUTE]: successResponse(APPLICATION_ROW_WAITING_ON_THE_PA, 201),
+    });
+
+    await requestInformation(
+      "KS",
+      APPLICATION_ID,
+      "Please send your transcript.",
+    );
+
+    expect(await requestBodiesSentTo(fetchSpy, REQUEST_ROUTE)).toEqual([
+      { note: "Please send your transcript." },
+    ]);
+  });
+
+  it("returns the application's row as the API answers it, now waiting on the PA", async () => {
+    routeFetch({
+      [REQUEST_ROUTE]: successResponse(APPLICATION_ROW_WAITING_ON_THE_PA, 201),
     });
 
     expect(
       await requestInformation(
         "KS",
-        "3d7e2a91",
+        APPLICATION_ID,
         "Please send your transcript.",
       ),
-    ).toEqual(WAITING_ON_THE_PA);
-    const request = fetchSpy.mock.calls[0][0] as Request;
-    expect(await request.json()).toEqual({
-      note: "Please send your transcript.",
-    });
+    ).toEqual(APPLICATION_ROW_WAITING_ON_THE_PA);
   });
 });
 
 describe("recording a decision", () => {
-  it("sends the decision and returns the application as the lists now show it", async () => {
-    const eligible = applicationRow({ status: "eligible" });
-    const body = {
-      decision: "eligible" as const,
-      background_check_completed_on: "2026-10-20",
-      checked_license_and_requirements: true as const,
-      denial_reason_code: null,
-      document_ids: [],
-    };
+  const DECISION_ROUTE = `POST /api/states/KS/applications/${APPLICATION_ID}/decision`;
+  const eligibleApplicationRow = makeApplicationRow({ status: "eligible" });
+  const eligibleDecision = {
+    decision: "eligible" as const,
+    background_check_completed_on: "2026-10-20",
+    checked_license_and_requirements: true as const,
+    denial_reason_code: null,
+    document_ids: [],
+  };
+
+  it("sends the decision to the API", async () => {
     const fetchSpy = routeFetch({
-      "POST /api/states/KS/applications/3d7e2a91/decision":
-        successResponse(eligible),
+      [DECISION_ROUTE]: successResponse(eligibleApplicationRow),
     });
 
-    expect(await recordDecision("KS", "3d7e2a91", body)).toEqual(eligible);
-    const request = fetchSpy.mock.calls[0][0] as Request;
-    expect(await request.json()).toEqual(body);
+    await recordDecision("KS", APPLICATION_ID, eligibleDecision);
+
+    expect(await requestBodiesSentTo(fetchSpy, DECISION_ROUTE)).toEqual([
+      eligibleDecision,
+    ]);
+  });
+
+  it("returns the application's row as the API answers it, now decided", async () => {
+    routeFetch({ [DECISION_ROUTE]: successResponse(eligibleApplicationRow) });
+
+    expect(
+      await recordDecision("KS", APPLICATION_ID, eligibleDecision),
+    ).toEqual(eligibleApplicationRow);
   });
 });
 
 describe("saving a license a state's staff entered", () => {
-  it("sends the license to the state's records", async () => {
-    const body = {
+  it("sends the license to the API, and returns that the API made a new record of it", async () => {
+    const license = {
       license_number: "PA-000123",
       state_reported_status: "active" as const,
       status_effective_on: "2021-07-01",
@@ -133,14 +172,20 @@ describe("saving a license a state's staff entered", () => {
       }),
     });
 
-    expect(await saveLicense("KS", body)).toEqual({ created: true });
-    const request = fetchSpy.mock.calls[0][0] as Request;
-    expect(await request.json()).toEqual(body);
+    expect(await saveLicense("KS", license)).toEqual({ created: true });
+    expect(
+      await requestBodiesSentTo(
+        fetchSpy,
+        "PUT /api/states/KS/qualifying-licenses",
+      ),
+    ).toEqual([license]);
   });
 });
 
 describe("the address of an application's review page", () => {
   it("carries the application's ID as a query parameter", () => {
-    expect(caseHref("3d7e2a91")).toBe("/applications/case?id=3d7e2a91");
+    expect(applicationCaseHref(APPLICATION_ID)).toBe(
+      `/applications/case?id=${APPLICATION_ID}`,
+    );
   });
 });

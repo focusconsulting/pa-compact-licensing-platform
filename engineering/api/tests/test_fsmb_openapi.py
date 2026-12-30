@@ -173,20 +173,31 @@ def test_the_document_lists_only_the_responses_the_client_handles():
     assert documented == {'200', '204', '400', '401', '404'}
 
 
-_MOCK_REPORT_MAPPING_FILES = sorted(
-    (Path(__file__).parents[2] / 'mocks' / 'fsmb' / 'mappings').glob('report-*.json')
-)
+def _read_mock_200_response_bodies_by_file_name(file_name_pattern: str) -> dict[str, Any]:
+    """Return the JSON body of each 200 response the local FSMB mock serves from a file matching ``file_name_pattern``.
+
+    The mock's other responses are errors, whose bodies the client does not read.
+    """
+    mapping_files = sorted(
+        (Path(__file__).parents[2] / 'mocks' / 'fsmb' / 'mappings').glob(file_name_pattern)
+    )
+    responses = {path.stem: json.loads(path.read_text())['response'] for path in mapping_files}
+    return {
+        file_name: response['jsonBody']
+        for file_name, response in responses.items()
+        if response['status'] == 200
+    }
+
+
+_MOCK_REPORTS_BY_FILE_NAME = _read_mock_200_response_bodies_by_file_name('report-*.json')
 
 
 @pytest.mark.parametrize(
-    'mapping_file', _MOCK_REPORT_MAPPING_FILES, ids=[p.stem for p in _MOCK_REPORT_MAPPING_FILES]
+    'report', _MOCK_REPORTS_BY_FILE_NAME.values(), ids=_MOCK_REPORTS_BY_FILE_NAME.keys()
 )
-def test_every_report_the_mock_serves_follows_the_document(mapping_file):
+def test_every_report_the_mock_serves_is_one_the_model_accepts(report):
     """The local FSMB mock must not serve a report the client would reject; ``model_validate`` raises for one."""
-    response = json.loads(mapping_file.read_text())['response']
-
-    if response['status'] == 200:
-        fsmb.FsmbReport.model_validate(response['jsonBody'])
+    fsmb.FsmbReport.model_validate(report)
 
 
 # Search: FSMB's v2 document, a copy of which is fsmb_openapi_search.json.
@@ -256,17 +267,14 @@ def test_the_search_document_lists_only_the_responses_the_client_handles():
     assert set(responses) == {'200', '400', '401'}
 
 
-_MOCK_SEARCH_MAPPING_FILES = sorted(
-    (Path(__file__).parents[2] / 'mocks' / 'fsmb' / 'mappings').glob('search-*.json')
-)
+_MOCK_SEARCH_RESULTS_BY_FILE_NAME = _read_mock_200_response_bodies_by_file_name('search-*.json')
 
 
 @pytest.mark.parametrize(
-    'mapping_file', _MOCK_SEARCH_MAPPING_FILES, ids=[p.stem for p in _MOCK_SEARCH_MAPPING_FILES]
+    'search_results',
+    _MOCK_SEARCH_RESULTS_BY_FILE_NAME.values(),
+    ids=_MOCK_SEARCH_RESULTS_BY_FILE_NAME.keys(),
 )
-def test_every_search_the_mock_answers_follows_the_written_documentation(mapping_file):
+def test_every_search_result_the_mock_answers_with_is_one_the_model_accepts(search_results):
     """The local FSMB mock must not answer a search with a body the client would reject; ``model_validate`` raises for one."""
-    response = json.loads(mapping_file.read_text())['response']
-
-    if response['status'] == 200:
-        fsmb.FsmbPhysicianSearchResults.model_validate(response['jsonBody'])
+    fsmb.FsmbPhysicianSearchResults.model_validate(search_results)

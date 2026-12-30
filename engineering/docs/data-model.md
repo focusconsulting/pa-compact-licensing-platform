@@ -28,7 +28,7 @@ Every table, column, and foreign key, as the migrations build them: [data-model-
 
 ## Shared roots
 
-Every feature depends on these tables, so a change to one needs the technical lead's review.
+Every feature depends on these tables, so a change to one is reviewed as a change to every feature.
 
 ### `users`
 
@@ -318,7 +318,7 @@ What a PA accepted on an application, written with `accept_participation_attesta
 | `attestation_code`, `attestation_version` | FK `attestations` | |
 | `accepted_at` | TIMESTAMPTZ | |
 
-The primary key is `(participation_application_id, attestation_code, attestation_version, accepted_at)`. A trigger refuses any update or delete outside an expungement (ADR-0008): accepting a newer version adds a row, and so does accepting the same version again after the SQL asks for information, since a resubmission accepts every statement again. The latest per code counts. That keeps the submitted record (Rule 5 §5.3) without a history table.
+The primary key is `(participation_application_id, attestation_code, attestation_version, accepted_at)`. A trigger refuses any update or delete except when a record is expunged (permanently erased on legal order; ADR-0008): accepting a newer version adds a row, and so does accepting the same version again after the SQL asks for information, since a resubmission accepts every statement again. The latest per code counts. That keeps the submitted record (Rule 5 §5.3) without a history table.
 
 ### `privilege_request_attestations`
 
@@ -333,7 +333,7 @@ The primary key is all three columns. A trigger refuses any update or delete exc
 
 ### `credential_lookups`
 
-What NCCPA or FSMB answered about a PA whose application a state is reviewing, written by the Worker with `record_lookup` (`repo/credential_lookup.py`). Tier: States and Commission.
+What NCCPA or FSMB answered about a PA whose application a state is reviewing, written by the Worker with `record_credential_lookup` (`repo/credential_lookup.py`). Tier: States and Commission.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -345,7 +345,7 @@ What NCCPA or FSMB answered about a PA whose application a state is reviewing, w
 | `result` | JSONB | The fields the reviewing state is shown. Empty unless the outcome is `found` |
 | `raw_response` | JSONB, NULL | The provider's whole answer. No route returns it |
 
-A trigger refuses any update or delete outside an expungement: asking again adds a row, and the newest row for an application and provider is the one shown. There is no history table, so a provider's answer is stored in one place only. Each lookup also writes a `credential_lookup.performed` entry to the audit log.
+A trigger refuses any update or delete except when a record is expunged (permanently erased on legal order): asking again adds a row, and the newest row for an application and provider is the one shown. There is no history table, so a provider's answer is stored in one place only. Each lookup also writes a `credential_lookup.performed` entry to the audit log.
 
 ### `fees`
 
@@ -358,7 +358,7 @@ The versioned fee schedule. Tier: public.
 | `amount_cents` | INTEGER | Zero or more |
 | `effective_from` | DATE | A new amount is a new row; the amount in force on a day is the latest on or before it. One row per state (or the Commission), type, and date |
 
-`fee_cents_in_force` (`repo/fee.py`) reads the amount in force on a day. With no row the Commission's fee is $0, since Rule 6 has set none; a state has no default, and its missing fee is an error. Saving a fee adds a row effective today, or updates today's row if it was already changed today. Changes are kept in `fees_history`.
+`get_fee_cents_in_force` (`repo/fee.py`) reads the amount in force on a day. With no row the Commission's fee is $0, since Rule 6 has set none; a state has no default, and its missing fee is an error. Saving a fee adds a row effective today, or updates today's row if it was already changed today. Changes are kept in `fees_history`.
 
 ### `privilege_requests`
 
@@ -468,7 +468,7 @@ A report that significant investigative information exists (Rule 4 §4.4(c)–(d
 
 ## Computed status
 
-A status a rule derives is computed on read, never stored. Three SQL functions are the only place status day arithmetic lives (ADR-0006). Each takes the date to evaluate; each has a view that evaluates it as of `compact_today()`. End dates are inclusive. Tier: follows the underlying record. The queries, the view models, and the rule each case encodes are in `licensing_api/repo/status.py`; the `post-apply` migration hook creates or replaces the functions and views on every startup (ADR-0005). The functions read tables that several features write, so a change to one needs the technical lead's review (ADR-0005).
+A status a rule derives is computed on read, never stored. Three SQL functions are the only place status day arithmetic lives (ADR-0006). Each takes the date to evaluate; each has a view that evaluates it as of `compact_today()`. End dates are inclusive. Tier: follows the underlying record. The queries, the view models, and the rule each case encodes are in `licensing_api/repo/status.py`; the `post-apply` migration hook creates or replaces the functions and views on every startup (ADR-0005). The functions read tables that several features write, so a change to one is reviewed as a change to every feature (ADR-0005).
 
 ### `qualifying_license_status_on(as_of)` and `v_qualifying_license_status`
 

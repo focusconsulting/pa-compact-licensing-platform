@@ -1,28 +1,28 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 
-import { standing, stateSettings } from "src/tests/settings";
+import { makeStateStatus, makeStateSettings } from "src/tests/settings";
 import StateSettingsForm from "./StateSettingsForm";
 
 const meta: Meta<typeof StateSettingsForm> = {
   title: "Components/StateSettingsForm",
   component: StateSettingsForm,
   args: {
-    settings: stateSettings(),
-    onSave: async () => stateSettings(),
+    settings: makeStateSettings(),
+    onSave: async () => makeStateSettings(),
   },
 };
 
 export default meta;
 type Story = StoryObj<typeof StateSettingsForm>;
 
-/** A state's administrator, whose standing only the Commission changes. */
+/** A state's administrator, who sees the state's status in the compact but cannot change it. */
 export const ForTheState: Story = {};
 
 /** A member that isn't live yet, because it can't yet be a state of qualifying license. */
 export const NotYetAStateOfQualifyingLicense: Story = {
   args: {
-    settings: stateSettings({
-      status: standing({
+    settings: makeStateSettings({
+      status: makeStateStatus({
         is_live: false,
         can_be_sql: false,
         can_be_sql_note: "background check not in place",
@@ -31,7 +31,7 @@ export const NotYetAStateOfQualifyingLicense: Story = {
   },
 };
 
-/** The Commission edits the state's standing too. */
+/** The Commission edits the state's status in the compact too. */
 export const ForTheCommission: Story = {
-  args: { commission: true },
+  args: { isCommissionView: true },
 };

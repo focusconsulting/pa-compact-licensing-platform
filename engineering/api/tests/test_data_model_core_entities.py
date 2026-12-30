@@ -49,7 +49,7 @@ async def test_marking_identity_fields_verified_without_the_time_is_rejected(db_
     )
 
 
-async def test_identity_fields_are_marked_verified_with_the_state_and_the_time(db_session):
+async def test_marking_identity_fields_verified_with_the_state_and_the_time_is_accepted(db_session):
     practitioner = await make_practitioner(db_session)
 
     await db_session.execute(
@@ -79,7 +79,7 @@ async def test_deleting_a_practitioner_who_has_an_application_is_rejected(db_ses
 # --- practitioner_ssn ------------------------------------------------------
 
 
-async def _make_ssn(
+async def _insert_encrypted_ssn(
     db_session: AsyncSession, practitioner: Practitioner, lookup_hash: bytes
 ) -> PractitionerSsn:
     """Insert an encrypted SSN for ``practitioner``, found again by ``lookup_hash``."""
@@ -98,7 +98,7 @@ async def _make_ssn(
 
 
 async def test_a_second_practitioner_with_the_same_ssn_is_rejected(db_session):
-    await _make_ssn(db_session, await make_practitioner(db_session), b'same-hash')
+    await _insert_encrypted_ssn(db_session, await make_practitioner(db_session), b'same-hash')
 
     second = await make_practitioner(db_session)
     await assert_database_rejects(
@@ -159,7 +159,7 @@ async def test_the_same_license_number_is_allowed_in_another_state(db_session):
     assert (other.state_code, other.license_number) == ('OK', license.license_number)
 
 
-async def test_a_license_cannot_expire_before_it_was_issued(db_session):
+async def test_a_license_expiring_before_it_was_issued_is_rejected(db_session):
     practitioner = await make_practitioner(db_session)
 
     with pytest.raises(DBAPIError):
@@ -172,7 +172,7 @@ async def test_a_license_cannot_expire_before_it_was_issued(db_session):
 # --- participation_applications --------------------------------------------
 
 
-async def test_eligible_is_accepted_with_a_verified_license_and_a_background_check_date(
+async def test_an_eligible_application_with_a_verified_license_and_a_background_check_date_is_accepted(
     db_session,
 ):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
@@ -212,7 +212,9 @@ async def test_an_eligible_application_without_a_linked_license_is_rejected(db_s
     )
 
 
-async def test_submitting_an_application_needs_an_opened_time(db_session):
+async def test_a_submitted_application_is_rejected_without_an_opened_time_and_accepted_with_one(
+    db_session,
+):
     application = await make_application(db_session, await make_practitioner(db_session))
     # The sworn statement is given in both statements, so only the opened time differs.
     submit = (
@@ -229,7 +231,7 @@ async def test_submitting_an_application_needs_an_opened_time(db_session):
     assert application.status == ApplicationStatus.SUBMITTED
 
 
-async def test_a_denial_needs_a_reason(db_session):
+async def test_a_denied_application_is_rejected_without_a_reason_and_accepted_with_one(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
     await assert_database_rejects(
@@ -249,7 +251,9 @@ async def test_a_denial_needs_a_reason(db_session):
     assert application.status == ApplicationStatus.DENIED
 
 
-async def test_withdrawing_eligibility_needs_a_time_and_reason(db_session):
+async def test_withdrawing_eligibility_is_rejected_without_both_a_time_and_a_reason_and_accepted_with_both(
+    db_session,
+):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
     for columns_given in (
@@ -288,7 +292,9 @@ async def test_a_second_open_application_for_the_same_practitioner_is_rejected(d
     )
 
 
-async def test_an_eligible_application_does_not_block_a_change_of_state_application(db_session):
+async def test_a_change_of_state_application_is_accepted_while_another_application_is_eligible(
+    db_session,
+):
     # A practitioner may have one open application (draft, submitted, or information requested).
     # An eligible application is decided, not open, so a new application may be started.
     practitioner = await make_practitioner(db_session)
@@ -332,7 +338,7 @@ async def test_a_second_open_request_to_the_same_remote_state_is_rejected(db_ses
     )
 
 
-async def test_requests_to_different_remote_states_can_be_open_together(db_session):
+async def test_a_second_open_request_to_a_different_remote_state_is_accepted(db_session):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
     await make_submitted_request(db_session, application, remote_state_code='OK')
 
@@ -341,7 +347,9 @@ async def test_requests_to_different_remote_states_can_be_open_together(db_sessi
     assert other.remote_state_code == 'NE'
 
 
-async def test_a_denied_request_needs_a_reason(db_session):
+async def test_a_denied_privilege_request_is_rejected_without_a_reason_and_accepted_with_one(
+    db_session,
+):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
     request = await make_submitted_request(db_session, application)
 
@@ -478,7 +486,7 @@ async def test_an_adverse_action_against_a_license_that_names_a_privilege_is_rej
     )
 
 
-async def test_an_adverse_action_cannot_end_before_it_starts(db_session):
+async def test_an_adverse_action_ending_before_it_starts_is_rejected(db_session):
     action = await make_adverse_action(
         db_session, await make_issued_privilege(db_session), effective_from=date(2026, 7, 1)
     )
@@ -502,7 +510,9 @@ async def test_an_adverse_action_with_an_unknown_npdb_category_is_rejected(db_se
     )
 
 
-async def test_an_sii_report_needs_a_contact_email_or_phone(db_session):
+async def test_an_sii_report_is_rejected_with_neither_a_contact_email_nor_a_phone_and_accepted_with_either(
+    db_session,
+):
     # An SII report is a state's report of significant investigative information about a PA.
     practitioner = await make_practitioner(db_session)
     insert = (
@@ -526,7 +536,7 @@ async def test_an_sii_report_needs_a_contact_email_or_phone(db_session):
 # --- history ---------------------------------------------------------------
 
 
-async def test_history_rejects_update_and_delete(db_session):
+async def test_updating_or_deleting_a_history_row_is_rejected(db_session):
     practitioner = await make_practitioner(db_session)
     assert practitioner.id is not None
     entry = PractitionerHistory(
@@ -607,7 +617,7 @@ async def test_a_second_eligible_application_for_the_same_practitioner_is_reject
             )
 
 
-async def test_a_change_of_state_application_can_become_eligible_once_the_first_is_superseded(
+async def test_a_change_of_state_application_is_accepted_as_eligible_once_the_first_is_superseded(
     db_session,
 ):
     practitioner = await make_practitioner(db_session)
@@ -624,7 +634,9 @@ async def test_a_change_of_state_application_can_become_eligible_once_the_first_
     assert new.status == ApplicationStatus.ELIGIBLE
 
 
-async def test_superseding_an_application_needs_the_time_it_was_superseded(db_session):
+async def test_a_superseded_application_is_rejected_without_the_time_it_was_superseded_and_accepted_with_it(
+    db_session,
+):
     application = await make_eligible_application(db_session, await make_practitioner(db_session))
 
     await assert_database_rejects(
@@ -735,25 +747,26 @@ async def test_a_fee_of_an_unknown_type_is_rejected(db_session):
     )
 
 
-async def _next_privilege_number(db_session: AsyncSession, state_code: str) -> str:
+async def _fetch_next_privilege_number(db_session: AsyncSession, state_code: str) -> str:
+    """Call the database's ``next_privilege_number`` function for ``state_code``, as user 1, and return the number it gives."""
     result = await db_session.execute(
         text('SELECT next_privilege_number(:state, 1)'), {'state': state_code}
     )
     return result.scalar_one()
 
 
-async def test_privilege_numbers_count_up_per_state(db_session):
-    first_ks = await _next_privilege_number(db_session, 'KS')
-    first_ok = await _next_privilege_number(db_session, 'OK')
-    second_ks = await _next_privilege_number(db_session, 'KS')
+async def test_next_privilege_number_counts_up_separately_for_each_state(db_session):
+    first_ks = await _fetch_next_privilege_number(db_session, 'KS')
+    first_ok = await _fetch_next_privilege_number(db_session, 'OK')
+    second_ks = await _fetch_next_privilege_number(db_session, 'KS')
 
     assert (first_ks, first_ok, second_ks) == ('PA-KS-000001', 'PA-OK-000001', 'PA-KS-000002')
 
 
-async def test_privilege_numbers_grow_past_six_digits(db_session):
-    await _next_privilege_number(db_session, 'KS')
+async def test_next_privilege_number_after_999999_has_seven_digits(db_session):
+    await _fetch_next_privilege_number(db_session, 'KS')
     await db_session.execute(
         text("UPDATE privilege_number_sequences SET last_number = 999999 WHERE state_code = 'KS'")
     )
 
-    assert await _next_privilege_number(db_session, 'KS') == 'PA-KS-1000000'
+    assert await _fetch_next_privilege_number(db_session, 'KS') == 'PA-KS-1000000'

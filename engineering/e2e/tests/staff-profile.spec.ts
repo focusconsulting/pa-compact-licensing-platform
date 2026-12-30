@@ -1,17 +1,18 @@
-import { demoStaff, expect, LOCAL_PASSWORD, type LocalUser, signIn, test } from "./fixtures";
+import { getDemoStaff, expect, LOCAL_PASSWORD, type LocalUser, signIn, test } from "./fixtures";
 
 import type { Page } from "@playwright/test";
 
-/** A staff member who signs in at the staff sign-in page with `email` and `password`. */
-function staffAccount(email: string, password: string): LocalUser {
+/** Makes a staff member who signs in at the staff sign-in page with `email` and `password`. */
+function makeStaffAccount(email: string, password: string): LocalUser {
   return { email, password, entry: "staff" };
 }
 
 // Two Commission administrators no other test signs in as. The first one's password is
-// changed, so reset the local data before running the tests again (README.md).
-const STAFF_WHO_CHANGES_PASSWORD = staffAccount("casey.admin@example.org", LOCAL_PASSWORD);
-const STAFF_WHO_MISTYPES_PASSWORD = staffAccount("devon.admin@example.org", LOCAL_PASSWORD);
+// changed, so reset the local data before running the tests again (engineering/e2e/README.md).
+const STAFF_WHO_CHANGES_PASSWORD = makeStaffAccount("casey.admin@example.org", LOCAL_PASSWORD);
+const STAFF_WHO_MISTYPES_PASSWORD = makeStaffAccount("devon.admin@example.org", LOCAL_PASSWORD);
 
+/** Opens the signed-in staff member's profile from the navigation, and waits for its heading. */
 async function openProfile(page: Page) {
   await page.getByRole("link", { name: "Your profile" }).click();
   await expect(
@@ -20,11 +21,11 @@ async function openProfile(page: Page) {
 }
 
 /** Opens the signed-in staff member's password page from their profile, and fills in its three passwords. */
-async function fillInPasswordChange(page: Page, current: string, newPassword: string) {
+async function fillInPasswordChange(page: Page, currentPassword: string, newPassword: string) {
   const main = page.getByRole("main");
   await main.getByRole("link", { name: "Change Password" }).click();
   await expect(main.getByRole("heading", { name: "Change your password" })).toBeVisible();
-  await main.getByLabel("Current password").fill(current);
+  await main.getByLabel("Current password").fill(currentPassword);
   await main.getByLabel(/^New password/).fill(newPassword);
   await main.getByLabel("Confirm new password").fill(newPassword);
 }
@@ -35,7 +36,7 @@ test.describe("A staff member's profile", () => {
     expectAccessible,
   }) => {
     // Ola Oklahoma, whose profile this test does not change.
-    const staff = demoStaff("oklahoma.staff");
+    const staff = getDemoStaff("oklahoma.staff");
     await signIn(page, staff);
     await openProfile(page);
 
@@ -68,12 +69,12 @@ test.describe("A staff member's profile", () => {
     });
 
     await test.step("They sign in with the new password", async () => {
-      await signIn(page, staffAccount(STAFF_WHO_CHANGES_PASSWORD.email, newPassword));
+      await signIn(page, makeStaffAccount(STAFF_WHO_CHANGES_PASSWORD.email, newPassword));
       await expect(page).not.toHaveURL(/\/login/);
     });
   });
 
-  test("A wrong current password is refused", async ({ page, expectAccessible }) => {
+  test("A staff member who enters a wrong current password is told it is incorrect", async ({ page, expectAccessible }) => {
     await signIn(page, STAFF_WHO_MISTYPES_PASSWORD);
     await openProfile(page);
     await fillInPasswordChange(page, "Wrong-Passw0rd-9", "Changed-Passw0rd-4");

@@ -23,7 +23,7 @@ from licensing_api.payments import CheckoutLine, PaymentOutcome, PaymentProvider
 from licensing_api.repo import history
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.fee import FeeType, fee_cents_in_force
+from licensing_api.repo.fee import FeeType, get_fee_cents_in_force
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.privilege_request_transition import move_privilege_request_to_status
 from licensing_api.repo.qualifying_license import QualifyingLicense
@@ -295,7 +295,7 @@ async def price_fees(
     for request in requests:
         state_name = names[request.remote_state_code]
         for payee in (request.remote_state_code, None):
-            amount = await fee_cents_in_force(
+            amount = await get_fee_cents_in_force(
                 session, state_code=payee, fee_type=FeeType.PRIVILEGE, on=today
             )
             if amount:

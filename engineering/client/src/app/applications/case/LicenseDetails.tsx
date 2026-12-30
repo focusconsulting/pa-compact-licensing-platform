@@ -21,7 +21,7 @@ function FsmbLicenses({
   stateName: string;
 }) {
   const { t } = useTranslation("review");
-  const yesOrNo = (matches: boolean) =>
+  const yesOrNoLabel = (matches: boolean) =>
     matches ? t("case.license.yes") : t("case.license.no");
   const columns: Column<FsmbLicense>[] = [
     {
@@ -45,12 +45,12 @@ function FsmbLicenses({
     {
       key: "numberMatches",
       header: t("case.fsmb.numberMatches"),
-      cell: (license) => yesOrNo(license.number_matches),
+      cell: (license) => yesOrNoLabel(license.number_matches),
     },
     {
       key: "expiryMatches",
       header: t("case.fsmb.expiryMatches"),
-      cell: (license) => yesOrNo(license.expiry_matches),
+      cell: (license) => yesOrNoLabel(license.expiry_matches),
     },
   ];
   if (fsmb.outcome !== "found") {
@@ -89,21 +89,21 @@ export default function LicenseDetails({
 }) {
   const { t } = useTranslation("review");
   const { t: tStatus } = useTranslation("status");
-  const record = license.on_record;
+  const licenseOnRecord = license.on_record;
   const notFound = t("case.license.notFound");
   const notProvided = t("case.license.notProvided");
   const showFsmb =
     license.fsmb !== null &&
-    (record === null ||
+    (licenseOnRecord === null ||
       !license.expiry_matches ||
       fsmbReportLacksClaimedNumber(license));
   return (
     <CaseSection heading={t("case.license.heading")}>
-      {record && (
+      {licenseOnRecord && (
         <p className="text-base">
           {t("case.license.asOf", {
             state: stateName,
-            date: formatDate(record.as_of),
+            date: formatDate(licenseOnRecord.as_of),
           })}
         </p>
       )}
@@ -120,7 +120,9 @@ export default function LicenseDetails({
           {
             label: t("case.license.number"),
             provided: license.claimed_number ?? notProvided,
-            onRecord: record ? record.license_number : notFound,
+            onRecord: licenseOnRecord
+              ? licenseOnRecord.license_number
+              : notFound,
             matches: license.number_matches,
           },
           {
@@ -128,8 +130,8 @@ export default function LicenseDetails({
             provided: license.claimed_expires_on
               ? formatDate(license.claimed_expires_on)
               : notProvided,
-            onRecord: record?.expires_on
-              ? formatDate(record.expires_on)
+            onRecord: licenseOnRecord?.expires_on
+              ? formatDate(licenseOnRecord.expires_on)
               : notFound,
             matches: license.expiry_matches,
           },
@@ -138,19 +140,21 @@ export default function LicenseDetails({
       {license.number_matches && (
         <p>{t("case.license.checkWhose", { state: stateName })}</p>
       )}
-      {record && (
+      {licenseOnRecord && (
         <p>
           {t("case.license.statusLine", {
-            status: tStatus(`license.${record.status}`),
-            restriction: record.is_unrestricted
+            status: tStatus(`license.${licenseOnRecord.status}`),
+            restriction: licenseOnRecord.is_unrestricted
               ? t("case.license.unrestricted")
               : t("case.license.restricted"),
           })}{" "}
-          {record.issued_on &&
+          {licenseOnRecord.issued_on &&
             t("case.license.issued", {
-              date: formatDate(record.issued_on),
+              date: formatDate(licenseOnRecord.issued_on),
             })}{" "}
-          {t(`case.license.source.${record.source}`, { state: stateName })}
+          {t(`case.license.source.${licenseOnRecord.source}`, {
+            state: stateName,
+          })}
         </p>
       )}
       {showFsmb && license.fsmb && (

@@ -1,6 +1,5 @@
 """A PA's application routes: draft, save, attestations, submit, resubmit, withdraw."""
 
-from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,7 +16,7 @@ from licensing_api.repo import history
 from licensing_api.repo.application_transition import move_application_to_status
 from licensing_api.repo.attestation import Attestation, ParticipationApplicationAttestation
 from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
-from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
+from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.history import ParticipationApplicationHistory
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -26,6 +25,8 @@ from licensing_api.repo.participation_application import (
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.state import State
 from licensing_api.repo.user import User
+from tests.conftest import AuthHeaderBuilder
+from tests.event_helpers import fetch_event_types_about_records
 from tests.factories import (
     get_system_user_id,
     make_application,
@@ -33,6 +34,7 @@ from tests.factories import (
     make_practitioner,
     make_user,
 )
+from tests.route_helpers import make_pa_with_sign_in_email_on_app_event_loop, run_on_app_event_loop
 
 _APPLICATIONS_ENDPOINT_PREFIX = '/api/me/applications'
 _SWORN_STATEMENT = {'sworn': True, 'sworn_name': 'Pat Assistant'}
@@ -45,37 +47,17 @@ _PARTICIPATION_ATTESTATION_CODES = [
 ]
 _INFORMATION_REQUEST_NOTE = 'Upload your NCCPA certificate.'
 
-# The type of the ``pa_auth_header`` fixture.
-type AuthHeaderBuilder = Callable[..., dict]
-
 
 @pytest.fixture
-def pa(client, route_db_session):
-    """Insert a PA and make Kansas and Oklahoma live members of the compact. Return the PA's sign-in email and practitioner record."""
-
-    async def _make() -> tuple[str, Practitioner]:
-        for code in ('KS', 'OK'):
-            await route_db_session.execute(
-                update(State)
-                .where(col(State.code) == code)
-                .values(is_member=True, is_live=True, can_be_sql=True)
-            )
-        practitioner = await make_practitioner(route_db_session)
-        user = await route_db_session.get(User, practitioner.user_id)
-        return user.email, practitioner
-
-    return client.portal.call(_make)
+def pa(
+    client: TestClient, route_db_session: AsyncSession, ks_and_ok_live_members: None
+) -> tuple[str, Practitioner]:
+    """Insert a PA, with Kansas and Oklahoma live members of the compact. Return the PA's sign-in email and practitioner record."""
+    return make_pa_with_sign_in_email_on_app_event_loop(client, route_db_session)
 
 
-def _run_on_app_event_loop[T](
-    client: TestClient, coroutine_function: Callable[[], Awaitable[T]]
-) -> T:
-    """Run ``coroutine_function`` on the event loop the app runs on, where ``route_db_session`` lives, and return its result."""
-    assert client.portal is not None
-    return client.portal.call(coroutine_function)
-
-
-def _application_url(application_id: str) -> str:
+def _build_application_url(application_id: str) -> str:
+    """Return the path of the PA's own application with this ID."""
     return f'{_APPLICATIONS_ENDPOINT_PREFIX}/{application_id}'
 
 
@@ -101,7 +83,7 @@ def _accept_all_attestations(
     ]
     for attestation in current:
         response = client.post(
-            f'{_application_url(application_id)}/attestations',
+            f'{_build_application_url(application_id)}/attestations',
             json={'code': attestation['code'], 'version': attestation['version']},
             headers=pa_auth_header(email),
         )
@@ -126,7 +108,7 @@ def _submit_application(
 ) -> httpx.Response:
     """Post the sworn statement to the application's submit route, with ``body_overrides`` replacing or adding fields, and return the response."""
     return client.post(
-        f'{_application_url(application_id)}/submit',
+        f'{_build_application_url(application_id)}/submit',
         json={**_SWORN_STATEMENT, **body_overrides},
         headers=pa_auth_header(email),
     )
@@ -135,7 +117,8 @@ def _submit_application(
 def _read_application(
     client: TestClient, pa_auth_header: AuthHeaderBuilder, email: str, application_id: str
 ) -> dict:
-    response = client.get(_application_url(application_id), headers=pa_auth_header(email))
+    """Read the application through the route as the PA with ``email``, and return the response's data."""
+    response = client.get(_build_application_url(application_id), headers=pa_auth_header(email))
     assert response.status_code == 200, response.json()
     return response.json()['data']
 
@@ -153,24 +136,20 @@ async def _fetch_application(
 def _fetch_application_status(
     client: TestClient, session: AsyncSession, application_id: str
 ) -> str:
-    return _run_on_app_event_loop(
-        client, lambda: _fetch_application(session, application_id)
-    ).status
+    """Return the status in the application's database row."""
+    return run_on_app_event_loop(client, lambda: _fetch_application(session, application_id)).status
 
 
 def _fetch_application_event_types(
     client: TestClient, session: AsyncSession, application_id: str
 ) -> list[str]:
+    """Return the type of each event recorded about the application with the public ID ``application_id``, oldest first."""
 
-    async def _fetch() -> list[str]:
+    async def _fetch_application_then_its_event_types() -> list[str]:
         application = await _fetch_application(session, application_id)
-        statement = select(DomainEvent.type).where(
-            col(DomainEvent.aggregate_type) == 'participation_applications',
-            col(DomainEvent.aggregate_id) == application.id,
-        )
-        return list((await session.scalars(statement)).all())
+        return await fetch_event_types_about_records(session, application)
 
-    return _run_on_app_event_loop(client, _fetch)
+    return run_on_app_event_loop(client, _fetch_application_then_its_event_types)
 
 
 def _fetch_application_history(
@@ -178,7 +157,7 @@ def _fetch_application_history(
 ) -> list[ParticipationApplicationHistory]:
     """Return the application's history rows, oldest first."""
 
-    async def _fetch() -> list[ParticipationApplicationHistory]:
+    async def _select_application_history() -> list[ParticipationApplicationHistory]:
         application = await _fetch_application(session, application_id)
         statement = (
             select(ParticipationApplicationHistory)
@@ -187,7 +166,7 @@ def _fetch_application_history(
         )
         return list((await session.scalars(statement)).all())
 
-    return _run_on_app_event_loop(client, _fetch)
+    return run_on_app_event_loop(client, _select_application_history)
 
 
 def _get_updated_fields(history_row: ParticipationApplicationHistory) -> dict[str, Any]:
@@ -208,7 +187,7 @@ def _set_application_fields(
         fields.setdefault('sworn_name', 'Pat Assistant')
         fields.setdefault('sworn_at', datetime.now(timezone.utc))
 
-    async def _write() -> None:
+    async def _update_application_row() -> None:
         application = await _fetch_application(session, application_id)
         await session.execute(
             update(ParticipationApplication)
@@ -217,7 +196,7 @@ def _set_application_fields(
         )
         session.expunge_all()
 
-    _run_on_app_event_loop(client, _write)
+    run_on_app_event_loop(client, _update_application_row)
 
 
 def _insert_document_uploaded_by(
@@ -229,7 +208,7 @@ def _insert_document_uploaded_by(
     yet, so its uploader can send it with an application.
     """
 
-    async def _insert() -> str:
+    async def _insert_document() -> str:
         public_id = uuid4()
         fields = {
             'public_id': public_id,
@@ -246,7 +225,20 @@ def _insert_document_uploaded_by(
         await session.flush()
         return str(public_id)
 
-    return _run_on_app_event_loop(client, _insert)
+    return run_on_app_event_loop(client, _insert_document)
+
+
+def _set_state_is_live(
+    client: TestClient, session: AsyncSession, state_code: str, *, is_live: bool
+) -> None:
+    """Set whether the state is live, which is whether it accepts applications."""
+
+    async def _update_state_row() -> None:
+        await session.execute(
+            update(State).where(col(State.code) == state_code).values(is_live=is_live)
+        )
+
+    run_on_app_event_loop(client, _update_state_row)
 
 
 def test_starting_an_application_returns_a_new_draft(client, pa_auth_header, pa):
@@ -273,15 +265,23 @@ def test_starting_an_application_returns_a_new_draft(client, pa_auth_header, pa)
     }
 
 
-def test_starting_an_application_writes_no_history_or_event(
+def test_starting_an_application_writes_no_history_row(
     client, pa_auth_header, route_db_session, pa
 ):
-    """History and events start when the state receives the application, not while it is a draft."""
+    """History starts when the state receives the application, not while it is a draft."""
     email, _ = pa
 
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     assert _fetch_application_history(client, route_db_session, application['id']) == []
+
+
+def test_starting_an_application_emits_no_event(client, pa_auth_header, route_db_session, pa):
+    """Events start when the state receives the application, not while it is a draft."""
+    email, _ = pa
+
+    application = _start_application(client, pa_auth_header, email, 'KS')
+
     assert _fetch_application_event_types(client, route_db_session, application['id']) == []
 
 
@@ -300,11 +300,11 @@ def test_starting_a_second_application_while_one_is_open_returns_409(client, pa_
 
 
 def test_starting_an_application_for_a_state_that_is_not_live_returns_409(
-    client, pa_auth_header, pa
+    client, pa_auth_header, route_db_session, pa
 ):
     email, _ = pa
+    _set_state_is_live(client, route_db_session, 'TX', is_live=False)
 
-    # The pa fixture makes Kansas and Oklahoma live; Texas is not.
     response = client.post(
         _APPLICATIONS_ENDPOINT_PREFIX, json={'sql_state_code': 'TX'}, headers=pa_auth_header(email)
     )
@@ -319,9 +319,7 @@ def test_starting_an_application_when_already_eligible_returns_409(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
-    _run_on_app_event_loop(
-        client, lambda: make_eligible_application(route_db_session, practitioner)
-    )
+    run_on_app_event_loop(client, lambda: make_eligible_application(route_db_session, practitioner))
 
     response = client.post(
         _APPLICATIONS_ENDPOINT_PREFIX, json={'sql_state_code': 'OK'}, headers=pa_auth_header(email)
@@ -336,7 +334,7 @@ def test_starting_an_application_when_already_eligible_returns_409(
 def test_listing_applications_without_a_practitioner_record_returns_404(
     client, pa_auth_header, route_db_session
 ):
-    user_without_practitioner = _run_on_app_event_loop(
+    user_without_practitioner = run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='licensee')
     )
 
@@ -350,13 +348,15 @@ def test_listing_applications_without_a_practitioner_record_returns_404(
     )
 
 
-def test_listing_applications_leaves_out_another_pa_s(client, pa_auth_header, route_db_session, pa):
+def test_listing_applications_leaves_out_those_of_another_pa(
+    client, pa_auth_header, route_db_session, pa
+):
     email, _ = pa
 
-    async def _insert_another_pa_s_application() -> None:
+    async def _insert_application_of_another_pa() -> None:
         await make_application(route_db_session, await make_practitioner(route_db_session))
 
-    _run_on_app_event_loop(client, _insert_another_pa_s_application)
+    run_on_app_event_loop(client, _insert_application_of_another_pa)
     own_application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.get(_APPLICATIONS_ENDPOINT_PREFIX, headers=pa_auth_header(email))
@@ -368,7 +368,7 @@ def test_listing_applications_returns_the_newest_first(
     client, pa_auth_header, route_db_session, pa
 ):
     email, practitioner = pa
-    withdrawn_in_january = _run_on_app_event_loop(
+    withdrawn_in_january = run_on_app_event_loop(
         client,
         lambda: make_application(
             route_db_session,
@@ -383,13 +383,15 @@ def test_listing_applications_returns_the_newest_first(
 
     response = client.get(_APPLICATIONS_ENDPOINT_PREFIX, headers=pa_auth_header(email))
 
-    assert [(a['id'], a['status']) for a in response.json()['data']] == [
-        (started_now['id'], 'draft'),
-        (str(withdrawn_in_january.public_id), 'withdrawn'),
-    ]
+    withdrawn_in_january_as_read = _read_application(
+        client, pa_auth_header, email, str(withdrawn_in_january.public_id)
+    )
+    assert response.json()['data'] == [started_now, withdrawn_in_january_as_read]
 
 
-def test_reading_another_pa_s_application_returns_404(client, pa_auth_header, route_db_session, pa):
+def test_reading_an_application_of_another_pa_returns_404(
+    client, pa_auth_header, route_db_session, pa
+):
     owner_email, _ = pa
     application = _start_application(client, pa_auth_header, owner_email, 'KS')
 
@@ -397,12 +399,14 @@ def test_reading_another_pa_s_application_returns_404(client, pa_auth_header, ro
         another_pa = await make_practitioner(route_db_session)
         return (await route_db_session.get(User, another_pa.user_id)).email
 
-    another_pa_email = _run_on_app_event_loop(client, _insert_another_pa)
+    another_pa_email = run_on_app_event_loop(client, _insert_another_pa)
 
     refused = client.get(
-        _application_url(application['id']), headers=pa_auth_header(another_pa_email)
+        _build_application_url(application['id']), headers=pa_auth_header(another_pa_email)
     )
-    allowed = client.get(_application_url(application['id']), headers=pa_auth_header(owner_email))
+    allowed = client.get(
+        _build_application_url(application['id']), headers=pa_auth_header(owner_email)
+    )
 
     assert (refused.status_code, refused.json()) == (
         404,
@@ -422,7 +426,9 @@ def test_saved_license_fields_are_returned_when_the_application_is_read_again(
     }
 
     client.patch(
-        _application_url(application['id']), json=license_fields, headers=pa_auth_header(email)
+        _build_application_url(application['id']),
+        json=license_fields,
+        headers=pa_auth_header(email),
     )
 
     assert _read_application(client, pa_auth_header, email, application['id']) == (
@@ -435,7 +441,7 @@ def test_saving_a_license_number_removes_the_spaces_around_it(client, pa_auth_he
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'claimed_license_number': ' PA-12345 '},
         headers=pa_auth_header(email),
     )
@@ -448,7 +454,7 @@ def test_saving_another_live_state_on_a_draft_changes_its_state(client, pa_auth_
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'sql_state_code': 'OK'},
         headers=pa_auth_header(email),
     )
@@ -471,7 +477,7 @@ def test_changing_the_state_of_an_application_the_state_has_received_returns_409
     )
 
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'sql_state_code': 'OK'},
         headers=pa_auth_header(email),
     )
@@ -499,16 +505,17 @@ def test_saving_a_license_number_while_information_is_requested_changes_it(
         status='info_requested',
         opened_at=datetime.now(timezone.utc),
     )
+    waiting_on_information = _read_application(client, pa_auth_header, email, application['id'])
 
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'claimed_license_number': 'PA-9'},
         headers=pa_auth_header(email),
     )
 
-    assert (response.status_code, response.json()['data']['claimed_license_number']) == (
+    assert (response.status_code, response.json()) == (
         200,
-        'PA-9',
+        {'data': waiting_on_information | {'claimed_license_number': 'PA-9'}},
     )
 
 
@@ -524,7 +531,7 @@ def test_saving_a_submitted_application_returns_409(client, pa_auth_header, rout
     )
 
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'claimed_license_number': 'PA-9'},
         headers=pa_auth_header(email),
     )
@@ -545,7 +552,7 @@ def test_accepting_an_attestation_returns_the_application_with_it_listed(
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.post(
-        f'{_application_url(application["id"])}/attestations',
+        f'{_build_application_url(application["id"])}/attestations',
         json={'code': 'service_of_process', 'version': 1},
         headers=pa_auth_header(email),
     )
@@ -574,10 +581,10 @@ def test_accepting_a_version_that_has_been_replaced_returns_409(
         )
         await route_db_session.flush()
 
-    _run_on_app_event_loop(client, _add_version_2_of_service_of_process)
+    run_on_app_event_loop(client, _add_version_2_of_service_of_process)
 
     response = client.post(
-        f'{_application_url(application["id"])}/attestations',
+        f'{_build_application_url(application["id"])}/attestations',
         json={'code': 'service_of_process', 'version': 1},
         headers=pa_auth_header(email),
     )
@@ -602,7 +609,7 @@ def test_accepting_an_attestation_that_does_not_exist_returns_404(
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.post(
-        f'{_application_url(application["id"])}/attestations',
+        f'{_build_application_url(application["id"])}/attestations',
         json=attestation,
         headers=pa_auth_header(email),
     )
@@ -619,7 +626,7 @@ def test_accepting_an_attestation_for_privilege_requests_returns_404(client, pa_
 
     # supervision_compliance is an attestation for privilege requests, not for this application.
     response = client.post(
-        f'{_application_url(application["id"])}/attestations',
+        f'{_build_application_url(application["id"])}/attestations',
         json={'code': 'supervision_compliance', 'version': 1},
         headers=pa_auth_header(email),
     )
@@ -644,7 +651,7 @@ def test_accepting_an_attestation_on_a_submitted_application_returns_409(
     )
 
     response = client.post(
-        f'{_application_url(application["id"])}/attestations',
+        f'{_build_application_url(application["id"])}/attestations',
         json={'code': 'service_of_process', 'version': 1},
         headers=pa_auth_header(email),
     )
@@ -701,15 +708,13 @@ def test_submitting_stores_the_sworn_name_without_the_spaces_around_it(
         client, pa_auth_header, email, application['id'], sworn_name='  Pat Assistant '
     )
 
-    stored = _run_on_app_event_loop(
+    stored = run_on_app_event_loop(
         client, lambda: _fetch_application(route_db_session, application['id'])
     )
     assert stored.sworn_name == 'Pat Assistant'
 
 
-def test_submitting_a_draft_emits_a_submitted_event_and_writes_its_first_history_row(
-    client, pa_auth_header, route_db_session, pa
-):
+def test_submitting_a_draft_emits_a_submitted_event(client, pa_auth_header, route_db_session, pa):
     email, _ = pa
     application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
 
@@ -718,6 +723,16 @@ def test_submitting_a_draft_emits_a_submitted_event_and_writes_its_first_history
     assert _fetch_application_event_types(client, route_db_session, application['id']) == [
         EventType.APPLICATION_SUBMITTED
     ]
+
+
+def test_submitting_a_draft_writes_its_first_history_row(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, _ = pa
+    application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
+
+    _submit_application(client, pa_auth_header, email, application['id'])
+
     [first_row] = _fetch_application_history(client, route_db_session, application['id'])
     # The row has no earlier version, and holds the application as it was sent.
     assert (
@@ -733,7 +748,7 @@ def test_submitting_with_attestations_not_accepted_returns_409_and_stays_a_draft
     email, _ = pa
     application = _start_application(client, pa_auth_header, email, 'KS')
     client.post(
-        f'{_application_url(application["id"])}/attestations',
+        f'{_build_application_url(application["id"])}/attestations',
         json={'code': 'service_of_process', 'version': 1},
         headers=pa_auth_header(email),
     )
@@ -757,12 +772,7 @@ def test_submitting_to_a_state_that_is_no_longer_live_returns_409(
     email, _ = pa
     application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
 
-    async def _make_kansas_not_live() -> None:
-        await route_db_session.execute(
-            update(State).where(col(State.code) == 'KS').values(is_live=False)
-        )
-
-    _run_on_app_event_loop(client, _make_kansas_not_live)
+    _set_state_is_live(client, route_db_session, 'KS', is_live=False)
 
     response = _submit_application(client, pa_auth_header, email, application['id'])
 
@@ -776,16 +786,17 @@ def test_submitting_to_a_state_that_is_no_longer_live_returns_409(
 # belongs to a record, such as an application or a practitioner; until then it belongs to none.
 # The cases are the documents submit refuses, each sent beside one it would accept.
 @pytest.mark.parametrize(
-    'refused_document', ['someone_else', 'mine_but_attached', 'mine_but_marked_as_a_state_s_upload']
+    'refused_document',
+    ['someone_else', 'mine_but_attached', 'mine_but_marked_as_uploaded_by_state_staff'],
 )
-def test_submitting_with_a_document_that_is_not_the_pa_s_own_unattached_upload_returns_404(
+def test_submitting_with_a_document_that_is_not_the_pas_own_unattached_upload_returns_404(
     client, pa_auth_header, route_db_session, pa, refused_document
 ):
     email, practitioner = pa
     application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
     mine_and_unattached = _insert_document_uploaded_by(client, route_db_session, practitioner)
     if refused_document == 'someone_else':
-        another_pa = _run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
+        another_pa = run_on_app_event_loop(client, lambda: make_practitioner(route_db_session))
         refused_id = _insert_document_uploaded_by(client, route_db_session, another_pa)
     elif refused_document == 'mine_but_attached':
         refused_id = _insert_document_uploaded_by(
@@ -843,24 +854,19 @@ def test_submitting_with_an_upload_whose_malware_scan_is_not_clean_returns_409_a
         pytest.param(
             {'sworn': False, 'sworn_name': 'Pat'},
             'body.sworn: Input should be True',
-            id='not_sworn',
-        ),
-        pytest.param(
-            {'sworn': True, 'sworn_name': '   '},
-            'body.sworn_name: String should have at least 1 character',
-            id='blank_name',
+            id='sworn_is_false',
         ),
         pytest.param({'sworn_name': 'Pat'}, 'body.sworn: Field required', id='sworn_left_out'),
     ],
 )
-def test_submitting_without_swearing_or_without_a_name_returns_422(
-    client, pa_auth_header, pa, body, problem
-):
+def test_submitting_without_swearing_returns_422(client, pa_auth_header, pa, body, problem):
     email, _ = pa
     application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
 
     response = client.post(
-        f'{_application_url(application["id"])}/submit', json=body, headers=pa_auth_header(email)
+        f'{_build_application_url(application["id"])}/submit',
+        json=body,
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -869,7 +875,26 @@ def test_submitting_without_swearing_or_without_a_name_returns_422(
     )
 
 
-def test_resubmitting_keeps_the_day_the_state_first_received_it_and_the_request_note(
+def test_submitting_with_a_blank_sworn_name_returns_422(client, pa_auth_header, pa):
+    email, _ = pa
+    application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
+
+    response = client.post(
+        f'{_build_application_url(application["id"])}/submit',
+        json={'sworn': True, 'sworn_name': '   '},
+        headers=pa_auth_header(email),
+    )
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {
+            'code': 'VALIDATION_ERROR',
+            'details': ['body.sworn_name: String should have at least 1 character'],
+        },
+    )
+
+
+def test_resubmitting_changes_only_the_status_the_sworn_time_and_the_last_day_to_resubmit(
     client, pa_auth_header, route_db_session, pa
 ):
     """The days the PA has to answer count from ``opened_at``, so resubmitting must not move it."""
@@ -884,15 +909,17 @@ def test_resubmitting_keeps_the_day_the_state_first_received_it_and_the_request_
         opened_at=first_received_at,
         request_note=_INFORMATION_REQUEST_NOTE,
     )
+    waiting_on_information = _read_application(client, pa_auth_header, email, application['id'])
 
     response = _submit_application(client, pa_auth_header, email, application['id'])
 
     resubmitted = response.json()['data']
-    assert (
-        resubmitted['status'],
-        datetime.fromisoformat(resubmitted['opened_at']),
-        resubmitted['request_note'],
-    ) == ('submitted', first_received_at, _INFORMATION_REQUEST_NOTE)
+    assert resubmitted == waiting_on_information | {
+        'status': 'submitted',
+        'resubmit_by': None,
+        'sworn_at': resubmitted['sworn_at'],  # The time of the request.
+    }
+    assert datetime.fromisoformat(resubmitted['opened_at']) == first_received_at
 
 
 def test_resubmitting_emits_a_resubmitted_event(client, pa_auth_header, route_db_session, pa):
@@ -918,7 +945,7 @@ def _request_information(
 ) -> None:
     """Move a submitted application to waiting on information the way the application code does: with a history row, an event, and ``note`` as what the state asks for."""
 
-    async def _move() -> None:
+    async def _move_application_to_info_requested() -> None:
         application = await _fetch_application(session, application_id)
         ctx = ChangeContext(await get_system_user_id(session), 'req-ask')
         await move_application_to_status(
@@ -931,7 +958,7 @@ def _request_information(
         )
         await session.commit()
 
-    _run_on_app_event_loop(client, _move)
+    run_on_app_event_loop(client, _move_application_to_info_requested)
 
 
 def _request_information_dated_earlier(
@@ -943,7 +970,7 @@ def _request_information_dated_earlier(
 ) -> None:
     """Do what ``_request_information`` does, but record the request now as having taken effect at ``took_effect_at``, as the demo seed writes it."""
 
-    async def _move() -> None:
+    async def _write_information_request_with_effective_date() -> None:
         application = await _fetch_application(session, application_id)
         ctx = ChangeContext(await get_system_user_id(session), 'req-ask')
         before = history.snapshot_entity(application)
@@ -955,7 +982,7 @@ def _request_information_dated_earlier(
         await emit_event(session, ctx, EventType.APPLICATION_INFO_REQUESTED, application)
         await session.commit()
 
-    _run_on_app_event_loop(client, _move)
+    run_on_app_event_loop(client, _write_information_request_with_effective_date)
 
 
 def _submit_application_then_request_information(
@@ -1024,7 +1051,7 @@ def test_requested_at_is_when_the_request_took_effect_not_when_it_was_recorded(
     assert datetime.fromisoformat(shown['requested_at']) == took_effect_at
 
 
-def test_attestations_accepted_before_a_request_dated_earlier_was_recorded_do_not_count(
+def test_attestations_accepted_before_a_request_dated_earlier_was_recorded_are_not_listed_and_resubmitting_returns_409(
     client, pa_auth_header, route_db_session, pa
 ):
     """The PA accepted after the date the request took effect but before it was recorded, so must accept again."""
@@ -1073,15 +1100,18 @@ def test_resubmitting_after_accepting_the_attestations_again_returns_it_submitte
         client, pa_auth_header, route_db_session, email
     )
     _accept_all_attestations(client, pa_auth_header, email, application['id'])
+    waiting_on_information = _read_application(client, pa_auth_header, email, application['id'])
 
     response = _submit_application(client, pa_auth_header, email, application['id'])
 
     resubmitted = response.json()['data']
-    assert (response.status_code, resubmitted['status'], resubmitted['requested_at']) == (
-        200,
-        'submitted',
-        None,
-    )
+    assert response.status_code == 200
+    assert resubmitted == waiting_on_information | {
+        'status': 'submitted',
+        'requested_at': None,
+        'resubmit_by': None,
+        'sworn_at': resubmitted['sworn_at'],  # The time of the request.
+    }
 
 
 def test_each_attestation_is_stored_once_to_submit_and_once_to_resubmit(
@@ -1104,7 +1134,7 @@ def test_each_attestation_is_stored_once_to_submit_and_once_to_resubmit(
         return len((await route_db_session.scalars(statement)).all())
 
     # Four attestations, each accepted once before submitting and once after the request.
-    assert _run_on_app_event_loop(client, _count_acceptances) == 8
+    assert run_on_app_event_loop(client, _count_acceptances) == 8
 
 
 def test_saving_a_blank_reply_to_a_request_stores_no_reply(
@@ -1115,13 +1145,18 @@ def test_saving_a_blank_reply_to_a_request_stores_no_reply(
         client, pa_auth_header, route_db_session, email
     )
 
+    waiting_on_information = _read_application(client, pa_auth_header, email, application['id'])
+
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'response_note': '  '},
         headers=pa_auth_header(email),
     )
 
-    assert (response.status_code, response.json()['data']['response_note']) == (200, None)
+    assert (response.status_code, response.json()) == (
+        200,
+        {'data': waiting_on_information | {'response_note': None}},
+    )
 
 
 def test_saving_a_reply_to_a_request_removes_the_spaces_around_it(
@@ -1132,15 +1167,17 @@ def test_saving_a_reply_to_a_request_removes_the_spaces_around_it(
         client, pa_auth_header, route_db_session, email
     )
 
+    waiting_on_information = _read_application(client, pa_auth_header, email, application['id'])
+
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'response_note': ' Attached my certificate. '},
         headers=pa_auth_header(email),
     )
 
-    assert (response.status_code, response.json()['data']['response_note']) == (
+    assert (response.status_code, response.json()) == (
         200,
-        'Attached my certificate.',
+        {'data': waiting_on_information | {'response_note': 'Attached my certificate.'}},
     )
 
 
@@ -1150,7 +1187,7 @@ def test_resubmitting_writes_the_reply_to_history(client, pa_auth_header, route_
         client, pa_auth_header, route_db_session, email
     )
     client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'response_note': 'Attached my certificate.'},
         headers=pa_auth_header(email),
     )
@@ -1170,7 +1207,7 @@ def test_a_second_request_for_information_clears_the_reply_to_the_first(
         client, pa_auth_header, route_db_session, email
     )
     client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'response_note': 'Attached my certificate.'},
         headers=pa_auth_header(email),
     )
@@ -1191,7 +1228,7 @@ def test_saving_a_reply_on_a_draft_returns_409(client, pa_auth_header, pa):
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'response_note': 'Hello.'},
         headers=pa_auth_header(email),
     )
@@ -1224,7 +1261,7 @@ def test_withdrawing_a_submitted_application_returns_it_withdrawn(client, pa_aut
     submitted = _submit_application(client, pa_auth_header, email, application['id']).json()['data']
 
     response = client.post(
-        f'{_application_url(application["id"])}/withdraw', headers=pa_auth_header(email)
+        f'{_build_application_url(application["id"])}/withdraw', headers=pa_auth_header(email)
     )
 
     withdrawn = response.json()['data']
@@ -1236,19 +1273,32 @@ def test_withdrawing_a_submitted_application_returns_it_withdrawn(client, pa_aut
     }
 
 
-def test_withdrawing_emits_a_withdrawn_event_and_writes_a_history_row(
+def test_withdrawing_emits_a_withdrawn_event(client, pa_auth_header, route_db_session, pa):
+    email, _ = pa
+    application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
+    _submit_application(client, pa_auth_header, email, application['id'])
+
+    client.post(
+        f'{_build_application_url(application["id"])}/withdraw', headers=pa_auth_header(email)
+    )
+
+    assert _fetch_application_event_types(client, route_db_session, application['id']) == [
+        EventType.APPLICATION_SUBMITTED,
+        EventType.APPLICATION_WITHDRAWN,
+    ]
+
+
+def test_withdrawing_writes_a_history_row_with_the_new_status(
     client, pa_auth_header, route_db_session, pa
 ):
     email, _ = pa
     application = _start_application_with_accepted_attestations(client, pa_auth_header, email)
     _submit_application(client, pa_auth_header, email, application['id'])
 
-    client.post(f'{_application_url(application["id"])}/withdraw', headers=pa_auth_header(email))
+    client.post(
+        f'{_build_application_url(application["id"])}/withdraw', headers=pa_auth_header(email)
+    )
 
-    assert _fetch_application_event_types(client, route_db_session, application['id']) == [
-        EventType.APPLICATION_SUBMITTED,
-        EventType.APPLICATION_WITHDRAWN,
-    ]
     latest_row = _fetch_application_history(client, route_db_session, application['id'])[-1]
     assert _get_updated_fields(latest_row)['status'] == 'withdrawn'
 
@@ -1259,7 +1309,7 @@ def test_withdrawing_a_draft_returns_409(client, pa_auth_header, pa):
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.post(
-        f'{_application_url(application["id"])}/withdraw', headers=pa_auth_header(email)
+        f'{_build_application_url(application["id"])}/withdraw', headers=pa_auth_header(email)
     )
 
     assert (response.status_code, response.json()) == (
@@ -1276,7 +1326,7 @@ def test_license_expiry_rejects_nondate_string(client, pa_auth_header, pa):
     application = _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.patch(
-        _application_url(application['id']),
+        _build_application_url(application['id']),
         json={'claimed_license_expires_on': 'soon'},
         headers=pa_auth_header(email),
     )

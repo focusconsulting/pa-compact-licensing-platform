@@ -10,6 +10,7 @@ from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.privilege import Privilege
 from licensing_api.repo.user import User
 from tests.factories import make_issued_privilege, make_user
+from tests.route_helpers import run_on_app_event_loop
 
 _AUDIT_LOG_ENDPOINT = '/api/commission/audit'
 
@@ -69,7 +70,7 @@ async def _insert_audit_entries(session: AsyncSession) -> AuditLogActors:
     return AuditLogActors(ks_state_staff, compact_admin, privilege)
 
 
-def _list_request_ids(client: TestClient, headers: dict, **params: object) -> list[str]:
+def _list_audit_entry_request_ids(client: TestClient, headers: dict, **params: object) -> list[str]:
     """Return the request ID of each audit entry the endpoint lists for these query parameters, in the order listed."""
     response = client.get(_AUDIT_LOG_ENDPOINT, headers=headers, params=params)
     assert response.status_code == 200, response.json()
@@ -77,7 +78,7 @@ def _list_request_ids(client: TestClient, headers: dict, **params: object) -> li
 
 
 def test_a_compact_admin_reads_audit_entries_newest_first(client, auth_header, route_db_session):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
     response = client.get(_AUDIT_LOG_ENDPOINT, headers=auth_header(actors.compact_admin.email))
 
@@ -122,17 +123,18 @@ def test_a_compact_admin_reads_audit_entries_newest_first(client, auth_header, r
                     'after': None,
                 },
             ],
+            # 25 is the page size when the request gives none.
             'page': {'number': 1, 'size': 25, 'total': 3},
         },
     )
 
 
-def test_filtering_by_actor_email_returns_only_that_actor_s_entries(
+def test_filtering_by_actor_email_returns_only_entries_by_that_actor(
     client, auth_header, route_db_session
 ):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
-    request_ids = _list_request_ids(
+    request_ids = _list_audit_entry_request_ids(
         client,
         auth_header(actors.compact_admin.email),
         actor_email=actors.ks_state_staff.email,
@@ -144,9 +146,9 @@ def test_filtering_by_actor_email_returns_only_that_actor_s_entries(
 def test_filtering_by_actor_email_and_action_returns_entries_that_match_both(
     client, auth_header, route_db_session
 ):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
-    request_ids = _list_request_ids(
+    request_ids = _list_audit_entry_request_ids(
         client,
         auth_header(actors.compact_admin.email),
         actor_email=actors.ks_state_staff.email,
@@ -159,21 +161,21 @@ def test_filtering_by_actor_email_and_action_returns_entries_that_match_both(
 def test_filtering_by_entity_type_and_key_returns_entries_that_match_both(
     client, auth_header, route_db_session
 ):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
-    request_ids = _list_request_ids(
+    request_ids = _list_audit_entry_request_ids(
         client, auth_header(actors.compact_admin.email), entity_type='states', entity_key='KS'
     )
 
     assert request_ids == ['req-c']
 
 
-def test_filtering_by_entity_id_returns_only_that_entity_s_entries(
+def test_filtering_by_entity_id_returns_only_entries_about_that_entity(
     client, auth_header, route_db_session
 ):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
-    request_ids = _list_request_ids(
+    request_ids = _list_audit_entry_request_ids(
         client, auth_header(actors.compact_admin.email), entity_id=actors.ks_state_staff.id
     )
 
@@ -183,10 +185,10 @@ def test_filtering_by_entity_id_returns_only_that_entity_s_entries(
 def test_filtering_by_time_includes_the_entry_at_occurred_from_and_not_the_one_at_occurred_to(
     client, auth_header, route_db_session
 ):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
     # req-b occurred at 01:00 and req-c at 02:00.
-    request_ids = _list_request_ids(
+    request_ids = _list_audit_entry_request_ids(
         client,
         auth_header(actors.compact_admin.email),
         occurred_from='2026-10-01T01:00:00Z',
@@ -199,9 +201,9 @@ def test_filtering_by_time_includes_the_entry_at_occurred_from_and_not_the_one_a
 def test_sorting_by_occurred_at_with_a_page_size_of_two_returns_the_two_oldest_entries(
     client, auth_header, route_db_session
 ):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
-    request_ids = _list_request_ids(
+    request_ids = _list_audit_entry_request_ids(
         client, auth_header(actors.compact_admin.email), sort='occurred_at', page_size=2
     )
 
@@ -211,9 +213,9 @@ def test_sorting_by_occurred_at_with_a_page_size_of_two_returns_the_two_oldest_e
 def test_filtering_by_an_actor_email_that_belongs_to_no_user_returns_nothing(
     client, auth_header, route_db_session
 ):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
-    request_ids = _list_request_ids(
+    request_ids = _list_audit_entry_request_ids(
         client, auth_header(actors.compact_admin.email), actor_email='nobody@example.com'
     )
 
@@ -221,7 +223,7 @@ def test_filtering_by_an_actor_email_that_belongs_to_no_user_returns_nothing(
 
 
 def test_reading_the_audit_log_as_state_staff_returns_403(client, auth_header, route_db_session):
-    actors = client.portal.call(_insert_audit_entries, route_db_session)
+    actors = run_on_app_event_loop(client, lambda: _insert_audit_entries(route_db_session))
 
     response = client.get(_AUDIT_LOG_ENDPOINT, headers=auth_header(actors.ks_state_staff.email))
 

@@ -16,7 +16,8 @@ caller checks that its user may write in that state.
 
 - **Found by state and number.** A license is found by its state and license
   number, and created if there is none. The number is compared and stored
-  without surrounding spaces and in capitals. It never creates a PA.
+  without surrounding spaces and in capitals. `record_license()` never creates
+  a PA.
 - **Linked to one PA, or none.** A license is linked to a PA when the caller
   names them, or when the match keys identify exactly one: the NPI, or the legal
   first and last name, date of birth, and last four digits of the SSN, all four
@@ -82,5 +83,6 @@ made active again.
 ## Status
 
 Whether a license is in effect is worked out when it is read
-(`v_qualifying_license_status`, `licensing_api/repo/status.py`), so a license
+by the database view `v_qualifying_license_status`
+(`licensing_api/repo/status.py`), so a license
 is no longer in effect the day after it expires with no job to change it.

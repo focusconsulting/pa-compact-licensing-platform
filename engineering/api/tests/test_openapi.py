@@ -33,30 +33,31 @@ def test_each_status_enum_the_client_labels_is_in_the_document_with_all_its_valu
 
 def _get_model_names_in_body(schema: dict) -> set[str]:
     """Return the names of the models a response body holds: the schema it names, or for a Data or Paged body, the schemas its properties name."""
-    ref = schema.get('$ref') or schema.get('items', {}).get('$ref')
-    if ref is None:
+    schema_reference = schema.get('$ref') or schema.get('items', {}).get('$ref')
+    if schema_reference is None:
         return set()
-    name = ref.rsplit('/', 1)[1]
+    name = schema_reference.rsplit('/', 1)[1]
     if not name.startswith(_WRAPPER_SCHEMA_PREFIXES):
         return {name}
     return set().union(
         *(
-            _get_model_names_in_body(prop)
-            for prop in _COMPONENT_SCHEMAS[name]['properties'].values()
+            _get_model_names_in_body(property_schema)
+            for property_schema in _COMPONENT_SCHEMAS[name]['properties'].values()
         )
     )
 
 
 def _get_model_names_in_success_bodies() -> set[str]:
-    found = set()
+    """Return the names of the models held by the body of any route's 2xx response."""
+    model_names = set()
     for operations in app.openapi()['paths'].values():
         for operation in operations.values():
             for status, response in operation['responses'].items():
                 if status.startswith('2') and 'content' in response:
-                    found |= _get_model_names_in_body(
+                    model_names |= _get_model_names_in_body(
                         response['content']['application/json']['schema']
                     )
-    return found
+    return model_names
 
 
 def test_every_success_body_has_an_example():
@@ -71,17 +72,18 @@ def test_every_success_body_has_an_example():
 
 
 def test_an_example_that_omits_a_required_field_of_its_model_raises_a_validation_error():
-    class Renamed(BaseModel):
+    class ModelWhoseExampleLeavesOutItsOnlyField(BaseModel):
         model_config = ConfigDict(json_schema_extra=example(email='pat.morgan@example.com'))
 
         email_address: str
 
     with pytest.raises(ValidationError):
-        Renamed.model_json_schema()
+        ModelWhoseExampleLeavesOutItsOnlyField.model_json_schema()
 
 
-def _is_nullable(prop: dict) -> bool:
-    return any(option.get('type') == 'null' for option in prop.get('anyOf', []))
+def _is_nullable(property_schema: dict) -> bool:
+    """Return whether the schema of a model's field lets the field be null."""
+    return any(option.get('type') == 'null' for option in property_schema.get('anyOf', []))
 
 
 def test_an_example_is_null_only_where_its_field_is_nullable():
