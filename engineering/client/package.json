@@ -81,13 +81,11 @@
       "@storybook/builder-webpack5>webpack-dev-middleware": "^7.4.6",
       "minimatch@9": "^11.0.8",
       "minimatch@10": "^11.0.8",
-      "parse5@7": "^8.1.1"
+      "parse5@7": "^8.1.1",
+      "css-what@6": "^8.1.0"
     },
     "auditConfig": {
       "ignoreGhsas": [
-        "GHSA-4x64-245j-54h4",
-        "GHSA-2xp8-p559-r942",
-        "GHSA-9j36-46c5-8qff",
         "GHSA-42h4-gpjh-8xhf",
         "GHSA-qx47-vpjg-465w",
         "GHSA-f3vc-4w2g-4762",
