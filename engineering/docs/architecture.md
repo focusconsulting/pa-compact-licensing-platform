@@ -120,7 +120,7 @@ and [`engineering/api/.env.example`](../api/.env.example).
 | In AWS | Locally |
 |---|---|
 | Aurora PostgreSQL | Postgres in Docker Compose |
-| Cognito | Floci ([`engineering/mocks/cognito`](../mocks/cognito/README.md)), signed in to with SRP and an authenticator code; its tokens do not say a code was given, so the API's check of that is off ([sign-in](security/infrastructure.md#sign-in)) |
+| Cognito | Floci ([`engineering/mocks/cognito`](../mocks/cognito/README.md)), which users sign in to with a password and an authenticator code. Its tokens do not say a code was given, so locally the API does not check for one ([sign-in](security/infrastructure.md#sign-in)) |
 | SES | maildev |
 | EventBridge Scheduler | None: run a job by hand with `just job <name>` |
 | S3 | RustFS |

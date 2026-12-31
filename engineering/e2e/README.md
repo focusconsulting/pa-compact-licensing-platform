@@ -1,8 +1,8 @@
 # End-to-end tests
 
 Playwright tests of the whole system: the client, the API, and the local
-mocks. The tests sign in through Floci, the local Cognito, with SRP and a code
-from each user's authenticator app, as a deployed environment asks for.
+mocks. The tests sign in through Floci, the local Cognito, with a password and
+a code from each user's authenticator app, as a deployed environment asks for.
 Every page a test visits is scanned with axe for WCAG 2.1
 A and AA, colour contrast included (constitution Principle V).
 
@@ -44,9 +44,9 @@ step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
   `signIn(page, getDemoPa("sam.submitted"))` signs in as a PA from
   `just seed demo` ([`docs/demo.md`](../docs/demo.md) lists them), which CI
   loads. Locally, run `just seed demo` once `just up` is running.
-- A test of a new PA account creates it with `newPaEmail()`, which is
+- A test of a new PA account creates it with `generateNewPaEmail()`, which is
   different on every run, and reads the code Cognito would have emailed with
-  `latestEmailedCode(email)`, from the local Cognito's record of its email.
+  `getLatestEmailedCode(email)`, from the local Cognito's record of its email.
 - Some tests change what they use: `application.spec.ts` changes Ned
   Bar-Ended's application, and the test of an invited staff member sets up an
   authenticator app for `backfill@example.com`. Before running the tests

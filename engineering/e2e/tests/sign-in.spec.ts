@@ -1,7 +1,7 @@
 import {
   ADMIN_USER,
-  authenticatorCode,
-  authenticatorCodeForKey,
+  getAuthenticatorCode,
+  getAuthenticatorCodeOnSetupPage,
   expect,
   SECOND_ADMIN_USER,
   signIn,
@@ -31,7 +31,7 @@ test.describe("Signing in", () => {
     await test.step("Enter the code from their authenticator app", async () => {
       await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
       await expectAccessible(page);
-      await page.getByLabel("6-digit code").fill(authenticatorCode(ADMIN_USER.email));
+      await page.getByLabel("6-digit code").fill(getAuthenticatorCode(ADMIN_USER.email));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 
@@ -133,8 +133,7 @@ test.describe("Signing in", () => {
     await test.step("Add the setup key to their authenticator app and enter the code it shows", async () => {
       await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
       await expectAccessible(page);
-      const setupKey = (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
-      await page.getByLabel("6-digit code").fill(authenticatorCodeForKey(setupKey));
+      await page.getByLabel("6-digit code").fill(await getAuthenticatorCodeOnSetupPage(page));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 

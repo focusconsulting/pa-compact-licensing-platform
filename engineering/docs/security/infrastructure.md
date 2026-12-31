@@ -129,8 +129,9 @@ client reads it like any other error. An alarm fires when a limit blocks 100
 requests in five minutes.
 
 The firewall in front of both Cognito pools allows 200 sign-in requests from
-one address, counted across the two, and blocks with its default `403`:
-Cognito's SDK reads its own errors.
+one address, counted across the two. Past that it blocks the request with the
+firewall's standard `403`. It sends no error body of the API's, because the
+sign-in code in the client reads only Cognito's own errors.
 
 There is no rate limit locally, and the API never sends a `429` itself.
 

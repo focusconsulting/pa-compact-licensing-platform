@@ -95,8 +95,11 @@ export function getDemoPa(name: string): LocalUser {
   return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "pa" };
 }
 
-/** A state staff member from `just seed demo`, signed in as `<state>.<role>@demo.example`. */
-export function demoStaff(name: string): LocalUser {
+/**
+ * Returns the state staff member that `just seed demo` creates with the email
+ * `<name>@demo.example`, where `name` is `<state>.<role>`, such as `kansas.admin`.
+ */
+export function getDemoStaff(name: string): LocalUser {
   return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "staff" };
 }
 
@@ -111,13 +114,13 @@ function runLocalCognitoTotpScript(...args: string[]): string {
   return execFileSync("docker", [...command, ...script], { encoding: "utf8" }).trim();
 }
 
-/** The code a local user's authenticator app shows now. */
-export function authenticatorCode(email: string): string {
+/** Returns the code a local user's authenticator app shows now. */
+export function getAuthenticatorCode(email: string): string {
   return runLocalCognitoTotpScript(email);
 }
 
-/** The code an authenticator app shows now for a setup key, such as the one the sign-in page shows. */
-export function authenticatorCodeForKey(setupKey: string): string {
+/** Returns the code an authenticator app shows now for a setup key, such as the one the sign-in page shows. */
+function getAuthenticatorCodeForKey(setupKey: string): string {
   return runLocalCognitoTotpScript("--key", setupKey);
 }
 
@@ -137,9 +140,10 @@ async function attemptSignIn(page: Page, user: LocalUser) {
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByLabel("6-digit code").fill(authenticatorCode(user.email));
+  await page.getByLabel("6-digit code").fill(getAuthenticatorCode(user.email));
   await page.getByRole("button", { name: "Continue" }).click();
-  // Whichever comes first; the other wait is abandoned, and its timeout is not an error.
+  // The attempt ends when the page leaves the sign-in page or shows an error under the code,
+  // whichever comes first. The wait that loses is abandoned, and its timeout is not an error.
   const signedIn = page
     .waitForURL((url) => url.pathname !== signInPath)
     .then(() => true)
@@ -170,12 +174,13 @@ export async function signIn(page: Page, user: LocalUser) {
 /** Where the local Cognito keeps the email it would have sent (engineering/mocks/cognito/README.md). */
 const LOCAL_COGNITO_EMAIL_URL = `${process.env.LOCAL_COGNITO_URL ?? "http://localhost:9229"}/_aws/ses`;
 
-/** A new PA's email address, different on every run, so the account does not exist yet. */
-export function newPaEmail(): string {
+/** Returns an email address for a new PA, different on every run, so that no account has it yet. */
+export function generateNewPaEmail(): string {
   return `new.pa.${crypto.randomUUID()}@example.com`;
 }
 
-async function emailsTo(address: string): Promise<{ Body: { text_part: string } }[]> {
+/** Returns every email the local Cognito recorded as sent to an address, oldest first. */
+async function fetchEmailsTo(address: string): Promise<{ Body: { text_part: string } }[]> {
   const response = await fetch(LOCAL_COGNITO_EMAIL_URL);
   const { messages } = (await response.json()) as {
     messages: { Destination: { ToAddresses: string[] }; Body: { text_part: string } }[];
@@ -183,29 +188,31 @@ async function emailsTo(address: string): Promise<{ Body: { text_part: string } 
   return messages.filter((message) => message.Destination.ToAddresses.includes(address));
 }
 
-export async function emailCount(address: string): Promise<number> {
-  return (await emailsTo(address)).length;
+/** Returns how many emails the local Cognito has recorded as sent to an address. */
+export async function countEmailsTo(address: string): Promise<number> {
+  return (await fetchEmailsTo(address)).length;
 }
 
 /**
- * The 6-digit code in the newest email the local Cognito sent to an address,
- * once there are more than `sentBefore` of them.
+ * Returns the 6-digit code in the newest email the local Cognito sent to an address. It waits,
+ * for up to five seconds, until the address has been sent more than `sentBefore` emails, so
+ * that a test asking for a second code does not read the first one.
  */
-export async function latestEmailedCode(address: string, sentBefore = 0): Promise<string> {
-  let emails = await emailsTo(address);
+export async function getLatestEmailedCode(address: string, sentBefore = 0): Promise<string> {
+  let emails = await fetchEmailsTo(address);
   for (let attempt = 0; emails.length <= sentBefore && attempt < 20; attempt += 1) {
     await new Promise((resolve) => {
       setTimeout(resolve, 250);
     });
-    emails = await emailsTo(address);
+    emails = await fetchEmailsTo(address);
   }
   const code = emails.at(-1)?.Body.text_part.match(/\b\d{6}\b/)?.[0];
   expect(code, `an emailed code for ${address}`).toBeTruthy();
   return code as string;
 }
 
-/** The current authenticator code for the key shown on the sign-in code setup page. */
-export async function authenticatorCodeOnSetupPage(page: Page): Promise<string> {
+/** Returns the code an authenticator app would show now for the setup key on the page that sets up a sign-in code. */
+export async function getAuthenticatorCodeOnSetupPage(page: Page): Promise<string> {
   const setupKey = (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
-  return authenticatorCodeForKey(setupKey);
+  return getAuthenticatorCodeForKey(setupKey);
 }

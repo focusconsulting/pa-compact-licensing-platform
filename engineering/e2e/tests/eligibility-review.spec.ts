@@ -1,4 +1,4 @@
-import { demoStaff, expect, signIn, test } from "./fixtures";
+import { getDemoStaff, expect, signIn, test } from "./fixtures";
 
 // Decides the application of Rae Review, a demo PA that `just seed demo` creates for this test
 // alone. Run it on a fresh seed: once Rae is found eligible, a rerun finds no application to
@@ -8,7 +8,7 @@ test("State staff review an application, find the PA eligible, and see it on the
   page,
   expectAccessible,
 }) => {
-  await signIn(page, demoStaff("kansas.staff"));
+  await signIn(page, getDemoStaff("kansas.staff"));
   const main = page.getByRole("main");
 
   await test.step("The list of applications to review shows the application with how long it has waited", async () => {
@@ -99,8 +99,8 @@ test("Staff of another state can't open an application sent to Kansas", async ({
   page,
   expectAccessible,
 }) => {
-  // Sam Submitted's application to Kansas, which this test reads and does not change.
-  await signIn(page, demoStaff("kansas.staff"));
+  // This test opens the application Sam Submitted sent to Kansas, and does not change it.
+  await signIn(page, getDemoStaff("kansas.staff"));
   const main = page.getByRole("main");
   await page.getByRole("link", { name: "Applications to review" }).click();
   await main.getByRole("link", { name: "Sam Submitted" }).click();
@@ -108,7 +108,7 @@ test("Staff of another state can't open an application sent to Kansas", async ({
   const kansasApplication = page.url();
   await page.getByRole("button", { name: "Sign out" }).click();
 
-  await signIn(page, demoStaff("oklahoma.staff"));
+  await signIn(page, getDemoStaff("oklahoma.staff"));
   await page.goto(kansasApplication);
 
   await expect(

@@ -1,10 +1,10 @@
 import {
-  authenticatorCodeOnSetupPage,
+  getAuthenticatorCodeOnSetupPage,
   getDemoPa,
-  emailCount,
+  countEmailsTo,
   expect,
-  latestEmailedCode,
-  newPaEmail,
+  getLatestEmailedCode,
+  generateNewPaEmail,
   test,
 } from "./fixtures";
 
@@ -32,7 +32,7 @@ test.describe("A PA's account", () => {
     page,
     expectAccessible,
   }) => {
-    const email = newPaEmail();
+    const email = generateNewPaEmail();
 
     await test.step("Choose to sign in or create an account from the home page", async () => {
       await page.goto("/");
@@ -61,14 +61,14 @@ test.describe("A PA's account", () => {
     });
 
     await test.step("Enter the code from the email", async () => {
-      await page.getByLabel("Code").fill(await latestEmailedCode(email));
+      await page.getByLabel("Code").fill(await getLatestEmailedCode(email));
       await page.getByRole("button", { name: "Confirm" }).click();
     });
 
     await test.step("Set up a sign-in code with an authenticator app", async () => {
       await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
       await expectAccessible(page);
-      await page.getByLabel("6-digit code").fill(await authenticatorCodeOnSetupPage(page));
+      await page.getByLabel("6-digit code").fill(await getAuthenticatorCodeOnSetupPage(page));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 
@@ -82,7 +82,7 @@ test.describe("A PA's account", () => {
   test("Creating an account with an email that already has one looks the same as with a new one", async ({
     page,
   }) => {
-    const newEmail = newPaEmail();
+    const newEmail = generateNewPaEmail();
     const existingEmail = getDemoPa("avery.active").email;
 
     await createAccountUpToEmailConfirmation(page, newEmail);
@@ -97,18 +97,18 @@ test.describe("A PA's account", () => {
     page,
     expectAccessible,
   }) => {
-    const email = newPaEmail();
+    const email = generateNewPaEmail();
     const newPassword = "Reset-Passw0rd-2";
 
     await test.step("Have an account whose email is confirmed", async () => {
       await createAccountUpToEmailConfirmation(page, email);
-      await page.getByLabel("Code").fill(await latestEmailedCode(email));
+      await page.getByLabel("Code").fill(await getLatestEmailedCode(email));
       await page.getByRole("button", { name: "Confirm" }).click();
       await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
     });
 
     await test.step("Ask for a code from the PA sign-in page", async () => {
-      const sentBefore = await emailCount(email);
+      const sentBefore = await countEmailsTo(email);
       await page.goto("/pa/login");
       await page.getByRole("link", { name: "Forgot password?" }).click();
       await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
@@ -118,7 +118,7 @@ test.describe("A PA's account", () => {
       await expect(page.getByText(`If ${email} has an account, we've sent a code to it.`)).toBeVisible();
       await expectAccessible(page);
 
-      await page.getByLabel("Code").fill(await latestEmailedCode(email, sentBefore));
+      await page.getByLabel("Code").fill(await getLatestEmailedCode(email, sentBefore));
       await page.getByLabel("New password", { exact: true }).fill(newPassword);
       await page.getByLabel("Confirm new password").fill(newPassword);
       await page.getByRole("button", { name: "Set password" }).click();
@@ -139,7 +139,7 @@ test.describe("A PA's account", () => {
     page,
   }) => {
     const withAccount = getDemoPa("sam.submitted").email;
-    const withoutAccount = newPaEmail();
+    const withoutAccount = generateNewPaEmail();
 
     // Asks to reset the password of `email`, and returns the text of the page that follows.
     const getResetPageTextFor = async (email: string) => {

@@ -1,4 +1,4 @@
-import { ADMIN_USER, demoStaff, expect, signIn, test } from "./fixtures";
+import { ADMIN_USER, getDemoStaff, expect, signIn, test } from "./fixtures";
 
 // Making a state live can't be undone, so this uses Vermont, which no other spec or the demo
 // seed touches. Run it again locally only after a fresh seed (README).
@@ -56,7 +56,7 @@ test.describe("Setting up the compact and a state", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoStaff("kansas.admin"));
+    await signIn(page, getDemoStaff("kansas.admin"));
 
     await test.step("Open Kansas' settings", async () => {
       await page.getByRole("link", { name: "Settings" }).click();
