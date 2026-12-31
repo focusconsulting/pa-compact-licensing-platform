@@ -30,7 +30,7 @@ _NEEDS_THE_ADMIN_GRANT_RESPONSE_BODY = {
 }
 
 
-def _email(label: str = 'staff') -> str:
+def _unique_email(label: str = 'staff') -> str:
     return f'{label}.{uuid.uuid4().hex[:12]}@example.com'
 
 
@@ -86,7 +86,7 @@ def insert_user_and_return_email(
     def _insert_user_and_return_email(
         role: str, state_code: str | None = None, **fields: Any
     ) -> str:
-        email = fields.pop('email', None) or _email(role)
+        email = fields.pop('email', None) or _unique_email(role)
         run_on_app_event_loop(
             client,
             partial(
@@ -134,17 +134,9 @@ def fetch_user_with_audit_entries_and_events(
 
 
 @pytest.fixture
-def ks_admin(insert_user_and_return_email: InsertUserAndReturnEmail) -> str:
+def ks_admin_email(insert_user_and_return_email: InsertUserAndReturnEmail) -> str:
     """The email of a Kansas state administrator, who holds the ``admin`` grant in Kansas."""
     return insert_user_and_return_email('state_admin', 'KS', permissions={'KS': ['admin']})
-
-
-@pytest.fixture
-def ks_state_admin_user_id(
-    ks_admin: str,
-    fetch_user_with_audit_entries_and_events: FetchUserWithAuditEntriesAndEvents,
-) -> int:
-    return fetch_user_with_audit_entries_and_events(ks_admin).user.id
 
 
 @dataclass
@@ -174,7 +166,7 @@ def ks_staff_manager(
 def test_creating_a_states_staff_member_returns_201_with_the_account_and_sends_an_invitation(
     client, ks_staff_manager, fetch_user_with_audit_entries_and_events
 ):
-    email = _email('staff')
+    email = _unique_email('staff')
 
     response = client.post(
         ks_staff_manager.ks_staff_endpoint,
@@ -222,13 +214,13 @@ def test_creating_a_states_staff_member_returns_201_with_the_account_and_sends_a
 
 
 def test_creating_staff_with_capitals_in_the_email_returns_the_email_in_lower_case(
-    client, auth_header, ks_admin
+    client, auth_header, ks_admin_email
 ):
-    email = _email('staff')
+    email = _unique_email('staff')
 
     response = client.post(
         _KS_STAFF_ENDPOINT,
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json=_new_staff_request_body(email.upper()),
     )
 
@@ -239,13 +231,13 @@ def test_creating_staff_with_capitals_in_the_email_returns_the_email_in_lower_ca
 
 
 def test_creating_staff_with_a_grant_listed_twice_returns_the_grant_once(
-    client, auth_header, ks_admin
+    client, auth_header, ks_admin_email
 ):
-    email = _email('staff')
+    email = _unique_email('staff')
 
     response = client.post(
         _KS_STAFF_ENDPOINT,
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json=_new_staff_request_body(email, grants=['write', 'write']),
     )
 
@@ -258,7 +250,7 @@ def test_creating_staff_with_a_grant_listed_twice_returns_the_grant_once(
 def test_a_compact_admin_creating_a_state_admin_with_a_lower_case_state_in_the_path_returns_201(
     client, auth_header, insert_user_and_return_email
 ):
-    email = _email('staff')
+    email = _unique_email('staff')
 
     response = client.post(
         '/api/commission/states/mo/staff',
@@ -388,11 +380,13 @@ def test_deactivating_a_staff_member_returns_them_inactive_and_audits_the_change
     assert deactivated.user.updated_by == ks_staff_manager.user_id
 
 
-def test_a_state_admin_creating_staff_in_another_state_returns_403(client, auth_header, ks_admin):
+def test_a_state_admin_creating_staff_in_another_state_returns_403(
+    client, auth_header, ks_admin_email
+):
     response = client.post(
         '/api/states/MO/staff',
-        headers=auth_header(ks_admin),
-        json=_new_staff_request_body(_email('staff')),
+        headers=auth_header(ks_admin_email),
+        json=_new_staff_request_body(_unique_email('staff')),
     )
 
     assert (response.status_code, response.json()) == (
@@ -405,14 +399,14 @@ def test_a_state_admin_deactivating_another_states_staff_on_their_own_states_rou
     client,
     auth_header,
     insert_user_and_return_email,
-    ks_admin,
+    ks_admin_email,
     fetch_user_with_audit_entries_and_events,
 ):
     mo_state_staff = insert_user_and_return_email('state_staff', 'MO')
 
     response = client.post(
         f'{_KS_STAFF_ENDPOINT}/deactivate',
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json={'email': mo_state_staff},
     )
 
@@ -428,13 +422,13 @@ def test_a_state_admin_deactivating_another_states_staff_on_their_own_states_rou
     ],
 )
 def test_resetting_the_authenticator_of_a_user_who_is_not_state_staff_on_a_state_route_returns_404(
-    client, auth_header, insert_user_and_return_email, ks_admin, role, state_code
+    client, auth_header, insert_user_and_return_email, ks_admin_email, role, state_code
 ):
     not_state_staff = insert_user_and_return_email(role, state_code)
 
     response = client.post(
         f'{_KS_STAFF_ENDPOINT}/reset-mfa',
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json={'email': not_state_staff},
     )
 
@@ -451,7 +445,7 @@ def test_state_staff_without_the_admin_grant_creating_staff_returns_403(
     response = client.post(
         _KS_STAFF_ENDPOINT,
         headers=auth_header(ks_state_staff),
-        json=_new_staff_request_body(_email('staff')),
+        json=_new_staff_request_body(_unique_email('staff')),
     )
 
     assert (response.status_code, response.json()) == (403, _NEEDS_THE_ADMIN_GRANT_RESPONSE_BODY)
@@ -463,7 +457,7 @@ def test_a_compact_admin_creating_staff_on_a_states_own_route_returns_403(
     response = client.post(
         _KS_STAFF_ENDPOINT,
         headers=auth_header(insert_user_and_return_email('compact_admin')),
-        json=_new_staff_request_body(_email('staff')),
+        json=_new_staff_request_body(_unique_email('staff')),
     )
 
     assert (response.status_code, response.json()) == (
@@ -478,7 +472,7 @@ def test_a_compact_admin_creating_staff_in_a_state_code_that_does_not_exist_retu
     response = client.post(
         '/api/commission/states/ZZ/staff',
         headers=auth_header(insert_user_and_return_email('compact_admin')),
-        json=_new_staff_request_body(_email('staff')),
+        json=_new_staff_request_body(_unique_email('staff')),
     )
 
     assert (response.status_code, response.json()) == (
@@ -579,13 +573,13 @@ def test_a_state_admin_resetting_a_pas_authenticator_returns_403_and_records_not
     client,
     auth_header,
     insert_user_and_return_email,
-    ks_admin,
+    ks_admin_email,
     fetch_user_with_audit_entries_and_events,
 ):
     pa = insert_user_and_return_email('licensee')
 
     response = client.post(
-        _RESET_ANY_USERS_MFA_ENDPOINT, headers=auth_header(ks_admin), json={'email': pa}
+        _RESET_ANY_USERS_MFA_ENDPOINT, headers=auth_header(ks_admin_email), json={'email': pa}
     )
 
     assert (response.status_code, response.json()) == (
@@ -634,7 +628,7 @@ def test_a_compact_admin_creating_commission_staff_returns_403(
     response = client.post(
         _COMMISSION_STAFF_ENDPOINT,
         headers=auth_header(insert_user_and_return_email('compact_admin')),
-        json=_new_commission_staff_request_body(_email('commission'), ['read_ssn']),
+        json=_new_commission_staff_request_body(_unique_email('commission'), ['read_ssn']),
     )
 
     assert (response.status_code, response.json()) == (
@@ -646,7 +640,7 @@ def test_a_compact_admin_creating_commission_staff_returns_403(
 def test_a_system_admin_creating_commission_staff_returns_201_with_the_account_and_sends_an_invitation(
     client, system_admin_headers, fetch_user_with_audit_entries_and_events
 ):
-    email = _email('commission')
+    email = _unique_email('commission')
 
     response = client.post(
         _COMMISSION_STAFF_ENDPOINT,
@@ -725,7 +719,7 @@ def test_creating_commission_staff_with_the_write_grant_returns_422(client, syst
     response = client.post(
         _COMMISSION_STAFF_ENDPOINT,
         headers=system_admin_headers,
-        json=_new_commission_staff_request_body(_email('staff'), ['write']),
+        json=_new_commission_staff_request_body(_unique_email('staff'), ['write']),
     )
 
     assert (response.status_code, response.json()) == (
@@ -738,13 +732,13 @@ def test_creating_commission_staff_with_the_write_grant_returns_422(client, syst
 
 
 def test_creating_staff_with_an_email_a_pa_holds_in_other_capitals_returns_409(
-    client, auth_header, insert_user_and_return_email, ks_admin
+    client, auth_header, insert_user_and_return_email, ks_admin_email
 ):
-    pa_email_with_a_capital = insert_user_and_return_email('licensee', email=_email('Taken'))
+    pa_email_with_a_capital = insert_user_and_return_email('licensee', email=_unique_email('Taken'))
 
     response = client.post(
         _KS_STAFF_ENDPOINT,
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json=_new_staff_request_body(pa_email_with_a_capital.lower()),
     )
 
@@ -802,9 +796,11 @@ _ROLE_IS_NOT_A_STATE_ROLE = (
     ],
 )
 def test_creating_state_staff_with_an_invalid_body_returns_422(
-    client, auth_header, ks_admin, request_body, expected_detail
+    client, auth_header, ks_admin_email, request_body, expected_detail
 ):
-    response = client.post(_KS_STAFF_ENDPOINT, headers=auth_header(ks_admin), json=request_body)
+    response = client.post(
+        _KS_STAFF_ENDPOINT, headers=auth_header(ks_admin_email), json=request_body
+    )
 
     assert (response.status_code, response.json()) == (
         422,
@@ -813,12 +809,12 @@ def test_creating_state_staff_with_an_invalid_body_returns_422(
 
 
 def test_staff_given_the_admin_grant_through_the_route_can_create_staff_on_their_next_request(
-    client, auth_header, insert_user_and_return_email, ks_admin
+    client, auth_header, insert_user_and_return_email, ks_admin_email
 ):
     """``test_permissions.py`` shows that grants are read on every request; this shows the route's change is one of those read."""
     ks_state_staff = insert_user_and_return_email('state_staff', 'KS')
     ks_state_staff_headers = auth_header(ks_state_staff)
-    first_email, second_email = _email('staff'), _email('staff')
+    first_email, second_email = _unique_email('staff'), _unique_email('staff')
     before_the_grant = client.post(
         _KS_STAFF_ENDPOINT,
         headers=ks_state_staff_headers,
@@ -831,7 +827,7 @@ def test_staff_given_the_admin_grant_through_the_route_can_create_staff_on_their
 
     client.put(
         f'{_KS_STAFF_ENDPOINT}/permissions',
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json={'email': ks_state_staff, 'grants': ['admin']},
     )
     after_the_grant = client.post(
@@ -847,7 +843,7 @@ def test_staff_given_the_admin_grant_through_the_route_can_create_staff_on_their
 
 
 def test_staff_deactivated_through_the_route_get_403_on_their_next_request(
-    client, auth_header, insert_user_and_return_email, ks_admin
+    client, auth_header, insert_user_and_return_email, ks_admin_email
 ):
     """``test_permissions.py`` shows that an inactive user is refused; this shows the route's change is what refuses them."""
     ks_state_staff = insert_user_and_return_email('state_staff', 'KS')
@@ -855,7 +851,7 @@ def test_staff_deactivated_through_the_route_get_403_on_their_next_request(
 
     client.post(
         f'{_KS_STAFF_ENDPOINT}/deactivate',
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json={'email': ks_state_staff},
     )
     response = client.get('/api/me', headers=auth_header(ks_state_staff))
@@ -871,7 +867,7 @@ def test_replacing_grants_with_the_ones_already_held_returns_200_and_writes_no_a
     auth_header,
     insert_user_and_return_email,
     fetch_user_with_audit_entries_and_events,
-    ks_admin,
+    ks_admin_email,
 ):
     ks_state_staff = insert_user_and_return_email(
         'state_staff', 'KS', permissions={'KS': ['write']}
@@ -879,7 +875,7 @@ def test_replacing_grants_with_the_ones_already_held_returns_200_and_writes_no_a
 
     response = client.put(
         f'{_KS_STAFF_ENDPOINT}/permissions',
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json={'email': ks_state_staff, 'grants': ['write']},
     )
 
@@ -895,13 +891,13 @@ def test_deactivating_an_inactive_staff_member_returns_200_and_writes_no_audit_e
     auth_header,
     insert_user_and_return_email,
     fetch_user_with_audit_entries_and_events,
-    ks_admin,
+    ks_admin_email,
 ):
     inactive_ks_state_staff = insert_user_and_return_email('state_staff', 'KS', is_active=False)
 
     response = client.post(
         f'{_KS_STAFF_ENDPOINT}/deactivate',
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json={'email': inactive_ks_state_staff},
     )
 
@@ -917,13 +913,13 @@ def test_resending_the_invitation_of_an_inactive_staff_member_returns_409_and_re
     auth_header,
     insert_user_and_return_email,
     fetch_user_with_audit_entries_and_events,
-    ks_admin,
+    ks_admin_email,
 ):
     inactive_ks_state_staff = insert_user_and_return_email('state_staff', 'KS', is_active=False)
 
     response = client.post(
         f'{_KS_STAFF_ENDPOINT}/resend-invite',
-        headers=auth_header(ks_admin),
+        headers=auth_header(ks_admin_email),
         json={'email': inactive_ks_state_staff},
     )
 

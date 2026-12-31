@@ -21,7 +21,7 @@ _PA_POOL = TEST_SETTINGS.cognito_pool(UserPool.PA)
 
 
 def _cognito_settings(*, require_amr_mfa: bool = True) -> Settings:
-    """The test settings, with the check that a token shows a TOTP sign-in on or off."""
+    """Return the test settings, with the check that a token shows a TOTP sign-in turned on or off."""
     return TEST_SETTINGS.model_copy(update={'cognito_require_amr_mfa': require_amr_mfa})
 
 

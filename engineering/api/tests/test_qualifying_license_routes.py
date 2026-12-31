@@ -1,16 +1,22 @@
 """A state's staff record a qualifying license and read it back with its history."""
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
-from sqlmodel import col, update
 
 from licensing_api.days import get_compact_today
-from licensing_api.repo.state import State
-from tests.factories import make_practitioner, make_user
+from tests.factories import make_practitioner
+from tests.route_helpers import (
+    make_state_staff_with_grants,
+    run_on_app_event_loop,
+    set_state_columns,
+)
 
-_KS = '/api/states/KS/qualifying-licenses'
-_LICENSE = {
+_KANSAS_LICENSES_ENDPOINT = '/api/states/KS/qualifying-licenses'
+_OKLAHOMA_LICENSES_ENDPOINT = '/api/states/OK/qualifying-licenses'
+# A license a state may record: active, unrestricted, and expiring on 2099-12-31.
+_LICENSE_REQUEST_BODY: dict[str, Any] = {
     'license_number': 'PA-000123',
     'state_reported_status': 'active',
     'status_effective_on': '2024-01-01',
@@ -18,96 +24,127 @@ _LICENSE = {
     'expires_on': '2099-12-31',
     'is_unrestricted': True,
 }
-_NO_WRITE_PERMISSION = {'code': 'FORBIDDEN', 'details': ['You need the write permission']}
-
-
-def _call(client, coroutine_function):
-    return client.portal.call(coroutine_function)
-
-
-@pytest.fixture
-def members(client, route_db_session):
-    """Kansas and Oklahoma as live members."""
-
-    async def _make_kansas_and_oklahoma_members() -> None:
-        await route_db_session.execute(
-            update(State)
-            .where(col(State.code).in_(['KS', 'OK']))
-            .values(is_member=True, is_live=True, can_be_sql=True)
-        )
-
-    _call(client, _make_kansas_and_oklahoma_members)
-
-
-def _make_staff(client, session, state_code, grants):
-    return _call(
-        client,
-        lambda: make_user(
-            session, role='state_staff', state_code=state_code, permissions={state_code: grants}
-        ),
-    ).email
+# What the API returns, apart from the license's ID, once Kansas records ``_LICENSE_REQUEST_BODY``
+# and the write links it to no PA.
+_EXPECTED_KANSAS_LICENSE: dict[str, Any] = {
+    'state_code': 'KS',
+    'license_number': 'PA-000123',
+    'state_reported_status': 'active',
+    'status_effective_on': '2024-01-01',
+    'issued_on': '2024-01-01',
+    'expires_on': '2099-12-31',
+    'is_unrestricted': True,
+    'source': 'manual',
+    'status': 'active',
+    'practitioner_id': None,
+    'verified_at': None,
+}
+_NO_WRITE_PERMISSION_RESPONSE = {'code': 'FORBIDDEN', 'details': ['You need the write permission']}
 
 
 @pytest.fixture
-def ks_writer(client, route_db_session, members):
-    return _make_staff(client, route_db_session, 'KS', ['write'])
+def kansas_and_oklahoma_are_members(client, route_db_session) -> None:
+    """Make Kansas and Oklahoma members of the compact that are taking applications."""
+    set_state_columns(
+        client, route_db_session, ['KS', 'OK'], is_member=True, is_live=True, can_be_sql=True
+    )
 
 
 @pytest.fixture
-def ok_writer(client, route_db_session, members):
-    return _make_staff(client, route_db_session, 'OK', ['write'])
+def ks_staff_who_may_write(client, route_db_session, kansas_and_oklahoma_are_members) -> str:
+    """Return the email of a Kansas staff user who holds the write permission."""
+    return make_state_staff_with_grants(client, route_db_session, 'KS', ['write']).email
 
 
-def _put(client, auth_header, email, body, path=_KS):
-    return client.put(path, json=body, headers=auth_header(email))
+@pytest.fixture
+def ok_staff_who_may_write(client, route_db_session, kansas_and_oklahoma_are_members) -> str:
+    """Return the email of an Oklahoma staff user who holds the write permission."""
+    return make_state_staff_with_grants(client, route_db_session, 'OK', ['write']).email
 
 
-def test_recording_a_new_license_matching_one_pa_returns_it_linked_and_active(
-    client, auth_header, route_db_session, ks_writer
+@pytest.fixture
+def ks_staff_with_read_private_only(
+    client, route_db_session, kansas_and_oklahoma_are_members
+) -> str:
+    """Return the email of a Kansas staff user who may read private fields and holds no write permission."""
+    return make_state_staff_with_grants(client, route_db_session, 'KS', ['read_private']).email
+
+
+def _put_license(client, auth_header, email: str, endpoint: str, body: dict[str, Any]):
+    """PUT ``body`` to a state's licenses at ``endpoint`` as ``email``, and return the response."""
+    return client.put(endpoint, json=body, headers=auth_header(email))
+
+
+def _get_license(client, auth_header, email: str, endpoint: str, license_id: str):
+    """GET the license ``license_id`` from a state's licenses at ``endpoint`` as ``email``, and return the response."""
+    return client.get(f'{endpoint}/{license_id}', headers=auth_header(email))
+
+
+def test_recording_a_new_license_matching_one_pa_returns_it_linked_to_that_pa(
+    client, auth_header, route_db_session, ks_staff_who_may_write
 ):
-    pa = _call(client, lambda: make_practitioner(route_db_session, npi='1234567890'))
+    pa = run_on_app_event_loop(
+        client, lambda: make_practitioner(route_db_session, npi='1234567890')
+    )
 
-    response = _put(client, auth_header, ks_writer, _LICENSE | {'match': {'npi': '1234567890'}})
+    response = _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY | {'match': {'npi': '1234567890'}},
+    )
 
-    assert response.status_code == 200
-    body = response.json()['data']
-    license_id = body['license'].pop('id')
-    assert license_id
-    assert body == {
-        'license': {
-            'state_code': 'KS',
-            'license_number': 'PA-000123',
-            'state_reported_status': 'active',
-            'status_effective_on': '2024-01-01',
-            'issued_on': '2024-01-01',
-            'expires_on': '2099-12-31',
-            'is_unrestricted': True,
-            'source': 'manual',
-            'status': 'active',
-            'practitioner_id': str(pa.public_id),
-            'verified_at': None,
-        },
+    assert response.status_code == 200, response.text
+    recorded = response.json()['data']
+    # The license's ID is random, so it is compared with what a read of that ID returns.
+    license_id = recorded['license'].pop('id')
+    assert recorded == {
+        'license': _EXPECTED_KANSAS_LICENSE | {'practitioner_id': str(pa.public_id)},
         'created': True,
         'linked_by_this_write': True,
     }
+    read = _get_license(
+        client, auth_header, ks_staff_who_may_write, _KANSAS_LICENSES_ENDPOINT, license_id
+    )
+    assert read.status_code == 200, read.text
+    assert read.json()['data']['id'] == license_id
 
 
-def test_a_license_whose_expiry_moves_later_shows_a_renewal_in_its_history(
-    client, auth_header, ks_writer
+def test_recording_a_license_again_with_a_later_expiry_adds_a_renewal_to_its_history(
+    client, auth_header, ks_staff_who_may_write
 ):
-    first = _put(client, auth_header, ks_writer, _LICENSE | {'expires_on': '2098-12-31'})
+    first = _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY | {'expires_on': '2098-12-31'},
+    )
     license_id = first.json()['data']['license']['id']
-    _put(client, auth_header, ks_writer, _LICENSE)
+    _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY | {'expires_on': '2099-12-31'},
+    )
 
-    response = client.get(f'{_KS}/{license_id}', headers=auth_header(ks_writer))
+    response = _get_license(
+        client, auth_header, ks_staff_who_may_write, _KANSAS_LICENSES_ENDPOINT, license_id
+    )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
     history = response.json()['data']['history']
-    assert [(entry['changes'], entry['changed_fields']) for entry in history] == [
-        (['renewal'], ['expires_on']),
-        (
-            ['other'],
-            [
+    # Each entry also says when the change was made, which is the time the test ran.
+    for entry in history:
+        del entry['changed_at']
+    # The history is newest first. The first write set every field, which is labelled "other".
+    assert history == [
+        {'changes': ['renewal'], 'changed_fields': ['expires_on']},
+        {
+            'changes': ['other'],
+            'changed_fields': [
                 'expires_on',
                 'is_unrestricted',
                 'issued_on',
@@ -117,157 +154,240 @@ def test_a_license_whose_expiry_moves_later_shows_a_renewal_in_its_history(
                 'state_reported_status',
                 'status_effective_on',
             ],
-        ),
+        },
     ]
 
 
-def test_a_license_that_expired_yesterday_is_no_longer_in_effect_today(
-    client, auth_header, route_db_session, ks_writer
+@pytest.mark.parametrize(
+    ('expires_days_from_today', 'status'),
+    [
+        pytest.param(-1, 'expired', id='expired_yesterday'),
+        pytest.param(0, 'active', id='expires_today'),
+    ],
+)
+def test_recording_a_license_the_state_reports_active_returns_its_status_by_its_expiry_date(
+    client, auth_header, route_db_session, ks_staff_who_may_write, expires_days_from_today, status
 ):
-    yesterday = _call(client, lambda: get_compact_today(route_db_session)) - timedelta(days=1)
+    """``status`` is whether the license is in effect today, which the state's ``state_reported_status`` alone does not say."""
+    today = run_on_app_event_loop(client, lambda: get_compact_today(route_db_session))
+    expires_on = (today + timedelta(days=expires_days_from_today)).isoformat()
 
-    response = _put(
-        client, auth_header, ks_writer, _LICENSE | {'expires_on': yesterday.isoformat()}
-    )
-
-    license = response.json()['data']['license']
-    del license['id']
-    assert license == {
-        'state_code': 'KS',
-        'license_number': 'PA-000123',
-        'state_reported_status': 'active',
-        'status_effective_on': '2024-01-01',
-        'issued_on': '2024-01-01',
-        'expires_on': yesterday.isoformat(),
-        'is_unrestricted': True,
-        'source': 'manual',
-        'status': 'expired',
-        'practitioner_id': None,
-        'verified_at': None,
-    }
-
-
-def test_a_later_write_that_links_the_license_shows_the_link_in_its_history(
-    client, auth_header, route_db_session, ks_writer
-):
-    _call(client, lambda: make_practitioner(route_db_session, npi='1234567890'))
-    first = _put(client, auth_header, ks_writer, _LICENSE)
-    license_id = first.json()['data']['license']['id']
-    _put(client, auth_header, ks_writer, _LICENSE | {'match': {'npi': '1234567890'}})
-
-    response = client.get(f'{_KS}/{license_id}', headers=auth_header(ks_writer))
-
-    newest = response.json()['data']['history'][0]
-    del newest['changed_at']
-    assert newest == {'changes': ['other'], 'changed_fields': ['practitioner_id']}
-
-
-def test_a_write_naming_another_pa_returns_409_and_saves_nothing(
-    client, auth_header, route_db_session, ks_writer
-):
-    _call(client, lambda: make_practitioner(route_db_session, npi='1111111111'))
-    _call(client, lambda: make_practitioner(route_db_session, npi='2222222222'))
-    first = _put(client, auth_header, ks_writer, _LICENSE | {'match': {'npi': '1111111111'}})
-    first_license = first.json()['data']['license']
-
-    response = _put(
+    response = _put_license(
         client,
         auth_header,
-        ks_writer,
-        _LICENSE | {'state_reported_status': 'terminated', 'match': {'npi': '2222222222'}},
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY | {'state_reported_status': 'active', 'expires_on': expires_on},
     )
 
-    assert (response.status_code, response.json()) == (
-        409,
-        {
-            'code': 'LINKED_TO_ANOTHER_PA',
-            'details': ['This license is linked to another PA; check who it belongs to'],
-        },
+    assert response.status_code == 200, response.text
+    license = response.json()['data']['license']
+    del license['id']
+    assert license == _EXPECTED_KANSAS_LICENSE | {'expires_on': expires_on, 'status': status}
+
+
+def test_recording_a_license_again_with_a_match_adds_the_link_to_the_pa_to_its_history(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    run_on_app_event_loop(client, lambda: make_practitioner(route_db_session, npi='1234567890'))
+    first = _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY,
     )
-    saved = client.get(f'{_KS}/{first_license["id"]}', headers=auth_header(ks_writer))
+    license_id = first.json()['data']['license']['id']
+    _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY | {'match': {'npi': '1234567890'}},
+    )
+
+    response = _get_license(
+        client, auth_header, ks_staff_who_may_write, _KANSAS_LICENSES_ENDPOINT, license_id
+    )
+
+    assert response.status_code == 200, response.text
+    newest_entry = response.json()['data']['history'][0]
+    del newest_entry['changed_at']
+    assert newest_entry == {'changes': ['other'], 'changed_fields': ['practitioner_id']}
+
+
+def test_recording_a_license_with_a_match_naming_another_pa_returns_409_and_saves_nothing(
+    client, auth_header, route_db_session, ks_staff_who_may_write
+):
+    run_on_app_event_loop(client, lambda: make_practitioner(route_db_session, npi='1111111111'))
+    run_on_app_event_loop(client, lambda: make_practitioner(route_db_session, npi='2222222222'))
+    first = _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY | {'match': {'npi': '1111111111'}},
+    )
+    license_linked_to_first_pa = first.json()['data']['license']
+
+    response = _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY
+        | {'state_reported_status': 'terminated', 'match': {'npi': '2222222222'}},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        'code': 'LINKED_TO_ANOTHER_PA',
+        'details': ['This license is linked to another PA; check who it belongs to'],
+    }
+    saved = _get_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        license_linked_to_first_pa['id'],
+    )
     saved_license = saved.json()['data']
+    # A read also returns the license's history, which the write's response does not.
     del saved_license['history']
-    assert saved_license == first_license
+    assert saved_license == license_linked_to_first_pa
 
 
-def test_recording_in_a_state_that_is_not_a_member_returns_404(
+def test_recording_a_license_in_a_state_that_is_not_a_member_returns_404(
     client, auth_header, route_db_session
 ):
-    wy_writer = _make_staff(client, route_db_session, 'WY', ['write'])
+    # No state is a member until a test makes it one, and this test makes none.
+    wy_staff_who_may_write = make_state_staff_with_grants(
+        client, route_db_session, 'WY', ['write']
+    ).email
 
-    response = _put(
-        client, auth_header, wy_writer, _LICENSE, path='/api/states/WY/qualifying-licenses'
+    response = _put_license(
+        client,
+        auth_header,
+        wy_staff_who_may_write,
+        '/api/states/WY/qualifying-licenses',
+        _LICENSE_REQUEST_BODY,
     )
 
-    assert (response.status_code, response.json()) == (
-        404,
-        {'code': 'NOT_FOUND', 'details': ['No such member state: WY']},
+    assert response.status_code == 404
+    assert response.json() == {'code': 'NOT_FOUND', 'details': ['No such member state: WY']}
+
+
+def test_staff_of_another_state_recording_a_kansas_license_returns_403(
+    client, auth_header, ok_staff_who_may_write
+):
+    response = _put_license(
+        client,
+        auth_header,
+        ok_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY,
     )
 
+    assert response.status_code == 403
+    assert response.json() == {'code': 'FORBIDDEN', 'details': ['You have no access to KS']}
 
-def test_recording_in_another_state_returns_403(client, auth_header, ok_writer):
-    response = _put(client, auth_header, ok_writer, _LICENSE)
 
-    assert (response.status_code, response.json()) == (
-        403,
-        {'code': 'FORBIDDEN', 'details': ['You have no access to KS']},
+def test_reading_another_states_license_through_your_own_state_returns_404(
+    client, auth_header, ks_staff_who_may_write, ok_staff_who_may_write
+):
+    recorded_in_oklahoma = _put_license(
+        client,
+        auth_header,
+        ok_staff_who_may_write,
+        _OKLAHOMA_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY,
+    )
+    oklahoma_license_id = recorded_in_oklahoma.json()['data']['license']['id']
+
+    response = _get_license(
+        client, auth_header, ks_staff_who_may_write, _KANSAS_LICENSES_ENDPOINT, oklahoma_license_id
     )
 
+    assert response.status_code == 404
+    assert response.json() == {'code': 'NOT_FOUND', 'details': ['No such license in this state']}
 
-def test_reading_another_state_s_license_returns_404(client, auth_header, ks_writer, ok_writer):
-    ok_path = '/api/states/OK/qualifying-licenses'
-    created = _put(client, auth_header, ok_writer, _LICENSE, path=ok_path)
-    ok_license_id = created.json()['data']['license']['id']
 
-    response = client.get(f'{_KS}/{ok_license_id}', headers=auth_header(ks_writer))
-
-    assert (response.status_code, response.json()) == (
-        404,
-        {'code': 'NOT_FOUND', 'details': ['No such license in this state']},
+def test_staff_without_the_write_permission_recording_a_license_returns_403(
+    client, auth_header, ks_staff_with_read_private_only
+):
+    response = _put_license(
+        client,
+        auth_header,
+        ks_staff_with_read_private_only,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY,
     )
 
-
-@pytest.fixture
-def ks_reader(client, route_db_session, members):
-    return _make_staff(client, route_db_session, 'KS', ['read_private'])
+    assert response.status_code == 403
+    assert response.json() == _NO_WRITE_PERMISSION_RESPONSE
 
 
-def test_recording_a_license_without_the_write_grant_returns_403(client, auth_header, ks_reader):
-    response = _put(client, auth_header, ks_reader, _LICENSE)
+def test_staff_without_the_write_permission_reading_a_license_returns_403(
+    client, auth_header, ks_staff_who_may_write, ks_staff_with_read_private_only
+):
+    recorded = _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY,
+    )
+    license_id = recorded.json()['data']['license']['id']
 
-    assert (response.status_code, response.json()) == (403, _NO_WRITE_PERMISSION)
-
-
-def test_reading_a_license_without_the_write_grant_returns_403(client, auth_header, ks_reader):
-    response = client.get(
-        f'{_KS}/00000000-0000-0000-0000-000000000000', headers=auth_header(ks_reader)
+    response = _get_license(
+        client, auth_header, ks_staff_with_read_private_only, _KANSAS_LICENSES_ENDPOINT, license_id
     )
 
-    assert (response.status_code, response.json()) == (403, _NO_WRITE_PERMISSION)
+    assert response.status_code == 403
+    assert response.json() == _NO_WRITE_PERMISSION_RESPONSE
 
 
 @pytest.mark.parametrize(
-    ('change', 'detail'),
+    ('invalid_fields', 'detail'),
     [
-        (
+        pytest.param(
             {'issued_on': '2028-01-01', 'expires_on': '2027-12-31'},
             'body: Value error, issued_on must be on or before expires_on',
+            id='issued_after_it_expires',
         ),
-        ({'match': {'npi': '123'}}, "body.match.npi: String should match pattern '^\\d{10}$'"),
-        ({'license_number': '  '}, 'body.license_number: String should have at least 1 character'),
-        (
+        pytest.param(
+            {'match': {'npi': '123'}},
+            "body.match.npi: String should match pattern '^\\d{10}$'",
+            id='an_npi_of_three_digits',
+        ),
+        pytest.param(
+            {'license_number': '  '},
+            'body.license_number: String should have at least 1 character',
+            id='a_number_of_spaces_only',
+        ),
+        pytest.param(
             {'state_reported_status': 'suspended'},
             "body.state_reported_status: Input should be 'active', 'expired', 'lapsed', "
             "'inactive' or 'terminated'",
+            id='a_status_that_is_not_one_of_the_five',
         ),
-        ({'unknown': True}, 'body.unknown: Extra inputs are not permitted'),
+        pytest.param(
+            {'unknown': True},
+            'body.unknown: Extra inputs are not permitted',
+            id='a_field_the_route_does_not_take',
+        ),
     ],
-    ids=['issued_after_expiry', 'short_npi', 'blank_number', 'unknown_status', 'unknown_field'],
 )
-def test_an_invalid_license_returns_422(client, auth_header, ks_writer, change, detail):
-    response = _put(client, auth_header, ks_writer, _LICENSE | change)
-
-    assert (response.status_code, response.json()) == (
-        422,
-        {'code': 'VALIDATION_ERROR', 'details': [detail]},
+def test_recording_an_invalid_license_returns_422(
+    client, auth_header, ks_staff_who_may_write, invalid_fields, detail
+):
+    response = _put_license(
+        client,
+        auth_header,
+        ks_staff_who_may_write,
+        _KANSAS_LICENSES_ENDPOINT,
+        _LICENSE_REQUEST_BODY | invalid_fields,
     )
+
+    assert response.status_code == 422
+    assert response.json() == {'code': 'VALIDATION_ERROR', 'details': [detail]}

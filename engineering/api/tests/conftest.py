@@ -220,7 +220,7 @@ def auth_header(_private_key) -> Callable[..., dict]:
 
 @pytest.fixture(scope='module')
 def pa_auth_header(auth_header) -> Callable[..., dict]:
-    """``auth_header`` for a PA: the token comes from the PA pool."""
+    """Return a function that builds the header as ``auth_header`` does, with the token issued by the PA pool, which is where a PA signs in."""
 
     def _build_pa_auth_header(email: str, **claims: object) -> dict:
         return auth_header(email, UserPool.PA, **claims)

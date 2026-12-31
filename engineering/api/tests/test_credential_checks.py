@@ -260,7 +260,7 @@ async def test_an_error_from_nccpa_is_stored_as_failed_and_not_raised(
     )
 
 
-async def test_running_the_handler_twice_for_one_event_stores_one_lookup(
+async def test_running_the_nccpa_handler_twice_for_one_event_stores_one_lookup(
     db_session, look_up_nccpa_certification
 ):
     application = await _make_kansas_application_for_pa_with_certification_number(
@@ -360,8 +360,10 @@ async def test_a_pa_fsmb_finds_once_has_their_licenses_and_the_whole_fsmb_report
     )
 
     (lookup,) = await _fetch_credential_lookups(db_session)
-    whole_report = lookup.raw_response
-    assert _pick_stored_answer(lookup) == {
+    stored_answer = _pick_stored_answer(lookup)
+    # The whole report is long, so the two fields that show whose report it is are compared below.
+    whole_report = stored_answer.pop('raw_response')
+    assert stored_answer == {
         'practitioner_id': application.practitioner_id,
         'application_id': application.id,
         'event_id': event.event_id,
@@ -381,7 +383,6 @@ async def test_a_pa_fsmb_finds_once_has_their_licenses_and_the_whole_fsmb_report
                 }
             ],
         },
-        'raw_response': whole_report,
     }
     assert (whole_report['fid'], whole_report['licenses'][0]['issuerName']) == (
         _FSMB_ID_OF_THE_PA_FOUND_ONCE,

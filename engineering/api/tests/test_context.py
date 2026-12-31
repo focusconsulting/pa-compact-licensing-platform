@@ -32,12 +32,13 @@ def _auth_claims(
     return AuthClaims(sub=sub or uuid.uuid4(), email=email, pool=pool)
 
 
-def _request() -> Request:
+def _build_empty_request() -> Request:
+    """Return a request with no request ID, which ``get_current_user`` reads only when it registers a new PA."""
     return Request({'type': 'http', 'state': {}})
 
 
 def _sub_of(email: str) -> uuid.UUID:
-    """The ``sub`` that the ``auth_header`` fixtures put in a token for ``email``."""
+    """Return the ``sub``, the account's ID in Cognito, that the ``auth_header`` fixtures put in a token for ``email``."""
     return uuid.uuid5(uuid.NAMESPACE_URL, email)
 
 
@@ -46,7 +47,7 @@ def _unique_email() -> str:
 
 
 async def _count_registration_records(session: AsyncSession, email: str) -> tuple[int, int, int]:
-    """How many users have ``email``, and how many practitioner records and registration events belong to them."""
+    """Return how many users have ``email``, and how many practitioner records and registration events belong to them."""
     user_ids = select(col(User.id)).where(func.lower(col(User.email)) == email.lower())
     practitioner_ids = select(col(Practitioner.id)).where(col(Practitioner.user_id).in_(user_ids))
     users = await session.scalar(select(func.count()).select_from(user_ids.subquery()))
@@ -67,7 +68,9 @@ async def test_current_user_is_found_by_the_tokens_sub_whatever_its_email(db_ses
     user = await make_user(db_session, public_id=sub)
 
     assert (
-        await get_current_user(_request(), _auth_claims('other@example.com', sub), db_session)
+        await get_current_user(
+            _build_empty_request(), _auth_claims('other@example.com', sub), db_session
+        )
         is user
     )
 
@@ -76,7 +79,7 @@ async def test_first_sign_in_finds_the_user_by_email_and_saves_the_tokens_sub(db
     user = await make_user(db_session, email='new@example.com')
     claims = _auth_claims('new@example.com')
 
-    assert await get_current_user(_request(), claims, db_session) is user
+    assert await get_current_user(_build_empty_request(), claims, db_session) is user
     assert user.public_id == claims.sub
 
 
@@ -86,7 +89,9 @@ async def test_a_token_whose_email_belongs_to_a_user_with_another_sub_raises_403
     await make_user(db_session, email='shared@example.com', public_id=uuid.uuid4())
 
     with pytest.raises(AppError) as error:
-        await get_current_user(_request(), _auth_claims('shared@example.com'), db_session)
+        await get_current_user(
+            _build_empty_request(), _auth_claims('shared@example.com'), db_session
+        )
 
     assert (error.value.status_code, error.value.code, error.value.details) == (
         403,
@@ -97,7 +102,9 @@ async def test_a_token_whose_email_belongs_to_a_user_with_another_sub_raises_403
 
 async def test_a_token_that_matches_no_user_raises_403_user_not_found(db_session):
     with pytest.raises(AppError) as error:
-        await get_current_user(_request(), _auth_claims('nobody@example.com'), db_session)
+        await get_current_user(
+            _build_empty_request(), _auth_claims('nobody@example.com'), db_session
+        )
 
     assert (error.value.status_code, error.value.code, error.value.details) == (
         403,
@@ -112,7 +119,7 @@ async def test_an_inactive_users_first_sign_in_raises_403_user_inactive_and_save
     user = await make_user(db_session, email='gone@example.com', is_active=False)
 
     with pytest.raises(AppError) as error:
-        await get_current_user(_request(), _auth_claims('gone@example.com'), db_session)
+        await get_current_user(_build_empty_request(), _auth_claims('gone@example.com'), db_session)
 
     assert (error.value.status_code, error.value.code, error.value.details) == (
         403,
@@ -151,7 +158,9 @@ def test_a_new_pas_first_request_writes_their_practitioner_record_its_history_an
 
     client.get('/api/me', headers=pa_auth_header(email))
 
-    async def _fetch() -> tuple[User, Practitioner, list[PractitionerHistory], list[DomainEvent]]:
+    async def _fetch_user_practitioner_history_and_events() -> tuple[
+        User, Practitioner, list[PractitionerHistory], list[DomainEvent]
+    ]:
         user = await get_user_by_email(route_db_session, email)
         assert user is not None
         practitioner = (
@@ -176,7 +185,9 @@ def test_a_new_pas_first_request_writes_their_practitioner_record_its_history_an
         ).all()
         return user, practitioner, list(history), list(events)
 
-    user, practitioner, history, events = client.portal.call(_fetch)
+    user, practitioner, history, events = client.portal.call(
+        _fetch_user_practitioner_history_and_events
+    )
     system_user_id = client.portal.call(get_system_user_id, route_db_session)
 
     assert (user.created_by, practitioner.created_by) == (system_user_id, system_user_id)
@@ -192,7 +203,7 @@ def test_a_new_pas_first_request_logs_that_they_registered_with_their_practition
     with caplog.at_level(logging.INFO, logger='licensing_api.practitioners'):
         client.get('/api/me', headers=pa_auth_header(email))
 
-    async def _practitioner_id() -> int | None:
+    async def _fetch_practitioner_id() -> int | None:
         user = await get_user_by_email(route_db_session, email)
         assert user is not None
         return await route_db_session.scalar(
@@ -201,7 +212,7 @@ def test_a_new_pas_first_request_logs_that_they_registered_with_their_practition
 
     records = [r for r in caplog.records if r.name == 'licensing_api.practitioners']
     assert [(r.getMessage(), r.practitioner_id, r.outcome) for r in records] == [
-        ('practitioner registered', client.portal.call(_practitioner_id), 'registered')
+        ('practitioner registered', client.portal.call(_fetch_practitioner_id), 'registered')
     ]
     assert email not in caplog.text
 
@@ -285,7 +296,7 @@ async def test_a_pa_pool_token_for_a_pa_who_has_never_signed_in_links_their_exis
     pa = await make_user(db_session, email='seeded.pa@example.com', role='licensee')
     claims = _auth_claims('seeded.pa@example.com', pool=UserPool.PA)
 
-    assert await get_current_user(_request(), claims, db_session) is pa
+    assert await get_current_user(_build_empty_request(), claims, db_session) is pa
     assert pa.public_id == claims.sub
 
 
@@ -296,7 +307,9 @@ async def test_a_pa_pool_token_for_an_unlinked_staff_user_raises_403_and_links_n
 
     with pytest.raises(AppError) as error:
         await get_current_user(
-            _request(), _auth_claims('unlinked.staff@example.com', pool=UserPool.PA), db_session
+            _build_empty_request(),
+            _auth_claims('unlinked.staff@example.com', pool=UserPool.PA),
+            db_session,
         )
 
     assert (error.value.status_code, error.value.code) == (403, ErrorCode.UserNotFound)
@@ -307,7 +320,9 @@ async def test_a_staff_pool_token_for_an_unlinked_pa_raises_403_and_links_nothin
     pa = await make_user(db_session, email='unlinked.pa@example.com', role='licensee')
 
     with pytest.raises(AppError) as error:
-        await get_current_user(_request(), _auth_claims('unlinked.pa@example.com'), db_session)
+        await get_current_user(
+            _build_empty_request(), _auth_claims('unlinked.pa@example.com'), db_session
+        )
 
     assert (error.value.status_code, error.value.code) == (403, ErrorCode.UserNotFound)
     assert pa.public_id is None

@@ -37,7 +37,8 @@ _ACTIVE_LICENSE_FIELDS = LicenseFields(
 )
 
 
-async def _system_user_change_context(session: AsyncSession) -> ChangeContext:
+async def _build_system_user_change_context(session: AsyncSession) -> ChangeContext:
+    """Return a change context that records a write as made by the system user."""
     return ChangeContext(await get_system_user_id(session), 'req-license')
 
 
@@ -86,7 +87,7 @@ async def _record_ks_license_entered_manually(
     """Record ``fields`` as a Kansas license that staff typed in, written by the system user."""
     return await record_license(
         session,
-        await _system_user_change_context(session),
+        await _build_system_user_change_context(session),
         state_code='KS',
         fields=fields,
         source=LicenseSource.MANUAL,
@@ -220,9 +221,7 @@ async def test_a_blank_name_counts_as_missing_and_finds_no_pa(db_session):
     )
 
 
-async def test_a_new_license_matching_one_pa_is_created_for_that_pa_with_one_event_and_one_history_row(
-    db_session,
-):
+async def test_a_new_license_matching_one_pa_is_created_linked_to_that_pa(db_session):
     pa = await make_practitioner(db_session, npi='1234567890')
 
     recorded = await _record_ks_license_entered_manually(
@@ -236,9 +235,29 @@ async def test_a_new_license_matching_one_pa_is_created_for_that_pa_with_one_eve
         recorded.changes,
     ) == (True, True, False, frozenset({LicenseChange.OTHER}))
     assert (recorded.license.practitioner_id, recorded.license.source) == (pa.id, 'manual')
+
+
+async def test_a_new_license_matching_one_pa_emits_one_recorded_event(db_session):
+    await make_practitioner(db_session, npi='1234567890')
+
+    recorded = await _record_ks_license_entered_manually(
+        db_session, match=MatchKeys(npi='1234567890')
+    )
+
     assert await fetch_event_types_about_records(db_session, recorded.license) == [
         'qualifying_license.recorded'
     ]
+
+
+async def test_a_new_license_matching_one_pa_writes_one_history_row_holding_every_field(
+    db_session,
+):
+    pa = await make_practitioner(db_session, npi='1234567890')
+
+    recorded = await _record_ks_license_entered_manually(
+        db_session, match=MatchKeys(npi='1234567890')
+    )
+
     history_rows = await _fetch_license_history_rows(db_session, recorded.license)
     assert [history_row.updated for history_row in history_rows] == [
         {
@@ -442,7 +461,7 @@ async def test_a_license_in_a_state_that_does_not_exist_raises_an_integrity_erro
     with pytest.raises(IntegrityError):
         await record_license(
             db_session,
-            await _system_user_change_context(db_session),
+            await _build_system_user_change_context(db_session),
             state_code='ZZ',
             fields=_ACTIVE_LICENSE_FIELDS,
             source=LicenseSource.MANUAL,
@@ -458,7 +477,7 @@ async def test_a_write_keeps_the_states_verification_and_records_the_new_source(
 
     uploaded = await record_license(
         db_session,
-        await _system_user_change_context(db_session),
+        await _build_system_user_change_context(db_session),
         state_code='KS',
         fields=_ACTIVE_LICENSE_FIELDS,
         source=LicenseSource.UPLOAD,

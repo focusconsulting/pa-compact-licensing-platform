@@ -32,7 +32,7 @@ async def get_system_user_id(session: AsyncSession) -> int:
 
 
 def pool_for_role(role: str) -> UserPool:
-    """The Cognito pool a user in this role signs in to."""
+    """Return the Cognito pool that a user with ``role`` signs in to."""
     return UserPool.PA if role == Role.LICENSEE else UserPool.STAFF
 
 
