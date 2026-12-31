@@ -3,8 +3,9 @@
 NCCPA authenticates with OAuth2 client credentials (engineering/docs/nccpa.md). The client keeps
 the access token NCCPA issues (the bearer token) in memory only, fetches a new one a minute
 before NCCPA says it expires, and fetches a new one once when NCCPA answers 401 to it. The
-response model follows NCCPA's OpenAPI document. A copy of that document is in
-tests/nccpa_openapi.json, and tests/test_nccpa_openapi.py fails when the model differs from it.
+response model follows NCCPA's OpenAPI document, except that it requires a certification status.
+A copy of that document is in tests/nccpa_openapi.json, and tests/test_nccpa_openapi.py fails
+when the model differs from it in any other way.
 """
 
 from __future__ import annotations
@@ -55,14 +56,19 @@ class CertificationStatus(StrEnum):
 
 
 class NccpaCertificationStatusResponse(BaseModel):
-    """A PA's current board certification; NCCPA leaves both dates out for certain PAs."""
+    """A PA's current board certification; NCCPA leaves both dates out for certain PAs.
+
+    NCCPA's OpenAPI document lets an answer leave the status out or send null for it. The client
+    refuses such an answer, because it says nothing about the PA and would otherwise be stored
+    as a certification that was found.
+    """
 
     model_config = ConfigDict(alias_generator=to_camel, extra='forbid', frozen=True)
 
     pa_id: Annotated[Int32 | None, _NOT_NULL] = None
     first_name: str | None = None
     last_name: str | None = None
-    certification_status: CertificationStatus | None = None
+    certification_status: CertificationStatus
     expiration_date: datetime | None = None
     certification_date: datetime | None = None
 
