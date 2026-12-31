@@ -8,7 +8,9 @@ import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import shell from "src/i18n/en/shell.json";
 
 // Layouts read their page titles straight from the translation files. A title is written into
-// the page when the site is built, where the `useTranslation` hook cannot run.
+// the page when the site is built, where the `useTranslation` hook cannot run. A route whose
+// page is a client component has a `layout.tsx` that exists only to set its title, because a
+// client component cannot export metadata.
 export const metadata: Metadata = {
   title: shell.pageTitle,
   icons: [`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/img/favicon.png`],

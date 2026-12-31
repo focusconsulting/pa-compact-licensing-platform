@@ -40,7 +40,8 @@ function setCurrentUser(user: Partial<CurrentUser> | null) {
   });
 }
 
-function renderShell() {
+/** Renders the frame around a page whose only content is the heading "Page". */
+function renderAppShell() {
   return render(
     <AppShell>
       <h1>Page</h1>
@@ -48,7 +49,8 @@ function renderShell() {
   );
 }
 
-const primaryNavLinkTexts = () =>
+/** The text of each link in the primary navigation, in order. */
+const getPrimaryNavLinkTexts = () =>
   within(screen.getByRole("navigation", { name: "Primary navigation" }))
     .getAllByRole("link")
     .map((link) => link.textContent);
@@ -66,11 +68,11 @@ beforeEach(() => {
   });
 });
 
-describe("AppShell", () => {
+describe("the header, navigation, and footer around every page", () => {
   it("shows the site name linked to the home page, with no navigation or Sign out, while signed out", () => {
     setCurrentUser(null);
 
-    renderShell();
+    renderAppShell();
 
     expect(screen.getByRole("link", { name: "PA Compact" })).toHaveAttribute(
       "href",
@@ -85,7 +87,7 @@ describe("AppShell", () => {
   it("puts the page in main, after a skip link to it", () => {
     setCurrentUser(null);
 
-    renderShell();
+    renderAppShell();
 
     expect(
       screen.getByRole("link", { name: "Skip to main content" }),
@@ -96,31 +98,49 @@ describe("AppShell", () => {
     ).toHaveTextContent("Page");
   });
 
-  it("shows a PA the Dashboard and Application links, and their name", () => {
+  it("shows a PA the Dashboard and Application links, then their name", () => {
     setCurrentUser({
       role: "licensee",
       state_code: null,
       permissions: ["manage_own_record"],
     });
 
-    renderShell();
+    renderAppShell();
 
-    expect(primaryNavLinkTexts()).toEqual(["Dashboard", "Application"]);
+    expect(getPrimaryNavLinkTexts()).toEqual(["Dashboard", "Application"]);
+  });
+
+  it("links a PA's name to their profile", () => {
+    setCurrentUser({
+      role: "licensee",
+      state_code: null,
+      permissions: ["manage_own_record"],
+    });
+
+    renderAppShell();
+
     expect(screen.getByText("Taylor Sample")).toBeInTheDocument();
   });
 
   it("shows state staff the state links, and their name with their state", () => {
     setCurrentUser({});
 
-    renderShell();
+    renderAppShell();
 
-    expect(primaryNavLinkTexts()).toEqual([
+    expect(getPrimaryNavLinkTexts()).toEqual([
       "Home",
       "Applications to review",
       "Upload license records",
       "Past uploads",
       "PA records",
     ]);
+  });
+
+  it("shows state staff their name with their state's code", () => {
+    setCurrentUser({});
+
+    renderAppShell();
+
     expect(screen.getByText("Taylor Sample, KS")).toBeInTheDocument();
   });
 
@@ -131,9 +151,13 @@ describe("AppShell", () => {
       permissions: ["read_general", "read_private", "compact_admin"],
     });
 
-    renderShell();
+    renderAppShell();
 
-    expect(primaryNavLinkTexts()).toEqual(["Home", "PA records", "Settings"]);
+    expect(getPrimaryNavLinkTexts()).toEqual([
+      "Home",
+      "PA records",
+      "Settings",
+    ]);
     expect(screen.getByText("Taylor Sample")).toBeInTheDocument();
   });
 
@@ -141,7 +165,7 @@ describe("AppShell", () => {
     pathname = "/applications/42";
     setCurrentUser({});
 
-    renderShell();
+    renderAppShell();
 
     expect(
       screen.getByRole("link", { name: "Applications to review" }),
@@ -154,7 +178,7 @@ describe("AppShell", () => {
   it("signs out without navigating when Sign out is clicked on the home page", async () => {
     setCurrentUser({});
 
-    renderShell();
+    renderAppShell();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(signOut).toHaveBeenCalled();
@@ -166,7 +190,7 @@ describe("AppShell", () => {
     pathname = "/dashboard";
     setCurrentUser({});
 
-    const { rerender } = renderShell();
+    const { rerender } = renderAppShell();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(push).toHaveBeenCalledWith("/");
@@ -185,7 +209,7 @@ describe("AppShell", () => {
   it("opens the navigation from the Menu button, and closes it from its close button", async () => {
     setCurrentUser({});
 
-    renderShell();
+    renderAppShell();
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     await userEvent.click(screen.getByRole("button", { name: "Menu" }));
     expect(nav).toHaveClass("is-visible");
@@ -197,7 +221,7 @@ describe("AppShell", () => {
   it("links the footer to the Commission's pages", () => {
     setCurrentUser(null);
 
-    renderShell();
+    renderAppShell();
 
     expect(screen.getByRole("link", { name: "Return to top" })).toHaveAttribute(
       "href",
@@ -219,10 +243,10 @@ describe("AppShell", () => {
   it.each([
     ["signed out", null],
     ["signed in", {}],
-  ])("has no axe violations %s", async (_, user) => {
+  ])("has no accessibility errors while %s", async (_signedInOrOut, user) => {
     setCurrentUser(user);
 
-    const { container } = renderShell();
+    const { container } = renderAppShell();
 
     await expectNoAxeViolations(container);
   });

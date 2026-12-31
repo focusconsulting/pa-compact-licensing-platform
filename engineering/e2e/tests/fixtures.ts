@@ -43,7 +43,8 @@ export const test = playwrightTest.extend<{ expectAccessible: (page: Page) => Pr
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
       const summary = results.violations.map(
-        (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`,
+        (violation) =>
+          `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.target.join(" ")).join(", ")})`,
       );
       expect(summary, `axe violations on ${page.url()}`).toEqual([]);
     });
@@ -61,8 +62,11 @@ export const ADMIN_USER = {
   password: LOCAL_PASSWORD,
 };
 
-/** A practitioner from `just seed demo`, signed in as `<first name>.<surname>@demo.example`. */
-export function demoPa(name: string) {
+/**
+ * Returns the PA that `just seed demo` creates with the email `<name>@demo.example`, where
+ * `name` is `<first name>.<surname>`.
+ */
+export function getDemoPa(name: string) {
   return { email: `${name}@demo.example`, password: LOCAL_PASSWORD };
 }
 

@@ -1,9 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getCurrentSession } from "src/lib/auth";
 import type { Dashboard } from "src/lib/application";
 import {
   APPLICATION_ID,
@@ -13,31 +11,26 @@ import {
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
+import { giveEveryElementASize } from "src/tests/page";
+import { answerCurrentSessionAsSignedIn } from "src/tests/signIn";
 import PaDashboard from "./PaDashboard";
 
 vi.mock("src/lib/auth");
-const replace = vi.fn();
+const routerReplace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace }),
+  useRouter: () => ({ push: vi.fn(), replace: routerReplace }),
 }));
 
 type ApplicationSummary = Dashboard["applications"][number];
 
-// The withdraw modal's focus trap counts an element as visible only if it has layout, which jsdom never gives.
-beforeAll(() => {
-  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
-    {},
-  ] as unknown as DOMRectList);
-});
+beforeAll(giveEveryElementASize);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  answerCurrentSessionAsSignedIn();
 });
 
-/** An application Kansas is reviewing, as the dashboard lists it, with no history. */
+/** Makes an application as the dashboard lists it: one Kansas is reviewing, with no history, unless `overrides` says otherwise. */
 function makeApplicationSummary(
   overrides: Partial<ApplicationSummary> = {},
 ): ApplicationSummary {
@@ -58,7 +51,7 @@ function makeApplicationSummary(
   };
 }
 
-/** The dashboard of a PA whose one application is under review, so they cannot apply for privileges yet. */
+/** Makes the dashboard of a PA whose one application is under review, so they cannot apply for privileges yet, unless `overrides` says otherwise. */
 function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   return {
     qualifying_license: null,
@@ -73,6 +66,7 @@ function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   };
 }
 
+/** The dashboard of a PA Kansas found eligible on Oct 20, 2026, who may apply for privileges and has none. */
 const ELIGIBLE_PA_DASHBOARD = makeDashboard({
   qualifying_license: {
     state_code: "KS",
@@ -99,7 +93,7 @@ const WITHDRAW_ROUTE = `POST /api/me/applications/${APPLICATION_ID}/withdraw`;
 /** Answers the dashboard's requests. `dashboardOrResponses` is the dashboard to show, or the response or run of responses to give in its place. */
 function routeDashboardRequests(
   dashboardOrResponses: Dashboard | Response | Response[],
-  overrides = {},
+  routeOverrides: Record<string, Response> = {},
 ) {
   const answer =
     dashboardOrResponses instanceof Response ||
@@ -112,7 +106,7 @@ function routeDashboardRequests(
     [WITHDRAW_ROUTE]: successResponse(
       makeApplicationSummary({ status: "withdrawn" }),
     ),
-    ...overrides,
+    ...routeOverrides,
   });
 }
 
@@ -290,7 +284,7 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows an eligible PA their verified license, and that they have no privileges yet", async () => {
+  it("shows an eligible PA their license and when Kansas verified it", async () => {
     routeDashboardRequests(ELIGIBLE_PA_DASHBOARD);
     const { container } = render(<PaDashboard />);
 
@@ -302,13 +296,19 @@ describe("the PA dashboard", () => {
     expect(
       screen.getByText(/Verified by Kansas, Oct 20, 2026/),
     ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("tells an eligible PA with no privileges that they have none, with no link to apply", async () => {
+    routeDashboardRequests(ELIGIBLE_PA_DASHBOARD);
+    render(<PaDashboard />);
+
     expect(
-      screen.getByText(/You don't have any Compact Privileges yet/),
+      await screen.findByText(/You don't have any Compact Privileges yet/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Apply for Compact Privileges" }),
     ).not.toBeInTheDocument();
-    await expectNoAxeViolations(container);
   });
 
   it("keeps an eligible PA's history under their license and privileges", async () => {
@@ -365,7 +365,7 @@ describe("the PA dashboard", () => {
     expect(
       await screen.findByText(/You can't apply to join the PA Compact yet/),
     ).toBeInTheDocument();
-    expect(replace).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
   });
 
@@ -421,7 +421,7 @@ describe("the PA dashboard", () => {
     ],
   ])(
     "says the dashboard cannot be loaded when %s names a state not listed",
-    async (_, dashboardShown) => {
+    async (_caseName, dashboardShown) => {
       routeDashboardRequests(dashboardShown);
       render(<PaDashboard />);
 
@@ -449,7 +449,9 @@ describe("the PA dashboard", () => {
     );
     render(<PaDashboard />);
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/application"));
+    await waitFor(() =>
+      expect(routerReplace).toHaveBeenCalledWith("/application"),
+    );
     expect(
       screen.queryByRole("heading", { name: "Dashboard" }),
     ).not.toBeInTheDocument();
@@ -505,7 +507,7 @@ describe("the PA dashboard", () => {
     expect(
       screen.getByText("Kansas asked you for more information."),
     ).toBeInTheDocument();
-    expect(replace).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
   });
 

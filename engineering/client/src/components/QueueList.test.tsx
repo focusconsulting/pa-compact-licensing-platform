@@ -6,23 +6,23 @@ import { expectNoAxeViolations } from "src/tests/axe";
 import type { Column } from "./DataTable";
 import QueueList, { daysSince } from "./QueueList";
 
-interface ApplicationRow {
+interface ReceivedApplication {
   id: string;
   name: string;
   received: string;
 }
 
-const COLUMNS: Column<ApplicationRow>[] = [
+const COLUMNS: Column<ReceivedApplication>[] = [
   { key: "name", header: "Name", cell: (row) => row.name },
   { key: "received", header: "Received", cell: (row) => row.received },
 ];
 
-const RILEY_RECEIVED_OCT_15: ApplicationRow = {
+const RILEY_RECEIVED_OCT_15: ReceivedApplication = {
   id: "1",
   name: "Riley Sample",
   received: "2026-10-15",
 };
-const JORDAN_RECEIVED_OCT_29: ApplicationRow = {
+const JORDAN_RECEIVED_OCT_29: ReceivedApplication = {
   id: "2",
   name: "Jordan Sample",
   received: "2026-10-29",
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe("daysSince", () => {
+describe("counting the days since a date", () => {
   it.each([
     ["2026-10-30", 0],
     ["2026-10-29", 1],
@@ -45,9 +45,10 @@ describe("daysSince", () => {
   });
 });
 
-describe("QueueList", () => {
-  it("heads the group with its name and count, then lists its records", async () => {
-    const { container } = render(
+describe("a headed list of records to work through", () => {
+  /** Renders the list "Needs work" with Riley's and Jordan's applications and no `receivedOn`. */
+  function renderListOfTwoApplications() {
+    return render(
       <QueueList
         heading="Needs work"
         intro="Check each one."
@@ -57,6 +58,10 @@ describe("QueueList", () => {
         empty="Nothing needs work."
       />,
     );
+  }
+
+  it("heads the list with its name and how many records it has, above its introduction and a table", async () => {
+    const { container } = renderListOfTwoApplications();
 
     expect(
       screen.getByRole("heading", { level: 2, name: "Needs work (2)" }),
@@ -65,9 +70,19 @@ describe("QueueList", () => {
     expect(
       screen.getByRole("table", { name: "Needs work (2)" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Age" })).toBeNull();
-    expect(screen.queryByText("Nothing needs work.")).toBeNull();
     await expectNoAxeViolations(container);
+  });
+
+  it("has no Age column when not given receivedOn", () => {
+    renderListOfTwoApplications();
+
+    expect(screen.queryByRole("columnheader", { name: "Age" })).toBeNull();
+  });
+
+  it("leaves out the empty message when there are rows", () => {
+    renderListOfTwoApplications();
+
+    expect(screen.queryByText("Nothing needs work.")).toBeNull();
   });
 
   it("adds an Age column, in days since each record was received, when given receivedOn", () => {
@@ -89,7 +104,7 @@ describe("QueueList", () => {
     expect(screen.getByRole("cell", { name: "1 day" })).toBeInTheDocument();
   });
 
-  it("shows the empty message and no table when there are no rows", () => {
+  it("shows the empty message, a count of 0, and no table when there are no rows", () => {
     render(
       <QueueList
         heading="Ready to approve"
@@ -109,10 +124,32 @@ describe("QueueList", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the filters it is given, and calls onClearFilters when Clear filters is clicked", async () => {
+  it("shows the filters it is given on one line", async () => {
+    // Clicking and the accessibility check both wait on real timers.
+    vi.useRealTimers();
+    const { container } = render(
+      <QueueList
+        heading="Applications to review"
+        columns={COLUMNS}
+        rows={[RILEY_RECEIVED_OCT_15]}
+        rowKey={(row) => row.id}
+        empty="None."
+        filters={["Needs work", "Oct 2026"]}
+        onClearFilters={vi.fn()}
+      />,
+    );
+
+    expect(
+      within(screen.getByText("Viewing:")).getByText("Needs work, Oct 2026"),
+    ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("calls onClearFilters when Clear filters is clicked", async () => {
+    // Clicking waits on real timers.
     vi.useRealTimers();
     const onClearFilters = vi.fn();
-    const { container } = render(
+    render(
       <QueueList
         heading="Applications to review"
         columns={COLUMNS}
@@ -124,15 +161,11 @@ describe("QueueList", () => {
       />,
     );
 
-    const filtersLine = screen.getByText("Viewing:");
-    expect(
-      within(filtersLine).getByText("Needs work, Oct 2026"),
-    ).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Clear filters" }),
     );
-    expect(onClearFilters).toHaveBeenCalled();
-    await expectNoAxeViolations(container);
+
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
   it("shows no filters line when the list of filters is empty", () => {

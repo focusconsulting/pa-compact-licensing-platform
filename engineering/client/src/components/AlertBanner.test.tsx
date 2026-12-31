@@ -4,8 +4,8 @@ import { render, screen } from "@testing-library/react";
 import { expectNoAxeViolations } from "src/tests/axe";
 import AlertBanner from "./AlertBanner";
 
-describe("AlertBanner", () => {
-  it("renders a success alert with its heading and text, in the status role", async () => {
+describe("an alert on a page", () => {
+  it("shows a success alert with its heading and text, in the status role", async () => {
     const { container } = render(
       <AlertBanner type="success" heading="Decision recorded">
         PA Compact emailed Jordan Sample.
@@ -39,7 +39,7 @@ describe("AlertBanner", () => {
     expect(screen.getByRole("heading", { level: 3 })).toBeInTheDocument();
   });
 
-  it("renders a slim alert with no heading when given none", () => {
+  it("shows a slim alert with no heading when given no heading", () => {
     render(
       <AlertBanner type="info" slim>
         No license record on file.

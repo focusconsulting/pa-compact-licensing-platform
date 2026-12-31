@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 
 vi.mock("src/lib/auth");
 
+/** Makes a Cognito session whose ID token is `token` and names `email` as the user's email. */
 function makeSession(token: string, email: string): CognitoUserSession {
   return {
     getIdToken: () => ({
@@ -20,7 +21,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("AuthProvider", () => {
+describe("the sign-in state shared with every page", () => {
   it("is loading until the stored session has been read", () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
 
@@ -37,8 +38,10 @@ describe("AuthProvider", () => {
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.idToken).toBe("restored-token");
-    expect(result.current.email).toBe("user@example.com");
+    expect(result.current).toMatchObject({
+      idToken: "restored-token",
+      email: "user@example.com",
+    });
   });
 
   it("holds no token or email when there is no stored session", async () => {
@@ -47,8 +50,7 @@ describe("AuthProvider", () => {
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.idToken).toBeNull();
-    expect(result.current.email).toBeNull();
+    expect(result.current).toMatchObject({ idToken: null, email: null });
   });
 
   it("holds no token when reading the stored session throws", async () => {
@@ -62,7 +64,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBeNull();
   });
 
-  it("holds the new session's token and email after signIn succeeds", async () => {
+  it("holds the new session's token and email after a sign-in succeeds", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.signIn).mockResolvedValue({
       type: "success",
@@ -76,11 +78,13 @@ describe("AuthProvider", () => {
       await result.current.signIn("user@example.com", "password");
     });
 
-    expect(result.current.idToken).toBe("new-token");
-    expect(result.current.email).toBe("user@example.com");
+    expect(result.current).toMatchObject({
+      idToken: "new-token",
+      email: "user@example.com",
+    });
   });
 
-  it("holds no token when signIn answers newPasswordRequired", async () => {
+  it("holds no token when Cognito asks a new user to set a password at sign-in", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.signIn).mockResolvedValue({
       type: "newPasswordRequired",
@@ -98,7 +102,7 @@ describe("AuthProvider", () => {
     expect(result.current.idToken).toBeNull();
   });
 
-  it("holds the new session's token after completeNewPassword succeeds", async () => {
+  it("holds the new session's token after Cognito accepts a new user's password", async () => {
     vi.mocked(authLib.getCurrentSession).mockResolvedValue(null);
     vi.mocked(authLib.completeNewPassword).mockResolvedValue(
       makeSession("final-token", "user@example.com"),
@@ -126,13 +130,12 @@ describe("AuthProvider", () => {
       result.current.signOut();
     });
 
-    expect(result.current.idToken).toBeNull();
-    expect(result.current.email).toBeNull();
+    expect(result.current).toMatchObject({ idToken: null, email: null });
   });
 });
 
-describe("useAuth", () => {
-  it("throws when used outside AuthProvider", () => {
+describe("reading the sign-in state", () => {
+  it("throws when the component reading it is not inside AuthProvider", () => {
     expect(() => renderHook(() => useAuth())).toThrow(
       "useAuth must be used within AuthProvider",
     );
