@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { expectNoAxeViolations } from "src/tests/axe";
 import CardActionMenu from "./CardActionMenu";
 
-function renderMenu() {
+function renderActionsMenuForKansasPrivilege() {
   const deactivate = vi.fn();
   const report = vi.fn();
   const view = render(
@@ -23,16 +23,16 @@ function renderMenu() {
   return { ...view, toggle, deactivate, report };
 }
 
-describe("CardActionMenu", () => {
+describe("the actions menu on a card", () => {
   it("is closed when first rendered", () => {
-    const { toggle } = renderMenu();
+    const { toggle } = renderActionsMenuForKansasPrivilege();
 
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();
   });
 
   it("shows its actions when the toggle is clicked", async () => {
-    const { toggle, container } = renderMenu();
+    const { toggle, container } = renderActionsMenuForKansasPrivilege();
 
     await userEvent.click(toggle);
 
@@ -44,7 +44,8 @@ describe("CardActionMenu", () => {
   });
 
   it("calls only the clicked action's handler, then closes", async () => {
-    const { toggle, report, deactivate } = renderMenu();
+    const { toggle, report, deactivate } =
+      renderActionsMenuForKansasPrivilege();
 
     await userEvent.click(toggle);
     await userEvent.click(
@@ -56,8 +57,8 @@ describe("CardActionMenu", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("stays open on another key, and closes on Escape", async () => {
-    const { toggle } = renderMenu();
+  it("stays open when a key other than Escape is pressed, and closes on Escape", async () => {
+    const { toggle } = renderActionsMenuForKansasPrivilege();
 
     await userEvent.click(toggle);
     await userEvent.keyboard("a");

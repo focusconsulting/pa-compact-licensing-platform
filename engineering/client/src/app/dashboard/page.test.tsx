@@ -1,13 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
-
-import { useAuth } from "src/contexts/AuthContext";
 import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import { getCurrentSession } from "src/lib/auth";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { answerFetch, routeFetch } from "src/tests/fetch";
+import { signInWithEmail } from "src/tests/signIn";
 import DashboardPage from "./page";
 
 vi.mock("src/lib/auth");
@@ -16,23 +14,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-const mockSignOut = vi.fn();
-
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "user@example.com",
-    signOut: mockSignOut,
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  signInWithEmail("user@example.com");
 });
 
+/** The staff member Jane Doe as `GET /api/me` answers: active, in California. */
 const STAFF_USER = {
   user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
   email: "user@example.com",
@@ -44,6 +31,7 @@ const STAFF_USER = {
   permissions: ["read_general"],
 };
 
+/** The dashboard page inside the provider that loads the signed-in user. */
 function DashboardPageWithCurrentUser() {
   return (
     <CurrentUserProvider>
@@ -52,15 +40,17 @@ function DashboardPageWithCurrentUser() {
   );
 }
 
+/** Answers every request with Jane Doe as the signed-in user, with `overrides` replacing any of her fields. */
 function answerCurrentUserWith(overrides: Record<string, unknown>) {
   answerFetch({ data: { ...STAFF_USER, ...overrides } });
 }
 
+/** Answers every request with the API's FORBIDDEN error under the HTTP status `status`. */
 function failCurrentUserWith(status: number) {
   answerFetch({ code: "FORBIDDEN", details: [] }, status);
 }
 
-describe("Dashboard page", () => {
+describe("the dashboard page", () => {
   it("loads the PA dashboard, and not the account table, for a PA", async () => {
     routeFetch({
       "GET /api/me": Response.json({
@@ -142,7 +132,7 @@ describe("Dashboard page", () => {
     await waitFor(() => expect(screen.getByText("—")).toBeInTheDocument());
   });
 
-  it("shows a generic error when the request fails with a non-Error value", async () => {
+  it("says the user failed to load when the session can't be read", async () => {
     vi.mocked(getCurrentSession).mockRejectedValue("offline");
 
     render(<DashboardPageWithCurrentUser />);
@@ -162,7 +152,7 @@ describe("Dashboard page", () => {
     );
   });
 
-  it("has no axe violations once the user loads", async () => {
+  it("has no accessibility errors once the user loads", async () => {
     answerCurrentUserWith({});
 
     const { container } = render(<DashboardPageWithCurrentUser />);
@@ -171,7 +161,7 @@ describe("Dashboard page", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("has no axe violations when the user fails to load", async () => {
+  it("has no accessibility errors when the user fails to load", async () => {
     failCurrentUserWith(403);
 
     const { container } = render(<DashboardPageWithCurrentUser />);

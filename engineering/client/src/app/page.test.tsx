@@ -9,7 +9,8 @@ import type { Permission } from "src/lib/navigation";
 import { expectNoAxeViolations } from "src/tests/axe";
 import Home from "./page";
 
-function renderHome(permissions?: Permission[]) {
+/** Renders the home page for a signed-in user who holds `permissions`, or for a signed-out visitor when none are given. */
+function renderHomePage(permissions?: Permission[]) {
   const user = permissions
     ? ({ given_name: "Jordan", permissions } as CurrentUser)
     : null;
@@ -20,7 +21,8 @@ function renderHome(permissions?: Permission[]) {
   );
 }
 
-const cardHeadingsAndLinks = () =>
+/** The heading, link text, and link address of each card on the page, in order. */
+const getCardHeadingsAndLinks = () =>
   screen.getAllByRole("listitem").map((card) => {
     const link = within(card).getByRole("link");
     return [
@@ -32,12 +34,12 @@ const cardHeadingsAndLinks = () =>
 
 describe("the home page", () => {
   it("offers a signed-out visitor both sign-ins and the lookup", async () => {
-    const { container } = renderHome();
+    const { container } = renderHomePage();
 
     expect(
       screen.getByRole("heading", { level: 1, name: "PA Compact" }),
     ).toBeInTheDocument();
-    expect(cardHeadingsAndLinks()).toEqual([
+    expect(getCardHeadingsAndLinks()).toEqual([
       ["PAs", "Sign in as a PA", "/login"],
       ["State and Commission staff", "Sign in as staff", "/login"],
       ["Look up a Compact Privilege", "Look up a PA", "/verify"],
@@ -46,9 +48,9 @@ describe("the home page", () => {
   });
 
   it("links the PAs card to the dashboard for a signed-in PA", async () => {
-    const { container } = renderHome(["manage_own_record"]);
+    const { container } = renderHomePage(["manage_own_record"]);
 
-    expect(cardHeadingsAndLinks()).toEqual([
+    expect(getCardHeadingsAndLinks()).toEqual([
       ["PAs", "Go to your dashboard", "/dashboard"],
       ["State and Commission staff", "Sign in as staff", "/login"],
       ["Look up a Compact Privilege", "Look up a PA", "/verify"],
@@ -61,10 +63,10 @@ describe("the home page", () => {
     ["Commission staff", ["read_general", "compact_admin"]],
   ])(
     "links the staff card to the dashboard for signed-in %s",
-    (_, permissions) => {
-      renderHome(permissions);
+    (_staffKind, permissions) => {
+      renderHomePage(permissions);
 
-      expect(cardHeadingsAndLinks().map(([, , href]) => href)).toEqual([
+      expect(getCardHeadingsAndLinks().map(([, , href]) => href)).toEqual([
         "/login",
         "/dashboard",
         "/verify",
@@ -73,9 +75,9 @@ describe("the home page", () => {
   );
 
   it("offers a signed-in user with no permissions the same links as a signed-out visitor", () => {
-    renderHome([]);
+    renderHomePage([]);
 
-    expect(cardHeadingsAndLinks().map(([, action]) => action)).toEqual([
+    expect(getCardHeadingsAndLinks().map(([, action]) => action)).toEqual([
       "Sign in as a PA",
       "Sign in as staff",
       "Look up a PA",

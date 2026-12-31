@@ -69,12 +69,12 @@ export const ATTESTATIONS: Attestation[] = [
   },
 ];
 
-/** `{ data }`, as every API success answers. */
+/** Makes the API's answer to a call that succeeded: `{ data }`, with `status`. */
 export function successResponse(data: unknown, status = 200) {
   return Response.json({ data }, { status });
 }
 
-/** `{ code, details }`, as every API error answers. */
+/** Makes the API's answer to a call it refused: `{ code, details }`, with `status`. */
 export function errorResponse(
   code: string,
   status = 409,

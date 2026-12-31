@@ -115,14 +115,14 @@ function ApplicationSection({
 
 interface EligibleProps {
   dashboard: Dashboard;
-  stateName: (code: string) => string;
+  stateNameForCode: (code: string) => string;
 }
 
 /** Shown to a PA a state has found eligible: their qualifying license and a card for each privilege. */
-function EligibleSection({ dashboard, stateName }: EligibleProps) {
+function EligibleSection({ dashboard, stateNameForCode }: EligibleProps) {
   const { t } = useTranslation(["application", "status"]);
   const license = dashboard.qualifying_license as QualifyingLicense;
-  const state = stateName(license.state_code);
+  const state = stateNameForCode(license.state_code);
 
   return (
     <>
@@ -152,7 +152,7 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
           {dashboard.privileges.map((privilege) => (
             <PrivilegeCard
               key={privilege.id}
-              state={stateName(privilege.remote_state_code)}
+              state={stateNameForCode(privilege.remote_state_code)}
               number={privilege.privilege_number}
               status={privilege.status as "active"}
               activeFrom={privilege.issued_at}
@@ -223,7 +223,7 @@ export default function PaDashboard() {
   }, [redirectToApplicationForm, router]);
 
   // Called only after loading, which already checked that every state the dashboard shows is listed.
-  const stateName = (code: string) =>
+  const stateNameForCode = (code: string) =>
     nameOfState((loaded as { states: State[] }).states, code);
 
   async function withdraw(applicationId: string) {
@@ -259,7 +259,7 @@ export default function PaDashboard() {
               >
                 {t("dashboard.withdrawnAlert", {
                   date: formatDate(String(shownApplication.withdrawn_at)),
-                  state: stateName(shownApplication.sql_state_code),
+                  state: stateNameForCode(shownApplication.sql_state_code),
                 })}
               </AlertBanner>
             )}
@@ -275,12 +275,12 @@ export default function PaDashboard() {
                 {eligibleApplication ? (
                   <EligibleSection
                     dashboard={loaded.dashboard}
-                    stateName={stateName}
+                    stateNameForCode={stateNameForCode}
                   />
                 ) : (
                   <ApplicationSection
                     application={shownApplication}
-                    state={stateName(shownApplication.sql_state_code)}
+                    state={stateNameForCode(shownApplication.sql_state_code)}
                     onWithdraw={() => withdraw(shownApplication.id)}
                   />
                 )}

@@ -9,7 +9,7 @@ function ShowLanguageAndInitialised() {
   return <p>{`${active.language}:${String(active.isInitialized)}`}</p>;
 }
 
-describe("I18nProvider", () => {
+describe("the provider of translations", () => {
   it("gives its children translations that are initialised in English", () => {
     render(
       <I18nProvider>
