@@ -508,7 +508,7 @@
         "type": "string"
       },
       "ApplicationOut": {
-        "description": "A participation application as its PA sees it.\n\n``request_note`` is the latest request for information from the state of qualifying license,\nand ``response_note`` the PA's reply.\nWhile the application waits on information, ``requested_at`` says when that state asked,\n``resubmit_by`` the last day it must have the answer (Rule 3 \u00a73.7(a)(1)), and ``attestations``\nholds only what the PA accepted since the request reached them.",
+        "description": "A participation application as its PA sees it.\n\n``request_note`` is the latest request for information from the state of qualifying license,\nand ``response_note`` the PA's reply.\nWhile the application waits on information, ``requested_at`` says when that state asked,\n``resubmit_by`` the last day it must have the answer (Rule 3 \u00a73.7(a)(1)), and ``attestations``\nholds only what the PA accepted since the request reached them. ``response_document`` is the\ndocument the PA has uploaded to send with their reply, whatever its ``scan_status``, or null\nwhen they have uploaded none. ``documents`` holds what earlier submissions sent.",
         "examples": [
           {
             "attestations": [],
@@ -520,6 +520,7 @@
             "opened_at": null,
             "request_note": null,
             "requested_at": null,
+            "response_document": null,
             "response_note": null,
             "resubmit_by": null,
             "sql_state_code": "KS",
@@ -609,6 +610,16 @@
             ],
             "title": "Requested At"
           },
+          "response_document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "response_note": {
             "anyOf": [
               {
@@ -674,6 +685,7 @@
           "opened_at",
           "request_note",
           "response_note",
+          "response_document",
           "requested_at",
           "resubmit_by",
           "withdrawn_at",
@@ -2259,6 +2271,7 @@
           "FORBIDDEN",
           "NOT_FOUND",
           "DOCUMENT_NOT_CLEAN",
+          "DOCUMENT_SCAN_NOT_FINISHED",
           "APPLICATION_OPEN",
           "ALREADY_ELIGIBLE",
           "VERIFIED_BY_STATE",
@@ -6816,7 +6829,7 @@
     },
     "/api/me/applications/{application_id}/submit": {
       "post": {
-        "description": "Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each accepted since the request), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`).",
+        "description": "Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each accepted since the request), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`). A resubmission takes only the application's `response_document`: `404` for any other, `409 DOCUMENT_SCAN_NOT_FINISHED` while its malware scan is running, and `409 DOCUMENT_NOT_CLEAN` once the scan has refused it.",
         "operationId": "Submit_my_application_api_me_applications__application_id__submit_post",
         "parameters": [
           {

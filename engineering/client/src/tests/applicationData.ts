@@ -28,6 +28,7 @@ export function makeApplication(
     sworn_at: null,
     attestations: [],
     documents: [],
+    response_document: null,
     ...overrides,
   };
 }
