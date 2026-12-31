@@ -67,7 +67,7 @@ def _start_application(
     """Start a draft application through the route, with ``state_code`` as the state of qualifying license, and return the response's data."""
     response = client.post(
         _APPLICATIONS_ENDPOINT_PREFIX,
-        json={'sql_state_code': state_code},
+        json={'qualifying_license_state_code': state_code},
         headers=pa_auth_header(email),
     )
     assert response.status_code == 201, response.json()
@@ -250,7 +250,7 @@ def test_starting_an_application_returns_a_new_draft(client, pa_auth_header, pa)
     assert application == {
         'kind': 'initial',
         'status': 'draft',
-        'sql_state_code': 'KS',
+        'qualifying_license_state_code': 'KS',
         'claimed_license_number': None,
         'claimed_license_expires_on': None,
         'opened_at': None,
@@ -291,7 +291,9 @@ def test_starting_a_second_application_while_one_is_open_returns_409(client, pa_
     _start_application(client, pa_auth_header, email, 'KS')
 
     response = client.post(
-        _APPLICATIONS_ENDPOINT_PREFIX, json={'sql_state_code': 'OK'}, headers=pa_auth_header(email)
+        _APPLICATIONS_ENDPOINT_PREFIX,
+        json={'qualifying_license_state_code': 'OK'},
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -307,7 +309,9 @@ def test_starting_an_application_for_a_state_that_is_not_live_returns_409(
     _set_state_is_live(client, route_db_session, 'TX', is_live=False)
 
     response = client.post(
-        _APPLICATIONS_ENDPOINT_PREFIX, json={'sql_state_code': 'TX'}, headers=pa_auth_header(email)
+        _APPLICATIONS_ENDPOINT_PREFIX,
+        json={'qualifying_license_state_code': 'TX'},
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -323,7 +327,9 @@ def test_starting_an_application_when_already_eligible_returns_409(
     run_on_app_event_loop(client, lambda: make_eligible_application(route_db_session, practitioner))
 
     response = client.post(
-        _APPLICATIONS_ENDPOINT_PREFIX, json={'sql_state_code': 'OK'}, headers=pa_auth_header(email)
+        _APPLICATIONS_ENDPOINT_PREFIX,
+        json={'qualifying_license_state_code': 'OK'},
+        headers=pa_auth_header(email),
     )
 
     assert (response.status_code, response.json()) == (
@@ -456,11 +462,11 @@ def test_saving_another_live_state_on_a_draft_changes_its_state(client, pa_auth_
 
     response = client.patch(
         _build_application_url(application['id']),
-        json={'sql_state_code': 'OK'},
+        json={'qualifying_license_state_code': 'OK'},
         headers=pa_auth_header(email),
     )
 
-    assert response.json()['data'] == application | {'sql_state_code': 'OK'}
+    assert response.json()['data'] == application | {'qualifying_license_state_code': 'OK'}
 
 
 def test_changing_the_state_of_an_application_the_state_has_received_returns_409(
@@ -479,7 +485,7 @@ def test_changing_the_state_of_an_application_the_state_has_received_returns_409
 
     response = client.patch(
         _build_application_url(application['id']),
-        json={'sql_state_code': 'OK'},
+        json={'qualifying_license_state_code': 'OK'},
         headers=pa_auth_header(email),
     )
 
@@ -562,6 +568,40 @@ def test_accepting_an_attestation_returns_the_application_with_it_listed(
     [accepted] = response.json()['data']['attestations']
     del accepted['accepted_at']  # The time of the request.
     assert accepted == {'code': 'service_of_process', 'version': 1}
+
+
+def test_an_attestation_accepted_twice_is_shown_with_its_later_acceptance_time(
+    client, pa_auth_header, route_db_session, pa
+):
+    email, _ = pa
+    application = _start_application(client, pa_auth_header, email, 'KS')
+    response = client.post(
+        f'{_build_application_url(application["id"])}/attestations',
+        json={'code': 'service_of_process', 'version': 1},
+        headers=pa_auth_header(email),
+    )
+    later_acceptance = response.json()['data']['attestations']
+
+    async def _store_an_earlier_acceptance_of_the_same_version() -> None:
+        stored = await _fetch_application(route_db_session, application['id'])
+        # Stored after the later acceptance, so only the order the route asks for can put the
+        # later one last.
+        route_db_session.add(
+            ParticipationApplicationAttestation(
+                participation_application_id=stored.id,  # type: ignore[arg-type]  # a stored application has an id
+                attestation_code='service_of_process',
+                attestation_version=1,
+                accepted_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+                created_by=stored.created_by,
+            )
+        )
+        await route_db_session.commit()
+
+    run_on_app_event_loop(client, _store_an_earlier_acceptance_of_the_same_version)
+
+    shown = _read_application(client, pa_auth_header, email, application['id'])
+
+    assert shown['attestations'] == later_acceptance
 
 
 def test_accepting_a_version_that_has_been_replaced_returns_409(
@@ -739,7 +779,7 @@ def test_submitting_a_draft_writes_its_first_history_row(
     assert (
         first_row.previous,
         _get_updated_fields(first_row)['status'],
-        _get_updated_fields(first_row)['sql_state_code'],
+        _get_updated_fields(first_row)['qualifying_license_state_code'],
     ) == (None, 'submitted', 'KS')
 
 

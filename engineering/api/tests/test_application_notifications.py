@@ -67,18 +67,18 @@ async def _make_pa(session: AsyncSession) -> Practitioner:
 async def _make_pa_and_application(
     session: AsyncSession,
     *,
-    sql_state_code: str,
+    qualifying_license_state_code: str,
     opened_at: datetime = _OPENED_AT,
     **overrides: object,
 ) -> ParticipationApplication:
-    """Insert the PA from ``_make_pa`` and their application to ``sql_state_code``, the state of qualifying license, opened at ``opened_at``.
+    """Insert the PA from ``_make_pa`` and their application to ``qualifying_license_state_code``, the state of qualifying license, opened at ``opened_at``.
 
     ``overrides`` replace the application's other columns.
     """
     return await make_application(
         session,
         await _make_pa(session),
-        sql_state_code=sql_state_code,
+        qualifying_license_state_code=qualifying_license_state_code,
         opened_at=opened_at,
         **overrides,
     )
@@ -89,7 +89,7 @@ async def _make_pa_and_application_kansas_found_eligible(
 ) -> ParticipationApplication:
     """Insert the PA from ``_make_pa`` and their application that Kansas found eligible, with ``overrides`` replacing the application's columns."""
     return await make_eligible_application(
-        session, await _make_pa(session), sql_state_code='KS', **overrides
+        session, await _make_pa(session), qualifying_license_state_code='KS', **overrides
     )
 
 
@@ -169,7 +169,7 @@ async def test_a_submitted_application_emails_the_pa_and_the_state_of_qualifying
     db_session, state_contacts
 ):
     application = await _make_pa_and_application(
-        db_session, sql_state_code='KS', status=ApplicationStatus.SUBMITTED
+        db_session, qualifying_license_state_code='KS', status=ApplicationStatus.SUBMITTED
     )
 
     queued = await run_handler(
@@ -203,7 +203,7 @@ async def test_an_information_request_email_gives_the_pa_the_deadline_and_not_th
 ):
     application = await _make_pa_and_application(
         db_session,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         opened_at=_OPENED_AT,
         status=ApplicationStatus.INFO_REQUESTED,
         request_note='Upload your NCCPA certificate; the one on file has expired.',
@@ -229,7 +229,7 @@ async def test_a_resubmission_emails_only_the_state_of_qualifying_license(
     db_session, state_contacts
 ):
     application = await _make_pa_and_application(
-        db_session, sql_state_code='KS', status=ApplicationStatus.SUBMITTED
+        db_session, qualifying_license_state_code='KS', status=ApplicationStatus.SUBMITTED
     )
 
     queued = await run_handler(
@@ -279,7 +279,7 @@ async def _make_application_kansas_denied(session: AsyncSession) -> Participatio
     """Insert the PA from ``_make_pa`` and their application, which Kansas denied at ``_DECIDED_AT`` because the PA's NCCPA certification is not current."""
     return await _make_pa_and_application(
         session,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         status=ApplicationStatus.DENIED,
         denial_reason_code='nccpa_not_current',
         decided_at=_DECIDED_AT,
@@ -342,7 +342,7 @@ async def test_a_withdrawn_application_emails_the_pa_and_the_state_of_qualifying
 ):
     application = await _make_pa_and_application(
         db_session,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         status=ApplicationStatus.WITHDRAWN,
         withdrawn_at=_WITHDRAWN_AT,
     )
@@ -443,7 +443,7 @@ async def test_a_handler_that_runs_twice_for_one_event_queues_each_email_once(
     db_session, state_contacts
 ):
     application = await _make_pa_and_application(
-        db_session, sql_state_code='KS', status=ApplicationStatus.SUBMITTED
+        db_session, qualifying_license_state_code='KS', status=ApplicationStatus.SUBMITTED
     )
     ctx = await get_system_context(db_session)
     event = await emit_event(db_session, ctx, EventType.APPLICATION_SUBMITTED, application)

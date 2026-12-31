@@ -15,7 +15,7 @@ _FEE_SAVED_ON = date(2026, 3, 1)
 
 
 async def _set_the_compact_fee_to_the_same_amount_twice(db_session: AsyncSession) -> None:
-    """Set the Commission's fee to 1,000 cents on ``_FEE_SAVED_ON`` as a compact admin, then set it to the same amount again.
+    """Set the Commission's fee to 1,000 cents on ``_FEE_SAVED_ON`` as Commission staff, then set it to the same amount again.
 
     Two saves of the same amount can both pass the route's comparison before either commits.
     The second, once it has the lock, finds the amount in force and leaves it.

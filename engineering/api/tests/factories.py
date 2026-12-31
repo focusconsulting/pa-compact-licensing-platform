@@ -128,7 +128,7 @@ async def make_application(
     """
     fields: dict[str, Any] = {
         'practitioner_id': practitioner.id,
-        'sql_state_code': 'KS',
+        'qualifying_license_state_code': 'KS',
         'created_by': await get_system_user_id(session),
     }
     fields.update(overrides)

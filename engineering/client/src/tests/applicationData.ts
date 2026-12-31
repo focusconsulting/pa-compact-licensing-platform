@@ -17,7 +17,7 @@ export function makeApplication(
     id: APPLICATION_ID,
     kind: "initial",
     status: "draft",
-    sql_state_code: "KS",
+    qualifying_license_state_code: "KS",
     claimed_license_number: null,
     claimed_license_expires_on: null,
     opened_at: null,

@@ -32,7 +32,7 @@ KS, OK, MO, and CO are members and live, each with a $100 privilege fee; the Com
 
 ## Practitioners
 
-Each practitioner's surname names what they show. Kansas is the state of qualifying license (SQL) unless noted. Kansas has verified every detail of each practitioner it found eligible, so those practitioners can change only their address, phone, and email.
+Each practitioner's surname names what they show. Kansas is the state of qualifying license unless noted. Kansas has verified every detail of each practitioner it found eligible, so those practitioners can change only their address, phone, and email.
 
 | Practitioner | Application | Privilege requests and privileges | Qualifying license | Compact eligibility |
 |---|---|---|---|---|
@@ -43,7 +43,7 @@ Each practitioner's surname names what they show. Kansas is the state of qualify
 | Ari Asked-Again | `info_requested` again, after a reply and a resubmit | | `active` | not barred |
 | Dee Denied | `denied` (NCCPA not current) | | `inactive` | not barred |
 | Wren Withdrawn | `withdrawn` by Kansas, after a request went unanswered for 60 days | | `lapsed` | not barred |
-| Sol Superseded | `superseded`, then `eligible` for a change of SQL to MO | | `active` in KS and MO | not barred |
+| Sol Superseded | `superseded`, then `eligible` for a change of state of qualifying license to MO | | `active` in KS and MO | not barred |
 | Avery Active | `eligible` | OK `issued`, privilege `active`; MO `submitted`, both paid in one transaction; CO `pending_payment`, with one checkout `expired` | `active` | not barred; a closed SII report from MO |
 | Pia Expired | `eligible` | OK `issued`, privilege `expired`; MO `denied`; CO `withdrawn` | `active` | not barred |
 | Enzo Encumbered | `eligible` | OK `issued`, privilege `encumbered` by an OK suspension in force | `active` | not barred; an open SII report from OK |

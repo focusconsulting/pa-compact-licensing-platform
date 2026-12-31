@@ -24,7 +24,7 @@ _COLUMNS_IN_NO_GROUP = {
     'id',
     'public_id',
     'user_id',
-    'current_sql_state_code',
+    'current_qualifying_license_state_code',
     'npi',
     'fsmb_fid',
     'created_at',

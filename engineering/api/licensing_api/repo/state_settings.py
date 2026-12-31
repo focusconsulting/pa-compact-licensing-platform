@@ -64,8 +64,8 @@ class Membership:
     """What only the Commission sets for a state. No ``member_effective_on`` means not a member."""
 
     member_effective_on: date | None
-    can_be_sql: bool
-    can_be_sql_note: str | None
+    can_be_qualifying_license_state: bool
+    can_be_qualifying_license_state_note: str | None
 
 
 @dataclass(frozen=True)
@@ -239,14 +239,16 @@ def _get_membership_column_values_or_raise(state: State, membership: Membership)
     is_member = membership.member_effective_on is not None
     if state.is_live and not is_member:
         raise SettingsError(f'{state.name} is live, so it stays a member')
-    if state.is_live and not membership.can_be_sql:
+    if state.is_live and not membership.can_be_qualifying_license_state:
         raise SettingsError(f'{state.name} is live, so it stays a state of qualifying license')
     return {
         'is_member': is_member,
         'member_effective_on': membership.member_effective_on,
-        'can_be_sql': membership.can_be_sql,
+        'can_be_qualifying_license_state': membership.can_be_qualifying_license_state,
         # The note says why a state cannot be a state of qualifying license yet, so it goes once it can.
-        'can_be_sql_note': None if membership.can_be_sql else membership.can_be_sql_note,
+        'can_be_qualifying_license_state_note': None
+        if membership.can_be_qualifying_license_state
+        else membership.can_be_qualifying_license_state_note,
     }
 
 

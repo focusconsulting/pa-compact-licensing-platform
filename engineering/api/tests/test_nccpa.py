@@ -17,6 +17,7 @@ from licensing_api.nccpa import (
     create_nccpa_client,
 )
 from tests.conftest import TEST_SETTINGS
+from tests.log_helpers import render_messages_and_extra_fields
 
 # PA IDs the local NCCPA mock (engineering/mocks/nccpa) answers for, each named for its answer.
 _CERTIFIED_PA_ID = 1234560
@@ -199,8 +200,9 @@ async def test_the_log_of_a_certification_request_holds_neither_the_pa_id_nor_th
     status = await _fetch_certification_status(nccpa_mock_client, _CERTIFIED_PA_ID)
 
     assert status.first_name == _CERTIFIED_FIRST_NAME
-    assert str(_CERTIFIED_PA_ID) not in caplog.text
-    assert _CERTIFIED_FIRST_NAME not in caplog.text
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert str(_CERTIFIED_PA_ID) not in logged
+    assert _CERTIFIED_FIRST_NAME not in logged
 
 
 # The tests below use a stub in place of NCCPA, for what the local NCCPA mock does not do: expire
@@ -544,8 +546,9 @@ async def test_a_rejected_response_is_logged_with_each_field_and_reason_but_no_v
         'NccpaCertificationStatusResponse',
         ['paId (int_parsing)', 'ssn (extra_forbidden)'],
     )
-    assert '123-45-6789' not in caplog.text
-    assert _CERTIFIED_FIRST_NAME not in caplog.text
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert '123-45-6789' not in logged
+    assert _CERTIFIED_FIRST_NAME not in logged
 
 
 async def test_a_token_response_without_an_access_token_raises_nccpa_error():

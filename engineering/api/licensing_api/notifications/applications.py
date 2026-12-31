@@ -63,13 +63,15 @@ async def send_application_submitted(
     """Confirm to the PA, and tell the state of qualifying license, that an application arrived."""
     application = await _get_application_for_event(session, event)
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
-    context = {'state_name': await get_state_name(session, application.sql_state_code)}
+    context = {
+        'state_name': await get_state_name(session, application.qualifying_license_state_code)
+    }
     pa_context = context | {'first_name': pa.first_name}
     await queue_email_to_recipients(
         session, ctx, event, 'application_submitted', [pa.recipient], pa_context
     )
     licensing_state_contacts = await get_state_contact_recipients(
-        session, application.sql_state_code, ContactPurpose.APPLICATIONS
+        session, application.qualifying_license_state_code, ContactPurpose.APPLICATIONS
     )
     # The state's email names the PA and links to the application, so staff open the right one.
     state_context = context | {
@@ -95,7 +97,7 @@ async def send_application_info_requested(
     opened_at = cast(datetime, application.opened_at)
     context = {
         'first_name': pa.first_name,
-        'state_name': await get_state_name(session, application.sql_state_code),
+        'state_name': await get_state_name(session, application.qualifying_license_state_code),
         'resubmit_by': get_resubmit_by_date(
             opened_at, await get_reference_time_zone(session)
         ).isoformat(),
@@ -112,9 +114,11 @@ async def send_application_resubmitted(
     """Tell the state of qualifying license the PA answered its request."""
     application = await _get_application_for_event(session, event)
     licensing_state_contacts = await get_state_contact_recipients(
-        session, application.sql_state_code, ContactPurpose.APPLICATIONS
+        session, application.qualifying_license_state_code, ContactPurpose.APPLICATIONS
     )
-    context = {'state_name': await get_state_name(session, application.sql_state_code)}
+    context = {
+        'state_name': await get_state_name(session, application.qualifying_license_state_code)
+    }
     await queue_email_to_recipients(
         session, ctx, event, 'application_resubmitted_state', licensing_state_contacts, context
     )
@@ -131,7 +135,7 @@ async def send_application_decided(
     """Tell the PA and the Commission the state's decision; a denial names its reason and the appeal route."""
     application = await _get_application_for_event(session, event)
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
-    licensing_state_name = await get_state_name(session, application.sql_state_code)
+    licensing_state_name = await get_state_name(session, application.qualifying_license_state_code)
     eligible = event.type == EventType.APPLICATION_ELIGIBLE
     context: dict[str, object] = {
         'first_name': pa.first_name,
@@ -192,13 +196,15 @@ async def send_application_withdrawn(
     """Tell the PA and the state of qualifying license that the application was withdrawn."""
     application = await _get_application_for_event(session, event)
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
-    context = {'state_name': await get_state_name(session, application.sql_state_code)}
+    context = {
+        'state_name': await get_state_name(session, application.qualifying_license_state_code)
+    }
     pa_context = context | {'first_name': pa.first_name}
     await queue_email_to_recipients(
         session, ctx, event, 'application_withdrawn', [pa.recipient], pa_context
     )
     licensing_state_contacts = await get_state_contact_recipients(
-        session, application.sql_state_code, ContactPurpose.APPLICATIONS
+        session, application.qualifying_license_state_code, ContactPurpose.APPLICATIONS
     )
     await queue_email_to_recipients(
         session, ctx, event, 'application_withdrawn_state', licensing_state_contacts, context
@@ -217,7 +223,7 @@ async def send_eligibility_withdrawn(
     """
     application = await _get_application_for_event(session, event)
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
-    licensing_state_name = await get_state_name(session, application.sql_state_code)
+    licensing_state_name = await get_state_name(session, application.qualifying_license_state_code)
     await queue_email_to_recipients(
         session,
         ctx,

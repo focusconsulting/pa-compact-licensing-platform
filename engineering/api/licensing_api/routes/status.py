@@ -1,4 +1,4 @@
-"""The route that tells the system admin what the API is running: its version, how long it has been up, and the state of its database.
+"""The route that tells the system operator what the API is running: its version, how long it has been up, and the state of its database.
 
 The route needs the ``system_admin`` permission. The version is not on the health checks
 because those answer anyone on the internet, and a version there would tell an attacker what

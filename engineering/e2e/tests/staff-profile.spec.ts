@@ -7,7 +7,7 @@ function makeStaffAccount(email: string, password: string): LocalUser {
   return { email, password, entry: "staff" };
 }
 
-// Two Commission administrators no other test signs in as. The first one's password is
+// Two Commission staff members no other test signs in as. The first one's password is
 // changed, so reset the local data before running the tests again (engineering/e2e/README.md).
 const STAFF_WHO_CHANGES_PASSWORD = makeStaffAccount("casey.admin@example.org", LOCAL_PASSWORD);
 const STAFF_WHO_MISTYPES_PASSWORD = makeStaffAccount("devon.admin@example.org", LOCAL_PASSWORD);

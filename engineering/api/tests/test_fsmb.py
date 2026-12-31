@@ -20,6 +20,7 @@ from licensing_api.fsmb import (
     get_fid_of_single_match,
 )
 from tests.conftest import TEST_SETTINGS
+from tests.log_helpers import render_messages_and_extra_fields
 
 # FIDs the local FSMB mock (engineering/mocks/fsmb) answers for, each named for its answer.
 _ALERTED_FID = '999999915'
@@ -120,7 +121,9 @@ async def test_the_log_of_a_report_request_holds_neither_the_fid_nor_the_physici
 
     assert isinstance(report, FsmbReport)
     assert report.names.legal.last_name == _ALERTED_LAST_NAME
-    assert _ALERTED_FID not in caplog.text and _ALERTED_LAST_NAME not in caplog.text
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert _ALERTED_FID not in logged
+    assert _ALERTED_LAST_NAME not in logged
 
 
 # The tests from here to the search tests use a stub in place of FSMB, for what the local FSMB
@@ -347,7 +350,9 @@ async def test_a_rejected_report_raises_and_logs_each_field_and_reason_but_no_va
     assert raised.value.__cause__ is None and raised.value.__suppress_context__
     (log,) = [r for r in caplog.records if r.getMessage() == 'FSMB body rejected']
     assert (log.__dict__['model'], log.__dict__['rejected_fields']) == ('FsmbReport', rejected)
-    assert '123-45-6789' not in caplog.text and _ALERTED_LAST_NAME not in caplog.text
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert '123-45-6789' not in logged
+    assert _ALERTED_LAST_NAME not in logged
 
 
 async def test_a_token_response_without_an_access_token_raises_fsmb_error():
@@ -545,8 +550,7 @@ async def test_a_search_is_logged_with_its_status_and_outcome_but_not_the_name_b
 
     (log,) = [r for r in caplog.records if r.__dict__.get('operation') == 'search']
     assert (log.__dict__['status_code'], log.__dict__['outcome']) == (200, 'ok')
-    assert (
-        'Checkey' not in caplog.text
-        and '1988' not in caplog.text
-        and _FID_FOUND_BY_NAME_AND_BIRTH_DATE not in caplog.text
-    )
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert 'Checkey' not in logged
+    assert '1988' not in logged
+    assert _FID_FOUND_BY_NAME_AND_BIRTH_DATE not in logged

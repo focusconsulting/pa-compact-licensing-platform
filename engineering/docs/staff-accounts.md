@@ -82,7 +82,7 @@ You need the same tools as for any deployed environment ([Before you start](#bef
    just resume staging
    ```
 
-3. Create the operator. Give the environment, the person's email, given name, and family name, quoting a name that has a space:
+3. Create the system operator. Give the environment, the person's email, given name, and family name, quoting a name that has a space:
 
    ```bash
    just create-operator staging maria.delarosa@example.org Maria "de la Rosa"
@@ -94,7 +94,7 @@ Once the person has signed in to the web application, chosen a password, and set
 
 ## Set up a state's first administrator
 
-A Commission administrator (`compact_admin`) creates the first `state_admin` in a state:
+A Commission staff member (`compact_admin`) creates the first `state_admin` in a state:
 
 ```bash
 just staff create jo.smith@ks.example.gov --state KS --role state_admin \
@@ -154,7 +154,7 @@ When someone has lost the phone with their authenticator app, removing it lets t
    just user reset-mfa sam.lee@ks.example.gov --state KS
    ```
 
-A Commission administrator can reset any state or Commission staff member, or any PA, without naming a state:
+Commission staff can reset any state staff member, any other Commission staff member, or any PA, without naming a state:
 
 ```bash
 just user reset-mfa sam.lee@ks.example.gov
@@ -180,7 +180,7 @@ The only grant for a Commission account is `read_ssn`, which lets them see full 
 
 ## Seeing what changed
 
-Each change is in the audit log as `user.created`, `user.invite_resent`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. A Commission administrator can list them from the audit route. Locally, after `just staff login`:
+Each change is in the audit log as `user.created`, `user.invite_resent`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. Commission staff can list them from the audit route. Locally, after `just staff login`:
 
 ```bash
 curl -H "Authorization: Bearer $(cat ~/.cache/pa-compact-staff/local_licensing.token)" \

@@ -40,8 +40,8 @@ beforeEach(() => {
   signInAsStaff();
 });
 
-/** The answer to `GET /api/me` for a Commission administrator. */
-const COMMISSION_ADMIN_RESPONSE = currentUserResponseForStaff(null);
+/** The answer to `GET /api/me` for a Commission staff member. */
+const COMMISSION_STAFF_RESPONSE = currentUserResponseForStaff(null);
 /** The answer to `GET /api/me` for Kansas's administrator, who holds the `admin` permission there. */
 const KANSAS_ADMIN_RESPONSE = currentUserResponseForStaff("KS", [
   "read_general",
@@ -51,7 +51,7 @@ const KANSAS_ADMIN_RESPONSE = currentUserResponseForStaff("KS", [
 describe("the Commission's settings", () => {
   it("shows the Commission's fee, a row for every member state, and the states that can be added", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
     const { container } = renderSignedIn(<Page />);
@@ -94,7 +94,7 @@ describe("the Commission's settings", () => {
 
   it("saves the fee the Commission enters, and says it is saved", async () => {
     const fetchSpy = routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
       "PUT /api/commission/fee": successResponse(
         makeCompactSettings({ compact_fee_cents: 0 }),
@@ -120,7 +120,7 @@ describe("the Commission's settings", () => {
 
   it("asks for a fee in dollars when the fee entered is not a number", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
     renderSignedIn(<Page />);
@@ -139,7 +139,7 @@ describe("the Commission's settings", () => {
 
   it("says the fee couldn't be saved when the API refuses it", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
       "PUT /api/commission/fee": errorResponse("VALIDATION_ERROR", 422),
     });
@@ -166,7 +166,7 @@ describe("the Commission's settings", () => {
       ],
     });
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": [
         successResponse(makeCompactSettings()),
         successResponse(settingsWithNebraskaLive),
@@ -193,7 +193,7 @@ describe("the Commission's settings", () => {
 
   it("says a state is live even when the list can't be refreshed after it", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": [
         successResponse(makeCompactSettings()),
         errorResponse("INTERNAL_ERROR", 500),
@@ -227,7 +227,7 @@ describe("the Commission's settings", () => {
   it("sends the fee once when Save fee is pressed twice before the first save ends", async () => {
     let finishSave: (response: Response) => void = () => {};
     const fetchSpy = routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
     // The save is held open until the test ends it; every other call is answered as routed above.
@@ -259,7 +259,7 @@ describe("the Commission's settings", () => {
 
   it("says the change couldn't be saved when the API refuses to make the state live", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
       "POST /api/commission/states/NE/go-live":
         errorResponse("INVALID_TRANSITION"),
@@ -284,7 +284,7 @@ describe("the Commission's settings", () => {
 
   it("asks for a state, and opens no page, when Add is pressed with no state chosen", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
     renderSignedIn(<Page />);
@@ -298,7 +298,7 @@ describe("the Commission's settings", () => {
 
   it("opens Texas's settings when Add is pressed with Texas, which isn't a member yet, chosen", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
     renderSignedIn(<Page />);
@@ -314,7 +314,7 @@ describe("the Commission's settings", () => {
 
   it("says the settings couldn't be loaded when the API fails", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": errorResponse("INTERNAL_ERROR", 500),
     });
     renderSignedIn(<Page />);

@@ -286,7 +286,7 @@ async def test_a_second_open_application_for_the_same_practitioner_is_rejected(d
 
     await assert_database_rejects(
         db_session,
-        'INSERT INTO participation_applications (practitioner_id, sql_state_code, created_by) '
+        'INSERT INTO participation_applications (practitioner_id, qualifying_license_state_code, created_by) '
         "VALUES (:id, 'KS', 1)",
         {'id': practitioner.id},
     )
@@ -300,7 +300,9 @@ async def test_a_change_of_state_application_is_accepted_while_another_applicati
     practitioner = await make_practitioner(db_session)
     await make_eligible_application(db_session, practitioner)
 
-    change = await make_application(db_session, practitioner, kind=ApplicationKind.CHANGE_SQL)
+    change = await make_application(
+        db_session, practitioner, kind=ApplicationKind.CHANGE_QUALIFYING_LICENSE_STATE
+    )
 
     assert change.status == ApplicationStatus.DRAFT
 
@@ -613,7 +615,10 @@ async def test_a_second_eligible_application_for_the_same_practitioner_is_reject
     with pytest.raises(DBAPIError):
         async with db_session.begin_nested():
             await make_eligible_application(
-                db_session, practitioner, kind=ApplicationKind.CHANGE_SQL, sql_state_code='OK'
+                db_session,
+                practitioner,
+                kind=ApplicationKind.CHANGE_QUALIFYING_LICENSE_STATE,
+                qualifying_license_state_code='OK',
             )
 
 
@@ -628,7 +633,10 @@ async def test_a_change_of_state_application_is_accepted_as_eligible_once_the_fi
     await db_session.flush()
 
     new = await make_eligible_application(
-        db_session, practitioner, kind=ApplicationKind.CHANGE_SQL, sql_state_code='OK'
+        db_session,
+        practitioner,
+        kind=ApplicationKind.CHANGE_QUALIFYING_LICENSE_STATE,
+        qualifying_license_state_code='OK',
     )
 
     assert new.status == ApplicationStatus.ELIGIBLE

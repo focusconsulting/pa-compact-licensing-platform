@@ -26,7 +26,7 @@ class AuditLogActors(NamedTuple):
 async def _insert_audit_entries(session: AsyncSession) -> AuditLogActors:
     """Insert three audit entries an hour apart, from midnight UTC on 2026-10-01, and return who they are about.
 
-    In order: Kansas staff reveal an SSN on a privilege (request ``req-a``), the compact admin
+    In order: Kansas staff reveal an SSN on a privilege (request ``req-a``), a Commission staff member
     changes the Kansas staff member's permissions (``req-b``), and Kansas staff view Kansas
     (``req-c``).
     """

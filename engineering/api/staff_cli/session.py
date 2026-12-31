@@ -1,8 +1,8 @@
-"""Keeps the operator signed in between commands, from ``staff login`` until their ID token expires.
+"""Keeps the person running the tool signed in between commands, from ``staff login`` until their ID token expires.
 
-The token is saved in a file only the operator can read, one file per Cognito user pool, so a local
+The token is saved in a file only that person can read, one file per Cognito user pool, so a local
 sign-in and a staging one are kept apart. Cognito also issues a refresh token, which is not saved:
-it would let anyone who copied the file act as the operator for 12 hours, where the ID token stops
+it would let anyone who copied the file act as that person for 12 hours, where the ID token stops
 working 10 minutes after sign-in. Both lifetimes are set on the staff user pool's app client.
 """
 
@@ -60,7 +60,7 @@ def delete_saved_sign_in(settings: Settings) -> bool:
 
 
 def describe_sign_in(id_token: str) -> str:
-    """Describe whom ``id_token`` signs in, and until when in the operator's local time."""
+    """Describe whom ``id_token`` signs in, and until when in the local time of the person running the tool."""
     claims = _read_unverified_claims(id_token)
     until = datetime.fromtimestamp(claims['exp']).strftime('%Y-%m-%d %H:%M')
     return f'Signed in as {claims["email"]} until {until}.'
@@ -73,7 +73,7 @@ def _get_session_file_path(settings: Settings) -> Path:
 
 
 def _save_id_token(session_file: Path, id_token: str) -> None:
-    """Write ``id_token`` to ``session_file``, which only the operator can read."""
+    """Write ``id_token`` to ``session_file``, which only the person running the tool can read."""
     session_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     descriptor = os.open(session_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     # os.open sets the mode only on a new file; this also narrows one that already existed.

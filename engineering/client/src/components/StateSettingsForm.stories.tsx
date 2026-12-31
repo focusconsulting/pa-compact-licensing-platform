@@ -24,8 +24,8 @@ export const NotYetAStateOfQualifyingLicense: Story = {
     settings: makeStateSettings({
       status: makeStateStatus({
         is_live: false,
-        can_be_sql: false,
-        can_be_sql_note: "background check not in place",
+        can_be_qualifying_license_state: false,
+        can_be_qualifying_license_state_note: "background check not in place",
       }),
     }),
   },

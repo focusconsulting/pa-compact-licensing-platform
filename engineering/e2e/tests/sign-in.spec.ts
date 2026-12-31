@@ -9,7 +9,7 @@ import {
 } from "./fixtures";
 
 /**
- * A Commission administrator who has been invited and has not signed in yet, with the temporary
+ * A Commission staff member who has been invited and has not signed in yet, with the temporary
  * password from their invitation. The Cognito mock creates this user under this address
  * (engineering/mocks/cognito/README.md).
  */

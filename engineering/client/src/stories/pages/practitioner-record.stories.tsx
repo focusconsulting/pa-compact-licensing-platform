@@ -68,19 +68,19 @@ export const ChangedAfterVerification: Story = {
         },
         history: [
           {
-            at: "2026-11-04T17:00:00Z",
-            what: "email_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-04T17:00:00Z",
+            kind: "email_changed",
+            done_by: "Jordan Sample",
           },
           {
-            at: "2026-11-03T17:00:00Z",
-            what: "phone_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-03T17:00:00Z",
+            kind: "phone_changed",
+            done_by: "Jordan Sample",
           },
           {
-            at: "2026-11-02T17:00:00Z",
-            what: "address_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-02T17:00:00Z",
+            kind: "address_changed",
+            done_by: "Jordan Sample",
           },
           ...record.history,
         ],

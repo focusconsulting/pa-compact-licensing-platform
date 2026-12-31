@@ -212,19 +212,19 @@ describe("the PA record page", () => {
       makePractitionerRecord({
         history: [
           {
-            at: "2026-11-02T17:00:00Z",
-            what: "address_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-02T17:00:00Z",
+            kind: "address_changed",
+            done_by: "Jordan Sample",
           },
           {
-            at: "2026-11-02T17:00:00Z",
-            what: "phone_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-02T17:00:00Z",
+            kind: "phone_changed",
+            done_by: "Jordan Sample",
           },
           {
-            at: "2026-11-02T17:00:00Z",
-            what: "email_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-02T17:00:00Z",
+            kind: "email_changed",
+            done_by: "Jordan Sample",
           },
         ],
       }),
@@ -369,6 +369,37 @@ describe("the PA record page", () => {
 
     expect(getSummaryBox()).toHaveTextContent(
       /^Not eligible to participate in the compactJordan Sample can appeal to Kansas under its law and rules\.$/,
+    );
+  });
+
+  it("names the deciding state in the summary of an eligible decision that comes without the name of who decided", async () => {
+    await renderRecordPage(
+      makePractitionerRecord({
+        application: makeRecordApplication({ decided_by: null }),
+      }),
+    );
+
+    expect(getSummaryBox()).toHaveTextContent(
+      "Eligible to participate in the compactKansas is Jordan Sample's State of Qualifying License.License PA-000123, expires Jun 30, 2027.Verified by Kansas on Oct 20, 2026.Background check completed Oct 19, 2026.",
+    );
+  });
+
+  it("names the deciding state in the summary of a not-eligible decision that comes without the name of who decided", async () => {
+    await renderRecordPage(
+      makePractitionerRecord({
+        state_of_qualifying_license: null,
+        application: makeRecordApplication({
+          status: "denied",
+          decided_by: null,
+          license_number: null,
+          license_expires_on: null,
+          denial_reason: "Does not hold current NCCPA certification",
+        }),
+      }),
+    );
+
+    expect(getSummaryBox()).toHaveTextContent(
+      "Not eligible to participate in the compactDecision recorded by Kansas on Oct 20, 2026.Reason: Does not hold current NCCPA certification.Jordan Sample can appeal to Kansas under its law and rules.",
     );
   });
 

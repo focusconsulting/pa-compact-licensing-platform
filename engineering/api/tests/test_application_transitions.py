@@ -48,7 +48,7 @@ async def _fetch_application_history(
 async def _submit_draft_application(db_session: AsyncSession) -> ParticipationApplication:
     """Insert a draft application for Kansas and submit it at ``_SUBMITTED_AT``, emitting the submitted event."""
     application = await make_application(
-        db_session, await make_practitioner(db_session), sql_state_code='KS'
+        db_session, await make_practitioner(db_session), qualifying_license_state_code='KS'
     )
     await move_application_to_status(
         db_session,
@@ -120,7 +120,10 @@ async def test_submitting_writes_a_first_history_row_holding_every_field_with_a_
         name: value for name, value in snapshot_entity(application).items() if value is not None
     }
     # Two of those fields, checked by value: one the draft already had and one the move set.
-    assert (history_row.updated['sql_state_code'], history_row.updated['status']) == (
+    assert (
+        history_row.updated['qualifying_license_state_code'],
+        history_row.updated['status'],
+    ) == (
         'KS',
         'submitted',
     )

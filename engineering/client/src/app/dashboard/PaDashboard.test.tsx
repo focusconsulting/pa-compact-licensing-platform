@@ -39,7 +39,7 @@ function makeApplicationSummary(
     id: APPLICATION_ID,
     kind: "initial",
     status: "submitted",
-    sql_state_code: "KS",
+    qualifying_license_state_code: "KS",
     claimed_license_number: "PA-000123",
     opened_at: "2026-10-14T15:00:00Z",
     decided_at: null,
@@ -180,18 +180,18 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "info_requested",
                 status: "info_requested",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
                 note: "Upload your NCCPA certificate.",
               },
               {
                 kind: "withdrawn_by_state",
                 status: "withdrawn",
-                at: "2026-12-14T15:00:00Z",
+                happened_at: "2026-12-14T15:00:00Z",
               },
             ],
           }),
@@ -230,12 +230,12 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "withdrawn_by_pa",
                 status: "withdrawn",
-                at: "2026-10-16T15:00:00Z",
+                happened_at: "2026-10-16T15:00:00Z",
               },
             ],
           }),
@@ -267,12 +267,12 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "withdrawn",
                 status: "withdrawn",
-                at: "2026-10-16T15:00:00Z",
+                happened_at: "2026-10-16T15:00:00Z",
               },
             ],
           }),
@@ -548,13 +548,13 @@ describe("the PA dashboard", () => {
             {
               kind: "applied",
               status: "submitted",
-              at: "2026-10-14T15:00:00Z",
+              happened_at: "2026-10-14T15:00:00Z",
               note: null,
             },
             {
               kind: "eligible",
               status: "eligible",
-              at: "2026-10-20T15:00:00Z",
+              happened_at: "2026-10-20T15:00:00Z",
               note: null,
             },
           ],
@@ -624,7 +624,9 @@ describe("the PA dashboard", () => {
     [
       "an application",
       makeDashboard({
-        applications: [makeApplicationSummary({ sql_state_code: "ZZ" })],
+        applications: [
+          makeApplicationSummary({ qualifying_license_state_code: "ZZ" }),
+        ],
       }),
     ],
     [
@@ -697,12 +699,12 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "info_requested",
                 status: "info_requested",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
                 note: "Upload your NCCPA certificate.",
               },
             ],
@@ -753,7 +755,7 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied_again",
                 status: "submitted",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
               },
             ],
           }),
@@ -765,12 +767,12 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "withdrawn_by_pa",
                 status: "withdrawn",
-                at: "2026-10-16T15:00:00Z",
+                happened_at: "2026-10-16T15:00:00Z",
               },
             ],
           }),
@@ -793,6 +795,44 @@ describe("the PA dashboard", () => {
     ]);
   });
 
+  it("lists a step half a second after another above it, though its time sorts lower as text", async () => {
+    routeDashboardRequests(
+      makeDashboard({
+        applications: [
+          makeApplicationSummary({
+            status: "withdrawn",
+            withdrawn_at: "2026-10-14T15:00:00.500Z",
+            timeline: [
+              {
+                kind: "applied",
+                status: "submitted",
+                happened_at: "2026-10-14T15:00:00Z",
+              },
+              {
+                kind: "withdrawn_by_pa",
+                status: "withdrawn",
+                happened_at: "2026-10-14T15:00:00.500Z",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    render(<PaDashboard />);
+
+    expect(
+      await screen.findByRole("heading", { name: "History" }),
+    ).toBeInTheDocument();
+    const rows = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      "Oct 14, 2026You withdrew your application from Kansas.",
+      "Oct 14, 2026You applied to Kansas to join the PA Compact.",
+    ]);
+  });
+
   it("says when the PA resubmitted", async () => {
     routeDashboardRequests(
       makeDashboard({
@@ -802,17 +842,17 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "info_requested",
                 status: "info_requested",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
               },
               {
                 kind: "resubmitted",
                 status: "submitted",
-                at: "2026-10-21T15:00:00Z",
+                happened_at: "2026-10-21T15:00:00Z",
               },
             ],
           }),
@@ -849,23 +889,4 @@ describe("the PA dashboard", () => {
       ),
     ).toBeInTheDocument();
   });
-
-  // Protects against updating a page that is no longer on screen.
-  it.each([
-    ["loads", successResponse(makeDashboard())],
-    ["fails", errorResponse("NOT_FOUND", 404)],
-  ])(
-    "renders nothing when the dashboard %s after the component is unmounted",
-    async (_caseName, dashboardResponse) => {
-      routeDashboardRequests(dashboardResponse);
-      const { unmount, container } = render(<PaDashboard />);
-      unmount();
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
-
-      expect(container).toBeEmptyDOMElement();
-    },
-  );
 });

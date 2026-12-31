@@ -18,8 +18,8 @@ export function makeStateStatus(
     is_member: true,
     member_effective_on: "2026-01-01",
     is_live: true,
-    can_be_sql: true,
-    can_be_sql_note: null,
+    can_be_qualifying_license_state: true,
+    can_be_qualifying_license_state_note: null,
     ...overrides,
   };
 }
@@ -64,8 +64,8 @@ export const OKLAHOMA_STATUS = makeStateStatus({
   code: "OK",
   name: "Oklahoma",
   is_live: false,
-  can_be_sql: false,
-  can_be_sql_note: "background check not in place",
+  can_be_qualifying_license_state: false,
+  can_be_qualifying_license_state_note: "background check not in place",
 });
 
 /** Texas: not a member. */
@@ -75,7 +75,7 @@ export const TEXAS_STATUS = makeStateStatus({
   is_member: false,
   member_effective_on: null,
   is_live: false,
-  can_be_sql: false,
+  can_be_qualifying_license_state: false,
 });
 
 /**

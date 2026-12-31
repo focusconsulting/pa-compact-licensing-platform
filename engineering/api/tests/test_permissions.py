@@ -1,36 +1,16 @@
 """require() and public(), through routes as clients call them (ADR-0009)."""
 
-import uuid
-from collections.abc import AsyncGenerator, Callable, Generator
-from dataclasses import dataclass
+from collections.abc import Callable, Generator
 from functools import partial
 from typing import Annotated
-from unittest.mock import patch
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
-from fastapi.exceptions import RequestValidationError
+from fastapi import APIRouter, Depends
 from fastapi.routing import APIRoute, iter_route_contexts
-from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import (
-    AsyncConnection,
-    AsyncEngine,
-    AsyncSession,
-    AsyncTransaction,
-    async_object_session,
-    create_async_engine,
-)
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import async_object_session
 
 from licensing_api.config import Settings, get_settings
-from licensing_api.dependencies import get_db_session
-from licensing_api.errors import (
-    AppError,
-    ErrorCode,
-    app_error_handler,
-    http_exception_handler,
-    validation_error_handler,
-)
+from licensing_api.errors import ErrorCode
 from licensing_api.permissions import (
     COMMISSION_GRANTS_KEY,
     GRANTABLE_PERMISSIONS,
@@ -43,9 +23,13 @@ from licensing_api.permissions import (
     require,
 )
 from licensing_api.repo.user import User
-from tests.conftest import TEST_SETTINGS
-from tests.factories import get_pool_for_role, make_user
-from tests.permission_matrix import PERMISSION_MATRIX, MatrixRow
+from tests.factories import get_pool_for_role
+from tests.permission_test_app import (
+    ClientAndInsertUser,
+    build_app_with_routers,
+    build_forbidden_response_body,
+    open_client_and_insert_user,
+)
 from tests.route_helpers import run_on_app_event_loop
 
 router = APIRouter()
@@ -127,21 +111,6 @@ async def undeclared(settings: Annotated[Settings, Depends(get_settings)]) -> di
     return {'environment': settings.environment}
 
 
-def _build_test_app() -> FastAPI:
-    test_app = FastAPI()
-    # Each ignore below: Starlette types a handler as taking any Exception, and these take one subclass.
-    test_app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
-    test_app.add_exception_handler(HTTPException, http_exception_handler)  # type: ignore[arg-type]
-    test_app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
-    test_app.include_router(router)
-    test_app.include_router(_build_matrix_router())
-    test_app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
-    return test_app
-
-
-ClientAndInsertUser = tuple[TestClient, Callable[..., User]]
-
-
 @pytest.fixture
 def client_and_insert_user(client, jwks) -> Generator[ClientAndInsertUser]:
     """A client for the test routes above, and a function that inserts a user those routes can see.
@@ -149,49 +118,8 @@ def client_and_insert_user(client, jwks) -> Generator[ClientAndInsertUser]:
     The function takes the user's email and any other ``User`` fields. Every user is rolled back
     when the test ends.
     """
-    test_app = _build_test_app()
-    with (
-        patch('licensing_api.auth._get_jwks', return_value=jwks),
-        TestClient(test_app) as test_client,
-    ):
-
-        async def _open_session_in_a_transaction() -> tuple[
-            AsyncEngine, AsyncConnection, AsyncTransaction, AsyncSession
-        ]:
-            engine = create_async_engine(TEST_SETTINGS.db_url, poolclass=NullPool)
-            connection = await engine.connect()
-            transaction = await connection.begin()
-            session = AsyncSession(
-                bind=connection, join_transaction_mode='create_savepoint', expire_on_commit=False
-            )
-            return engine, connection, transaction, session
-
-        # Runs each coroutine on the event loop the test client's requests use.
-        portal = test_client.portal
-        assert portal is not None
-        engine, connection, transaction, session = portal.call(_open_session_in_a_transaction)
-
-        async def _get_test_session() -> AsyncGenerator[AsyncSession]:
-            yield session
-
-        test_app.dependency_overrides[get_db_session] = _get_test_session
-
-        def insert_user(email: str, **fields: object) -> User:
-            # The ID that auth_header puts in the token for this email, as if the user had signed in before.
-            fields.setdefault('public_id', uuid.uuid5(uuid.NAMESPACE_URL, email))
-            return portal.call(partial(make_user, session, email=email, **fields))
-
-        try:
-            yield test_client, insert_user
-        finally:
-
-            async def _roll_back_and_close() -> None:
-                await session.close()
-                await transaction.rollback()
-                await connection.close()
-                await engine.dispose()
-
-            portal.call(_roll_back_and_close)
+    with open_client_and_insert_user(build_app_with_routers(router), jwks) as client_and_inserter:
+        yield client_and_inserter
 
 
 async def _flush_user_changes(user: User) -> None:
@@ -209,10 +137,6 @@ def _insert_ks_state_staff(
     insert_user: Callable[..., User], email: str, permissions: dict[str, list[str]]
 ) -> User:
     return insert_user(email, role='state_staff', state_code='KS', permissions=permissions)
-
-
-def _forbidden_response_body(detail: str) -> dict[str, object]:
-    return {'code': ErrorCode.Forbidden, 'details': [detail]}
 
 
 def test_a_route_requiring_no_permission_returns_200_to_any_active_user(
@@ -275,7 +199,7 @@ def test_ks_state_staff_without_the_write_grant_in_the_path_state_get_403(
 
     response = client.get(path, headers=auth_header('staff@example.com'))
 
-    assert (response.status_code, response.json()) == (403, _forbidden_response_body(detail))
+    assert (response.status_code, response.json()) == (403, build_forbidden_response_body(detail))
 
 
 @pytest.mark.parametrize(
@@ -285,7 +209,7 @@ def test_ks_state_staff_without_the_write_grant_in_the_path_state_get_403(
         pytest.param(
             {'NE': ['write']},
             403,
-            _forbidden_response_body('You need the write permission'),
+            build_forbidden_response_body('You need the write permission'),
             id='write_grant_only_in_ne',
         ),
     ],
@@ -328,10 +252,10 @@ def test_ks_state_staff_with_the_read_private_grant_in_ks_get_200_on_its_private
 
 
 @pytest.mark.parametrize('role', ['compact_admin', 'admin'])
-def test_a_commission_user_gets_403_on_a_state_route_even_with_a_grant_under_that_state(
+def test_commission_staff_and_the_system_operator_get_403_on_a_state_route_even_with_a_grant_under_that_state(
     client_and_insert_user, auth_header, role
 ):
-    """Commission users work for no state, so a grant stored under a state code does not count for them."""
+    """Commission staff and the system operator work for no state, so a grant stored under a state code does not count for them."""
     client, insert_user = client_and_insert_user
     insert_user('commission@example.com', role=role, permissions={'KS': ['read_private']})
 
@@ -345,18 +269,20 @@ def test_a_commission_user_gets_403_on_a_state_route_even_with_a_grant_under_tha
     ('permissions', 'expected_status', 'expected_body'),
     [
         pytest.param({'MO': ['read_private']}, 200, {'state': 'MO'}, id='read_private_grant_in_mo'),
-        pytest.param({}, 403, _forbidden_response_body('You have no access to MO'), id='no_grants'),
+        pytest.param(
+            {}, 403, build_forbidden_response_body('You have no access to MO'), id='no_grants'
+        ),
         pytest.param(
             {'MO': ['not_a_permission']},
             403,
-            _forbidden_response_body('You have no access to MO'),
+            build_forbidden_response_body('You have no access to MO'),
             id='a_grant_in_mo_that_is_not_a_permission',
         ),
         pytest.param(
             # read_general comes with the role and cannot be granted in a state.
             {'MO': ['read_general']},
             403,
-            _forbidden_response_body('You have no access to MO'),
+            build_forbidden_response_body('You have no access to MO'),
             id='a_grant_in_mo_that_only_a_role_gives',
         ),
     ],
@@ -386,28 +312,28 @@ def test_ks_state_staff_get_200_on_a_mo_route_only_with_a_grant_in_mo(
             'compact_admin',
             {},
             403,
-            _forbidden_response_body('You need the read_ssn permission'),
+            build_forbidden_response_body('You need the read_ssn permission'),
             id='compact_admin_with_no_grants',
         ),
         pytest.param(
             'compact_admin',
             {'KS': ['read_ssn']},
             403,
-            _forbidden_response_body('You need the read_ssn permission'),
+            build_forbidden_response_body('You need the read_ssn permission'),
             id='compact_admin_with_the_grant_under_a_state',
         ),
         pytest.param(
             'admin',
             {COMMISSION_GRANTS_KEY: ['read_ssn']},
             403,
-            _forbidden_response_body('You need the read_ssn permission'),
+            build_forbidden_response_body('You need the read_ssn permission'),
             id='admin_with_the_commission_grant',
         ),
         pytest.param(
             'licensee',
             {COMMISSION_GRANTS_KEY: ['read_ssn']},
             403,
-            _forbidden_response_body('You need the compact_admin permission'),
+            build_forbidden_response_body('You need the compact_admin permission'),
             id='licensee_with_the_commission_grant',
         ),
     ],
@@ -415,7 +341,7 @@ def test_ks_state_staff_get_200_on_a_mo_route_only_with_a_grant_in_mo(
 def test_the_commission_ssn_route_returns_200_only_to_a_compact_admin_holding_the_commission_grant(
     client_and_insert_user, auth_header, role, permissions, expected_status, expected_body
 ):
-    """A Commission user's grants are stored under ``COMMISSION_GRANTS_KEY`` in place of a state code, and only a compact_admin may hold one."""
+    """A Commission staff member's grants are stored under ``COMMISSION_GRANTS_KEY`` in place of a state code, and only a compact_admin may hold one."""
     client, insert_user = client_and_insert_user
     insert_user('commission@example.com', role=role, permissions=permissions)
 
@@ -443,7 +369,7 @@ def test_a_state_route_called_with_the_commission_key_as_its_state_returns_403(
 
     assert (response.status_code, response.json()) == (
         403,
-        _forbidden_response_body(f'You have no access to {COMMISSION_GRANTS_KEY}'),
+        build_forbidden_response_body(f'You have no access to {COMMISSION_GRANTS_KEY}'),
     )
 
 
@@ -486,7 +412,7 @@ def test_a_permission_that_only_a_role_gives_is_ignored_when_granted_to_state_st
 
     assert (response.status_code, response.json()) == (
         403,
-        _forbidden_response_body(f'You need the {permission_still_needed} permission'),
+        build_forbidden_response_body(f'You need the {permission_still_needed} permission'),
     )
 
 
@@ -494,7 +420,7 @@ def test_a_permission_change_takes_effect_on_the_next_request(client_and_insert_
     client, insert_user = client_and_insert_user
     ks_state_staff = _insert_ks_state_staff(insert_user, 'staff@example.com', {})
     headers = auth_header('staff@example.com')
-    needs_write = (403, _forbidden_response_body('You need the write permission'))
+    needs_write = (403, build_forbidden_response_body('You need the write permission'))
     response = client.get('/states/KS/write', headers=headers)
     assert (response.status_code, response.json()) == needs_write
 
@@ -534,7 +460,7 @@ def test_the_own_record_route_returns_200_to_a_licensee_and_403_to_state_staff(
     assert (as_licensee.status_code, as_licensee.json()) == (200, {'ok': 'yes'})
     assert (as_staff.status_code, as_staff.json()) == (
         403,
-        _forbidden_response_body('You need the manage_own_record permission'),
+        build_forbidden_response_body('You need the manage_own_record permission'),
     )
 
 
@@ -570,9 +496,8 @@ def test_grantable_permissions_has_an_entry_for_every_role():
 def test_get_route_access_returns_each_routes_declaration_or_none_without_one():
     access = {
         route.path: get_route_access(route)
-        for route in iter_route_contexts(_build_test_app().routes)
+        for route in iter_route_contexts(build_app_with_routers(router).routes)
         if isinstance(route.original_route, APIRoute)
-        and not route.original_route.path.startswith('/matrix')
     }
 
     assert access == {
@@ -592,121 +517,3 @@ def test_get_route_access_returns_each_routes_declaration_or_none_without_one():
         '/nested': RouteAccess(signed_in=True, permission=Permission.WRITE),
         '/undeclared': None,
     }
-
-
-# The tests below hold require() and public() to the permission matrix, the table in
-# engineering/docs/roles-and-permissions.md that says which role may call which routes. They
-# read the document so that it cannot say one thing while the code does another.
-
-
-def _build_matrix_route_path(row: MatrixRow, state: str = 'KS') -> str:
-    return f'/matrix/{row.index}' + (f'/states/{state}' if row.namespace == '/states' else '')
-
-
-def _build_matrix_router() -> APIRouter:
-    """Build one route for each row of the permission matrix, declaring the access the row names."""
-    matrix = APIRouter()
-    for row in PERMISSION_MATRIX:
-        if row.declares == ('public',):
-            dependencies = [public()]
-        elif row.declares == ('require',):
-            dependencies = [require()]
-        else:
-            state_param = 'state_code' if row.namespace == '/states' else None
-            dependencies = [require(Permission(p), state_param=state_param) for p in row.declares]
-        matrix.add_api_route(
-            _build_matrix_route_path(row, '{state_code}'),
-            open_route,
-            name=f'Matrix row {row.index}',
-            description=row.family,
-            dependencies=dependencies,
-        )
-    return matrix
-
-
-# The key each matrix case stores the caller's grants under: Kansas for the two state roles, and
-# COMMISSION_GRANTS_KEY for the roles that work for no state (ADR-0021).
-_GRANT_KEY_BY_ROLE = {
-    Role.LICENSEE: COMMISSION_GRANTS_KEY,
-    Role.STATE_STAFF: 'KS',
-    Role.STATE_ADMIN: 'KS',
-    Role.COMPACT_ADMIN: COMMISSION_GRANTS_KEY,
-    Role.ADMIN: COMMISSION_GRANTS_KEY,
-}
-
-# Two of the texts a role's cell of the matrix can hold: the role may call the row's routes only
-# when granted the row's permission, or may never call them. Any other text means the role may.
-_CELL_ALLOWED_ONLY_WITH_THE_GRANT = 'grant'
-_CELL_NEVER_ALLOWED = '—'
-
-
-@dataclass(frozen=True)
-class MatrixCase:
-    """One role's cell in one row of the permission matrix: the grants the caller holds and the status the row's route must answer."""
-
-    test_id: str
-    row: MatrixRow
-    role: Role
-    permissions: dict[str, list[str]]
-    expected_status: int
-
-
-def _build_matrix_cases() -> list[MatrixCase]:
-    """Return a case for each cell of the permission matrix, and two for a cell that says the role needs a grant: one with it and one without."""
-    cases = []
-    for row in PERMISSION_MATRIX:
-        for role, cell in row.cells.items():
-            label = f'{row.index}-{role}'
-            permissions = [p for p in row.declares if p in set(Permission)]
-            granted = {_GRANT_KEY_BY_ROLE[role]: permissions}
-            if cell == _CELL_ALLOWED_ONLY_WITH_THE_GRANT:
-                cases.append(MatrixCase(f'{label}-granted', row, role, granted, 200))
-                cases.append(MatrixCase(f'{label}-not-granted', row, role, {}, 403))
-            elif cell == _CELL_NEVER_ALLOWED:
-                # Refused even holding every grant the row names.
-                cases.append(MatrixCase(label, row, role, granted, 403))
-            else:
-                cases.append(MatrixCase(label, row, role, {}, 200))
-    return cases
-
-
-@pytest.mark.parametrize('case', _build_matrix_cases(), ids=lambda case: case.test_id)
-def test_each_role_gets_the_status_its_cell_of_the_permission_matrix_says(
-    client_and_insert_user, auth_header, case
-):
-    client, insert_user = client_and_insert_user
-    state_code = 'KS' if case.role in (Role.STATE_STAFF, Role.STATE_ADMIN) else None
-    insert_user(
-        'caller@example.com', role=case.role, state_code=state_code, permissions=case.permissions
-    )
-    headers = auth_header('caller@example.com', get_pool_for_role(case.role))
-
-    response = client.get(_build_matrix_route_path(case.row), headers=headers)
-    if case.expected_status == 200:
-        assert (response.status_code, response.json()) == (200, {'ok': 'yes'})
-    else:
-        # The message differs with the check that refused the caller. The tests above assert each
-        # message; this one asserts that the refusal is a 403 FORBIDDEN and nothing else.
-        assert (response.status_code, set(response.json()), response.json()['code']) == (
-            403,
-            {'code', 'details'},
-            ErrorCode.Forbidden,
-        )
-    if case.row.namespace == '/states':
-        # No case gives the caller a grant in MO, so every role is refused there.
-        response_in_mo = client.get(_build_matrix_route_path(case.row, 'MO'), headers=headers)
-        assert (response_in_mo.status_code, response_in_mo.json()) == (
-            403,
-            _forbidden_response_body('You have no access to MO'),
-        )
-
-
-def test_each_public_row_of_the_permission_matrix_returns_200_without_a_token(
-    client_and_insert_user,
-):
-    client, _ = client_and_insert_user
-
-    for row in PERMISSION_MATRIX:
-        if row.declares == ('public',):
-            response = client.get(_build_matrix_route_path(row))
-            assert (response.status_code, response.json()) == (200, {'ok': 'yes'})

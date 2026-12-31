@@ -318,7 +318,10 @@ function StatementsPage() {
           router.replace("/application");
           return;
         }
-        const stateName = nameOfState(states, application.sql_state_code);
+        const stateName = nameOfState(
+          states,
+          application.qualifying_license_state_code,
+        );
         if (isLatestRequest)
           setLoaded({ application, attestations, stateName });
       })

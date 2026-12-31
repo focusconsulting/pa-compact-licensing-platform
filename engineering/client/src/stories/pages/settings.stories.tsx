@@ -30,7 +30,7 @@ export const ForAStateAdministrator: Story = {
     }),
 };
 
-const COMMISSION_ADMIN_USER = makeCurrentUser({
+const COMMISSION_STAFF_USER = makeCurrentUser({
   email: "avery.sample@pacompact.example",
   given_name: "Avery",
   role: "compact_admin",
@@ -42,7 +42,7 @@ const COMMISSION_ADMIN_USER = makeCurrentUser({
 export const ForTheCommission: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": COMMISSION_ADMIN_USER,
+      "GET /api/me": COMMISSION_STAFF_USER,
       "GET /api/commission/settings": makeCompactSettings(),
       "PUT /api/commission/fee": makeCompactSettings(),
     }),

@@ -2,7 +2,7 @@
 status, any state's settings and the membership only the Commission sets, making a state live,
 and the list of every member state's contact.
 
-A Commission user has no standing in a state's own routes: they do not work for the state and
+Commission staff have no standing in a state's own routes: they do not work for the state and
 hold no grant there. So these routes repeat, for the Commission, the routes a state's staff use
 to read and save their state's settings and to list the member contacts. Making a state live is
 a ``POST`` to ``/go-live`` and not a field of the settings form, because it cannot be undone.
@@ -56,7 +56,7 @@ _STATE_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No such state'}
 }
 _NOT_FOUND_OR_REFUSED_RESPONSES: dict[int | str, dict[str, Any]] = _STATE_NOT_FOUND_RESPONSE | {
-    409: {'model': ErrorResponse, 'description': "A change the state's standing does not allow"}
+    409: {'model': ErrorResponse, 'description': "A change the state's membership does not allow"}
 }
 
 
@@ -64,12 +64,14 @@ class CommissionStateSettingsIn(StateSettingsIn):
     """A state's settings form as the Commission sees it, with what only the Commission sets."""
 
     member_effective_on: date | None
-    can_be_sql: bool
-    can_be_sql_note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
+    can_be_qualifying_license_state: bool
+    can_be_qualifying_license_state_note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
+    )
 
 
 class CompactSettingsOut(BaseModel):
-    """The Commission's fee per privilege in force today, and every state's standing, by name."""
+    """The Commission's fee per privilege in force today, and every state's membership, by name."""
 
     model_config = ConfigDict(
         json_schema_extra=example(
@@ -92,7 +94,7 @@ class CompactFeeIn(BaseModel):
 @router.get(
     '/settings',
     name='Get the compact settings',
-    description="The Commission's fee per privilege in force today, and every state's standing in the compact, by name.",
+    description="The Commission's fee per privilege in force today, and every state's membership of the compact, by name.",
 )
 async def get_compact_settings(
     _caller: Annotated[User, require(Permission.COMPACT_ADMIN)],
@@ -131,7 +133,7 @@ async def save_compact_fee(
     '/states/{state_code}',
     name='Get any state settings',
     responses=_STATE_NOT_FOUND_RESPONSE,
-    description="Any state's settings and its standing in the compact.",
+    description="Any state's settings and its membership of the compact.",
 )
 async def get_any_state_settings(
     state_code: StateCodeInPath,
@@ -166,8 +168,10 @@ async def save_any_state_settings(
     # The note says why a state cannot be a state of qualifying license yet, so one that can keeps none.
     membership = Membership(
         member_effective_on=body.member_effective_on,
-        can_be_sql=body.can_be_sql,
-        can_be_sql_note=None if body.can_be_sql else body.can_be_sql_note or None,
+        can_be_qualifying_license_state=body.can_be_qualifying_license_state,
+        can_be_qualifying_license_state_note=None
+        if body.can_be_qualifying_license_state
+        else body.can_be_qualifying_license_state_note or None,
     )
     stored = await read_state_settings(session, state, today=today)
     if settings_are_unchanged(requested, stored) and membership == _get_stored_membership(state):
@@ -228,8 +232,8 @@ def _get_stored_membership(state: State) -> Membership:
     """Return the membership stored on ``state``, to compare with the one the Commission sends."""
     return Membership(
         member_effective_on=state.member_effective_on,
-        can_be_sql=state.can_be_sql,
-        can_be_sql_note=state.can_be_sql_note,
+        can_be_qualifying_license_state=state.can_be_qualifying_license_state,
+        can_be_qualifying_license_state_note=state.can_be_qualifying_license_state_note,
     )
 
 

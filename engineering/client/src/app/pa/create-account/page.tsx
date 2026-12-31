@@ -56,8 +56,9 @@ export function signUpErrorKey(error: unknown): LoginErrorKey {
  * then signed in, set up their sign-in code, and reach the dashboard, where
  * the API creates the PA's user and profile the first time it hears from
  * them. An email that already has an
- * account gets the same pages as a new one. The password stays in memory only
- * until the sign-in that follows.
+ * account gets the same pages as a new one, and no code arrives for it, so the
+ * code step tells everyone how to sign in or reset a password. The password
+ * stays in memory only until the sign-in that follows.
  */
 export default function CreateAccountPage() {
   const { t } = useTranslation("login");
@@ -195,8 +196,11 @@ export default function CreateAccountPage() {
         <p>
           <Trans
             t={t}
-            i18nKey="createAccount.confirm.signInInstead"
-            components={{ signInLink: <Link href={SIGN_IN_PATHS.pa} /> }}
+            i18nKey="createAccount.confirm.noCode"
+            components={{
+              signInLink: <Link href={SIGN_IN_PATHS.pa} />,
+              resetLink: <Link href="/forgot-password?entry=pa" />,
+            }}
           />
         </p>
         {codeResent && (

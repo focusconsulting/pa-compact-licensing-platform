@@ -26,7 +26,7 @@ def is_received_by_state(state_code: str) -> ColumnElement[bool]:
     A draft is the PA's working copy, so the state never sees one.
     """
     return and_(
-        col(ParticipationApplication.sql_state_code) == state_code.upper(),
+        col(ParticipationApplication.qualifying_license_state_code) == state_code.upper(),
         col(ParticipationApplication.status) != ApplicationStatus.DRAFT,
     )
 
@@ -124,7 +124,8 @@ async def find_earlier_denial(
         select(ParticipationApplication)
         .where(
             col(ParticipationApplication.practitioner_id) == application.practitioner_id,
-            col(ParticipationApplication.sql_state_code) == application.sql_state_code,
+            col(ParticipationApplication.qualifying_license_state_code)
+            == application.qualifying_license_state_code,
             col(ParticipationApplication.status) == ApplicationStatus.DENIED,
             col(ParticipationApplication.id) != application.id,
             col(ParticipationApplication.decided_at) < application.opened_at,

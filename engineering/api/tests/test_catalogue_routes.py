@@ -70,7 +70,7 @@ def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member
             .values(
                 is_member=True,
                 is_live=True,
-                can_be_sql=True,
+                can_be_qualifying_license_state=True,
                 practice_requirements_url='https://ks.example/pa-practice',
             )
         )

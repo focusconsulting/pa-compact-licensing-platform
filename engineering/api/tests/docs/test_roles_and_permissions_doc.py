@@ -10,7 +10,7 @@ from fastapi.routing import APIRoute, iter_route_contexts
 
 from licensing_api.__main__ import app
 from licensing_api.permissions import ROLE_PERMISSIONS, Permission, Role, get_route_access
-from tests.permission_matrix import NAMESPACES, PERMISSION_MATRIX, ROLES_DOC_PATH
+from tests.docs.permission_matrix import NAMESPACES, PERMISSION_MATRIX, ROLES_DOC_PATH
 
 
 def _read_doc_table(heading: str) -> dict[str, list[str]]:

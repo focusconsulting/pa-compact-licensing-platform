@@ -1,8 +1,12 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
+import {
+  letAnsweredRequestsFinish,
+  makePendingResponse,
+} from "src/tests/pendingResponse";
 import { errorResponse, successResponse } from "src/tests/application";
 import { HOLDER_ID, makeHolder } from "src/tests/verification";
 import Page from "./page";
@@ -13,6 +17,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 const HOLDER_ROUTE = `GET /api/public/privilege-holders/${HOLDER_ID}`;
+/** The ID of a second PA, for a test that looks up one PA and then another. */
+const RILEY_EXAMPLE_ID = "0b7d3a52-4c1e-4f86-a9d0-2e5c7f1b6a34";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -152,23 +158,39 @@ describe("a PA's public page", () => {
     },
   );
 
-  // Protects against updating a page that is no longer on screen.
+  // Protects against an earlier lookup, answered late, replacing the PA a later lookup showed.
   it.each([
-    ["answers", { [HOLDER_ROUTE]: successResponse(makeHolder()) }],
-    ["fails", {}],
+    ["is answered", successResponse(makeHolder())],
+    ["fails", errorResponse("INTERNAL_ERROR", 500)],
   ])(
-    "renders nothing when the lookup %s after the page is unmounted",
-    async (_caseName, routes) => {
-      const fetchSpy = routeFetch(routes);
-      const { unmount, container } = render(<Page />);
-      unmount();
-
-      await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
+    "keeps showing Riley Example, with no error, when the earlier lookup of Jordan Sample %s after it",
+    async (_howTheEarlierLookupEnds, earlierLookupAnswer) => {
+      const earlierLookup = makePendingResponse();
+      routeFetch({
+        [HOLDER_ROUTE]: earlierLookup.waitForAnswer,
+        [`GET /api/public/privilege-holders/${RILEY_EXAMPLE_ID}`]:
+          successResponse(
+            makeHolder({
+              id: RILEY_EXAMPLE_ID,
+              first_name: "Riley",
+              last_name: "Example",
+            }),
+          ),
       });
+      const { rerender } = render(<Page />);
+      queryString = `id=${RILEY_EXAMPLE_ID}`;
+      rerender(<Page />);
+      await screen.findByRole("heading", { level: 1, name: "Riley Example" });
 
-      expect(container).toBeEmptyDOMElement();
+      earlierLookup.answerWith(earlierLookupAnswer);
+      await letAnsweredRequestsFinish();
+
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Riley Example" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("We couldn't look that up. Try again later."),
+      ).toBeNull();
     },
   );
 });

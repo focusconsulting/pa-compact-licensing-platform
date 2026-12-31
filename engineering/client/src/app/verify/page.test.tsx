@@ -1,9 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
+import {
+  letAnsweredRequestsFinish,
+  makePendingResponse,
+} from "src/tests/pendingResponse";
 import {
   makeHolderSummary,
   searchResultsResponse,
@@ -177,27 +181,41 @@ describe("the public verification page", () => {
     ).toBeInTheDocument();
   });
 
-  // Protects against updating a page that is no longer on screen.
+  // Protects against an earlier search, answered late, replacing the results of a later one.
   it.each([
+    ["is answered", searchResultsResponse([makeHolderSummary()])],
     [
-      "answers",
-      { [SEARCH_ROUTE]: searchResultsResponse([makeHolderSummary()]) },
+      "fails",
+      Response.json({ code: "INTERNAL_ERROR", details: [] }, { status: 500 }),
     ],
-    ["fails", {}],
   ])(
-    "renders nothing when the search %s after the page is unmounted",
-    async (_caseName, routes) => {
-      queryString = "first_name=Jordan&last_name=Sample";
-      const fetchSpy = routeFetch(routes);
-      const { unmount, container } = render(<Page />);
-      unmount();
-
-      await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
+    "keeps showing the results of the search for Riley Example, with no error, when the earlier search for Jordan Sample %s after it",
+    async (_howTheEarlierSearchEnds, earlierSearchAnswer) => {
+      const earlierSearch = makePendingResponse();
+      routeFetch({
+        [SEARCH_ROUTE]: [
+          earlierSearch.waitForAnswer,
+          searchResultsResponse([
+            makeHolderSummary({ first_name: "Riley", last_name: "Example" }),
+          ]),
+        ],
       });
+      queryString = "first_name=Jordan&last_name=Sample";
+      const { rerender } = render(<Page />);
+      queryString = "first_name=Riley&last_name=Example";
+      rerender(<Page />);
+      await screen.findByRole("link", { name: "Riley Example" });
 
-      expect(container).toBeEmptyDOMElement();
+      earlierSearch.answerWith(earlierSearchAnswer);
+      await letAnsweredRequestsFinish();
+
+      expect(
+        screen.getByRole("link", { name: "Riley Example" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Jordan Sample" })).toBeNull();
+      expect(
+        screen.queryByText("We couldn't look that up. Try again later."),
+      ).toBeNull();
     },
   );
 });

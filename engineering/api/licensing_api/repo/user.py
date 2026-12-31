@@ -32,9 +32,11 @@ class Role(StrEnum):
     STATE_STAFF = 'state_staff'
     # State staff who also manage their own state's users and settings (fees, proofs, contacts).
     STATE_ADMIN = 'state_admin'
-    # Commission staff. Read every state, configure the compact, and override a privilege.
+    # Commission staff: everywhere else, "Commission staff" means a user with this role. They read
+    # every state, configure the compact, and override a privilege.
     COMPACT_ADMIN = 'compact_admin'
-    # System operator: whoever runs the system for the Commission.
+    # The system operator: whoever runs the system for the Commission. Everywhere else, "system
+    # operator" means a user with this role, which holds the ``system_admin`` permission.
     ADMIN = 'admin'
 
 
@@ -55,7 +57,7 @@ class User(SQLModel, table=True):
     family_name: str | None
     role: str
     # The state a state staff member or state admin works for. None for a PA and for
-    # Commission users, who belong to no one state.
+    # Commission staff, who belong to no one state.
     # The users and states tables each have a foreign key to the other (states.created_by).
     # use_alter leaves this key out of that cycle, so SQLAlchemy can still order inserts.
     state_code: str | None = Field(
@@ -197,7 +199,7 @@ def replace_user_grants_under_key(
 ) -> None:
     """Replace the grants ``user`` holds under ``grants_key``; their grants under other keys stay.
 
-    ``grants_key`` is a state code, or ``permissions.COMMISSION_GRANTS_KEY`` for a Commission user.
+    ``grants_key`` is a state code, or ``permissions.COMMISSION_GRANTS_KEY`` for a Commission staff member.
     ``grants`` are ``Permission`` values.
     """
     # A new dict, not an edit in place: SQLAlchemy sees a JSONB change only when the value is replaced.

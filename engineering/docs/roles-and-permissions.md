@@ -13,7 +13,7 @@ held in state S = the permissions their role holds everywhere
 
 S is the state in the route's path, such as `KS` in `/states/KS/applications`, or the user's own `state_code` when the path names none. A user with no `state_code` (the Commission roles) holds their `*` grants there.
 
-In a `/states/{state_code}` path the user must first have **standing** in S: S is their `state_code`, or they hold a grant there. Without it they are refused whatever their role holds, so a Kansas user cannot use Missouri's routes, and Commission users read states only through `/commission` ([ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md)).
+In a `/states/{state_code}` path the user must first have **standing** in S: S is their `state_code`, or they hold a grant there. Without it they are refused whatever their role holds, so a Kansas user cannot use Missouri's routes, and Commission staff read states only through `/commission` ([ADR-0021](../adrs/0021-state-standing-and-relationship-scoping.md)).
 
 Routes never check a role. To change what a role may do, change `ROLE_PERMISSIONS`, not the routes.
 
@@ -39,7 +39,7 @@ The API finds the user by the token's `sub`, the ID Cognito gives the account. O
 
 A user has exactly one role. A person who acts in two capacities, such as a PA who also works for a state board, has a separate account with a separate email address for each, so that every action is recorded against one capacity.
 
-`state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission users can read any state's records but change none (constitution Principle VII). They configure any state's membership and settings through `compact_admin`.
+`state_staff` and `state_admin` hold the same permissions from their role; a `state_admin` is given the `admin` grant for their state. No role holds `write`: a state's records change only through a grant for that state, so Commission staff can read any state's records but change none (constitution Principle VII). They configure any state's membership and settings through `compact_admin`.
 
 ## Permissions
 
@@ -64,7 +64,7 @@ The [confidentiality tiers](data-model.md#confidentiality-tiers) map onto these:
 {"KS": ["write", "read_private"], "MO": ["read_private"]}
 ```
 
-A `compact_admin` user who may reveal SSNs holds `{"*": ["read_ssn"]}`. `*` is the only key a Commission user holds, `read_ssn` is the only permission granted under it, and it gives no standing in any state. Only a `compact_admin` may hold it.
+A `compact_admin` user who may reveal SSNs holds `{"*": ["read_ssn"]}`. `*` is the only key a Commission staff member holds, `read_ssn` is the only permission granted under it, and it gives no standing in any state. Only a `compact_admin` may hold it.
 
 A value that names no permission matches nothing, so a typo denies rather than allows. So does a permission the role may not be granted (`GRANTABLE_PERMISSIONS`): staff are granted only `read_private`, `read_ssn`, `write`, and `admin` under state codes, and a `compact_admin` only `read_ssn` under `*`. A role's own permissions, such as `compact_admin`, are never granted. Grants are read on every request, so a change takes effect on the user's next request. The [staff routes](#staff-accounts) change them.
 
@@ -104,7 +104,7 @@ Every `/api` route outside `/api/health` sits under the namespace of the people 
 | `/admin` | The system operator | `system_admin` |
 | `/webhooks` | Another service, such as Stripe, that the route identifies by the signature on what it sends | `public()` |
 
-The health checks under `/api/health` are public for the load balancer, so they say only whether the API and database answer. `GET /api/health/ready` answers 503 when the database does not, so the load balancer stops sending requests to that task. `GET /api/admin/status` gives the system operator the deployed version, environment, uptime, database latency, and newest migration.
+The health checks under `/api/health` are public for the load balancer, so they say only whether the API and database answer. `GET /api/health/ready` answers 503 when the database does not, so the load balancer stops sending requests to that task once two checks in a row, 30 seconds apart, have failed. If every task fails its checks, the load balancer sends requests to all of them. `GET /api/admin/status` gives the system operator the deployed version, environment, uptime, database latency, and newest migration.
 
 `/commission` routes need `compact_admin`, not `read_private`: with no state in the path, `read_private` is checked in the caller's own state, so a state staff member's grant would pass.
 
@@ -121,7 +121,7 @@ What each role reaches, by route family, decided in [ADR-0021](../adrs/0021-stat
 | The private fields in those responses | `read_private` in `st` | Same | — | grant | grant | — | — |
 | `/states/{st}/practitioners/{id}`: one PA's record with their private fields, audited | `read_private` | Same | — | grant | grant | — | — |
 | `/states/{st}/practitioners/{id}/ssn`: reveal, audited | `read_ssn` | `practitioner_is_related_to_state(st)` | — | grant | grant | — | — |
-| `/states/{st}/applications`, `/applications/decided`: the lists of applications to review and of decided ones | `read_general` | `sql_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
+| `/states/{st}/applications`, `/applications/decided`: the lists of applications to review and of decided ones | `read_general` | `qualifying_license_state_code = st`, once the state has received it | — | ✓ | ✓ | — | — |
 | `/states/{st}/applications/{id}`: one application with the PA's private fields, audited | `read_private` | Same | — | grant | grant | — | — |
 | `/states/{st}/applications/{id}/...`: verify, request information, decide, withdraw eligibility | `write` | Same | — | grant | grant | — | — |
 | `/states/{st}/qualifying-licenses`, `/license-ingestions`: enter, update, upload | `write` | `state_code = st` | — | grant | grant | — | — |

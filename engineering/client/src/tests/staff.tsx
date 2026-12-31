@@ -19,7 +19,7 @@ export function signInAsStaff() {
 
 /**
  * Makes the staff member Taylor Sample. With a `stateCode`, Taylor works for that state and holds
- * `permissions` there. With a null `stateCode`, Taylor is a Commission administrator, and
+ * `permissions` there. With a null `stateCode`, Taylor is a Commission staff member, and
  * `permissions` is ignored.
  */
 export function makeStaffUser(

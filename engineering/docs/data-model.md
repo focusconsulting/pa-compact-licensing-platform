@@ -15,8 +15,8 @@ Rule citations are to the Commission's adopted Rules 3 and 4 and to the compact'
 | Tier | Who may see it |
 |---|---|
 | Public | Anyone, through public verification (Rule 4 §4.5(b)) |
-| Private | The PA themselves, and state and Commission users with a relationship to the PA (`read_private`) |
-| States and Commission | State and Commission users only; never the PA or the public (ML §8.C) |
+| Private | The PA themselves, and state and Commission staff with a relationship to the PA (`read_private`) |
+| States and Commission | State and Commission staff only; never the PA or the public (ML §8.C) |
 | Restricted | The full SSN: `read_ssn`, every read audited (ADR-0007) |
 | Internal | System bookkeeping, not shown to users |
 
@@ -68,8 +68,8 @@ Every US jurisdiction: the 50 states, DC, and five territories. Membership and g
 | `is_member` | BOOLEAN | A participating state |
 | `member_effective_on` | DATE, NULL | When membership took effect |
 | `is_live` | BOOLEAN | PAs can join the compact with a license from it and pick it for a privilege. Only a member that can be a state of qualifying license can be live, and going live cannot be undone |
-| `can_be_sql` | BOOLEAN | The state is ready to be a state of qualifying license, which it must be before it goes live. Set by the Commission |
-| `can_be_sql_note` | TEXT, NULL | Why the state cannot be one yet, such as "Background check not in place" |
+| `can_be_qualifying_license_state` | BOOLEAN | The state is ready to be a state of qualifying license, which it must be before it goes live. Set by the Commission |
+| `can_be_qualifying_license_state_note` | TEXT, NULL | Why the state cannot be one yet, such as "Background check not in place" |
 | `practice_requirements_url` | TEXT, NULL | Shown to PAs choosing states |
 | `practice_requirements_document_id` | FK `documents`, NULL | The state's current practice-requirements document, in place of a URL: at most one of the two is set |
 | `jurisprudence_requirement`, `supervision_agreement_requirement`, `prescriptive_authority_requirement`, `other_compliance_requirement` | TEXT, CHECK | `none`, `attestation`, or `proof_upload`: what the state requires before issuing (Rule 3 §3.4(c)(3)–(6)) |
@@ -173,7 +173,7 @@ A PA's uniform data set (Rule 4 §4.3(c)), held by the Commission and written by
 | Column | Type | Meaning |
 |---|---|---|
 | `user_id` | FK `users`, unique | The PA's sign-in |
-| `current_sql_state_code` | FK `states`, NULL | Set when an application becomes eligible |
+| `current_qualifying_license_state_code` | FK `states`, NULL | Set when an application becomes eligible |
 | `legal_first_name`, `legal_middle_name`, `legal_last_name`, `name_suffix` | TEXT | §4.3(c)(1) |
 | `sex_code` | FK `ref_sex`, NULL | §4.3(c)(3); the values wait on the Commission |
 | `date_of_birth` | DATE | §4.3(c)(4) |
@@ -268,13 +268,13 @@ A PA's application to participate in the compact, decided by their state of qual
 | Column | Type | Meaning |
 |---|---|---|
 | `practitioner_id` | FK | |
-| `kind` | TEXT CHECK | `initial` or `change_sql` (Rule 3 §3.6(a)) |
-| `sql_state_code` | FK `states` | The designated state of qualifying license. There is no basis column: adopted Rule 3 §3.4(a)(2) dropped the draft's tests |
-| `qualifying_license_id` | FK, NULL | The on-file license the SQL linked. Required once `eligible`, because privilege requests build on it |
-| `claimed_license_number`, `claimed_license_expires_on` | TEXT, DATE | What the PA entered; the SQL's case view compares it with the on-file license |
+| `kind` | TEXT CHECK | `initial` or `change_qualifying_license_state` (Rule 3 §3.6(a)) |
+| `qualifying_license_state_code` | FK `states` | The designated state of qualifying license. There is no basis column: adopted Rule 3 §3.4(a)(2) dropped the draft's tests |
+| `qualifying_license_id` | FK, NULL | The on-file license the state of qualifying license linked. Required once `eligible`, because privilege requests build on it |
+| `claimed_license_number`, `claimed_license_expires_on` | TEXT, DATE | What the PA entered; the application page for staff of the state of qualifying license compares it with the on-file license |
 | `status` | TEXT CHECK | `draft`, `submitted`, `info_requested`, `eligible`, `denied`, `withdrawn`, `eligibility_withdrawn`, and `superseded` |
-| `opened_at` | TIMESTAMPTZ | Received by the SQL; starts the 60-day clock (Rule 3 §3.7(a)). Required once out of `draft` |
-| `request_note` | TEXT | The SQL's request for information |
+| `opened_at` | TIMESTAMPTZ | Received by the state of qualifying license; starts the 60-day clock (Rule 3 §3.7(a)). Required once out of `draft` |
+| `request_note` | TEXT | The state of qualifying license's request for information |
 | `response_note` | TEXT, at most 4000 characters | The PA's reply, sent with the resubmission; history keeps each one |
 | `license_verified_at`, `license_verified_by` | | Set together |
 | `cbc_completed_on` | DATE | The background check's completion date; never a result (Rule 4 §4.2) |
@@ -282,7 +282,7 @@ A PA's application to participate in the compact, decided by their state of qual
 | `denial_reason_code`, `denial_reason_detail` | FK `ref_denial_reasons`, TEXT | A code is required for `denied`; use an `eligibility` reason |
 | `withdrawn_at` | TIMESTAMPTZ | Required for `withdrawn` |
 | `eligibility_withdrawn_at`, `eligibility_withdrawal_reason` | | Required for `eligibility_withdrawn` (Rule 3 §3.9(b)) |
-| `superseded_at` | TIMESTAMPTZ | Required for `superseded`: a later `change_sql` application became eligible (Rule 3 §3.6) |
+| `superseded_at` | TIMESTAMPTZ | Required for `superseded`: a later `change_qualifying_license_state` application became eligible (Rule 3 §3.6) |
 
 The sworn statement, set by submit and again by each resubmission. The submit route requires it; there is no CHECK, because rows made before it have none:
 
@@ -291,7 +291,7 @@ The sworn statement, set by submit and again by each resubmission. The submit ro
 | `sworn_name` | TEXT | The name the PA typed |
 | `sworn_at` | TIMESTAMPTZ | When the server received it |
 
-The database enforces: `eligible` needs a linked license, `license_verified_at`, and `cbc_completed_on`; one open application (`draft`, `submitted`, `info_requested`) per practitioner; one `eligible` application per practitioner, so a `change_sql` application that becomes eligible supersedes the old one in the same transaction, and the issuance check "participation still eligible" can only find the current one. The queue index is `(sql_state_code, status)`.
+The database enforces: `eligible` needs a linked license, `license_verified_at`, and `cbc_completed_on`; one open application (`draft`, `submitted`, `info_requested`) per practitioner; one `eligible` application per practitioner, so a `change_qualifying_license_state` application that becomes eligible supersedes the old one in the same transaction, and the issuance check "participation still eligible" can only find the current one. The queue index is `(qualifying_license_state_code, status)`.
 
 ### `attestations`
 
@@ -354,7 +354,7 @@ The versioned fee schedule. Tier: public.
 | Column | Type | Meaning |
 |---|---|---|
 | `state_code` | FK `states`, NULL | The state charging the fee; NULL for the Commission's own fee |
-| `fee_type` | TEXT CHECK | `participation` (the SQL and Commission fees to apply, Rule 3 §3.4(a)(7)), `privilege` (the remote state and Commission fees per privilege, §3.4(c)(4)), `renewal` (A-05) |
+| `fee_type` | TEXT CHECK | `participation` (the fees of the state of qualifying license and the Commission to apply, Rule 3 §3.4(a)(7)), `privilege` (the remote state and Commission fees per privilege, §3.4(c)(4)), `renewal` |
 | `amount_cents` | INTEGER | Zero or more |
 | `effective_from` | DATE | A new amount is a new row; the amount in force on a day is the latest on or before it. One row per state (or the Commission), type, and date |
 
@@ -392,7 +392,7 @@ A compact privilege issued by a remote state (Rule 4 §4.3(d)). Tier: the state,
 | `issued_at` | TIMESTAMPTZ | |
 | `expires_on` | DATE | Pinned from the request; inclusive |
 | `administrator_status` | TEXT CHECK | `active` or `inactive`, set by a state or the Commission |
-| `deactivation_reason` | TEXT CHECK | `qualifying_license_adverse_action`, `eligibility_withdrawn`, `qualifying_license_inactive`, `qualifying_license_terminated`, `sql_changed` (Rule 3 §3.6(d)), `state_deactivated`, `commission_deactivated` (the Commission's override). An expired or lapsed license is `qualifying_license_inactive`. Set, with `deactivated_at`, exactly when `inactive` |
+| `deactivation_reason` | TEXT CHECK | `qualifying_license_adverse_action`, `eligibility_withdrawn`, `qualifying_license_inactive`, `qualifying_license_terminated`, `qualifying_license_state_changed` (Rule 3 §3.6(d)), `state_deactivated`, `commission_deactivated` (the Commission's override). An expired or lapsed license is `qualifying_license_inactive`. Set, with `deactivated_at`, exactly when `inactive` |
 | `deactivation_note` | TEXT, NULL | |
 
 The status a user sees (active, expired, encumbered, inactive) is computed, never stored.

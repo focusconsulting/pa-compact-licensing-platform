@@ -275,7 +275,7 @@ def ks_and_ok_live_members(client: TestClient, route_db_session: AsyncSession) -
         is_member=True,
         member_effective_on=date(2026, 1, 1),
         is_live=True,
-        can_be_sql=True,
+        can_be_qualifying_license_state=True,
     )
 
 

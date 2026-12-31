@@ -6,7 +6,7 @@ from pathlib import Path
 
 from licensing_api.permissions import Role
 
-ROLES_DOC_PATH = Path(__file__).parents[2] / 'docs/roles-and-permissions.md'
+ROLES_DOC_PATH = Path(__file__).parents[3] / 'docs/roles-and-permissions.md'
 
 
 @dataclass(frozen=True)

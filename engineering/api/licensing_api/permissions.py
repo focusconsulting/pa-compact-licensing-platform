@@ -64,7 +64,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
 }
 
 
-# The key in users.permissions that holds a Commission user's grants (ADR-0021). The key is
+# The key in users.permissions that holds a Commission staff member's grants (ADR-0021). The key is
 # not a state code, so a grant under it gives no access to any one state's routes.
 COMMISSION_GRANTS_KEY = '*'
 
@@ -118,7 +118,7 @@ def has_standing_in_state(user: User, state_code: str) -> bool:
 def _get_granted_permissions(user: User, key: str) -> frozenset[Permission]:
     """Return the permissions ``user`` was granted under ``key`` in ``users.permissions``, less any their role may not be granted.
 
-    State staff hold grants under state codes. Commission users, who have no state, hold
+    State staff hold grants under state codes. Commission staff, who have no state, hold
     theirs under ``COMMISSION_GRANTS_KEY``.
     """
     if (key == COMMISSION_GRANTS_KEY) != (user.state_code is None):

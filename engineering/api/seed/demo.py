@@ -175,7 +175,7 @@ class _DemoBuilder:
         return await self.add_with_history(
             Practitioner(
                 user_id=_get_row_id(user),
-                current_sql_state_code=state_of_qualifying_license,
+                current_qualifying_license_state_code=state_of_qualifying_license,
                 legal_first_name=given,
                 legal_last_name=family,
                 date_of_birth=date(1988, 4, 12),
@@ -253,7 +253,7 @@ class _DemoBuilder:
         row = ParticipationApplication(
             practitioner_id=_get_row_id(practitioner),
             kind=kind,
-            sql_state_code=license.state_code if license else 'KS',
+            qualifying_license_state_code=license.state_code if license else 'KS',
             qualifying_license_id=_get_row_id(license) if license else None,
             claimed_license_number=license.license_number if license else None,
             claimed_license_expires_on=license.expires_on if license else None,
@@ -267,7 +267,9 @@ class _DemoBuilder:
                 setattr(row, name, value)
             # The state withdraws an incomplete application; the system user records every other step.
             ctx = (
-                ChangeContext(self.state_staff[row.sql_state_code], self.ctx.request_id)
+                ChangeContext(
+                    self.state_staff[row.qualifying_license_state_code], self.ctx.request_id
+                )
                 if step == ApplicationStatus.WITHDRAWN
                 else self.ctx
             )
@@ -614,7 +616,7 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
             demo.day_from_today(-365),
             True,
         )
-        state.can_be_sql = True
+        state.can_be_qualifying_license_state = True
         state.jurisprudence_requirement = JURISPRUDENCE_REQUIREMENTS.get(
             code, ProofRequirement.NONE
         )
@@ -712,7 +714,9 @@ async def _seed_applications(demo: _DemoBuilder) -> None:
         sol, ApplicationStatus.SUPERSEDED, await demo.add_license(sol, active)
     )
     moved = await demo.add_license(sol, active, 'MO')
-    await demo.add_application(sol, ApplicationStatus.ELIGIBLE, moved, ApplicationKind.CHANGE_SQL)
+    await demo.add_application(
+        sol, ApplicationStatus.ELIGIBLE, moved, ApplicationKind.CHANGE_QUALIFYING_LICENSE_STATE
+    )
 
 
 async def _seed_privileges(demo: _DemoBuilder) -> None:

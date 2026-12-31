@@ -63,7 +63,11 @@ async def test_has_applied_through_state_matches_a_pa_whose_application_names_th
 ):
     practitioner = await make_practitioner(db_session)
     await make_application(
-        db_session, practitioner, sql_state_code='NE', status=status, **application_fields
+        db_session,
+        practitioner,
+        qualifying_license_state_code='NE',
+        status=status,
+        **application_fields,
     )
 
     # The state code is given in lower case to show that it matches in either case.
@@ -148,7 +152,7 @@ async def test_practitioner_is_related_to_state_matches_a_pa_with_any_one_of_the
     await _apply_through_mo(db_session, applied_through_mo)
     await _submit_privilege_request_to_mo(db_session, requested_privilege_in_mo)
     await _make_license_in_mo(db_session, licensed_in_mo)
-    await make_application(db_session, drafted_for_mo, sql_state_code='MO')
+    await make_application(db_session, drafted_for_mo, qualifying_license_state_code='MO')
 
     matched = await _fetch_ids_of_practitioners_matching(
         db_session,
@@ -191,7 +195,7 @@ async def _apply_through_mo(session: AsyncSession, practitioner: Practitioner) -
     await make_application(
         session,
         practitioner,
-        sql_state_code='MO',
+        qualifying_license_state_code='MO',
         status=ApplicationStatus.SUBMITTED,
         opened_at=_OPENED_AT,
     )

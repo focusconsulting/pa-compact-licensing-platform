@@ -78,7 +78,7 @@ async def _make_kansas_application_for_pa_with_certification_number(
     return await make_application(
         session,
         practitioner,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         status=ApplicationStatus.SUBMITTED,
         opened_at=_RECEIVED_AT,
     )
@@ -504,7 +504,7 @@ async def _make_ohio_application_for_pa_with_profile(
     return await make_application(
         session,
         practitioner,
-        sql_state_code='OH',
+        qualifying_license_state_code='OH',
         status=ApplicationStatus.SUBMITTED,
         opened_at=_RECEIVED_AT,
     )

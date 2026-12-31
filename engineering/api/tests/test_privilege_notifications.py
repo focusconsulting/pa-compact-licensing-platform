@@ -48,7 +48,7 @@ async def _make_eligible_kansas_application_for_a_pa(
     pa = await make_practitioner(
         db_session, legal_first_name=_PA_FIRST_NAME, correspondence_email=_PA_EMAIL
     )
-    return await make_eligible_application(db_session, pa, sql_state_code='KS')
+    return await make_eligible_application(db_session, pa, qualifying_license_state_code='KS')
 
 
 async def _make_privilege_request_from_a_kansas_pa(

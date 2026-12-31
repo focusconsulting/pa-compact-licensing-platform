@@ -42,21 +42,25 @@ function ApplicationHistory({
   const rows = [
     ...applications.flatMap((application) =>
       application.timeline.map((step, index) => ({
-        at: step.at,
+        happenedAt: step.happened_at,
         kind: step.kind,
-        state: stateNameForCode(application.sql_state_code),
+        state: stateNameForCode(application.qualifying_license_state_code),
         key: `${application.id}-${index}`,
       })),
     ),
     ...privilegeRequests
       .filter((request) => request.submitted_at)
       .map((request) => ({
-        at: String(request.submitted_at),
+        happenedAt: String(request.submitted_at),
         kind: "privilege_requested" as const,
         state: stateNameForCode(request.remote_state_code),
         key: request.id,
       })),
-  ].sort((earlier, later) => later.at.localeCompare(earlier.at));
+  ].sort(
+    // Compared as times, not as text: a time with a fraction of a second sorts differently as text.
+    (earlier, later) =>
+      Date.parse(later.happenedAt) - Date.parse(earlier.happenedAt),
+  );
   if (rows.length === 0) return null;
   return (
     <>
@@ -69,7 +73,7 @@ function ApplicationHistory({
           {
             key: "date",
             header: t("dashboard.historyDate"),
-            cell: (row) => formatDate(row.at),
+            cell: (row) => formatDate(row.happenedAt),
           },
           {
             key: "what",
@@ -101,7 +105,7 @@ function InfoRequested({ application, state }: ApplicationProps) {
         <StatusTag kind="application" status="info_requested" />{" "}
         {t("dashboard.askedOn", {
           state,
-          date: formatDate(informationRequest.at),
+          date: formatDate(informationRequest.happened_at),
         })}
       </p>
       <ul className="usa-list">
@@ -139,7 +143,7 @@ function WithdrawnExplanation({ application, state }: ApplicationProps) {
           <li>
             {t("dashboard.withdrawnAsked", {
               state,
-              date: formatDate(informationRequest.at),
+              date: formatDate(informationRequest.happened_at),
             })}
           </li>
           <li>
@@ -183,7 +187,7 @@ function ApplicationSection({ application, state }: ApplicationProps) {
   let statusDate: string;
   if (latestStep?.kind === "resubmitted") {
     statusDate = t("dashboard.resubmittedOn", {
-      date: formatNullableDate(latestStep.at),
+      date: formatNullableDate(latestStep.happened_at),
     });
   } else if (application.status === "submitted") {
     statusDate = t("dashboard.sent", {
@@ -437,15 +441,15 @@ export default function PaDashboard() {
   } | null>(null);
   const [failed, setFailed] = useState(false);
 
+  // Loaded once, when the dashboard is first shown, so no later load can be answered out of turn.
   useEffect(() => {
-    let isLatestRequest = true;
     Promise.all([loadDashboard(), loadStates()])
       .then(([dashboard, states]) => {
         // `nameOfState` throws for a state code that is not listed. Calling it here fails the
         // load, so that showing the dashboard later cannot throw.
         [
           ...dashboard.applications.map(
-            (application) => application.sql_state_code,
+            (application) => application.qualifying_license_state_code,
           ),
           ...dashboard.privileges.map(
             (privilege) => privilege.remote_state_code,
@@ -455,14 +459,11 @@ export default function PaDashboard() {
           ),
           dashboard.qualifying_license?.state_code,
         ].forEach((stateCode) => stateCode && nameOfState(states, stateCode));
-        if (isLatestRequest) setLoaded({ dashboard, states });
+        setLoaded({ dashboard, states });
       })
       .catch(() => {
-        if (isLatestRequest) setFailed(true);
+        setFailed(true);
       });
-    return () => {
-      isLatestRequest = false;
-    };
   }, []);
 
   const applications = loaded?.dashboard.applications ?? [];
@@ -512,7 +513,9 @@ export default function PaDashboard() {
                 ) : (
                   <ApplicationSection
                     application={shownApplication}
-                    state={stateNameForCode(shownApplication.sql_state_code)}
+                    state={stateNameForCode(
+                      shownApplication.qualifying_license_state_code,
+                    )}
                   />
                 )}
                 <ApplicationHistory

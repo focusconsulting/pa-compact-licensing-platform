@@ -79,7 +79,7 @@ def _make_pa_with_application_submitted_to_kansas(
         draft = await make_application(
             session,
             practitioner,
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
             claimed_license_number='PA-000123',
             claimed_license_expires_on=date(2027, 6, 30),
         )
@@ -276,22 +276,26 @@ def test_reading_the_record_of_a_pa_kansas_found_eligible_returns_the_whole_reco
                 },
             },
             'history': [
-                {'at': emailed_at, 'what': 'email_sent', 'by': 'PA Compact'},
-                {'at': decision_recorded_at, 'what': 'decided_eligible', 'by': 'Taylor Sample'},
+                {'happened_at': emailed_at, 'kind': 'email_sent', 'done_by': 'PA Compact'},
                 {
-                    'at': decision_recorded_at,
-                    'what': 'background_check_recorded',
-                    'by': 'Taylor Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_eligible',
+                    'done_by': 'Taylor Sample',
                 },
                 {
-                    'at': decision_recorded_at,
-                    'what': 'requirements_and_license_checked',
-                    'by': 'Taylor Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Taylor Sample',
                 },
                 {
-                    'at': submission_recorded_at,
-                    'what': 'application_submitted',
-                    'by': 'Jordan Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Taylor Sample',
+                },
+                {
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
                 },
             ],
         }
@@ -331,24 +335,24 @@ def test_reading_the_record_of_a_pa_kansas_found_not_eligible_returns_the_reason
             'personal': EXPECTED_PERSONAL_INFORMATION,
             'history': [
                 {
-                    'at': decision_recorded_at,
-                    'what': 'decided_not_eligible',
-                    'by': 'Taylor Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_not_eligible',
+                    'done_by': 'Taylor Sample',
                 },
                 {
-                    'at': decision_recorded_at,
-                    'what': 'background_check_recorded',
-                    'by': 'Taylor Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Taylor Sample',
                 },
                 {
-                    'at': decision_recorded_at,
-                    'what': 'requirements_and_license_checked',
-                    'by': 'Taylor Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Taylor Sample',
                 },
                 {
-                    'at': submission_recorded_at,
-                    'what': 'application_submitted',
-                    'by': 'Jordan Sample',
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
                 },
             ],
         }
@@ -399,10 +403,14 @@ def test_a_pas_history_lists_a_request_a_resubmission_and_a_withdrawal_newest_fi
     ).json()['data']
 
     assert record['history'] == [
-        {'at': withdrawn_at, 'what': 'application_withdrawn', 'by': 'Jordan Sample'},
-        {'at': resubmitted_at, 'what': 'application_resubmitted', 'by': 'Jordan Sample'},
-        {'at': asked_at, 'what': 'information_requested', 'by': 'Taylor Sample'},
-        {'at': submitted_at, 'what': 'application_submitted', 'by': 'Jordan Sample'},
+        {'happened_at': withdrawn_at, 'kind': 'application_withdrawn', 'done_by': 'Jordan Sample'},
+        {
+            'happened_at': resubmitted_at,
+            'kind': 'application_resubmitted',
+            'done_by': 'Jordan Sample',
+        },
+        {'happened_at': asked_at, 'kind': 'information_requested', 'done_by': 'Taylor Sample'},
+        {'happened_at': submitted_at, 'kind': 'application_submitted', 'done_by': 'Jordan Sample'},
     ]
 
 
@@ -422,7 +430,7 @@ def test_a_pas_history_leaves_out_an_email_that_was_not_sent(
     ).json()['data']
 
     assert record['history'] == [
-        {'at': submitted_at, 'what': 'application_submitted', 'by': 'Jordan Sample'}
+        {'happened_at': submitted_at, 'kind': 'application_submitted', 'done_by': 'Jordan Sample'}
     ]
 
 
@@ -437,7 +445,7 @@ def test_a_pas_history_leaves_out_an_email_sent_about_an_earlier_application(
         lambda: make_application(
             route_db_session,
             practitioner,
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
             status=ApplicationStatus.WITHDRAWN,
             opened_at=datetime(2026, 1, 5, tzinfo=UTC),
             withdrawn_at=datetime(2026, 1, 9, tzinfo=UTC),
@@ -453,7 +461,7 @@ def test_a_pas_history_leaves_out_an_email_sent_about_an_earlier_application(
     ).json()['data']
 
     assert record['history'] == [
-        {'at': submitted_at, 'what': 'application_submitted', 'by': 'Jordan Sample'}
+        {'happened_at': submitted_at, 'kind': 'application_submitted', 'done_by': 'Jordan Sample'}
     ]
 
 
@@ -590,7 +598,7 @@ def test_a_pa_changing_an_address_kansas_verified_is_in_the_history_as_made_by_t
     ).json()['data']
 
     assert record['history'] == [
-        {'at': address_changed_at, 'what': 'address_changed', 'by': 'Jordan Sample'}
+        {'happened_at': address_changed_at, 'kind': 'address_changed', 'done_by': 'Jordan Sample'}
     ]
 
 
@@ -778,7 +786,9 @@ def test_setting_a_first_correspondence_email_is_in_the_history(
         client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
     ).json()['data']
 
-    assert record['history'] == [{'at': changed_at, 'what': 'email_changed', 'by': 'Jordan Sample'}]
+    assert record['history'] == [
+        {'happened_at': changed_at, 'kind': 'email_changed', 'done_by': 'Jordan Sample'}
+    ]
 
 
 def test_a_new_phone_and_a_removed_address_line_are_each_in_the_history_newest_first(
@@ -799,8 +809,8 @@ def test_a_new_phone_and_a_removed_address_line_are_each_in_the_history_newest_f
     ).json()['data']
 
     assert record['history'] == [
-        {'at': address_changed_at, 'what': 'address_changed', 'by': 'Jordan Sample'},
-        {'at': phone_changed_at, 'what': 'phone_changed', 'by': 'Taylor Sample'},
+        {'happened_at': address_changed_at, 'kind': 'address_changed', 'done_by': 'Jordan Sample'},
+        {'happened_at': phone_changed_at, 'kind': 'phone_changed', 'done_by': 'Taylor Sample'},
     ]
 
 
@@ -890,7 +900,147 @@ def test_a_document_attached_to_a_decision_is_on_the_record_for_the_deciding_sta
     assert as_kansas['application'] == _build_expected_application(
         application, documents=[build_expected_state_document(document)]
     )
-    assert as_oklahoma['application'] == _build_expected_application(application, documents=[])
+    assert as_oklahoma['application'] == _build_expected_application(
+        application, documents=[], decided_by=None
+    )
+
+
+def test_a_state_the_pa_asked_for_a_privilege_reading_the_record_sees_kansas_staff_in_place_of_the_name_of_who_decided(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    make_kansas_license_on_record(
+        client,
+        route_db_session,
+        practitioner,
+        'PA-000123',
+        expires_on=date(2027, 6, 30),
+        practitioner_id=None,
+    )
+    _record_eligibility_decision_as_staff(
+        client, route_db_session, ks_staff_who_may_review, application, is_eligible=True
+    )
+    emailed_at = _queue_eligibility_email_to_the_pa(
+        client, route_db_session, practitioner, application, sent=True
+    )
+    submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
+        client, route_db_session, application
+    )
+    # The PA asks Oklahoma for a privilege, which lets Oklahoma's staff read the PA's record.
+    run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
+    ok_state_staff = make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
+
+    response = _read_practitioner_record(client, auth_header, ok_state_staff, practitioner, 'OK')
+
+    expected_application = _build_expected_application(application, decided_by=None)
+    verified_by_kansas_at_the_decision = {
+        'state_code': 'KS',
+        'verified_at': expected_application['decided_at'],
+        'entered_by': None,
+        'changed_at': {},
+    }
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        'data': {
+            'id': str(practitioner.public_id),
+            'name': 'Jordan Sample',
+            'state_of_qualifying_license': 'KS',
+            'application': expected_application,
+            'personal': {
+                **EXPECTED_PERSONAL_INFORMATION,
+                'verified': dict.fromkeys(
+                    ('identity', 'residence', 'contact', 'education', 'certification'),
+                    verified_by_kansas_at_the_decision,
+                ),
+            },
+            'history': [
+                {'happened_at': emailed_at, 'kind': 'email_sent', 'done_by': 'PA Compact'},
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_eligible',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
+                },
+            ],
+        }
+    }
+
+
+def test_a_state_where_the_pa_only_holds_a_license_reading_the_record_sees_kansas_staff_in_place_of_the_name_of_who_decided(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    _record_eligibility_decision_as_staff(
+        client, route_db_session, ks_staff_who_may_review, application, is_eligible=False
+    )
+    submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
+        client, route_db_session, application
+    )
+    # The PA holds an Oklahoma license, which lets Oklahoma's staff read the PA's record.
+    run_on_app_event_loop(
+        client, lambda: make_qualifying_license(route_db_session, practitioner, state_code='OK')
+    )
+    ok_state_staff = make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
+
+    response = _read_practitioner_record(client, auth_header, ok_state_staff, practitioner, 'OK')
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        'data': {
+            'id': str(practitioner.public_id),
+            'name': 'Jordan Sample',
+            'state_of_qualifying_license': None,
+            'application': _build_expected_application(
+                application,
+                status='denied',
+                decided_by=None,
+                denial_reason='Does not hold current NCCPA certification',
+                license_number=None,
+                license_expires_on=None,
+            ),
+            'personal': EXPECTED_PERSONAL_INFORMATION,
+            'history': [
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_not_eligible',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
+                },
+            ],
+        }
+    }
 
 
 def test_reading_a_pas_record_writes_an_audit_entry_naming_the_reader(

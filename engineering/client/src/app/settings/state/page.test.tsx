@@ -36,13 +36,13 @@ beforeEach(() => {
   signInAsStaff();
 });
 
-/** The answer to `GET /api/me` for a Commission administrator. */
-const COMMISSION_ADMIN_RESPONSE = currentUserResponseForStaff(null);
+/** The answer to `GET /api/me` for a Commission staff member. */
+const COMMISSION_STAFF_RESPONSE = currentUserResponseForStaff(null);
 
 describe("a state's settings, for the Commission", () => {
   it("saves Texas as a member since the date the Commission enters", async () => {
     const fetchSpy = routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/states/TX": successResponse(TEXAS_SETTINGS),
       "PUT /api/commission/states/TX": successResponse(TEXAS_SETTINGS),
     });
@@ -63,8 +63,8 @@ describe("a state's settings, for the Commission", () => {
       ).toEqual([
         {
           member_effective_on: "2026-03-01",
-          can_be_sql: false,
-          can_be_sql_note: null,
+          can_be_qualifying_license_state: false,
+          can_be_qualifying_license_state_note: null,
           privilege_fee_cents: null,
           jurisprudence_requirement: "attestation",
           supervision_agreement_requirement: "none",
@@ -83,7 +83,7 @@ describe("a state's settings, for the Commission", () => {
 
   it("says the settings couldn't be loaded, and asks the API for no state, when the address names no state", async () => {
     addressQuery = "";
-    const fetchSpy = routeFetch({ "GET /api/me": COMMISSION_ADMIN_RESPONSE });
+    const fetchSpy = routeFetch({ "GET /api/me": COMMISSION_STAFF_RESPONSE });
     renderSignedIn(<Page />);
 
     expect(
@@ -119,7 +119,7 @@ describe("a state's settings, for the Commission", () => {
   it("says the settings couldn't be loaded when the API has no such state", async () => {
     addressQuery = "code=ZZ";
     routeFetch({
-      "GET /api/me": COMMISSION_ADMIN_RESPONSE,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/states/ZZ": errorResponse("NOT_FOUND", 404),
     });
     renderSignedIn(<Page />);

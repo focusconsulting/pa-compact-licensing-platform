@@ -23,7 +23,7 @@ test("A PA applies to join, signs the statements, and sees their application und
       "100 Sample Street",
     );
     // The address has a "State" list too, so the license's is found by its id.
-    await page.locator("#sqlStateCode").selectOption("KS");
+    await page.locator("#qualifyingLicenseStateCode").selectOption("KS");
     await page.getByRole("textbox", { name: /License number/ }).fill("KS-PA-12345");
     const licenseExpirationGroup = page.getByRole("group", { name: "License expiration date" });
     await licenseExpirationGroup.getByRole("combobox").selectOption("12");

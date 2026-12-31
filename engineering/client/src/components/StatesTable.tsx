@@ -14,9 +14,11 @@ function stateOfQualifyingLicenseLabel(
   t: TFunction<"settings">,
   state: StateStatus,
 ) {
-  if (state.can_be_sql) return t("states.yes");
-  if (state.can_be_sql_note)
-    return t("states.notYet", { note: state.can_be_sql_note });
+  if (state.can_be_qualifying_license_state) return t("states.yes");
+  if (state.can_be_qualifying_license_state_note)
+    return t("states.notYet", {
+      note: state.can_be_qualifying_license_state_note,
+    });
   return t("states.no");
 }
 
@@ -44,7 +46,7 @@ function statesTableColumns(
       cell: (state) => {
         if (state.is_live) return t("states.isLive");
         // A state goes live only once it can be a state of qualifying license.
-        if (!state.can_be_sql) return t("states.notLive");
+        if (!state.can_be_qualifying_license_state) return t("states.notLive");
         return (
           <ModalToggleButton
             modalRef={modalRef}

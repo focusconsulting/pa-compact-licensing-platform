@@ -1,4 +1,4 @@
-"""GET /api/admin/status: the system admin sees what the API task is running."""
+"""GET /api/admin/status: the system operator sees what the API task is running."""
 
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -31,7 +31,7 @@ def _insert_user_with_role(
 def test_a_system_admin_reads_the_version_environment_uptime_and_database_status(
     client, auth_header, route_db_session
 ):
-    # The code calls the system admin's role ``admin``.
+    # The code calls the system operator's role ``admin``.
     system_admin_email = _insert_user_with_role(client, route_db_session, 'admin', state_code=None)
 
     response = client.get(_STATUS_ENDPOINT, headers=auth_header(system_admin_email))
@@ -108,7 +108,7 @@ def database_that_cannot_connect(client):
 def test_an_unreachable_database_is_reported_not_reachable(
     client, auth_header, route_db_session, database_that_cannot_connect
 ):
-    # The code calls the system admin's role ``admin``.
+    # The code calls the system operator's role ``admin``.
     system_admin_email = _insert_user_with_role(client, route_db_session, 'admin', state_code=None)
 
     response = client.get(_STATUS_ENDPOINT, headers=auth_header(system_admin_email))

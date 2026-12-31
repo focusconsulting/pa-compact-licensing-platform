@@ -194,7 +194,8 @@ async def test_making_a_state_that_is_not_a_member_live_is_rejected(db_session):
     await db_session.execute(text("UPDATE states SET is_member = FALSE WHERE code = 'KS'"))
 
     await assert_database_rejects(
-        db_session, "UPDATE states SET is_live = TRUE, can_be_sql = TRUE WHERE code = 'KS'"
+        db_session,
+        "UPDATE states SET is_live = TRUE, can_be_qualifying_license_state = TRUE WHERE code = 'KS'",
     )
 
 
@@ -202,22 +203,30 @@ async def test_making_a_member_that_can_be_a_state_of_qualifying_license_live_is
     db_session,
 ):
     await db_session.execute(
-        text("UPDATE states SET is_member = TRUE, can_be_sql = TRUE WHERE code = 'KS'")
+        text(
+            "UPDATE states SET is_member = TRUE, can_be_qualifying_license_state = TRUE WHERE code = 'KS'"
+        )
     )
 
     await db_session.execute(text("UPDATE states SET is_live = TRUE WHERE code = 'KS'"))
 
     kansas = await db_session.get_one(State, 'KS')
     await db_session.refresh(kansas)
-    assert (kansas.is_member, kansas.is_live, kansas.can_be_sql) == (True, True, True)
+    assert (kansas.is_member, kansas.is_live, kansas.can_be_qualifying_license_state) == (
+        True,
+        True,
+        True,
+    )
 
 
 async def test_making_a_member_that_cannot_be_a_state_of_qualifying_license_live_is_rejected(
     db_session,
 ):
-    # ``can_be_sql`` is the column that says whether a state can be a state of qualifying license.
+    # ``can_be_qualifying_license_state`` is the column that says whether a state can be a state of qualifying license.
     await db_session.execute(
-        text("UPDATE states SET is_member = TRUE, can_be_sql = FALSE WHERE code = 'KS'")
+        text(
+            "UPDATE states SET is_member = TRUE, can_be_qualifying_license_state = FALSE WHERE code = 'KS'"
+        )
     )
 
     await assert_database_rejects(db_session, "UPDATE states SET is_live = TRUE WHERE code = 'KS'")

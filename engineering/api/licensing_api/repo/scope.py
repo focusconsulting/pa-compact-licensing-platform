@@ -35,7 +35,7 @@ def has_applied_through_state(
     return exists(
         select(1).where(
             col(application.practitioner_id) == practitioner_id_column,
-            col(application.sql_state_code) == state_code.upper(),
+            col(application.qualifying_license_state_code) == state_code.upper(),
             col(application.status) != ApplicationStatus.DRAFT,
         )
     )

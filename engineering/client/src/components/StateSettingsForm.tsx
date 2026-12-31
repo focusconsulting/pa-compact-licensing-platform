@@ -109,8 +109,9 @@ function formValuesFromStateSettings(
     contactEmail: administrator?.email ?? "",
     contactPhone: administrator?.phone ?? "",
     memberSince: status.member_effective_on,
-    canBeStateOfQualifyingLicense: status.can_be_sql,
-    stateOfQualifyingLicenseNote: status.can_be_sql_note ?? "",
+    canBeStateOfQualifyingLicense: status.can_be_qualifying_license_state,
+    stateOfQualifyingLicenseNote:
+      status.can_be_qualifying_license_state_note ?? "",
   };
 }
 
@@ -182,11 +183,11 @@ function StateStatusSummary({ settings }: { settings: StateSettings }) {
   const { status } = settings;
   const state = status.name;
   let stateOfQualifyingLicenseLine = t("state.stateOfQualifyingLicenseNo");
-  if (status.can_be_sql)
+  if (status.can_be_qualifying_license_state)
     stateOfQualifyingLicenseLine = t("state.stateOfQualifyingLicenseYes");
-  else if (status.can_be_sql_note)
+  else if (status.can_be_qualifying_license_state_note)
     stateOfQualifyingLicenseLine = t("state.stateOfQualifyingLicenseNotYet", {
-      note: status.can_be_sql_note,
+      note: status.can_be_qualifying_license_state_note,
     });
   return (
     <div className="bg-base-lightest border-1px border-base-lighter padding-2 margin-y-3">
@@ -291,7 +292,9 @@ export type StateSettingsSaveBody = StateSettingsUpdate &
   Partial<
     Pick<
       CommissionStateSettingsUpdate,
-      "member_effective_on" | "can_be_sql" | "can_be_sql_note"
+      | "member_effective_on"
+      | "can_be_qualifying_license_state"
+      | "can_be_qualifying_license_state_note"
     >
   >;
 
@@ -350,8 +353,10 @@ export default function StateSettingsForm({
       ...(isCommissionView
         ? {
             member_effective_on: values.memberSince,
-            can_be_sql: values.canBeStateOfQualifyingLicense,
-            can_be_sql_note: values.stateOfQualifyingLicenseNote.trim() || null,
+            can_be_qualifying_license_state:
+              values.canBeStateOfQualifyingLicense,
+            can_be_qualifying_license_state_note:
+              values.stateOfQualifyingLicenseNote.trim() || null,
           }
         : {}),
     });

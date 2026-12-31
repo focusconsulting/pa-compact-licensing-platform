@@ -219,7 +219,7 @@ def test_an_eligible_pa_with_a_submitted_application_to_change_state_may_apply_f
         await make_application(
             route_db_session,
             practitioner,
-            kind='change_sql',
+            kind='change_qualifying_license_state',
             status='submitted',
             opened_at=_OPENED_AT,
         )
@@ -592,7 +592,7 @@ def test_a_timeline_step_is_dated_when_the_change_took_effect_not_when_it_was_re
     run_on_app_event_loop(client, _record_a_withdrawal_now_that_took_effect_earlier)
 
     [application] = _read_dashboard(client, pa_auth_header, email)['applications']
-    assert application['timeline'][-1]['at'] == '2026-10-05T15:00:00Z'
+    assert application['timeline'][-1]['happened_at'] == '2026-10-05T15:00:00Z'
 
 
 def test_a_denied_application_shows_its_reason_in_words_and_the_detail_the_state_gave(
@@ -661,7 +661,7 @@ def test_a_license_its_new_state_has_not_verified_has_no_verified_date(
         await make_application(
             route_db_session,
             practitioner,
-            kind='change_sql',
+            kind='change_qualifying_license_state',
             status='submitted',
             opened_at=_OPENED_AT,
             qualifying_license_id=earlier.qualifying_license_id,

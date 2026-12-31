@@ -637,7 +637,7 @@ async def _compare_claimed_license_with_record(
     A record that is linked to another PA does not count as a match.
     """
     license = await find_license_on_record(
-        session, application.sql_state_code, application.claimed_license_number
+        session, application.qualifying_license_state_code, application.claimed_license_number
     )
     on_record = await _build_license_on_record(session, license) if license else None
     belongs_to_another_pa = license is not None and license.practitioner_id not in (
@@ -666,7 +666,7 @@ async def _build_fsmb_lookup(
     lookup = await find_latest_lookup(session, get_application_id(application), LookupProvider.FSMB)
     if lookup is None:
         return None
-    state = await session.get_one(State, application.sql_state_code)
+    state = await session.get_one(State, application.qualifying_license_state_code)
     return FsmbLookupOut(
         outcome=LookupOutcome(lookup.outcome),
         fetched_at=lookup.fetched_at,

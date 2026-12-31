@@ -104,7 +104,7 @@ def _make_submitted_application(
             session, legal_first_name='Jordan', legal_last_name='Sample'
         )
         fields: dict[str, Any] = {
-            'sql_state_code': 'KS',
+            'qualifying_license_state_code': 'KS',
             'status': ApplicationStatus.SUBMITTED,
             'opened_at': await _get_time_received_days_ago(session, days_ago),
         }
@@ -205,7 +205,7 @@ def test_listing_applications_to_review_leaves_out_a_draft(
             route_db_session,
             await make_practitioner(route_db_session),
             status=ApplicationStatus.DRAFT,
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
         )
 
     run_on_app_event_loop(client, _insert_draft)
@@ -218,7 +218,9 @@ def test_listing_applications_to_review_leaves_out_one_kansas_found_eligible(
 ):
     async def _insert_eligible_application() -> None:
         await make_eligible_application(
-            route_db_session, await make_practitioner(route_db_session), sql_state_code='KS'
+            route_db_session,
+            await make_practitioner(route_db_session),
+            qualifying_license_state_code='KS',
         )
 
     run_on_app_event_loop(client, _insert_eligible_application)
@@ -243,7 +245,9 @@ def test_listing_applications_to_review_leaves_out_one_the_pa_withdrew(
 def test_listing_applications_to_review_leaves_out_one_submitted_to_another_state(
     client, auth_header, route_db_session, ks_state_staff
 ):
-    _make_submitted_application(client, route_db_session, days_ago=3, sql_state_code='OK')
+    _make_submitted_application(
+        client, route_db_session, days_ago=3, qualifying_license_state_code='OK'
+    )
 
     assert _list_kansas_applications(client, auth_header, ks_state_staff) == _NO_APPLICATIONS
 
@@ -289,7 +293,7 @@ async def _make_application_kansas_decided(
         session, legal_first_name='Jordan', legal_last_name='Sample'
     )
     fields: dict[str, Any] = {
-        'sql_state_code': 'KS',
+        'qualifying_license_state_code': 'KS',
         # 17:00 UTC is the same calendar day in the reference time zone, so the expected age is exact.
         'opened_at': datetime(2026, 6, 1, 17, tzinfo=UTC),
         'decided_at': decided_at,
@@ -443,7 +447,7 @@ def _make_application_with_full_profile(
     ]:
         practitioner = await make_practitioner(session, **PA_PROFILE_FIELDS)
         fields: dict[str, Any] = {
-            'sql_state_code': 'KS',
+            'qualifying_license_state_code': 'KS',
             'status': ApplicationStatus.SUBMITTED,
             'opened_at': await _get_time_received_days_ago(session, _RECEIVED_DAYS_AGO),
             'claimed_license_number': 'PA-000123',
@@ -765,7 +769,7 @@ def test_reading_another_states_application_returns_404(
     client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, oklahoma_application = _make_application_with_full_profile(
-        client, route_db_session, sql_state_code='OK'
+        client, route_db_session, qualifying_license_state_code='OK'
     )
 
     response = client.get(
@@ -994,7 +998,7 @@ def test_a_pa_applying_again_after_being_found_not_eligible_shows_the_earlier_de
         lambda: make_application(
             route_db_session,
             practitioner,
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
             status=ApplicationStatus.DENIED,
             opened_at=datetime(2026, 1, 5, tzinfo=UTC),
             decided_at=datetime(2026, 1, 9, tzinfo=UTC),
@@ -1038,7 +1042,7 @@ def _build_expected_application_as_its_pa_reads_it(
         'id': str(application.public_id),
         'kind': 'initial',
         'status': 'submitted',
-        'sql_state_code': 'KS',
+        'qualifying_license_state_code': 'KS',
         'claimed_license_number': application.claimed_license_number,
         'claimed_license_expires_on': expires_on.isoformat() if expires_on else None,
         'opened_at': format_time_as_json(_require_value(application.opened_at)),
@@ -1201,7 +1205,7 @@ def test_asking_for_information_on_another_states_application_returns_404(
     client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, oklahoma_application = _make_submitted_application(
-        client, route_db_session, days_ago=6, sql_state_code='OK'
+        client, route_db_session, days_ago=6, qualifying_license_state_code='OK'
     )
 
     response = _post_information_request(
@@ -1909,7 +1913,7 @@ def test_finding_a_pa_eligible_sets_their_state_of_qualifying_license_to_the_dec
     practitioner, application = _make_application_with_kansas_license_on_record(
         client, route_db_session
     )
-    assert practitioner.current_sql_state_code is None
+    assert practitioner.current_qualifying_license_state_code is None
 
     response = _post_decision(
         client,
@@ -1921,7 +1925,7 @@ def test_finding_a_pa_eligible_sets_their_state_of_qualifying_license_to_the_dec
 
     assert response.status_code == 200, response.text
     refresh_from_database(client, route_db_session, practitioner)
-    assert practitioner.current_sql_state_code == 'KS'
+    assert practitioner.current_qualifying_license_state_code == 'KS'
 
 
 def test_finding_a_pa_eligible_emits_the_event_that_emails_the_pa_and_the_commission(
@@ -2377,7 +2381,7 @@ def test_recording_a_decision_on_another_states_application_returns_404(
     client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, oklahoma_application = _make_application_with_full_profile(
-        client, route_db_session, sql_state_code='OK'
+        client, route_db_session, qualifying_license_state_code='OK'
     )
 
     response = _post_decision(

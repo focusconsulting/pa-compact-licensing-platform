@@ -76,7 +76,7 @@ async def _set_up_member_states(session: AsyncSession) -> None:
     await session.execute(
         update(State)
         .where(col(State.code).in_(live_state_codes))
-        .values(is_member=True, is_live=True, can_be_sql=True)
+        .values(is_member=True, is_live=True, can_be_qualifying_license_state=True)
     )
     await session.execute(update(State).where(col(State.code) == 'TX').values(is_member=True))
     await session.execute(

@@ -90,7 +90,7 @@ class StateSettingsIn(BaseModel):
 
 
 class StateStatusOut(BaseModel):
-    """A state's standing in the compact, which only the Commission changes."""
+    """A state's membership of the compact, which only the Commission changes."""
 
     model_config = ConfigDict(
         from_attributes=True,
@@ -100,8 +100,8 @@ class StateStatusOut(BaseModel):
             is_member=True,
             member_effective_on=date(2026, 1, 1),
             is_live=True,
-            can_be_sql=True,
-            can_be_sql_note=None,
+            can_be_qualifying_license_state=True,
+            can_be_qualifying_license_state_note=None,
         ),
     )
 
@@ -110,8 +110,8 @@ class StateStatusOut(BaseModel):
     is_member: bool
     member_effective_on: date | None
     is_live: bool
-    can_be_sql: bool
-    can_be_sql_note: str | None
+    can_be_qualifying_license_state: bool
+    can_be_qualifying_license_state_note: str | None
 
 
 _SETTINGS_EXAMPLE = {

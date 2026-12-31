@@ -91,7 +91,7 @@ async def _make_kansas_pa_with_oklahoma_privilege(
         session,
         legal_first_name=_FIRST_NAME,
         legal_last_name=last_name or _unique_last_name(),
-        current_sql_state_code='KS',
+        current_qualifying_license_state_code='KS',
     )
     application = await make_eligible_application(session, practitioner)
     privilege = await _make_privilege_in_state(session, application, 'OK', **privilege_fields)
@@ -278,7 +278,7 @@ async def _make_holder_with_private_data(
         legal_first_name=_FIRST_NAME,
         legal_middle_name='Markermiddle',
         legal_last_name=_unique_last_name(),
-        current_sql_state_code='KS',
+        current_qualifying_license_state_code='KS',
         date_of_birth=date(1961, 2, 3),
         npi='1961020399',
         phone='555-0142-777',
@@ -490,7 +490,7 @@ async def _make_kansas_pa_with_no_privilege(session: AsyncSession) -> Practition
         session,
         legal_first_name=_FIRST_NAME,
         legal_last_name=_unique_last_name(),
-        current_sql_state_code='KS',
+        current_qualifying_license_state_code='KS',
     )
     await make_eligible_application(session, practitioner)
     return practitioner
@@ -533,7 +533,7 @@ async def _make_privilege_for_pa_with_no_state_of_qualifying_license(
     session: AsyncSession,
 ) -> Privilege:
     practitioner = await make_practitioner(
-        session, legal_last_name=_unique_last_name(), current_sql_state_code=None
+        session, legal_last_name=_unique_last_name(), current_qualifying_license_state_code=None
     )
     application = await make_eligible_application(session, practitioner)
     return await _make_privilege_in_state(session, application, 'OK')

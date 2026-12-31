@@ -155,7 +155,7 @@ class KsStaffManager:
 def ks_staff_manager(
     request, auth_header, insert_user_and_return_email, fetch_user_with_audit_entries_and_events
 ) -> KsStaffManager:
-    """Each kind of caller who may manage Kansas staff: a Kansas state administrator on the state's own routes, and a Commission administrator on the Commission's routes."""
+    """Each kind of caller who may manage Kansas staff: a Kansas state administrator on the state's own routes, and a Commission staff member on the Commission's routes."""
     if request.param == 'ks_state_admin':
         email = insert_user_and_return_email('state_admin', 'KS', permissions={'KS': ['admin']})
         endpoint = _KS_STAFF_ENDPOINT
@@ -509,7 +509,7 @@ def test_a_compact_admin_resetting_state_staffs_authenticator_by_email_alone_ret
 def test_a_compact_admin_resetting_another_compact_admins_authenticator_returns_their_commission_grants(
     client, auth_header, insert_user_and_return_email
 ):
-    # A Commission user works for no state, so their grants are stored under COMMISSION_GRANTS_KEY.
+    # Commission staff work for no state, so their grants are stored under COMMISSION_GRANTS_KEY.
     other_compact_admin = insert_user_and_return_email(
         'compact_admin', permissions={COMMISSION_GRANTS_KEY: ['read_ssn']}
     )
@@ -613,7 +613,7 @@ def _commission_staff_response_body(email: str, **fields: object) -> dict:
 
 @pytest.fixture
 def system_admin_headers(auth_header, insert_user_and_return_email) -> dict:
-    """The sign-in headers of a system administrator, the role the code calls ``admin``."""
+    """The sign-in headers of a system operator, the role the code calls ``admin``."""
     return auth_header(insert_user_and_return_email('admin'))
 
 

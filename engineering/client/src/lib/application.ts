@@ -48,11 +48,11 @@ export const loadAttestations = () =>
     }),
   );
 
-/** Starts a draft application. `sqlStateCode` is the PA's state of qualifying license, which must be taking applications. */
-export const startApplication = (sqlStateCode: string) =>
+/** Starts a draft application. `qualifyingLicenseStateCode` is the PA's state of qualifying license, which must be taking applications. */
+export const startApplication = (qualifyingLicenseStateCode: string) =>
   responseDataOrThrow(
     api.POST("/api/me/applications", {
-      body: { sql_state_code: sqlStateCode },
+      body: { qualifying_license_state_code: qualifyingLicenseStateCode },
     }),
   );
 

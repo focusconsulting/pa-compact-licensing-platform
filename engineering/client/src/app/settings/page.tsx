@@ -220,7 +220,7 @@ function SettingsForSignedInUser() {
   );
 }
 
-/** The settings page: the Commission's for a Commission user, the state's own for a state administrator. */
+/** The settings page: the Commission's for Commission staff, the state's own for a state administrator. */
 export default function Page() {
   return (
     <ProtectedRoute>

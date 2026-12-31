@@ -40,7 +40,7 @@ async def make_state_live(
         raise SettingsError(f'{state.name} must be a member before it goes live')
     if state.member_effective_on > today:
         raise SettingsError(f'{state.name} cannot go live before its membership starts')
-    if not state.can_be_sql:
+    if not state.can_be_qualifying_license_state:
         raise SettingsError(
             f'{state.name} must be able to be a state of qualifying license before it goes live'
         )

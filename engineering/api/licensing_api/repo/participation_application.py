@@ -16,7 +16,7 @@ class ApplicationKind(StrEnum):
 
     INITIAL = 'initial'
     # Designating a new state of qualifying license (Rule 3 §3.6(a)).
-    CHANGE_SQL = 'change_sql'
+    CHANGE_QUALIFYING_LICENSE_STATE = 'change_qualifying_license_state'
 
 
 class ApplicationStatus(StrEnum):
@@ -29,7 +29,7 @@ class ApplicationStatus(StrEnum):
     DENIED = 'denied'
     WITHDRAWN = 'withdrawn'
     ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
-    # Replaced by a later change_sql application that became eligible (Rule 3 §3.6).
+    # Replaced by a later change_qualifying_license_state application that became eligible (Rule 3 §3.6).
     SUPERSEDED = 'superseded'
 
 
@@ -76,7 +76,7 @@ class ParticipationApplication(AuditColumns, table=True):
     public_id: UUID = Field(default_factory=uuid4, unique=True)
     practitioner_id: int = Field(foreign_key='practitioners.id')
     kind: str = ApplicationKind.INITIAL
-    sql_state_code: str = Field(foreign_key='states.code')
+    qualifying_license_state_code: str = Field(foreign_key='states.code')
     qualifying_license_id: int | None = Field(default=None, foreign_key='qualifying_licenses.id')
     claimed_license_number: str | None = None
     claimed_license_expires_on: date | None = None

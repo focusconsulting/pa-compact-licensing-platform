@@ -65,7 +65,10 @@ describe("a state's settings, as its administrator sees them", () => {
     render(
       <StateSettingsForm
         settings={makeStateSettings({
-          status: makeStateStatus({ is_live: true, can_be_sql: true }),
+          status: makeStateStatus({
+            is_live: true,
+            can_be_qualifying_license_state: true,
+          }),
         })}
         onSave={vi.fn()}
       />,
@@ -94,7 +97,11 @@ describe("a state's settings, as its administrator sees them", () => {
     [
       "that it can't be a state of qualifying license",
       "it has no note saying why",
-      { is_live: false, can_be_sql: false, can_be_sql_note: null },
+      {
+        is_live: false,
+        can_be_qualifying_license_state: false,
+        can_be_qualifying_license_state_note: null,
+      },
       "Can be a state of qualifying license: no.",
     ],
     [
@@ -102,8 +109,8 @@ describe("a state's settings, as its administrator sees them", () => {
       "it has a note saying why",
       {
         is_live: false,
-        can_be_sql: false,
-        can_be_sql_note: "background check not in place",
+        can_be_qualifying_license_state: false,
+        can_be_qualifying_license_state_note: "background check not in place",
       },
       "Can be a state of qualifying license: not yet, background check not in place.",
     ],
@@ -357,8 +364,9 @@ describe("a state's settings, as the Commission sees them", () => {
           status: makeStateStatus({
             member_effective_on: "2026-01-01",
             is_live: false,
-            can_be_sql: false,
-            can_be_sql_note: "background check not in place",
+            can_be_qualifying_license_state: false,
+            can_be_qualifying_license_state_note:
+              "background check not in place",
           }),
         })}
         onSave={onSave}
@@ -380,8 +388,8 @@ describe("a state's settings, as the Commission sees them", () => {
       expect(onSave).toHaveBeenCalledWith({
         ...UNCHANGED_KANSAS_SETTINGS_UPDATE,
         member_effective_on: "2026-01-01",
-        can_be_sql: true,
-        can_be_sql_note: null,
+        can_be_qualifying_license_state: true,
+        can_be_qualifying_license_state_note: null,
       }),
     );
     await expectNoAxeViolations(container);
@@ -407,8 +415,8 @@ describe("a state's settings, as the Commission sees them", () => {
         ...UNCHANGED_KANSAS_SETTINGS_UPDATE,
         privilege_fee_cents: null,
         member_effective_on: "2026-01-01",
-        can_be_sql: true,
-        can_be_sql_note: null,
+        can_be_qualifying_license_state: true,
+        can_be_qualifying_license_state_note: null,
       }),
     );
   });
@@ -422,7 +430,7 @@ describe("a state's settings, as the Commission sees them", () => {
           status: makeStateStatus({
             member_effective_on: "2026-01-01",
             is_live: false,
-            can_be_sql: false,
+            can_be_qualifying_license_state: false,
           }),
         })}
         onSave={onSave}
@@ -436,8 +444,8 @@ describe("a state's settings, as the Commission sees them", () => {
       expect(onSave).toHaveBeenCalledWith({
         ...UNCHANGED_KANSAS_SETTINGS_UPDATE,
         member_effective_on: "2026-01-01",
-        can_be_sql: false,
-        can_be_sql_note: "background check not in place",
+        can_be_qualifying_license_state: false,
+        can_be_qualifying_license_state_note: "background check not in place",
       }),
     );
   });

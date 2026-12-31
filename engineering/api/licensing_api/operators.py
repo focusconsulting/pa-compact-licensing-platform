@@ -94,7 +94,7 @@ def _build_argument_parser() -> argparse.ArgumentParser:
 async def main(
     argv: Sequence[str], session_factory: async_sessionmaker[AsyncSession] | None = None
 ) -> int:
-    """Run the command in ``argv``. Returns the process exit code: 0 when the operator was created.
+    """Run the command in ``argv``. Returns the process exit code: 0 when the system operator was created.
 
     ``session_factory`` replaces the database connection ``settings`` describe, so tests can
     roll back what the command writes.

@@ -45,8 +45,8 @@ _KS_SETTINGS_FORM = {
 # only the Commission may set. Here they describe a state that is not a member.
 _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER = _KS_SETTINGS_FORM | {
     'member_effective_on': None,
-    'can_be_sql': False,
-    'can_be_sql_note': None,
+    'can_be_qualifying_license_state': False,
+    'can_be_qualifying_license_state_note': None,
 }
 # The membership status the Commission's routes return for Kansas once the
 # ks_and_ok_live_members fixture (tests/conftest.py) has run. Only the Commission changes it.
@@ -56,8 +56,8 @@ _KS_MEMBERSHIP_STATUS = {
     'is_member': True,
     'member_effective_on': '2026-01-01',
     'is_live': True,
-    'can_be_sql': True,
-    'can_be_sql_note': None,
+    'can_be_qualifying_license_state': True,
+    'can_be_qualifying_license_state_note': None,
 }
 # The membership status of Nebraska once the ne_is_not_a_member fixture has run.
 _NE_NOT_A_MEMBER_STATUS = {
@@ -66,8 +66,8 @@ _NE_NOT_A_MEMBER_STATUS = {
     'is_member': False,
     'member_effective_on': None,
     'is_live': False,
-    'can_be_sql': False,
-    'can_be_sql_note': None,
+    'can_be_qualifying_license_state': False,
+    'can_be_qualifying_license_state_note': None,
 }
 _NO_ACCESS_TO_OK_RESPONSE_BODY = {'code': 'FORBIDDEN', 'details': ['You have no access to OK']}
 _COMPACT_ADMIN_NEEDED_RESPONSE_BODY = {
@@ -100,8 +100,8 @@ def ne_is_not_a_member(client: TestClient, route_db_session: AsyncSession) -> No
         is_member=False,
         member_effective_on=None,
         is_live=False,
-        can_be_sql=False,
-        can_be_sql_note=None,
+        can_be_qualifying_license_state=False,
+        can_be_qualifying_license_state_note=None,
     )
 
 
@@ -121,7 +121,7 @@ def ks_state_admin_email(
 
 @pytest.fixture
 def compact_admin_email(client: TestClient, route_db_session: AsyncSession) -> str:
-    """Insert a Commission administrator and return their email."""
+    """Insert a Commission staff member and return their email."""
     return run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='compact_admin')
     ).email
@@ -197,8 +197,8 @@ def _fetch_status_of_every_state(client: TestClient, session: AsyncSession) -> l
                 state.member_effective_on and state.member_effective_on.isoformat()
             ),
             'is_live': state.is_live,
-            'can_be_sql': state.can_be_sql,
-            'can_be_sql_note': state.can_be_sql_note,
+            'can_be_qualifying_license_state': state.can_be_qualifying_license_state,
+            'can_be_qualifying_license_state_note': state.can_be_qualifying_license_state_note,
         }
         for state in all_states
     ]
@@ -750,7 +750,7 @@ def test_state_staff_reading_the_contacts_directory_get_every_member_states_cont
     assert (response.status_code, response.json()) == (200, {'data': _KS_AND_OK_MEMBER_CONTACTS})
 
 
-def test_a_commission_administrator_reading_the_contacts_directory_gets_every_member_states_contact(
+def test_a_commission_staff_member_reading_the_contacts_directory_gets_every_member_states_contact(
     client, auth_header, ks_state_admin_email, compact_admin_email
 ):
     client.put(
@@ -896,7 +896,7 @@ def test_the_commission_saving_a_membership_start_date_makes_the_state_a_member(
 ):
     form_for_a_member = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'member_effective_on': '2026-03-01',
-        'can_be_sql': True,
+        'can_be_qualifying_license_state': True,
     }
 
     response = client.put(
@@ -910,7 +910,11 @@ def test_the_commission_saving_a_membership_start_date_makes_the_state_a_member(
         {
             'data': {
                 'status': _NE_NOT_A_MEMBER_STATUS
-                | {'is_member': True, 'member_effective_on': '2026-03-01', 'can_be_sql': True},
+                | {
+                    'is_member': True,
+                    'member_effective_on': '2026-03-01',
+                    'can_be_qualifying_license_state': True,
+                },
                 **_KS_SETTINGS_FORM,
             }
         },
@@ -931,7 +935,7 @@ def ne_is_a_member_that_is_not_live(
     client.put(
         '/api/commission/states/NE',
         json=_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER
-        | {'member_effective_on': '2026-03-01', 'can_be_sql': True},
+        | {'member_effective_on': '2026-03-01', 'can_be_qualifying_license_state': True},
         headers=auth_header(compact_admin_email),
     )
 
@@ -942,7 +946,7 @@ _NE_LIVE_MEMBER_SETTINGS = {
         'is_member': True,
         'member_effective_on': '2026-03-01',
         'is_live': True,
-        'can_be_sql': True,
+        'can_be_qualifying_license_state': True,
     },
     **_KS_SETTINGS_FORM,
 }
@@ -999,7 +1003,7 @@ def test_the_commission_saving_the_same_form_again_records_no_second_event(
     headers = auth_header(compact_admin_email)
     form = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'member_effective_on': '2026-03-01',
-        'can_be_sql_note': 'Background check not in place',
+        'can_be_qualifying_license_state_note': 'Background check not in place',
     }
     client.put('/api/commission/states/NE', json=form, headers=headers)
 
@@ -1080,7 +1084,7 @@ def test_saving_a_live_state_as_unable_to_be_a_state_of_qualifying_license_retur
     response = client.put(
         '/api/commission/states/KS',
         json=_COMMISSION_STATE_FORM_FOR_A_NON_MEMBER
-        | {'member_effective_on': '2026-01-01', 'can_be_sql': False},
+        | {'member_effective_on': '2026-01-01', 'can_be_qualifying_license_state': False},
         headers=auth_header(compact_admin_email),
     )
 
@@ -1107,24 +1111,30 @@ def test_the_note_on_why_a_state_cannot_be_a_state_of_qualifying_license_is_clea
     saved_as_unable_to_be_one = client.put(
         '/api/commission/states/NE',
         json=form_for_a_member
-        | {'can_be_sql': False, 'can_be_sql_note': 'Background check not in place'},
+        | {
+            'can_be_qualifying_license_state': False,
+            'can_be_qualifying_license_state_note': 'Background check not in place',
+        },
         headers=headers,
     )
 
-    # The note sent with ``can_be_sql`` true is not stored: a state that can be one has no reason
+    # The note sent with ``can_be_qualifying_license_state`` true is not stored: a state that can be one has no reason
     # to give.
     saved_as_able_to_be_one = client.put(
         '/api/commission/states/NE',
         json=form_for_a_member
-        | {'can_be_sql': True, 'can_be_sql_note': 'Background check now in place'},
+        | {
+            'can_be_qualifying_license_state': True,
+            'can_be_qualifying_license_state_note': 'Background check now in place',
+        },
         headers=headers,
     )
 
     assert saved_as_unable_to_be_one.json()['data']['status'] == ne_member_status | {
-        'can_be_sql_note': 'Background check not in place'
+        'can_be_qualifying_license_state_note': 'Background check not in place'
     }
     assert saved_as_able_to_be_one.json()['data']['status'] == ne_member_status | {
-        'can_be_sql': True
+        'can_be_qualifying_license_state': True
     }
 
 
@@ -1139,13 +1149,20 @@ def test_reading_the_commissions_settings_for_an_unknown_state_code_returns_404(
     )
 
 
-@pytest.mark.parametrize('missing_field', ['member_effective_on', 'can_be_sql', 'can_be_sql_note'])
+@pytest.mark.parametrize(
+    'missing_field',
+    [
+        'member_effective_on',
+        'can_be_qualifying_license_state',
+        'can_be_qualifying_license_state_note',
+    ],
+)
 def test_a_commission_form_missing_a_membership_field_returns_422_and_changes_nothing(
     client, auth_header, ks_and_ok_live_members, compact_admin_email, missing_field
 ):
     form_for_a_live_member = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'member_effective_on': '2026-01-01',
-        'can_be_sql': True,
+        'can_be_qualifying_license_state': True,
     }
     form_missing_the_field = {
         name: value for name, value in form_for_a_live_member.items() if name != missing_field
@@ -1198,8 +1215,8 @@ def test_making_a_state_that_cannot_be_a_state_of_qualifying_license_live_return
     headers = auth_header(compact_admin_email)
     form_for_a_member_that_cannot_be_one = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'member_effective_on': '2026-03-01',
-        'can_be_sql': False,
-        'can_be_sql_note': 'Background check not in place',
+        'can_be_qualifying_license_state': False,
+        'can_be_qualifying_license_state_note': 'Background check not in place',
     }
     client.put(
         '/api/commission/states/NE', json=form_for_a_member_that_cannot_be_one, headers=headers
@@ -1229,7 +1246,7 @@ def test_making_a_state_with_no_privilege_fee_live_returns_409(
     form_for_a_member_with_no_fee = _COMMISSION_STATE_FORM_FOR_A_NON_MEMBER | {
         'privilege_fee_cents': None,
         'member_effective_on': '2026-03-01',
-        'can_be_sql': True,
+        'can_be_qualifying_license_state': True,
     }
     client.put('/api/commission/states/NE', json=form_for_a_member_with_no_fee, headers=headers)
 

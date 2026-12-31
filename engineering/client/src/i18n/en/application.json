@@ -137,7 +137,7 @@
     "residenceCity": "Enter your city.",
     "residenceRegion": "Select your state.",
     "residenceZip": "Enter your ZIP code.",
-    "sqlStateCode": "Select your state.",
+    "qualifyingLicenseStateCode": "Select your state.",
     "licenseNumber": "Enter your license number.",
     "licenseExpires": "Enter your license expiration date.",
     "licenseExpiresNotReal": "Enter a real license expiration date, with a four-digit year.",

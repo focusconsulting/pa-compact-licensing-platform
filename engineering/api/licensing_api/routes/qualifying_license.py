@@ -219,6 +219,8 @@ async def put_qualifying_license(
     )
 
 
+# This route fills the form staff use to record or correct a license, so it needs the same
+# grant as recording one.
 @states.get(
     '/{license_id}',
     name="Get a state's qualifying license",

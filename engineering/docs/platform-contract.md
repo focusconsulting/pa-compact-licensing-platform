@@ -53,7 +53,7 @@ Request IDs come from `RequestIdMiddleware`: the caller's `X-Request-ID` when it
 
 A handler is `async def run(session, ctx, event) -> None`. The Worker's `dispatch_events` calls it with the system context and the event's request ID, inside a savepoint of a transaction it commits ([ADR-0012](../adrs/0012-outbox-dispatcher.md)): a handler never commits, and when it raises, its writes are rolled back and the delivery is retried, then dead-lettered after five attempts. A query that runs longer than 60 seconds is cancelled and counts as a failure. It must be safe to run twice for the same event, and it must cope with events out of order ([below](#handlers-and-event-order)). A handler that emails queues through `notifications.recipients.queue_email_to_recipients`, which keys each email `<event_id>:<template>:<address>`, so a retry sends once and one event can email several people.
 
-Two alarms watch delivery ([`alerting.tf`](../infrastructure/iac/components/app/opentofu/alerting.tf)). `EventsDeadLettered` fires when a delivery fails for the fifth time. `events-waiting-too-long` fires when the oldest event that still has a delivery to run has waited more than 15 minutes (`event_wait_alarm_seconds`), which means the Worker is not keeping up or a delivery is stuck. The Worker logs that age once a minute as `oldest_waiting_event_age_seconds`; a dead-lettered delivery no longer counts towards it.
+Two alarms watch delivery ([`alerting.tf`](../infrastructure/iac/components/app/opentofu/alerting.tf)). `EventsDeadLettered` fires when a delivery fails for the fifth time. `events-waiting-too-long` fires when the oldest event that still has a delivery to run has waited more than 15 minutes (`event_wait_alarm_seconds`) through two five-minute periods in a row, which means the Worker is not keeping up or a delivery is stuck. The Worker logs that age once a minute as `oldest_waiting_event_age_seconds`; a dead-lettered delivery no longer counts towards it.
 
 #### Handlers and event order
 
@@ -133,12 +133,12 @@ A route that needs two permissions, such as the Commission SSN reveal, declares 
 
 | Predicate | True when |
 |---|---|
-| `has_applied_through_state(state_code, practitioner_id_column)` | A participation application names the state as `sql_state_code` and has left `draft` |
+| `has_applied_through_state(state_code, practitioner_id_column)` | A participation application names the state as `qualifying_license_state_code` and has left `draft` |
 | `has_submitted_privilege_request_to_state(state_code, practitioner_id_column)` | A privilege request names the state as `remote_state_code` and has been submitted (`submitted_at` is set), which payment approval does: an unpaid request withdrawn after 60 days never reached the state |
 | `holds_license_in_state(state_code, practitioner_id_column)` | A qualifying license in the state is linked to the practitioner |
 | `practitioner_is_related_to_state(state_code, practitioner_id_column)` | Any of the three: the PAs whose uniform data set the state may see (Rule 4 §4.6(a)) |
 
-An action on one record checks that record's state column, not `practitioner_is_related_to_state`. A Kansas user can read a PA whose SQL is Kansas and who holds a privilege in Missouri, but can decide only the application whose `sql_state_code` is `KS`.
+An action on one record checks that record's state column, not `practitioner_is_related_to_state`. A Kansas user can read a PA whose state of qualifying license is Kansas and who holds a privilege in Missouri, but can decide only the application whose `qualifying_license_state_code` is `KS`.
 
 ## Response shapes
 

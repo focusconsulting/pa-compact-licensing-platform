@@ -48,7 +48,7 @@ import { Profile, loadProfile, saveProfile } from "src/lib/profile";
 import { formatDate, isRealDate } from "src/lib/dates";
 
 interface LicenseAndDetailsValues extends ResidenceValues {
-  sqlStateCode: string | null;
+  qualifyingLicenseStateCode: string | null;
   licenseNumber: string;
   licenseExpires: string | null;
   dateOfBirth: string | null;
@@ -66,7 +66,7 @@ type ErrorKey = "load" | "save" | "stateNotLive";
 /** The fields the first step requires. Each has a message under `fix` in `src/i18n/en/application.json` that says what to fix when it is empty. */
 const REQUIRED_FIELDS = [
   ...REQUIRED_RESIDENCE_FIELDS,
-  "sqlStateCode",
+  "qualifyingLicenseStateCode",
   "licenseNumber",
   "licenseExpires",
   "dateOfBirth",
@@ -86,7 +86,7 @@ type FieldToFix = RequiredField | DateNotReal | "otherLastName" | "document";
 const FIELDS_IN_PAGE_ORDER: FieldToFix[] = [
   "document",
   ...REQUIRED_RESIDENCE_FIELDS,
-  "sqlStateCode",
+  "qualifyingLicenseStateCode",
   "licenseNumber",
   "licenseExpires",
   "licenseExpiresNotReal",
@@ -141,7 +141,8 @@ function initialFormValues({
   const [firstOtherName] = profile.other_names;
   return {
     ...residenceValues(profile),
-    sqlStateCode: application?.sql_state_code ?? null,
+    qualifyingLicenseStateCode:
+      application?.qualifying_license_state_code ?? null,
     licenseNumber: application?.claimed_license_number ?? "",
     licenseExpires: application?.claimed_license_expires_on ?? null,
     dateOfBirth: profile.date_of_birth ?? null,
@@ -268,7 +269,7 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
   // `StartPage` already checked that the application's state is listed, so this does not throw.
   // A PA who has not started an application has no state yet.
   const stateName = application
-    ? nameOfState(states, application.sql_state_code)
+    ? nameOfState(states, application.qualifying_license_state_code)
     : "";
 
   async function saveAnswers(values: LicenseAndDetailsValues) {
@@ -298,13 +299,18 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
             }),
       });
       const savedApplication =
-        application ?? (await startApplication(values.sqlStateCode as string));
+        application ??
+        (await startApplication(values.qualifyingLicenseStateCode as string));
       const stateChanged =
-        isDraft && savedApplication.sql_state_code !== values.sqlStateCode;
+        isDraft &&
+        savedApplication.qualifying_license_state_code !==
+          values.qualifyingLicenseStateCode;
       await saveApplication(savedApplication.id, {
         claimed_license_number: values.licenseNumber,
         claimed_license_expires_on: values.licenseExpires,
-        ...(stateChanged ? { sql_state_code: values.sqlStateCode } : {}),
+        ...(stateChanged
+          ? { qualifying_license_state_code: values.qualifyingLicenseStateCode }
+          : {}),
         ...(informationRequested ? { response_note: values.responseNote } : {}),
       });
       router.push("/application/statements");
@@ -320,7 +326,7 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
     const values = form.getValues();
     const fieldsRequiredNow = REQUIRED_FIELDS.filter(
       (field) =>
-        (field !== "sqlStateCode" || isDraft) &&
+        (field !== "qualifyingLicenseStateCode" || isDraft) &&
         (field !== "dateOfBirth" || !dateOfBirthIsVerified) &&
         (field !== "nccpa" || !nccpaIsVerified),
     );
@@ -419,12 +425,12 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
         <h2>{t("start.stateOfQualifyingLicenseHeading")}</h2>
         {isDraft ? (
           <SelectField
-            id="sqlStateCode"
+            id="qualifyingLicenseStateCode"
             label={t("start.state")}
             hint={t("start.stateHint")}
             options={liveStates.map((state) => [state.code, state.name])}
             required
-            error={fixMessage("sqlStateCode")}
+            error={fixMessage("qualifyingLicenseStateCode")}
           />
         ) : (
           <p>{stateName}</p>
@@ -586,7 +592,8 @@ function StartPage() {
         }
         // `nameOfState` throws for a state code that is not listed. Calling it here fails the
         // load, so that showing the page later cannot throw.
-        if (application) nameOfState(states, application.sql_state_code);
+        if (application)
+          nameOfState(states, application.qualifying_license_state_code);
         Object.values(profile.verified).forEach((verification) =>
           nameOfState(states, verification.state_code),
         );

@@ -15,10 +15,11 @@ function useSummaryLines(
   decidingStateName: string,
 ): string[] {
   const { t } = useTranslation("review");
-  // Null while the application is undecided.
+  // Null while the application is undecided. Only the state that decided is given the name
+  // of who decided, so any other state is shown the deciding state's name.
   const decidedByAndDate = application.decided_at
     ? {
-        by: application.decided_by,
+        by: application.decided_by ?? decidingStateName,
         date: formatDate(application.decided_at),
       }
     : null;

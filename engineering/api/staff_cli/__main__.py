@@ -1,7 +1,7 @@
 """``python -m staff_cli``: create staff accounts, change their grants, deactivate them, send their
 invitation again, and reset their authenticator app, signed in as the person running it.
 
-The operator signs in once with ``staff login``, which asks for their email, password, and
+The person running the tool signs in once with ``staff login``, which asks for their email, password, and
 authenticator code. The other commands use that sign-in until it expires.
 
 ``just staff ...`` and ``just user ...`` run it; ``engineering/docs/staff-accounts.md`` has examples.
@@ -180,7 +180,7 @@ def main(argv: Sequence[str], transport: httpx.BaseTransport | None = None) -> i
 def _log_in(
     args: argparse.Namespace, settings: Settings, transport: httpx.BaseTransport | None
 ) -> int:
-    """Sign the operator in and save the sign-in. Returns the exit code: 0 when it succeeded."""
+    """Sign the person running the tool in and save the sign-in. Returns the exit code: 0 when it succeeded."""
     try:
         id_token = session.sign_in_and_save(settings, sign_in)
     except SignInError as error:
@@ -201,9 +201,9 @@ def _log_out(
 def _run_staff_command_and_print_account(
     args: argparse.Namespace, settings: Settings, transport: httpx.BaseTransport | None
 ) -> int:
-    """Call the API as the signed-in operator with the command in ``args.run``, and print the account it returns.
+    """Call the API as the signed-in user with the command in ``args.run``, and print the account it returns.
 
-    Returns the exit code: 0 when the API accepted the call, 1 when the operator is not signed
+    Returns the exit code: 0 when the API accepted the call, 1 when nobody is signed
     in, the API refused, or the API could not be reached.
     """
     try:

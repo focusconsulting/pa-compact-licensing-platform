@@ -158,7 +158,7 @@ async def find_fsmb_license_with_claimed_number(
     lookup = await find_latest_lookup(session, get_application_id(application), LookupProvider.FSMB)
     if lookup is None or not claimed_number:
         return None
-    state = await session.get_one(State, application.sql_state_code)
+    state = await session.get_one(State, application.qualifying_license_state_code)
     for license in pick_licenses_issued_by_state(lookup, state):
         if normalize_license_number(license['license_number']) == claimed_number:
             return license
@@ -181,7 +181,7 @@ async def _link_and_verify_license(
     recorded = await record_license(
         session,
         ctx,
-        state_code=application.sql_state_code,
+        state_code=application.qualifying_license_state_code,
         fields=fields,
         source=source,
         practitioner_id=application.practitioner_id,
@@ -199,7 +199,7 @@ async def _get_license_to_record(
 ) -> tuple[LicenseFields, LicenseSource]:
     """Return the license to link to the PA, and where it came from. Raises ``LicenseNotOnRecordError`` when neither the state nor FSMB has it."""
     on_record = await find_license_on_record(
-        session, application.sql_state_code, application.claimed_license_number
+        session, application.qualifying_license_state_code, application.claimed_license_number
     )
     if on_record is not None:
         return _copy_license_fields(on_record), LicenseSource(on_record.source)
@@ -247,7 +247,7 @@ async def _mark_profile_verified_and_set_state_of_qualifying_license(
     Each group is its own change in the PA's history, so the history shows who verified each one.
     """
     practitioner = await session.get_one(Practitioner, application.practitioner_id)
-    state_code = application.sql_state_code
+    state_code = application.qualifying_license_state_code
     for group in PROFILE_FIELD_GROUPS:
         await set_fields_with_history(
             session,
@@ -256,5 +256,5 @@ async def _mark_profile_verified_and_set_state_of_qualifying_license(
             {f'{group}_verified_by_state': state_code, f'{group}_verified_at': verified_at},
         )
     await set_fields_with_history(
-        session, ctx, practitioner, {'current_sql_state_code': state_code}
+        session, ctx, practitioner, {'current_qualifying_license_state_code': state_code}
     )

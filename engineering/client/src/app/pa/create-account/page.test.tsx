@@ -103,10 +103,22 @@ describe("creating a PA's account", () => {
     expect(vi.mocked(signUp).mock.calls).toEqual([
       ["pat@example.com", "Passw0rd-long"],
     ]);
-    expect(
-      screen.getByRole("link", { name: "sign in instead" }),
-    ).toHaveAttribute("href", "/pa/login");
     await expectNoAxeViolations(container);
+  });
+
+  it("tells a PA waiting for the emailed code that they may already have an account, with links to sign in and to reset a password", async () => {
+    render(<CreateAccountPage />);
+
+    await createAccount();
+
+    const signInLink = screen.getByRole("link", { name: "Sign in" });
+    expect(signInLink.closest("p")).toHaveTextContent(
+      /^No code\? You may already have an account\. Sign in, or reset your password\.$/,
+    );
+    expect(signInLink).toHaveAttribute("href", "/pa/login");
+    expect(
+      screen.getByRole("link", { name: "reset your password" }),
+    ).toHaveAttribute("href", "/forgot-password?entry=pa");
   });
 
   it("confirms the email with the code typed, signs in as a PA, and asks the PA to set up a sign-in code", async () => {

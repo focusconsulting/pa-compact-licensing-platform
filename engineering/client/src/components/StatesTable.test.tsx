@@ -63,7 +63,7 @@ describe("the member states", () => {
       code: "IA",
       name: "Iowa",
       is_live: false,
-      can_be_sql: false,
+      can_be_qualifying_license_state: false,
     });
     render(<StatesTable states={[iowa]} onMakeLive={vi.fn()} />);
 

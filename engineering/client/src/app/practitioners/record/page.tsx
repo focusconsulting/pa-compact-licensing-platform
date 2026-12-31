@@ -113,17 +113,17 @@ function ApplicationHistoryTable({ events }: { events: RecordEvent[] }) {
           {
             key: "date",
             header: t("record.history.date"),
-            cell: (event) => formatDate(event.at),
+            cell: (event) => formatDate(event.happened_at),
           },
           {
             key: "what",
             header: t("record.history.what"),
-            cell: (event) => t(`record.history.kind.${event.what}`),
+            cell: (event) => t(`record.history.kind.${event.kind}`),
           },
           {
             key: "by",
             header: t("record.history.by"),
-            cell: (event) => event.by,
+            cell: (event) => event.done_by,
           },
         ]}
       />

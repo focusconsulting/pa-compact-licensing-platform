@@ -102,7 +102,7 @@ _DETAIL_OF_PROFILE_CHANGE: dict[RecordEventKind, ProfileDetail] = {
 class RecordEvent:
     """One row of a PA's history. ``by_user_id`` is None for an email, which the system sends."""
 
-    at: datetime
+    happened_at: datetime
     kind: RecordEventKind
     by_user_id: int | None
 
@@ -147,7 +147,7 @@ async def list_state_documents(
         .where(
             col(Document.owner_type) == DocumentOwnerType.PARTICIPATION_APPLICATION,
             col(Document.owner_id) == application.id,
-            col(Document.uploaded_in_state) == application.sql_state_code,
+            col(Document.uploaded_in_state) == application.qualifying_license_state_code,
         )
         .order_by(col(Document.created_at), col(Document.id))
     )
@@ -168,7 +168,7 @@ async def list_record_events(
         events += await _list_emails_sent_to_the_pa(session, practitioner, application)
     # The sort keeps rows of the same instant in the order they were built, so the rows of
     # one decision stay in the order ``_RECORD_EVENT_KINDS_BY_NEW_STATUS`` gives them.
-    return sorted(events, key=lambda event: event.at, reverse=True)
+    return sorted(events, key=lambda event: event.happened_at, reverse=True)
 
 
 async def _list_profile_changes(
@@ -294,6 +294,16 @@ async def _list_emails_sent_to_the_pa(
         for email in sent
         if email.idempotency_key.split(':')[0] in about_this_application
     ]
+
+
+async def find_users_who_work_for_state(
+    session: AsyncSession, user_ids: set[int], state_code: str
+) -> set[int]:
+    """Return the IDs among ``user_ids`` of the users who work for the state ``state_code``."""
+    statement = select(col(User.id)).where(
+        col(User.id).in_(user_ids), col(User.state_code) == state_code
+    )
+    return set((await session.scalars(statement)).all())
 
 
 async def get_names_of_users(session: AsyncSession, user_ids: set[int]) -> dict[int, str | None]:

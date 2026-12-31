@@ -14,6 +14,10 @@ import {
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
+import {
+  letAnsweredRequestsFinish,
+  makePendingResponse,
+} from "src/tests/pendingResponse";
 import { signInWithEmail } from "src/tests/signIn";
 import Page from "./page";
 
@@ -21,10 +25,15 @@ vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
 const push = vi.fn();
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
+// The same object each render, as Next.js gives, so the page loads once. A test that needs the
+// page to load a second time replaces it.
+let router = { push, replace };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const ACCEPT_STATEMENT_ROUTE = `POST /api/me/applications/${APPLICATION_ID}/attestations`;
 const SUBMIT_APPLICATION_ROUTE = `POST /api/me/applications/${APPLICATION_ID}/submit`;
+const KANSAS_BACKGROUND_CHECK_STATEMENT =
+  "To join the PA Compact, submit to a criminal background check, including fingerprints, through Kansas' process within 60 days of applying.";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -33,7 +42,7 @@ beforeEach(() => {
 
 /** Answers the page's requests for a PA with a draft application, unless `overrides` says otherwise. */
 function routeStatementsPageRequests(
-  overrides: Record<string, Response | Response[]> = {},
+  overrides: Parameters<typeof routeFetch>[0] = {},
 ) {
   return routeFetch({
     "GET /api/me/applications": successResponse([makeApplication()]),
@@ -486,25 +495,41 @@ describe("the application's statements and submit step", () => {
     ).toBeInTheDocument();
   });
 
-  // Protects against updating a page that is no longer on screen.
+  // Protects against an earlier load, answered late, replacing what a later load showed.
   it.each([
-    ["loads", {}],
     [
-      "fails",
-      { "GET /api/public/attestations": errorResponse("NOT_FOUND", 404) },
+      "is answered with an application to Oklahoma",
+      successResponse([
+        makeApplication({ qualifying_license_state_code: "OK" }),
+      ]),
     ],
+    ["fails", errorResponse("NOT_FOUND", 404)],
   ])(
-    "renders nothing when the page's data %s after the page is unmounted",
-    async (_, overrides) => {
-      routeStatementsPageRequests(overrides);
-      const { unmount, container } = render(<Page />);
-      unmount();
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
+    "keeps showing the second load's statements for Kansas, with no error, when the first load %s after it",
+    async (_howTheFirstLoadEnds, firstLoadAnswer) => {
+      const firstLoad = makePendingResponse();
+      routeStatementsPageRequests({
+        "GET /api/me/applications": [
+          firstLoad.waitForAnswer,
+          successResponse([makeApplication()]),
+        ],
       });
+      const { rerender } = render(<Page />);
+      router = { push, replace };
+      rerender(<Page />);
+      await screen.findByText(KANSAS_BACKGROUND_CHECK_STATEMENT);
 
-      expect(container).toBeEmptyDOMElement();
+      firstLoad.answerWith(firstLoadAnswer);
+      await letAnsweredRequestsFinish();
+
+      expect(
+        screen.getByText(KANSAS_BACKGROUND_CHECK_STATEMENT),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          "We couldn't load your application. Try again later.",
+        ),
+      ).toBeNull();
     },
   );
 });
