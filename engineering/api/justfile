@@ -77,12 +77,8 @@ user *args:
 
 # Refresh FSMB's OpenAPI documents that tests/test_fsmb_openapi.py holds the FSMB models to: v1 (reports) and v2 (search) (docs/fsmb.md)
 fsmb-openapi:
-    curl -fsS https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json \
-        | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin), indent=2, sort_keys=True))' \
-        > tests/fsmb_openapi.json
-    curl -fsS https://services-pdc-demo.fsmb.org/swagger/v2/swagger.json \
-        | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin), indent=2, sort_keys=True))' \
-        > tests/fsmb_openapi_search.json
+    just _save-openapi-document https://services-pdc-demo.fsmb.org/swagger/v1/swagger.json tests/fsmb_openapi.json
+    just _save-openapi-document https://services-pdc-demo.fsmb.org/swagger/v2/swagger.json tests/fsmb_openapi_search.json
 
 # Fetch one FSMB report and say whether it fits the models, showing no report data (`just fsmb-check 999999915`)
 fsmb-check fid:
@@ -90,9 +86,19 @@ fsmb-check fid:
 
 # Refresh NCCPA's OpenAPI document that tests/test_nccpa_openapi.py holds the NCCPA model to (docs/nccpa.md)
 nccpa-openapi:
-    curl -fsS https://api.nccpa.net/help/docs/public/swagger.json \
+    just _save-openapi-document https://api.nccpa.net/help/docs/public/swagger.json tests/nccpa_openapi.json
+
+# Download the JSON document at `url` and save it to `file` with its keys sorted. The download goes
+# to a temporary file first, so one that fails, or is not JSON, leaves `file` as it was.
+_save-openapi-document url file:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    downloaded=$(mktemp)
+    trap 'rm -f "$downloaded"' EXIT
+    curl -fsS "{{ url }}" \
         | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin), indent=2, sort_keys=True))' \
-        > tests/nccpa_openapi.json
+        > "$downloaded"
+    cp "$downloaded" {{ file }}
 
 # Look up one PA's NCCPA certification and say whether it fits the model, showing no PA data (`just nccpa-check 1234560`)
 nccpa-check pa-id:
