@@ -10,7 +10,7 @@ from licensing_api.config import UserPool, settings
 from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
 from licensing_api.fsmb import create_fsmb_client
-from licensing_api.handlers import worker_handlers
+from licensing_api.handlers import get_worker_handlers
 from licensing_api.identity import create_identity_provider
 from licensing_api.nccpa import create_nccpa_client
 from licensing_api.notifications import applications
@@ -100,7 +100,7 @@ def _withdraw_eligibility(application: ParticipationApplication) -> None:
 
 def test_every_application_handler_is_registered_with_the_worker():
     registry = HandlerRegistry(
-        worker_handlers(
+        get_worker_handlers(
             create_identity_provider(TEST_SETTINGS, UserPool.STAFF),
             create_identity_provider(TEST_SETTINGS, UserPool.PA),
             create_nccpa_client(TEST_SETTINGS),

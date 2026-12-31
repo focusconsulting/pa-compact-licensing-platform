@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api.repo import history
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.fee import FeeType, fee_row_in_force
+from licensing_api.repo.fee import FeeType, get_fee_row_in_force
 from licensing_api.repo.state import State
 from licensing_api.repo.state_settings import SettingsError, set_fee_from_today
 
@@ -44,7 +44,7 @@ async def make_state_live(
         raise SettingsError(
             f'{state.name} must be able to be a state of qualifying license before it goes live'
         )
-    fee = await fee_row_in_force(
+    fee = await get_fee_row_in_force(
         session, state_code=state.code, fee_type=FeeType.PRIVILEGE, on=today
     )
     if fee is None:

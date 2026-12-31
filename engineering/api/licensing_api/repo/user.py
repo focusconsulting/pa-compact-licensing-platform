@@ -93,8 +93,8 @@ async def get_user_emails_by_id(session: AsyncSession, user_ids: Iterable[int]) 
     return dict((await session.execute(statement)).tuples().all())
 
 
-async def email_taken(session: AsyncSession, email: str) -> bool:
-    """Whether any user, in any role, has ``email``, whatever its letter case."""
+async def is_email_taken(session: AsyncSession, email: str) -> bool:
+    """Return whether any user, in any role, has ``email``, whatever its letter case."""
     statement = select(col(User.id)).where(func.lower(col(User.email)) == email.lower())
     return (await session.execute(statement)).first() is not None
 
@@ -102,10 +102,10 @@ async def email_taken(session: AsyncSession, email: str) -> bool:
 async def find_staff(
     session: AsyncSession, email: str, *, roles: Iterable[str], state_code: str | None = None
 ) -> User | None:
-    """The user with ``email`` whose role is one of ``roles``, or None.
+    """Return the user with ``email`` whose role is one of ``roles``, or None when there is none.
 
-    With ``state_code``, only a user whose own state it is; a route answers None with ``404``,
-    so a caller learns nothing about a user outside their scope.
+    With ``state_code``, only a user who works for that state is returned. A route answers
+    None with ``404``, so a caller learns nothing about a user in another state or role.
     """
     statement = select(User).where(
         func.lower(col(User.email)) == email.lower(), col(User.role).in_(set(roles))
@@ -127,7 +127,7 @@ async def create_user(
     permissions: dict[str, list[str]],
     public_id: UUID | None = None,
 ) -> User:
-    """A new active user.
+    """Add a new active user to the session, and return them with their ID set.
 
     ``public_id`` is the ID of their Cognito account. Without it, the user is linked to their
     account when they first sign in.

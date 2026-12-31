@@ -36,7 +36,7 @@ def _get_jwks(jwks_url: str) -> dict:
     return response.json()
 
 
-def _issuing_pool(token: str, settings: Settings) -> CognitoPool:
+def _get_issuing_pool(token: str, settings: Settings) -> CognitoPool:
     """Return the pool the token says issued it, before its signature is checked against that pool's keys.
 
     Raises a 401 ``AppError`` when the token cannot be read or names neither pool.
@@ -46,7 +46,9 @@ def _issuing_pool(token: str, settings: Settings) -> CognitoPool:
     except jwt.PyJWTError as e:
         raise AppError(401, ErrorCode.InvalidToken, ['Invalid token format']) from e
     issuer = unverified_claims.get('iss')
-    pool = next((p for p in settings.cognito_pools if p.issuer == issuer), None)
+    pool = next(
+        (candidate for candidate in settings.cognito_pools if candidate.issuer == issuer), None
+    )
     if pool is None:
         raise AppError(401, ErrorCode.InvalidToken, ['Unknown token issuer'])
     return pool
@@ -70,7 +72,7 @@ def _verify_token(token: str, settings: Settings) -> AuthClaims:
     The token is checked against the pool that issued it, with that pool's keys and web client.
     Raises a 401 ``AppError`` when any check fails.
     """
-    pool = _issuing_pool(token, settings)
+    pool = _get_issuing_pool(token, settings)
     try:
         claims = jwt.decode(
             token,
@@ -87,15 +89,16 @@ def _verify_token(token: str, settings: Settings) -> AuthClaims:
 
 
 def _check_sign_in(claims: dict, settings: Settings) -> None:
-    """Refuse a validly signed token unless it is an ID token for a verified email, signed in with TOTP when required."""
+    """Refuse a validly signed token unless it is an ID token for a verified email, signed in with an authenticator code when required."""
     if claims.get('token_use') != 'id':
         raise AppError(401, ErrorCode.InvalidToken, ['Expected Cognito ID token'])
     # A user row is linked to a Cognito account by email on first sign-in (context.py), so the
     # email must be one Cognito has verified. Cognito sends the claim as a JSON boolean.
     if claims.get('email_verified') is not True:
         raise AppError(401, ErrorCode.InvalidToken, ['Email is not verified'])
-    # Cognito lists how the user signed in: ["pwd", "otp", "mfa"] after a password and a TOTP code.
-    # The pool requires TOTP too; checking here means a pool set up without it is still refused.
+    # Cognito lists how the user signed in: ["pwd", "otp", "mfa"] after a password and an
+    # authenticator code. The pool requires the code too; checking here means a pool set up
+    # without that requirement is still refused.
     if settings.cognito_require_amr_mfa and 'mfa' not in claims.get('amr', []):
         raise AppError(401, ErrorCode.MfaRequired, ['Sign-in did not use a second factor'])
 

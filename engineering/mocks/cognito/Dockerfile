@@ -1,5 +1,5 @@
 # Local tooling only: never built for or deployed to AWS.
-# The -compat image has Python and boto3, which the startup hook uses.
+# The -compat image has Python and boto3, which the startup script uses.
 FROM floci/floci:2.6.0-compat@sha256:fe5679d0dbc263b0084954366a59a05dbb59757b0b36f89c936d9e72f3cd2f9e
 COPY users.json totp.py /opt/local-cognito/
 # Floci runs the scripts in ready.d once it answers requests.

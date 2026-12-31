@@ -103,8 +103,9 @@ class _DemoBuilder:
         self.today = today
         self.expected: list[ExpectedStatus] = []
         self._licenses = 0
-        # Each state's staff member, who records the steps only a state takes, such as a withdrawal.
-        self.state_staff: dict[str, int] = {}
+        # The user ID of each state's staff member, by state code. They record the steps only a
+        # state takes, such as a withdrawal.
+        self.state_staff_user_ids: dict[str, int] = {}
 
     def day_from_today(self, offset: int) -> date:
         """Return the date ``offset`` days after today, or before it when ``offset`` is negative."""
@@ -239,7 +240,7 @@ class _DemoBuilder:
                 setattr(row, name, value)
             # The state withdraws an incomplete application; the system user records every other step.
             ctx = (
-                ChangeContext(self.state_staff[row.sql_state_code], self.ctx.request_id)
+                ChangeContext(self.state_staff_user_ids[row.sql_state_code], self.ctx.request_id)
                 if step == ApplicationStatus.WITHDRAWN
                 else self.ctx
             )
@@ -531,7 +532,7 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
     for email, given, family, role, state_code, grants in STAFF_USERS:
         user = await demo.add_user(email, given, family, role, state_code, **{state_code: grants})
         if role == 'state_staff':
-            demo.state_staff[state_code] = user.id
+            demo.state_staff_user_ids[state_code] = user.id
 
 
 async def _seed_fee_and_contacts(demo: _DemoBuilder, state: State) -> None:

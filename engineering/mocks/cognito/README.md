@@ -49,7 +49,7 @@ curl -s localhost:9229/_aws/ses
   session with its password proof, which Floci requires.
 - **Invitations are not emailed.** Floci keeps them, in its own wording:
   `curl -s localhost:9229/_aws/ses`.
-- **An email with no account is named as one.** Asked to reset the password
+- **Floci says when an email has no account.** Asked to reset the password
   of an email with no account, Floci answers `UserNotFoundException`, where
   Cognito answers as it does for an email with one. The client treats both
   answers the same.

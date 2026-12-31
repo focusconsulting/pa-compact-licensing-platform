@@ -423,7 +423,7 @@ async def _create_staff_account_and_invite(
     ``422`` for a grant the role may not hold and ``409`` when any account has the email.
     """
     grants = _require_grants_the_role_may_hold(role, body.grants)
-    if await users.email_taken(session, body.email):
+    if await users.is_email_taken(session, body.email):
         raise AppError(409, ErrorCode.UserExists, ['An account with this email already exists'])
     grants_key = state_code or COMMISSION_KEY
     user = await users.create_user(

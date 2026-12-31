@@ -31,7 +31,7 @@ _CODE_PERIOD_SECONDS = 30
 _CODE_DIGITS = 6
 
 
-def authenticator_code_for_key(secret_key: str, at_unix_time: float | None = None) -> str:
+def get_authenticator_code_for_key(secret_key: str, at_unix_time: float | None = None) -> str:
     """Return the six-digit code for a base32 secret key at a time, by default now (RFC 6238)."""
     padded_key = secret_key.upper() + '=' * (-len(secret_key) % 8)
     # The code changes every 30 seconds: it is computed from the number of 30-second periods
@@ -63,7 +63,7 @@ def main(arguments: list[str]) -> int:
     if arguments == ['--ready']:
         return 0 if _has_startup_script_finished() else 1
     if len(arguments) == 2 and arguments[0] == '--key':
-        print(authenticator_code_for_key(arguments[1]))
+        print(get_authenticator_code_for_key(arguments[1]))
         return 0
     if len(arguments) != 1 or arguments[0].startswith('-'):
         print(__doc__, file=sys.stderr)
@@ -78,7 +78,7 @@ def main(arguments: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
-    print(authenticator_code_for_key(secret_keys_by_email[email]))
+    print(get_authenticator_code_for_key(secret_keys_by_email[email]))
     return 0
 
 

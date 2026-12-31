@@ -64,22 +64,29 @@ async def get_current_user(
     """
     user = await get_user_by_public_id(session, claims.sub)
     if user is None:
-        user = await _first_sign_in(request, claims, session)
+        user = await _get_user_at_first_sign_in(request, claims, session)
     if not _role_matches_pool(user, claims.pool):
-        raise _user_not_found()
+        raise _build_user_not_found_error()
     if not user.is_active:
         raise AppError(403, ErrorCode.UserInactive, ['User is inactive'])
     return user
 
 
-async def _first_sign_in(request: Request, claims: AuthClaims, session: AsyncSession) -> User:
-    """The user a token with an unknown ``sub`` belongs to: a row with its email and no ``sub``, linked now, or a new PA."""
+async def _get_user_at_first_sign_in(
+    request: Request, claims: AuthClaims, session: AsyncSession
+) -> User:
+    """Return the user for a token whose ``sub`` no user has yet.
+
+    That is the user with the token's email and no ``sub``, who is linked to the token's account
+    now, or, for a token from the PA pool with no such user, a new PA. Raises a 403 ``AppError``
+    when neither applies.
+    """
     user = await get_user_by_email(session, claims.email)
     if user is None and claims.pool is UserPool.PA:
         ctx = await get_system_context(session, get_request_id(request))
         return await register_practitioner(session, ctx, claims)
     if user is None or user.public_id is not None or not _role_matches_pool(user, claims.pool):
-        raise _user_not_found()
+        raise _build_user_not_found_error()
     if user.is_active:
         user.public_id = claims.sub
         await session.commit()
@@ -87,10 +94,12 @@ async def _first_sign_in(request: Request, claims: AuthClaims, session: AsyncSes
 
 
 def _role_matches_pool(user: User, pool: UserPool) -> bool:
+    """Return whether ``user`` is a PA and ``pool`` the PA pool, or ``user`` is staff and ``pool`` the staff pool."""
     return (user.role == Role.LICENSEE) == (pool is UserPool.PA)
 
 
-def _user_not_found() -> AppError:
+def _build_user_not_found_error() -> AppError:
+    """Build the 403 that every token with no user it may sign in as is answered with."""
     return AppError(403, ErrorCode.UserNotFound, ['User not found'])
 
 

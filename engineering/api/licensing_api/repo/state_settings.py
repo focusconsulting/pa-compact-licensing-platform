@@ -17,7 +17,7 @@ from sqlmodel import and_, col, select
 from licensing_api.repo import history
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.fee import Fee, FeeType, fee_row_in_force
+from licensing_api.repo.fee import Fee, FeeType, get_fee_row_in_force
 from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 
@@ -79,7 +79,7 @@ class MemberContact:
 
 async def read_state_settings(session: AsyncSession, state: State, *, today: date) -> StateSettings:
     """Return the state's settings as of ``today``, with the privilege fee in force that day."""
-    fee = await fee_row_in_force(
+    fee = await get_fee_row_in_force(
         session, state_code=state.code, fee_type=FeeType.PRIVILEGE, on=today
     )
     contacts = [
@@ -190,7 +190,9 @@ async def set_fee_from_today(
     A second change on the same day updates that day's row, since the schedule holds one row per
     day; its history keeps the earlier amount. The caller emits the event.
     """
-    current = await fee_row_in_force(session, state_code=state_code, fee_type=fee_type, on=today)
+    current = await get_fee_row_in_force(
+        session, state_code=state_code, fee_type=fee_type, on=today
+    )
     if current is not None and current.amount_cents == amount_cents:
         return None
     if current is not None and current.effective_from == today:
@@ -357,5 +359,6 @@ def _build_administrator_from_contact(
     """Return the administrator a contact row holds, or None for None: a state that has named no administrator."""
     if contact is None:
         return None
-    # An administrator always has a name (chk_state_contacts_administrator_named).
+    # An administrator always has a name: the database refuses an administrator row without
+    # one (its ``chk_state_contacts_administrator_named`` check).
     return AdministratorContact(name=contact.name or '', email=contact.email, phone=contact.phone)

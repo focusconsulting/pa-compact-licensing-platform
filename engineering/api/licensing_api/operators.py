@@ -52,7 +52,7 @@ async def create_operator(
     any account already has ``email``.
     """
     async with session_factory() as session, session.begin():
-        if await users.email_taken(session, email):
+        if await users.is_email_taken(session, email):
             raise EmailTakenError('An account with this email already exists')
         return await _add_operator_with_audit_entry_and_invitation(
             session, email=email, given_name=given_name, family_name=family_name

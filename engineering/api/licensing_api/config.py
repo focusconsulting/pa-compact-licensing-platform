@@ -57,8 +57,9 @@ class Settings(BaseSettings):
     cognito_pa_client_id: str = 'invalid'
     # The Cognito API base URL. Unset in AWS; the local stack points it at the local Cognito.
     cognito_endpoint_url: str | None = None
-    # Whether an ID token must show a second factor (TOTP) in its `amr` claim. Turned off only by
-    # the local `.env`: the local Cognito asks for a TOTP code but writes no `amr` into its tokens.
+    # Whether an ID token must say, in its `amr` claim, that the user gave an authenticator code.
+    # Turned off only by the local `.env`: the local Cognito asks for the code but writes no `amr`
+    # into its tokens.
     cognito_require_amr_mfa: bool = True
 
     cors_origins: list[str] = ['http://localhost:3000']

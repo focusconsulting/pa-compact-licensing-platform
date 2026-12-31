@@ -236,7 +236,7 @@ async def get_my_dashboard(
                     session,
                     a,
                     applied_before=_has_applied_before(applications, i),
-                    pa_user=caller.id,
+                    pa_user_id=caller.id,
                     time_zone=time_zone,
                 )
                 for i, a in enumerate(applications)
@@ -328,12 +328,12 @@ async def _build_application_summary(
     application: ParticipationApplication,
     *,
     applied_before: bool,
-    pa_user: int,
+    pa_user_id: int,
     time_zone: ZoneInfo,
 ) -> ApplicationSummary:
     """Build the dashboard's summary of one application, with its timeline read from the application's history.
 
-    ``applied_before`` is whether the PA submitted an earlier application, and ``pa_user`` the
+    ``applied_before`` is whether the PA submitted an earlier application, and ``pa_user_id`` the
     ID of the PA's user, whose changes are the PA's own.
     """
     rows = (
@@ -346,7 +346,9 @@ async def _build_application_summary(
             )
         )
     ).all()
-    state_staff = await _get_state_staff_user_ids(session, {row.changed_by for row in rows})
+    state_staff_user_ids = await _get_state_staff_user_ids(
+        session, {row.changed_by for row in rows}
+    )
     # A step can carry its own date, such as the day the state reviewed the application. The
     # timeline shows that date rather than when the step was recorded.
     timeline: list[ApplicationEvent] = []
@@ -361,8 +363,8 @@ async def _build_application_summary(
                     status,
                     timeline,
                     applied_before,
-                    by_pa=row.changed_by == pa_user,
-                    by_state=row.changed_by in state_staff,
+                    by_pa=row.changed_by == pa_user_id,
+                    by_state=row.changed_by in state_staff_user_ids,
                 ),
                 status=status,
                 at=row.took_effect_at,

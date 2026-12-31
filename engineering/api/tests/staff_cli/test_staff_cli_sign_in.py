@@ -199,7 +199,9 @@ def test_a_challenge_the_tool_cannot_answer_raises_an_error_naming_it(stubbed_co
     client, stubber = stubbed_cognito_client
     _expect_password_sign_in(stubber, {'ChallengeName': 'SMS_MFA', 'Session': _CHALLENGE_SESSION})
 
-    with pytest.raises(SignInError, match='asked for SMS_MFA, which this tool cannot answer'):
+    with pytest.raises(
+        SignInError, match=r'^Sign-in asked for SMS_MFA, which this tool cannot answer\.$'
+    ):
         sign_in(_build_settings_for_auth_flow('USER_PASSWORD_AUTH'), client)
 
 

@@ -25,7 +25,7 @@ from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
 from licensing_api.permissions import Permission, require
 from licensing_api.repo.commission_settings import make_state_live, set_compact_fee
-from licensing_api.repo.fee import FeeType, fee_cents_in_force
+from licensing_api.repo.fee import FeeType, get_fee_cents_in_force
 from licensing_api.repo.state import State
 from licensing_api.repo.state_settings import (
     Membership,
@@ -118,7 +118,7 @@ async def save_compact_fee(
 ) -> Data[CompactSettingsOut]:
     """Save the Commission's fee per privilege from today, and return the compact settings."""
     today = await get_compact_today(session)
-    in_force = await fee_cents_in_force(
+    in_force = await get_fee_cents_in_force(
         session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today
     )
     if body.amount_cents != in_force:
@@ -236,7 +236,9 @@ def _get_stored_membership(state: State) -> Membership:
 async def _build_compact_settings_response(session: AsyncSession) -> CompactSettingsOut:
     """Build the response with the Commission's fee in force today and every state, by name."""
     today = await get_compact_today(session)
-    fee = await fee_cents_in_force(session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today)
+    fee = await get_fee_cents_in_force(
+        session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today
+    )
     all_states = (await session.scalars(select(State).order_by(col(State.name)))).all()
     return CompactSettingsOut(
         compact_fee_cents=fee, states=[StateStatusOut.model_validate(state) for state in all_states]

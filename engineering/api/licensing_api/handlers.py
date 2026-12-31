@@ -16,7 +16,7 @@ from licensing_api.notifications.discipline import DISCIPLINE_HANDLERS
 from licensing_api.notifications.privileges import PRIVILEGE_HANDLERS
 
 
-def worker_handlers(
+def get_worker_handlers(
     staff_identity: IdentityProvider,
     pa_identity: IdentityProvider,
     nccpa: NccpaClient,

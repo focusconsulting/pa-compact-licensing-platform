@@ -42,7 +42,6 @@ if TYPE_CHECKING:
 
 # The groups of profile fields a state verifies together. Each has its own
 # ``<group>_verified_by_state`` and ``<group>_verified_at`` columns on the practitioner.
-_APPLICATION_OWNER = DocumentOwnerType.PARTICIPATION_APPLICATION
 PROFILE_FIELD_GROUPS = ('identity', 'residence', 'contact', 'education', 'certification')
 
 

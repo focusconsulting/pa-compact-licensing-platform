@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import boto3
-from totp import AUTHENTICATOR_KEYS_FILE, authenticator_code_for_key
+from totp import AUTHENTICATOR_KEYS_FILE, get_authenticator_code_for_key
 
 
 @dataclass(frozen=True)
@@ -191,7 +191,7 @@ def _set_password_and_enrol_authenticator(pool: LocalPool, email: str) -> str:
     association = cognito.associate_software_token(Session=_start_authenticator_setup(pool, email))
     secret_key = association['SecretCode']
     verification = cognito.verify_software_token(
-        Session=association['Session'], UserCode=authenticator_code_for_key(secret_key)
+        Session=association['Session'], UserCode=get_authenticator_code_for_key(secret_key)
     )
     if verification['Status'] != 'SUCCESS':
         raise RuntimeError(f'{email}: the authenticator code was not accepted')
