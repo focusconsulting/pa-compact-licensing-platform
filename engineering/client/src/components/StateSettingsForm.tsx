@@ -65,7 +65,7 @@ type StateSettingsProblem =
   | "contactEmailFormat";
 
 /** The ID of the input each problem is about, where it differs from the problem's name. The error summary links to it and the field shows the message. */
-const FIELD_OF_FIX: Partial<Record<StateSettingsProblem, string>> = {
+const INPUT_ID_FOR_PROBLEM: Partial<Record<StateSettingsProblem, string>> = {
   memberSince: "memberSinceMonth",
   contactEmailFormat: "contactEmail",
 };
@@ -180,7 +180,7 @@ function stateSettingsUpdateFromFormValues(
 function StateStatusSummary({ settings }: { settings: StateSettings }) {
   const { t } = useTranslation("settings");
   const { status } = settings;
-  const state = status.name;
+  const stateName = status.name;
   let stateOfQualifyingLicenseLine = t("state.stateOfQualifyingLicenseNo");
   if (status.can_be_sql)
     stateOfQualifyingLicenseLine = t("state.stateOfQualifyingLicenseYes");
@@ -193,7 +193,9 @@ function StateStatusSummary({ settings }: { settings: StateSettings }) {
       <h2 className="margin-top-0 font-sans-md">{t("state.statusHeading")}</h2>
       <ul className="usa-list margin-bottom-0">
         <li>
-          {t(status.is_live ? "state.liveYes" : "state.liveNo", { state })}
+          {t(status.is_live ? "state.liveYes" : "state.liveNo", {
+            state: stateName,
+          })}
         </li>
         <li>{stateOfQualifyingLicenseLine}</li>
         <li>{t("state.commissionOnly")}</li>
@@ -204,12 +206,14 @@ function StateStatusSummary({ settings }: { settings: StateSettings }) {
 
 /** The fields with which the Commission edits the state's status in the compact. */
 function StateStatusFields({
-  state,
+  stateName,
   dateError,
   onDatePartsChange,
 }: {
-  state: string;
+  stateName: string;
+  /** What to fix in the membership date, when the form found a problem with it. */
   dateError?: string;
+  /** Called with how many of the month, day and year are filled in, each time one changes. */
   onDatePartsChange: (filledParts: number) => void;
 }) {
   const { t } = useTranslation("settings");
@@ -221,7 +225,7 @@ function StateStatusFields({
     <Fieldset legend={t("state.statusHeading")} legendStyle="large">
       <Fieldset legend={t("state.memberSince")}>
         <span className="usa-hint">
-          {t("state.memberSinceHint", { state })}
+          {t("state.memberSinceHint", { state: stateName })}
         </span>
         {dateError && (
           <span className="usa-error-message" id="memberSinceError">
@@ -240,9 +244,9 @@ function StateStatusFields({
       </Fieldset>
       <Checkbox
         id="canBeStateOfQualifyingLicense"
-        label={t("state.canBeStateOfQualifyingLicense", { state })}
+        label={t("state.canBeStateOfQualifyingLicense", { state: stateName })}
         labelDescription={t("state.canBeStateOfQualifyingLicenseHint", {
-          state,
+          state: stateName,
         })}
         inputRef={canBeStateOfQualifyingLicenseCheckbox.ref}
         name={canBeStateOfQualifyingLicenseCheckbox.name}
@@ -259,7 +263,7 @@ function StateStatusFields({
   );
 }
 
-/** One proof: nothing, a checkbox to confirm it, or a document upload. */
+/** Asks what a PA must give as one proof: nothing, a checkbox to confirm it, or a document upload. */
 function ProofQuestion({
   requirement,
 }: {
@@ -324,13 +328,13 @@ export default function StateSettingsForm({
   const [outcome, setOutcome] = useState<"saved" | "failed" | null>(null);
   // While a save runs the form is disabled, so it can't be sent twice or edited and then reset.
   const [isSaving, setIsSaving] = useState(false);
-  const state = savedSettings.status.name;
+  const stateName = savedSettings.status.name;
   /** Returns the message for the first problem found with the input whose ID is `field`, or undefined when it has none. */
   const errorMessageForField = (field: string) => {
-    const found = problemsFound.find(
-      (item) => (FIELD_OF_FIX[item] ?? item) === field,
+    const problem = problemsFound.find(
+      (found) => (INPUT_ID_FOR_PROBLEM[found] ?? found) === field,
     );
-    return found ? t(`fix.${found}`) : undefined;
+    return problem ? t(`fix.${problem}`) : undefined;
   };
   // The outcome shows at the top of a long form, so it takes focus, as the error summary does.
   const outcomeRef = useRef<HTMLDivElement>(null);
@@ -382,14 +386,14 @@ export default function StateSettingsForm({
   return (
     <FormProvider {...form}>
       <Form onSubmit={validateThenSave} large noValidate>
-        <PageHeading title={t("state.title", { state })} />
+        <PageHeading title={t("state.title", { state: stateName })} />
         <p className="usa-hint">{t("state.required")}</p>
         {problemsFound.length > 0 && (
           <ErrorSummary
             heading={t("fix.heading")}
-            items={problemsFound.map((field) => ({
-              id: FIELD_OF_FIX[field] ?? field,
-              message: t(`fix.${field}`),
+            items={problemsFound.map((problem) => ({
+              id: INPUT_ID_FOR_PROBLEM[problem] ?? problem,
+              message: t(`fix.${problem}`),
             }))}
           />
         )}
@@ -408,7 +412,7 @@ export default function StateSettingsForm({
         <fieldset disabled={isSaving} className="usa-fieldset">
           {isCommissionView ? (
             <StateStatusFields
-              state={state}
+              stateName={stateName}
               dateError={errorMessageForField("memberSinceMonth")}
               onDatePartsChange={(filledParts) => {
                 memberSinceFilledParts.current = filledParts;
@@ -421,8 +425,8 @@ export default function StateSettingsForm({
           <h2>{t("state.feesHeading")}</h2>
           <FeeField
             id="fee"
-            label={t("state.fee", { state })}
-            hint={t("state.feeHint", { state })}
+            label={t("state.fee", { state: stateName })}
+            hint={t("state.feeHint", { state: stateName })}
             error={errorMessageForField("fee")}
             optional={isCommissionView}
           />
@@ -437,8 +441,8 @@ export default function StateSettingsForm({
           <TextField
             id="practiceUrl"
             type="url"
-            label={t("state.practiceUrl", { state })}
-            hint={t("state.practiceUrlHint", { state })}
+            label={t("state.practiceUrl", { state: stateName })}
+            hint={t("state.practiceUrlHint", { state: stateName })}
             optional
             showOptional={false}
             error={errorMessageForField("practiceUrl")}
@@ -450,7 +454,7 @@ export default function StateSettingsForm({
             <TextField
               key={list}
               id={list}
-              label={t(`state.${list}`, { state })}
+              label={t(`state.${list}`, { state: stateName })}
               optional
               showOptional={false}
               error={errorMessageForField(list)}

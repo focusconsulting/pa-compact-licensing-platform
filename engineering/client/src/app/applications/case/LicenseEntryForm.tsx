@@ -40,7 +40,7 @@ type LicenseEntryProblem =
   "statusDate" | "statusDateNotReal" | "issued" | "expires";
 
 /** The ID of the input an error summary link moves to for each problem. */
-const FIELD_OF_FIX: Record<LicenseEntryProblem, string> = {
+const INPUT_ID_FOR_PROBLEM: Record<LicenseEntryProblem, string> = {
   statusDate: `${LICENSE_STATUS_DATE_INPUT_ID}Month`,
   statusDateNotReal: `${LICENSE_STATUS_DATE_INPUT_ID}Month`,
   issued: `${LICENSE_ISSUED_DATE_INPUT_ID}Month`,
@@ -183,7 +183,7 @@ export default function LicenseEntryForm({
         <ErrorSummary
           heading={t("licenseEntry.missing.heading")}
           items={problemsFound.map((item) => ({
-            id: FIELD_OF_FIX[item],
+            id: INPUT_ID_FOR_PROBLEM[item],
             message: t(`licenseEntry.missing.${item}`),
           }))}
         />

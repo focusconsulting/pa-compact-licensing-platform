@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
 import { useAuth } from "src/contexts/AuthContext";
+import { storeLastSignInEntry } from "src/tests/signIn";
 import ProtectedRoute from "./ProtectedRoute";
 
 const mockPush = vi.hoisted(() => vi.fn());
@@ -49,7 +50,7 @@ describe("ProtectedRoute", () => {
   });
 
   it("redirects a browser that last signed in as a PA to the PA sign-in page", async () => {
-    localStorage.setItem("pa-compact.signInEntry", "pa");
+    storeLastSignInEntry("pa");
     vi.mocked(useAuth).mockReturnValue({
       isLoading: false,
       idToken: null,
@@ -66,7 +67,7 @@ describe("ProtectedRoute", () => {
     localStorage.clear();
   });
 
-  it("says why when the visitor was signed out for being idle", async () => {
+  it("redirects to the sign-in page with signedOut=idle in the address when the visitor's last input was ten minutes ago", async () => {
     localStorage.setItem(
       "pa-compact.lastActivity",
       String(Date.now() - 10 * 60_000),

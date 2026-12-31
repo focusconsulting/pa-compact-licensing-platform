@@ -47,9 +47,10 @@ function getUserPool(entry: Entry): CognitoUserPool {
   return userPools[entry];
 }
 
-/** Where the browser last signed in, so a signed-out visitor is sent back to the same page. */
+/** The key under which the browser's storage holds the entry last signed in at, so a signed-out visitor is sent back to the same sign-in page. */
 const LAST_ENTRY_KEY = "pa-compact.signInEntry";
 
+/** Stores `entry` as the one this browser last signed in at. */
 function rememberEntry(entry: Entry): void {
   try {
     localStorage.setItem(LAST_ENTRY_KEY, entry);
@@ -58,7 +59,7 @@ function rememberEntry(entry: Entry): void {
   }
 }
 
-/** The entry this browser last signed in at, or `staff` when it never has. */
+/** Returns the entry this browser last signed in at. Returns `staff` when it never has, or when storage is blocked. */
 export function lastSignInEntry(): Entry {
   try {
     return localStorage.getItem(LAST_ENTRY_KEY) === "pa" ? "pa" : "staff";

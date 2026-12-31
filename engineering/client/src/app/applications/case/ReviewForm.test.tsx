@@ -9,7 +9,6 @@ import { readAndClearReviewNotice } from "src/lib/reviewNotice";
 import {
   APPLICATION_ID,
   errorResponse,
-  errorSummaryLinks,
   successResponse,
 } from "src/tests/application";
 import {
@@ -174,9 +173,9 @@ describe("the review form", () => {
 
     await pressRecordDecision();
 
-    expect(
-      await errorSummaryLinks("Complete these items to record your decision:"),
-    ).toEqual(["Choose a reason."]);
+    expect(getErrorSummaryLinksWithTargets()).toEqual([
+      ["Choose a reason.", "#denialReason"],
+    ]);
   });
 
   it("asks the reviewer to confirm an eligible decision before anything is sent", async () => {

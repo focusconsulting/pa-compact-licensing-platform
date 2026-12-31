@@ -481,15 +481,17 @@ describe("a state's settings, as the Commission sees them", () => {
     },
   );
 
-  it("requires the fee of a state's administrator, and lets the Commission leave the fee and the membership date empty", () => {
-    const { unmount } = render(
+  it("marks the fee as required for a state's administrator", () => {
+    render(
       <StateSettingsForm settings={makeStateSettings()} onSave={vi.fn()} />,
     );
+
     expect(
       getTextboxByName(/^Fee for a Compact Privilege in Kansas/),
     ).toBeRequired();
-    unmount();
+  });
 
+  it("marks neither the fee nor the membership date as required for the Commission", () => {
     render(
       <StateSettingsForm
         isCommissionView

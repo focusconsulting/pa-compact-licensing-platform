@@ -51,13 +51,12 @@ export function signUpErrorKey(error: unknown): LoginErrorKey {
 }
 
 /**
- * A PA creates an account: their email address and a password, a check that
- * the address is right, then the code Cognito emails to confirm it. They are
- * then signed in, set up their sign-in code, and reach the dashboard, where
- * the API creates the PA's user and profile the first time it hears from
- * them. An email that already has an
- * account gets the same pages as a new one. The password stays in memory only
- * until the sign-in that follows.
+ * The page where a PA creates an account. The PA gives their email address and a password, checks
+ * that the address is right, then enters the code Cognito emails to confirm it. They are then
+ * signed in, set up their sign-in code, and reach the dashboard, where the API creates the PA's
+ * user and profile the first time it hears from them. An email that already has an account gets
+ * the same pages as a new one, because `signUp` in `src/lib/auth.ts` answers the same for both.
+ * The password stays in memory only until the sign-in that follows.
  */
 export default function CreateAccountPage() {
   const { t } = useTranslation("login");

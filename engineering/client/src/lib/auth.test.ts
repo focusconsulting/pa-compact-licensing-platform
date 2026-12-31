@@ -2,6 +2,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 
+import { makeCognitoError } from "src/tests/cognito";
+
 import {
   signIn,
   completeNewPassword,
@@ -83,10 +85,6 @@ beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
-
-function cognitoError(code: string): Error {
-  return Object.assign(new Error(code), { code });
-}
 
 describe("user pools", () => {
   // The pools are created once per module, so each case loads a fresh copy.
@@ -220,7 +218,7 @@ describe("signIn", () => {
     expect(result).toEqual({ type: "totpRequired", user: expect.anything() });
   });
 
-  it("enrols an authenticator app when Cognito asks for MFA setup", async () => {
+  it("resolves with totpSetupRequired and the setup key Cognito issues when Cognito asks the user to set up an authenticator app", async () => {
     mockAuthenticateUser.mockImplementation(
       (_: unknown, callbacks: Record<string, Function>) => {
         callbacks.mfaSetup("MFA_SETUP", {});
@@ -241,7 +239,7 @@ describe("signIn", () => {
     });
   });
 
-  it("rejects when the authenticator app cannot be associated", async () => {
+  it("rejects when Cognito fails to issue a setup key for the authenticator app", async () => {
     mockAuthenticateUser.mockImplementation(
       (_: unknown, callbacks: Record<string, Function>) => {
         callbacks.mfaSetup("MFA_SETUP", {});
@@ -276,11 +274,7 @@ describe("signIn, and the entry it remembers", () => {
   it("signs the other entry's stored session out first, and remembers the entry for the next visit", async () => {
     const otherSessionSignOut = vi.fn();
     mockGetCurrentUser.mockReturnValue({ signOut: otherSessionSignOut });
-    mockAuthenticateUser.mockImplementation(
-      (_: unknown, callbacks: Record<string, Function>) => {
-        callbacks.onSuccess({});
-      },
-    );
+    makeCognitoAcceptThePassword();
 
     await signIn("pa", "pat@example.com", "password");
 
@@ -288,11 +282,11 @@ describe("signIn, and the entry it remembers", () => {
     expect(lastSignInEntry()).toBe("pa");
   });
 
-  it("is staff for a browser that has never signed in", () => {
+  it("gives staff as the last entry for a browser that has never signed in", () => {
     expect(lastSignInEntry()).toBe("staff");
   });
 
-  it("is staff, and signing in still works, when the browser blocks storage", async () => {
+  it("gives staff as the last entry, and signing in still resolves with the session, when the browser blocks storage", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");
     });
@@ -300,11 +294,7 @@ describe("signIn, and the entry it remembers", () => {
       throw new Error("blocked");
     });
     mockGetCurrentUser.mockReturnValue(null);
-    mockAuthenticateUser.mockImplementation(
-      (_: unknown, callbacks: Record<string, Function>) => {
-        callbacks.onSuccess({});
-      },
-    );
+    makeCognitoAcceptThePassword();
 
     await expect(signIn("pa", "pat@example.com", "password")).resolves.toEqual({
       type: "success",
@@ -328,7 +318,7 @@ describe("startPasswordReset", () => {
   it("resolves the same way for an email with no account", async () => {
     mockForgotPassword.mockImplementation(
       (callbacks: Record<string, Function>) =>
-        callbacks.onFailure(cognitoError("UserNotFoundException")),
+        callbacks.onFailure(makeCognitoError("UserNotFoundException")),
     );
 
     await expect(startPasswordReset("pa", "nobody@example.com")).resolves.toBe(
@@ -352,7 +342,7 @@ describe("startPasswordReset", () => {
   it("rejects when Cognito refuses for any other reason", async () => {
     mockForgotPassword.mockImplementation(
       (callbacks: Record<string, Function>) =>
-        callbacks.onFailure(cognitoError("LimitExceededException")),
+        callbacks.onFailure(makeCognitoError("LimitExceededException")),
     );
 
     await expect(startPasswordReset("staff", "jo@example.com")).rejects.toThrow(
@@ -404,7 +394,7 @@ describe("confirmPasswordReset", () => {
   it("refuses an email with no account as it refuses a wrong code", async () => {
     mockConfirmPassword.mockImplementation(
       (_: string, __: string, callbacks: Record<string, Function>) =>
-        callbacks.onFailure(cognitoError("UserNotFoundException")),
+        callbacks.onFailure(makeCognitoError("UserNotFoundException")),
     );
 
     const refusal = await confirmPasswordReset(
@@ -417,10 +407,10 @@ describe("confirmPasswordReset", () => {
     expect(cognitoErrorCode(refusal)).toBe("CodeMismatchException");
   });
 
-  it("passes on any other refusal", async () => {
+  it("rejects with Cognito's own error for any other refusal", async () => {
     mockConfirmPassword.mockImplementation(
       (_: string, __: string, callbacks: Record<string, Function>) =>
-        callbacks.onFailure(cognitoError("ExpiredCodeException")),
+        callbacks.onFailure(makeCognitoError("ExpiredCodeException")),
     );
 
     const refusal = await confirmPasswordReset(
@@ -436,7 +426,7 @@ describe("confirmPasswordReset", () => {
 
 describe("signUp", () => {
   /** Makes the pool's sign-up call answer with `error`, or succeed when it is undefined. */
-  function signUpAnswers(error?: Error) {
+  function makeCognitoAnswerSignUpWith(error?: Error) {
     mockSignUp.mockImplementation(
       (
         _email: string,
@@ -449,7 +439,7 @@ describe("signUp", () => {
   }
 
   it("creates the account with the email as its email attribute, and resolves that a code was sent", async () => {
-    signUpAnswers();
+    makeCognitoAnswerSignUpWith();
 
     expect(await signUp("pat@example.com", "Passw0rd-long")).toBe("codeSent");
     expect(mockSignUp).toHaveBeenCalledWith(
@@ -468,7 +458,7 @@ describe("signUp", () => {
   ])(
     "resolves that a code was sent, as for a new email, for an email that already has an account, when Cognito %s",
     async (_, resendError) => {
-      signUpAnswers(cognitoError("UsernameExistsException"));
+      makeCognitoAnswerSignUpWith(makeCognitoError("UsernameExistsException"));
       mockResendConfirmationCode.mockImplementation(
         (callback: (error?: Error) => void) => callback(resendError),
       );
@@ -479,13 +469,13 @@ describe("signUp", () => {
   );
 
   it("resolves closed where only an administrator may create accounts", async () => {
-    signUpAnswers(cognitoError("NotAuthorizedException"));
+    makeCognitoAnswerSignUpWith(makeCognitoError("NotAuthorizedException"));
 
     expect(await signUp("pat@example.com", "Passw0rd-long")).toBe("closed");
   });
 
   it("rejects a password Cognito's rules refuse", async () => {
-    signUpAnswers(cognitoError("InvalidPasswordException"));
+    makeCognitoAnswerSignUpWith(makeCognitoError("InvalidPasswordException"));
 
     await expect(signUp("pat@example.com", "short")).rejects.toThrow(
       "InvalidPasswordException",
@@ -494,7 +484,8 @@ describe("signUp", () => {
 });
 
 describe("confirmSignUp", () => {
-  function confirmationAnswers(error?: Error) {
+  /** Makes Cognito answer a confirmation code with `error`, or accept it when `error` is undefined. */
+  function makeCognitoAnswerConfirmationWith(error?: Error) {
     mockConfirmRegistration.mockImplementation(
       (_code: string, _force: boolean, callback: (error?: Error) => void) =>
         callback(error),
@@ -502,7 +493,7 @@ describe("confirmSignUp", () => {
   }
 
   it("sends the code and resolves once Cognito accepts it", async () => {
-    confirmationAnswers();
+    makeCognitoAnswerConfirmationWith();
 
     await confirmSignUp("pat@example.com", "123456");
 
@@ -514,9 +505,9 @@ describe("confirmSignUp", () => {
   });
 
   it.each(["ExpiredCodeException", "LimitExceededException"])(
-    "passes on %s",
+    "rejects with Cognito's own %s",
     async (code) => {
-      confirmationAnswers(cognitoError(code));
+      makeCognitoAnswerConfirmationWith(makeCognitoError(code));
 
       const refusal = await confirmSignUp("pat@example.com", "123456").catch(
         (error: unknown) => error,
@@ -533,7 +524,7 @@ describe("confirmSignUp", () => {
   ])(
     "reports %s as a wrong code, so an account already confirmed, or none, looks the same",
     async (code) => {
-      confirmationAnswers(cognitoError(code));
+      makeCognitoAnswerConfirmationWith(makeCognitoError(code));
 
       const refusal = await confirmSignUp("pat@example.com", "123456").catch(
         (error: unknown) => error,
@@ -559,7 +550,7 @@ describe("resendSignUpCode", () => {
 
 describe("cognitoErrorCode", () => {
   it("is the code of a Cognito error, and undefined for a value that is not an Error", () => {
-    expect(cognitoErrorCode(cognitoError("CodeMismatchException"))).toBe(
+    expect(cognitoErrorCode(makeCognitoError("CodeMismatchException"))).toBe(
       "CodeMismatchException",
     );
     expect(cognitoErrorCode("network down")).toBeUndefined();
@@ -708,17 +699,15 @@ describe("totpUri", () => {
 
 describe("isSessionExpired", () => {
   it("is true for Cognito's NotAuthorizedException", () => {
-    const err = Object.assign(new Error("Invalid session for the user."), {
-      code: "NotAuthorizedException",
-    });
-    expect(isSessionExpired(err)).toBe(true);
+    expect(isSessionExpired(makeCognitoError("NotAuthorizedException"))).toBe(
+      true,
+    );
   });
 
   it("is false for another Cognito error and for a value that is not an Error", () => {
-    const mismatch = Object.assign(new Error("Code mismatch"), {
-      code: "CodeMismatchException",
-    });
-    expect(isSessionExpired(mismatch)).toBe(false);
+    expect(isSessionExpired(makeCognitoError("CodeMismatchException"))).toBe(
+      false,
+    );
     expect(isSessionExpired("network down")).toBe(false);
   });
 });
@@ -732,8 +721,7 @@ describe("signOut", () => {
 
     await signOut();
 
-    expect(userSignOut).toHaveBeenCalledTimes(1);
-    expect(userSignOut).toHaveBeenCalledWith(expect.any(Function));
+    expect(userSignOut.mock.calls).toEqual([[expect.any(Function)]]);
   });
 
   it("clears the stored session anyway when revoking it fails", async () => {

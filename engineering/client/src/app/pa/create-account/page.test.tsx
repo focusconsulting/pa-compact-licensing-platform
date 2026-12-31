@@ -52,7 +52,7 @@ async function enterEmailAndPassword() {
 }
 
 /** Goes through the first two steps as pat@example.com, up to the step that asks for the emailed code. */
-async function createAccount() {
+async function createAccountAndWaitForCodeStep() {
   await enterEmailAndPassword();
   await userEvent.click(screen.getByRole("button", { name: "Create account" }));
   await screen.findByRole("heading", { name: "Confirm your email address" });
@@ -111,7 +111,7 @@ describe("creating a PA's account", () => {
 
   it("confirms the email with the code typed, signs in as a PA, and asks the PA to set up a sign-in code", async () => {
     render(<CreateAccountPage />);
-    await createAccount();
+    await createAccountAndWaitForCodeStep();
 
     await confirmEmailWithCode("123456");
 
@@ -126,7 +126,7 @@ describe("creating a PA's account", () => {
 
   it("goes to the dashboard once the PA enters the first code from their authenticator app", async () => {
     render(<CreateAccountPage />);
-    await createAccount();
+    await createAccountAndWaitForCodeStep();
     await confirmEmailWithCode("123456");
 
     await userEvent.type(
@@ -136,20 +136,6 @@ describe("creating a PA's account", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(mockPush.mock.calls).toEqual([["/dashboard"]]);
-  });
-
-  it("shows the same page for an email that already has an account as for a new one", async () => {
-    // The library resolves "codeSent" for both, sending the code again for an existing
-    // account, so the page has nothing to tell them apart by.
-    const firstRender = render(<CreateAccountPage />);
-    await createAccount();
-    const newEmailPage = firstRender.container.innerHTML;
-    firstRender.unmount();
-
-    const { container } = render(<CreateAccountPage />);
-    await createAccount();
-
-    expect(container.innerHTML).toBe(newEmailPage);
   });
 
   it("goes back to the email and password, keeping them, from the check step", async () => {
@@ -164,8 +150,7 @@ describe("creating a PA's account", () => {
     expect(signUp).not.toHaveBeenCalled();
   });
 
-  // `signUp` resolves "closed" when the PA user pool in Cognito is set to let only administrators
-  // create accounts.
+  // `signUp` resolves "closed" when Cognito is set to let only administrators create PA accounts.
   it("says creating an account is not open, with no form, when only an administrator may create one", async () => {
     vi.mocked(signUp).mockResolvedValue("closed");
     render(<CreateAccountPage />);
@@ -234,7 +219,7 @@ describe("creating a PA's account", () => {
       makeCognitoError("CodeMismatchException"),
     );
     render(<CreateAccountPage />);
-    await createAccount();
+    await createAccountAndWaitForCodeStep();
 
     await confirmEmailWithCode("000000");
 
@@ -246,7 +231,7 @@ describe("creating a PA's account", () => {
 
   it("sends a new code to the email, and says so, when Send a new code is pressed", async () => {
     render(<CreateAccountPage />);
-    await createAccount();
+    await createAccountAndWaitForCodeStep();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Send a new code" }),
@@ -263,7 +248,7 @@ describe("creating a PA's account", () => {
   it("goes to the dashboard when signing in after confirming needs no more steps", async () => {
     mockSignIn.mockResolvedValue({ type: "success", session: {} });
     render(<CreateAccountPage />);
-    await createAccount();
+    await createAccountAndWaitForCodeStep();
 
     await confirmEmailWithCode("123456");
 
@@ -273,7 +258,7 @@ describe("creating a PA's account", () => {
   it("shows the sign-in error when the address is confirmed but signing in is refused", async () => {
     mockSignIn.mockRejectedValue(makeCognitoError("NotAuthorizedException"));
     render(<CreateAccountPage />);
-    await createAccount();
+    await createAccountAndWaitForCodeStep();
 
     await confirmEmailWithCode("123456");
 
@@ -284,7 +269,7 @@ describe("creating a PA's account", () => {
 
   it("sends a PA who starts over while setting up their sign-in code to the PA sign-in page", async () => {
     render(<CreateAccountPage />);
-    await createAccount();
+    await createAccountAndWaitForCodeStep();
     await confirmEmailWithCode("123456");
 
     await userEvent.click(

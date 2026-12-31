@@ -77,7 +77,7 @@ function statesTableColumns(
 }
 
 export interface StatesTableProps {
-  /** The member states, by name. */
+  /** The member states, in the order to list them. */
   states: StateStatus[];
   /** Makes a state live, which lets PAs choose it, once the Commission confirms. */
   onMakeLive: (state: StateStatus) => void;
@@ -93,7 +93,7 @@ export default function StatesTable({ states, onMakeLive }: StatesTableProps) {
   const [stateToMakeLive, setStateToMakeLive] = useState<StateStatus | null>(
     null,
   );
-  const name = stateToMakeLive?.name;
+  const nameOfStateToMakeLive = stateToMakeLive?.name;
   return (
     <>
       <DataTable
@@ -105,11 +105,11 @@ export default function StatesTable({ states, onMakeLive }: StatesTableProps) {
       <ConfirmModal
         id="make-live"
         modalRef={modalRef}
-        heading={t("states.confirmHeading", { state: name })}
-        confirmLabel={t("states.makeLive", { state: name })}
+        heading={t("states.confirmHeading", { state: nameOfStateToMakeLive })}
+        confirmLabel={t("states.makeLive", { state: nameOfStateToMakeLive })}
         onConfirm={() => stateToMakeLive && onMakeLive(stateToMakeLive)}
       >
-        {t("states.confirmBody", { state: name })}
+        {t("states.confirmBody", { state: nameOfStateToMakeLive })}
       </ConfirmModal>
     </>
   );

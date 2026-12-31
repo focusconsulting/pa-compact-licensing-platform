@@ -48,21 +48,23 @@ interface ReviewFormValues {
 type ReviewFormProblem =
   "date" | "dateNotReal" | "checked" | "decision" | "reason";
 
-/** The refusals the API gives a decision that the form has words for. */
-const KNOWN_REFUSALS = [
+/** The error codes the API refuses a decision with that the form has its own message for. */
+const REFUSAL_CODES_WITH_OWN_MESSAGE = [
   "LICENSE_NOT_ON_RECORD",
   "LINKED_TO_ANOTHER_PA",
   "INVALID_TRANSITION",
   "DOCUMENT_NOT_CLEAN",
 ] as const;
 type RefusalMessageKey =
-  (typeof KNOWN_REFUSALS)[number] | "futureDate" | "other";
+  (typeof REFUSAL_CODES_WITH_OWN_MESSAGE)[number] | "futureDate" | "other";
 
 /** Returns the key of the message that says why the API refused the decision, given the `error` the call raised. */
 function refusalMessageKeyForError(error: unknown): RefusalMessageKey {
   if (!(error instanceof ApiError)) return "other";
-  const known = KNOWN_REFUSALS.find((code) => code === error.code);
-  if (known) return known;
+  const codeWithOwnMessage = REFUSAL_CODES_WITH_OWN_MESSAGE.find(
+    (code) => code === error.code,
+  );
+  if (codeWithOwnMessage) return codeWithOwnMessage;
   const aboutTheDate = error.details?.some((detail) =>
     detail.includes("background_check_completed_on"),
   );
@@ -70,7 +72,7 @@ function refusalMessageKeyForError(error: unknown): RefusalMessageKey {
 }
 
 /** The ID of the input an error summary link moves to for each problem. */
-const FIELD_OF_FIX: Record<ReviewFormProblem, string> = {
+const INPUT_ID_FOR_PROBLEM: Record<ReviewFormProblem, string> = {
   date: `${BACKGROUND_CHECK_DATE_INPUT_ID}Month`,
   dateNotReal: `${BACKGROUND_CHECK_DATE_INPUT_ID}Month`,
   checked: CHECKED_REQUIREMENTS_INPUT_ID,
@@ -253,7 +255,7 @@ export default function ReviewForm({
         <ErrorSummary
           heading={t("review.missing.heading")}
           items={problemsFound.map((item) => ({
-            id: FIELD_OF_FIX[item],
+            id: INPUT_ID_FOR_PROBLEM[item],
             message: t(`review.missing.${item}.summary`),
           }))}
         />

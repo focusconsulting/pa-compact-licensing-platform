@@ -7,8 +7,11 @@ import {
 import { useFormContext } from "react-hook-form";
 
 export interface FeeFieldProps {
+  /** The input's ID, and the name the surrounding form keeps the typed amount under. */
   id: string;
+  /** The label above the field, which says whose fee it is. */
   label: string;
+  /** What the fee is for, shown under the label. */
   hint: string;
   /** What to fix, shown under the label with the field marked in error. */
   error?: string;
@@ -16,7 +19,10 @@ export interface FeeFieldProps {
   optional?: boolean;
 }
 
-/** An amount in dollars, shown with a "$" before it. Registers with the surrounding form. */
+/**
+ * A text field for an amount in dollars, with a "$" before it. It must be inside a react-hook-form
+ * `FormProvider`: that form holds what is typed, as text, under the field's `id`.
+ */
 export default function FeeField({
   id,
   label,
@@ -25,7 +31,7 @@ export default function FeeField({
   optional = false,
 }: FeeFieldProps) {
   const { ref, ...field } = useFormContext().register(id);
-  const describedBy = [`${id}Hint`, error && `${id}Error`]
+  const hintAndErrorIds = [`${id}Hint`, error && `${id}Error`]
     .filter(Boolean)
     .join(" ");
   return (
@@ -48,7 +54,7 @@ export default function FeeField({
           type="text"
           inputMode="decimal"
           required={!optional}
-          aria-describedby={describedBy}
+          aria-describedby={hintAndErrorIds}
           inputRef={ref}
           {...field}
         />

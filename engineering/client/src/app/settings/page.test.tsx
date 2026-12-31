@@ -27,9 +27,9 @@ import Page from "./page";
 
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
-const push = vi.fn();
+const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
 }));
 
 // The confirmation dialog needs something it can focus.
@@ -118,7 +118,7 @@ describe("the Commission's settings", () => {
     ).toEqual([{ amount_cents: 0 }]);
   });
 
-  it("asks for a fee in dollars when the fee entered is not a number", async () => {
+  it("asks for a fee in dollars, in the list of things to fix and beside the field, when the fee entered is not a number", async () => {
     routeFetch({
       "GET /api/me": COMMISSION_ADMIN_RESPONSE,
       "GET /api/commission/settings": successResponse(makeCompactSettings()),
@@ -135,6 +135,9 @@ describe("the Commission's settings", () => {
     expect(await errorSummaryLinks("Fix these to save:")).toEqual([
       "Enter the fee in dollars, up to 100000.00, such as 100.00.",
     ]);
+    expect(fee).toHaveAccessibleDescription(
+      "Paid by the PA, with the state's fee, for every Compact Privilege. Enter the fee in dollars, up to 100000.00, such as 100.00.",
+    );
   });
 
   it("says the fee couldn't be saved when the API refuses it", async () => {
@@ -293,7 +296,7 @@ describe("the Commission's settings", () => {
 
     // The message shows twice: in the list of things to fix, and beside the field.
     expect(screen.getAllByText("Choose a state to add.")[0]).toBeVisible();
-    expect(push).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("opens Texas's settings when Add is pressed with Texas, which isn't a member yet, chosen", async () => {
@@ -309,7 +312,7 @@ describe("the Commission's settings", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(push).toHaveBeenCalledWith("/settings/state?code=TX");
+    expect(mockPush).toHaveBeenCalledWith("/settings/state?code=TX");
   });
 
   it("says the settings couldn't be loaded when the API fails", async () => {

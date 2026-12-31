@@ -15,5 +15,5 @@ const meta: Meta<typeof StatesTable> = {
 export default meta;
 type Story = StoryObj<typeof StatesTable>;
 
-/** Live, not yet live, and live but not yet a state of qualifying license. */
+/** A live state, one that is ready to be made live, and one that can't yet be a state of qualifying license. */
 export const Default: Story = {};

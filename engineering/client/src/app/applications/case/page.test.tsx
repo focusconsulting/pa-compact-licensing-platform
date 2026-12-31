@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import type { ApplicationCase } from "src/lib/applicationReview";
 import {
   APPLICATION_ID,
@@ -18,6 +19,10 @@ import {
 } from "src/tests/applicationReview";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
+import {
+  letAnsweredRequestsFinish,
+  makePendingResponse,
+} from "src/tests/pendingResponse";
 import {
   enterDateInFields,
   getCellTextsByRow,
@@ -404,10 +409,17 @@ describe("the application page", () => {
     });
 
     expect(
-      getCellTextsByRowOfTable("What the PA entered about themselves")
-        .slice(2)
-        .map(([, details]) => details),
-    ).toEqual(["None", "None", "None", "Jordan Example", "None", "None"]);
+      getCellTextsByRowOfTable("What the PA entered about themselves"),
+    ).toEqual([
+      ["Item", "Details"],
+      ["Full legal name", "Jordan Alex Sample"],
+      ["Date of birth", "None"],
+      ["Email for compact messages", "None"],
+      ["Primary residence address", "None"],
+      ["Other names used", "Jordan Example"],
+      ["Current NCCPA certification number", "None"],
+      ["PA program and year", "None"],
+    ]);
   });
 
   it("shows no signature line when the PA has not sworn to the statements", async () => {
@@ -703,9 +715,11 @@ describe("FSMB's licenses on the application page", () => {
       }),
     );
 
-    expect(getNoticeAboveSections()).toHaveTextContent(
-      "License not in Kansas' records",
-    );
+    expect(
+      Array.from(document.querySelectorAll(".usa-alert__heading")).map(
+        (heading) => heading.textContent,
+      ),
+    ).toEqual(["License not in Kansas' records"]);
   });
 
   it.each([
@@ -980,38 +994,72 @@ describe("loading the application page", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows nothing while the signed-in user has not loaded", () => {
-    routeFetch({ "GET /api/me": errorResponse("USER_NOT_FOUND", 404) });
-    render(<Page />);
+  it("shows an empty page, with no message, while the signed-in user has not loaded", async () => {
+    // No provider loads the user here, so the page never learns who is signed in.
+    const { container } = render(<Page />);
+    await letAnsweredRequestsFinish();
 
-    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(container.querySelector(".grid-container")).toBeEmptyDOMElement();
   });
 
-  it("keeps nothing from a load that ends, or fails, after the page is left", async () => {
-    const answers: ((response: Response) => void)[] = [];
-    const answerLater = () =>
-      new Promise<Response>((resolve) => {
-        answers.push(resolve);
+  describe("when the address changes to another application while the first is still loading", () => {
+    const EARLIER_APPLICATION_ID = "22222222-2222-4222-8222-222222222222";
+    const EARLIER_APPLICATION_ROUTE = `GET /api/states/KS/applications/${EARLIER_APPLICATION_ID}`;
+
+    /**
+     * Shows the page for the earlier application, whose load the test ends later, then changes
+     * the address to Jordan Sample's application and waits for it to show. Returns the earlier
+     * load, still unanswered.
+     */
+    async function renderEarlierApplicationThenJordanSamples() {
+      const earlierLoad = makePendingResponse();
+      searchParams.id = EARLIER_APPLICATION_ID;
+      const fetchSpy = routeFetch({
+        "GET /api/me": currentUserResponseForStaff("KS"),
+        [EARLIER_APPLICATION_ROUTE]: earlierLoad.waitForAnswer,
+        [APPLICATION_ROUTE]: successResponse(makeApplicationCase()),
+        "GET /api/public/states": successResponse(STATES),
       });
-    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
-      const path = new URL((input as Request).url).pathname;
-      if (path === "/api/me") return currentUserResponseForStaff("KS");
-      if (path === "/api/public/states") return successResponse(STATES);
-      return answerLater();
-    });
-    const first = renderSignedIn(<Page />);
-    await waitFor(() => expect(answers).toHaveLength(1));
-    first.unmount();
-    const second = renderSignedIn(<Page />);
-    await waitFor(() => expect(answers).toHaveLength(2));
-    second.unmount();
+      const view = renderSignedIn(<Page />);
+      await waitFor(() =>
+        expect(
+          fetchSpy.mock.calls.map(
+            ([request]) => new URL((request as Request).url).pathname,
+          ),
+        ).toContain(`/api/states/KS/applications/${EARLIER_APPLICATION_ID}`),
+      );
+      searchParams.id = APPLICATION_ID;
+      view.rerender(
+        <CurrentUserProvider>
+          <Page />
+        </CurrentUserProvider>,
+      );
+      await screen.findByRole("heading", { level: 1, name: "Jordan Sample" });
+      return earlierLoad;
+    }
 
-    answers[0](successResponse(makeApplicationCase()));
-    answers[1](errorResponse("FORBIDDEN", 403));
-    await new Promise((resolve) => {
-      setTimeout(resolve);
+    it("keeps showing the newer application when the earlier one's load ends afterwards", async () => {
+      const earlierLoad = await renderEarlierApplicationThenJordanSamples();
+
+      earlierLoad.answerWith(
+        successResponse(makeApplicationCase({ name: "Earlier Applicant" })),
+      );
+      await letAnsweredRequestsFinish();
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Jordan Sample",
+      );
     });
 
-    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    it("keeps showing the newer application when the earlier one's load fails afterwards", async () => {
+      const earlierLoad = await renderEarlierApplicationThenJordanSamples();
+
+      earlierLoad.answerWith(errorResponse("FORBIDDEN", 403));
+      await letAnsweredRequestsFinish();
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Jordan Sample",
+      );
+    });
   });
 });

@@ -17,6 +17,7 @@ import {
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import { getCellTextsByRow } from "src/tests/page";
+import { letAnsweredRequestsFinish } from "src/tests/pendingResponse";
 import {
   currentUserResponseForStaff,
   renderSignedIn,
@@ -289,10 +290,13 @@ describe("the applications to review page", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows no list of applications while the signed-in user has not loaded", () => {
-    routeFetch({ "GET /api/me": errorResponse("USER_NOT_FOUND", 404) });
-    render(<Page />);
+  it("shows only the page's heading while the signed-in user has not loaded", async () => {
+    // No provider loads the user here, so the page never learns who is signed in.
+    const { container } = render(<Page />);
+    await letAnsweredRequestsFinish();
 
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(container.querySelector(".grid-container")?.textContent).toBe(
+      "Applications to review",
+    );
   });
 });

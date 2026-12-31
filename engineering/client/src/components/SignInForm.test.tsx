@@ -125,6 +125,18 @@ describe("the sign-in form", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not say the person was signed out for being idle when the address gives another reason", () => {
+    mockSearchParams.current = new URLSearchParams("signedOut=chosen");
+
+    render(<StaffSignInForm />);
+
+    expect(
+      screen.queryByText(
+        "For your security, we signed you out. Sign in to continue.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
   it("says the password was changed when the address says so, and not otherwise", () => {
     mockSearchParams.current = new URLSearchParams("passwordChanged=1");
     const { unmount } = render(<StaffSignInForm />);
@@ -171,7 +183,7 @@ describe("the sign-in form", () => {
     expect(screen.getByText("The passwords do not match.")).toBeInTheDocument();
   });
 
-  it("goes to the dashboard when Cognito accepts a new user's password", async () => {
+  it("sends a new user's password to Cognito, and goes to the dashboard when Cognito accepts it", async () => {
     const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
     mockCompleteNewPassword.mockResolvedValue({ type: "success", session: {} });
 
@@ -182,6 +194,13 @@ describe("the sign-in form", () => {
     );
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
+    expect(mockCompleteNewPassword.mock.calls).toEqual([
+      [
+        NEW_PASSWORD_REQUIRED_RESULT.user,
+        "NewPass123!",
+        NEW_PASSWORD_REQUIRED_RESULT.userAttributes,
+      ],
+    ]);
   });
 
   it("says the password does not meet the requirements when Cognito refuses it", async () => {
@@ -367,6 +386,7 @@ describe("the sign-in form", () => {
       ).toBeInTheDocument();
     });
 
+    /** What Cognito rejects an answer with when the user took too long to give it. */
     const sessionExpiredError = Object.assign(
       new Error("Invalid session for the user."),
       {
@@ -397,22 +417,14 @@ describe("the sign-in form", () => {
     });
 
     it("says the sign-in timed out when the session expires while setting a password", async () => {
-      const { user } = await renderAndSignIn({
-        type: "newPasswordRequired",
-        user: {},
-        userAttributes: {},
-      });
+      const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
       mockCompleteNewPassword.mockRejectedValue(sessionExpiredError);
 
-      await user.type(
-        await screen.findByLabelText(/New password/),
+      await typeNewPasswordAndPressSetPassword(
+        user,
+        "NewPass123!",
         "NewPass123!",
       );
-      await user.type(
-        screen.getByLabelText(/Confirm new password/),
-        "NewPass123!",
-      );
-      await user.click(screen.getByRole("button", { name: /Set password/i }));
 
       expect(
         await screen.findByText("Your sign-in timed out. Sign in again."),

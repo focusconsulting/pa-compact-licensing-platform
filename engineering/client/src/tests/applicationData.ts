@@ -8,7 +8,7 @@ import type {
 
 export const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
 
-/** A draft in Kansas with nothing entered past the state. */
+/** Makes a draft application in Kansas with nothing entered past the state, unless `overrides` says otherwise. */
 export function makeApplication(
   overrides: Partial<Application> = {},
 ): Application {
@@ -33,7 +33,7 @@ export function makeApplication(
   };
 }
 
-/** ``fields`` as Kansas verified them on Oct 20, 2026. */
+/** Makes the record that Kansas verified each of `fields` on Oct 20, 2026, as a profile holds it. */
 export function verifiedByKansas(...fields: string[]): Profile["verified"] {
   return Object.fromEntries(
     fields.map((field) => [
@@ -43,7 +43,7 @@ export function verifiedByKansas(...fields: string[]): Profile["verified"] {
   );
 }
 
-/** A PA who has registered and entered nothing else. */
+/** Makes the profile of Jordan Sample, a PA who has registered and entered nothing else, unless `overrides` says otherwise. */
 export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
     legal_first_name: "Jordan",
@@ -57,6 +57,7 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   };
 }
 
+/** Makes a member state that is live, unless `overrides` says otherwise. */
 function makeState(
   code: string,
   name: string,
@@ -72,12 +73,14 @@ function makeState(
   };
 }
 
+/** Kansas and Oklahoma, which PAs can apply in, and Texas, which is not a member. */
 export const STATES: State[] = [
   makeState("KS", "Kansas"),
   makeState("OK", "Oklahoma"),
   makeState("TX", "Texas", { is_member: false, is_live: false }),
 ];
 
+/** Three of the statements a PA agrees to when they apply. */
 export const ATTESTATIONS: Attestation[] = [
   {
     code: "nccpa_current",

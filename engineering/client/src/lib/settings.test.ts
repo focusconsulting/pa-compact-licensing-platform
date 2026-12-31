@@ -8,10 +8,13 @@ import {
 } from "./settings";
 
 describe("fees in dollars", () => {
-  it("writes cents as dollars with two decimal places, and a null fee as an empty string", () => {
+  it("writes cents as dollars with two decimal places", () => {
     expect(centsToDollars(10000)).toBe("100.00");
     expect(centsToDollars(1050)).toBe("10.50");
     expect(centsToDollars(0)).toBe("0.00");
+  });
+
+  it("writes a null fee as an empty string", () => {
     expect(centsToDollars(null)).toBe("");
   });
 
@@ -35,11 +38,14 @@ describe("fees in dollars", () => {
 });
 
 describe("email lists", () => {
-  it("splits a list of addresses on commas, drops the blanks, and returns no addresses for an empty string", () => {
+  it("splits a list of addresses on commas and drops the blanks", () => {
     expect(splitEmails(" a@ks.example, ,b@ks.example ")).toEqual([
       "a@ks.example",
       "b@ks.example",
     ]);
+  });
+
+  it("returns no addresses for an empty string", () => {
     expect(splitEmails("")).toEqual([]);
   });
 

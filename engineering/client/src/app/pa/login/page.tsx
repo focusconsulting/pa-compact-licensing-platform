@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import SignInForm from "src/components/SignInForm";
 
-/** The PA sign-in page. Staff sign in at `/login`, on their own user pool. */
+/** The PA sign-in page. Staff sign in at `/login`, because Cognito keeps staff accounts in a separate list from PA accounts. */
 export default function PaLoginPage() {
   const { t } = useTranslation("login");
   return (
