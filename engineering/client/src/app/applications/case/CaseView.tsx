@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import CaseNotices from "src/app/applications/case/CaseNotices";
 import {
   Attestations,
-  Eligibility,
+  EligibilityRequirementsToCheck,
   InformationRequested,
   PersonalInformation,
 } from "src/app/applications/case/CaseSections";
@@ -57,7 +57,7 @@ export default function CaseView({
       </div>
     );
   }
-  const { record: application, stateCode, stateName } = outcome;
+  const { item: application, stateCode, stateName } = outcome;
   return (
     <div className="usa-section">
       <div className="grid-container">
@@ -90,7 +90,10 @@ export default function CaseView({
             stateCode={stateCode}
           />
           <LicenseDetails license={application.license} stateName={stateName} />
-          <Eligibility application={application} stateName={stateName} />
+          <EligibilityRequirementsToCheck
+            application={application}
+            stateName={stateName}
+          />
           <PersonalInformation personal={application.personal} />
           <Attestations
             statements={application.statements}

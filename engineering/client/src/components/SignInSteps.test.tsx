@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { useAuth } from "src/contexts/AuthContext";
+import { makeCognitoError } from "src/tests/cognito";
 import SignInSteps, {
   appCodeErrorKey,
   codeErrorKey,
@@ -16,10 +17,6 @@ const onChallenge = vi.fn();
 const onSignedIn = vi.fn();
 const onStartOver = vi.fn();
 
-function cognitoError(code: string): Error {
-  return Object.assign(new Error(code), { code });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(useAuth).mockReturnValue({
@@ -27,7 +24,8 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useAuth>);
 });
 
-function renderSteps(
+/** Renders the sign-in steps for kim@example.com at the step `challenge`, which is what Cognito asked for after the password. */
+function renderSignInSteps(
   challenge: Parameters<typeof SignInSteps>[0]["challenge"],
 ) {
   return render(
@@ -41,9 +39,9 @@ function renderSteps(
   );
 }
 
-describe("SignInSteps", () => {
+describe("the steps after the password at sign-in", () => {
   it("offers help for a lost code when asking for one, and not when setting up the app", () => {
-    const { unmount } = renderSteps({
+    const { unmount } = renderSignInSteps({
       type: "totpRequired",
       user: {} as never,
     });
@@ -52,7 +50,7 @@ describe("SignInSteps", () => {
     ).toHaveAttribute("href", "/cant-get-a-code");
     unmount();
 
-    renderSteps({
+    renderSignInSteps({
       type: "totpSetupRequired",
       user: {} as never,
       secret: "JBSWY3DPEHPK3PXP",
@@ -62,14 +60,14 @@ describe("SignInSteps", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("passes on the next challenge when a new password leads to setting up an app", async () => {
-    const next = {
+  it("calls onChallenge with the next sign-in step, and not onSignedIn, when a new password leads to setting up an authenticator app", async () => {
+    const authenticatorSetupStep = {
       type: "totpSetupRequired",
       user: {},
       secret: "JBSWY3DPEHPK3PXP",
     };
-    mockCompleteNewPassword.mockResolvedValue(next);
-    renderSteps({
+    mockCompleteNewPassword.mockResolvedValue(authenticatorSetupStep);
+    renderSignInSteps({
       type: "newPasswordRequired",
       user: {} as never,
       userAttributes: {},
@@ -82,12 +80,12 @@ describe("SignInSteps", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Set password" }));
 
-    expect(onChallenge).toHaveBeenCalledWith(next);
+    expect(onChallenge).toHaveBeenCalledWith(authenticatorSetupStep);
     expect(onSignedIn).not.toHaveBeenCalled();
   });
 });
 
-describe("codeErrorKey", () => {
+describe("the message for a code Cognito refuses", () => {
   it.each([
     ["CodeMismatchException", "error.codeIncorrect"],
     ["EnableSoftwareTokenMFAException", "error.codeIncorrect"],
@@ -95,32 +93,38 @@ describe("codeErrorKey", () => {
     ["LimitExceededException", "error.tooManyAttempts"],
     ["TooManyFailedAttemptsException", "error.tooManyAttempts"],
     ["InternalErrorException", "error.codeNotAccepted"],
-  ])("gives %s the message %s", (code, key) => {
-    expect(codeErrorKey(cognitoError(code))).toBe(key);
+  ])("gives Cognito's %s the message under the key %s", (code, key) => {
+    expect(codeErrorKey(makeCognitoError(code))).toBe(key);
   });
 
-  it("gives a failure that is not a Cognito error the general message", () => {
+  it("gives a failure that is not a Cognito error the message that the code was not accepted", () => {
     expect(codeErrorKey("network down")).toBe("error.codeNotAccepted");
   });
 });
 
-describe("appCodeErrorKey", () => {
-  it("tells the person to enter the app's next code when Cognito says the code expired or was used, and otherwise reads as an emailed code does", () => {
-    expect(appCodeErrorKey(cognitoError("ExpiredCodeException"))).toBe(
+describe("the message for an authenticator app code Cognito refuses", () => {
+  it("tells the person to enter the app's next code when Cognito says the code expired or was used", () => {
+    expect(appCodeErrorKey(makeCognitoError("ExpiredCodeException"))).toBe(
       "error.appCodeExpired",
     );
-    expect(appCodeErrorKey(cognitoError("CodeMismatchException"))).toBe(
-      "error.codeIncorrect",
+  });
+
+  it("is the same as for an emailed code when Cognito refuses the code for another reason", () => {
+    expect(appCodeErrorKey(makeCognitoError("CodeMismatchException"))).toBe(
+      codeErrorKey(makeCognitoError("CodeMismatchException")),
     );
   });
 });
 
-describe("passwordErrorKey", () => {
-  it("says a password Cognito's rules refuse does not meet the requirements, and anything else that it was not changed", () => {
-    expect(passwordErrorKey(cognitoError("InvalidPasswordException"))).toBe(
+describe("the message for a new password Cognito refuses", () => {
+  it("says the password does not meet the requirements when Cognito's rules refuse it", () => {
+    expect(passwordErrorKey(makeCognitoError("InvalidPasswordException"))).toBe(
       "error.passwordRejected",
     );
-    expect(passwordErrorKey(cognitoError("InternalErrorException"))).toBe(
+  });
+
+  it("says the password was not changed when Cognito fails for another reason", () => {
+    expect(passwordErrorKey(makeCognitoError("InternalErrorException"))).toBe(
       "error.passwordChangeFailed",
     );
   });

@@ -28,7 +28,7 @@ from licensing_api.repo.credential_lookup import (
     LookupOutcome,
     LookupProvider,
     find_lookup_for_event,
-    record_lookup,
+    record_credential_lookup,
 )
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.history import set_fields_with_history
@@ -38,10 +38,11 @@ from licensing_api.repo.practitioner import Practitioner
 logger = logging.getLogger(__name__)
 
 
+# The events that mean a PA sent an application to a state, for the first time or again.
 _SUBMISSION_EVENTS = (EventType.APPLICATION_SUBMITTED, EventType.APPLICATION_RESUBMITTED)
 
 
-def credential_check_handlers(nccpa: NccpaClient, fsmb: FsmbClient) -> tuple[Handler, ...]:
+def build_credential_check_handlers(nccpa: NccpaClient, fsmb: FsmbClient) -> tuple[Handler, ...]:
     """Build the handlers that look a PA up, which call NCCPA through ``nccpa`` and FSMB through ``fsmb``."""
 
     @handler('credential_checks.look_up_nccpa_certification', *_SUBMISSION_EVENTS)
@@ -59,7 +60,7 @@ def credential_check_handlers(nccpa: NccpaClient, fsmb: FsmbClient) -> tuple[Han
         if not number or await find_lookup_for_event(session, event.event_id, LookupProvider.NCCPA):
             return
         outcome, certification = await _ask_nccpa_for_certification(nccpa, number)
-        await record_lookup(
+        await record_credential_lookup(
             session,
             ctx,
             application,
@@ -86,7 +87,7 @@ def credential_check_handlers(nccpa: NccpaClient, fsmb: FsmbClient) -> tuple[Han
         application = await get_record_for_event(session, ParticipationApplication, event)
         practitioner = await session.get_one(Practitioner, application.practitioner_id)
         outcome, report = await _ask_fsmb_for_report(session, ctx, fsmb, practitioner)
-        await record_lookup(
+        await record_credential_lookup(
             session,
             ctx,
             application,
@@ -143,9 +144,9 @@ async def _ask_fsmb_for_report(
     A failure is returned, not raised, for the reason ``_ask_nccpa_for_certification`` gives.
     """
     try:
-        fsmb_id = await _find_fsmb_id(session, ctx, fsmb, practitioner)
-        if isinstance(fsmb_id, LookupOutcome):
-            return fsmb_id, None
+        fsmb_id, search_outcome = await _find_fsmb_id(session, ctx, fsmb, practitioner)
+        if fsmb_id is None:
+            return search_outcome, None
         report = await fsmb.get_current_report(fsmb_id)
     except FsmbError as error:
         logger.warning('FSMB lookup failed', extra={'error': str(error)})
@@ -157,8 +158,10 @@ async def _ask_fsmb_for_report(
 
 async def _find_fsmb_id(
     session: AsyncSession, ctx: ChangeContext, fsmb: FsmbClient, practitioner: Practitioner
-) -> str | LookupOutcome:
-    """Return the ID FSMB gives the PA, or how the search ended when it did not find exactly one person.
+) -> tuple[str | None, LookupOutcome]:
+    """Return the ID FSMB gives the PA, and how the search for it ended.
+
+    The ID is None unless the outcome is ``FOUND``: FSMB has no such person, or has several.
 
     The first time, FSMB is searched by the PA's legal name and date of birth, and the ID is
     saved on the PA so later lookups skip the search. An ID is taken only from a search that
@@ -166,7 +169,7 @@ async def _find_fsmb_id(
     another person's licenses.
     """
     if practitioner.fsmb_fid:
-        return practitioner.fsmb_fid
+        return practitioner.fsmb_fid, LookupOutcome.FOUND
     legal_name = ' '.join(
         part
         for part in (
@@ -182,13 +185,13 @@ async def _find_fsmb_id(
         )
     except ValueError:
         # The PA's name or date of birth is missing or is not one FSMB accepts, so FSMB cannot find them.
-        return LookupOutcome.NO_MATCH
+        return None, LookupOutcome.NO_MATCH
     fsmb_id = get_fid_of_single_match(matches)
     if fsmb_id is None:
         several = matches.metadata.total_items > 1
-        return LookupOutcome.SEVERAL_MATCHES if several else LookupOutcome.NO_MATCH
+        return None, LookupOutcome.SEVERAL_MATCHES if several else LookupOutcome.NO_MATCH
     await set_fields_with_history(session, ctx, practitioner, {'fsmb_fid': fsmb_id})
-    return fsmb_id
+    return fsmb_id, LookupOutcome.FOUND
 
 
 def _pick_license_fields_to_show(report: FsmbReport) -> dict[str, Any]:
@@ -215,4 +218,5 @@ def _pick_license_fields_to_show(report: FsmbReport) -> dict[str, Any]:
 
 
 def _to_iso_date(instant: datetime | None) -> str | None:
+    """Return the day of ``instant`` as ``YYYY-MM-DD``, or None for a date the provider did not give."""
     return instant.date().isoformat() if instant else None

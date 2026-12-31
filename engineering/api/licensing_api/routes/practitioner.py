@@ -45,7 +45,7 @@ from licensing_api.routes.document import DocumentOut
 
 states = APIRouter(prefix='/practitioners')
 
-_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+_PRACTITIONER_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No such PA with a record in this state'}
 }
 # The name shown for what the system did, such as sending an email.
@@ -157,7 +157,7 @@ class PractitionerRecordOut(BaseModel):
         'privilege request, or holds a license there; any other PA is `404`. Each read is '
         'written to the audit log.'
     ),
-    responses=_NOT_FOUND,
+    responses=_PRACTITIONER_NOT_FOUND_RESPONSE,
 )
 async def get_practitioner_record(
     state_code: StateCodeInPath,
@@ -179,9 +179,11 @@ async def get_practitioner_record(
         id=practitioner.public_id,
         name=join_names(practitioner.legal_first_name, practitioner.legal_last_name),
         state_of_qualifying_license=practitioner.current_sql_state_code,
-        application=await _build_application(session, application, names, state_code)
-        if application
-        else None,
+        application=(
+            await _build_record_application_response(session, application, names, state_code)
+            if application
+            else None
+        ),
         personal=await build_personal_information(session, practitioner),
         history=[
             RecordEventOut(at=event.at, what=event.kind, by=names[event.by_user_id])
@@ -197,9 +199,10 @@ async def _get_names_for_history(
     application: ParticipationApplication | None,
     events: list[RecordEvent],
 ) -> dict[int | None, str]:
-    """Return the name to show for each user in the history and for whoever decided the application.
+    """Return the name to show for each user in the history and for whoever decided the application, keyed by user ID.
 
-    The PA is shown by their legal name, and the system, which also sends the emails, as "PA Compact".
+    The PA is shown by their legal name. The key None is the system, which sends the emails
+    and is shown as "PA Compact".
     """
     user_ids = {event.by_user_id for event in events if event.by_user_id is not None}
     if application is not None and application.decided_by is not None:
@@ -216,12 +219,16 @@ async def _get_names_for_history(
     return names
 
 
-async def _build_application(
+async def _build_record_application_response(
     session: AsyncSession,
     application: ParticipationApplication,
     names: dict[int | None, str],
     state_code: str,
 ) -> RecordApplicationOut:
+    """Build the response for the PA's latest application, as ``state_code`` may see it.
+
+    ``names`` gives the name to show for each user ID, as ``_get_names_for_history`` returns it.
+    """
     application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
     license_id, reason_code = application.qualifying_license_id, application.denial_reason_code
     license = await session.get_one(QualifyingLicense, license_id) if license_id else None

@@ -14,14 +14,16 @@ import ErrorSummary from "src/components/ErrorSummary";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import {
   type ApplicationCase,
-  caseHref,
+  applicationCaseHref,
   requestInformation,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
-import { leaveReviewNotice } from "src/lib/reviewNotice";
+import { storeReviewNoticeForApplicationList } from "src/lib/reviewNotice";
 
-const NOTE_ID = "requestNote";
-// The longest note the API accepts.
+const REQUEST_NOTE_INPUT_ID = "requestNote";
+// The longest note the API accepts. It must match the `max_length` of `note` in
+// `InformationRequestCreate`, in `engineering/api/licensing_api/routes/application_review_actions.py`;
+// nothing checks that it does.
 const MAX_NOTE_LENGTH = 4000;
 
 /** The form where staff write what they need from the PA. Sending it returns them to the list, which says the request was sent. */
@@ -36,30 +38,31 @@ function RequestForm({
   const router = useRouter();
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<"empty" | "failed" | null>(null);
-  const [sending, setSending] = useState(false);
+  const [isSending, setIsSending] = useState(false);
   const { name } = application;
 
-  const send = (event: FormEvent) => {
+  /** Sends the note to the API, unless it is empty. Goes to the list of applications when it is sent, or shows that it failed. */
+  const sendInformationRequest = (event: FormEvent) => {
     event.preventDefault();
     if (!note.trim()) {
       setProblem("empty");
       return;
     }
     setProblem(null);
-    setSending(true);
+    setIsSending(true);
     requestInformation(stateCode, application.id, note)
-      .then((row) => {
+      .then((updatedApplication) => {
         // The API gives the day to answer by on every application that waits on its PA.
-        leaveReviewNotice({
+        storeReviewNoticeForApplicationList({
           kind: "requested",
           name,
-          answerBy: String(row.resubmit_by),
+          answerBy: String(updatedApplication.resubmit_by),
         });
         router.push("/applications");
       })
       .catch(() => {
         setProblem("failed");
-        setSending(false);
+        setIsSending(false);
       });
   };
 
@@ -68,7 +71,9 @@ function RequestForm({
       {problem === "empty" && (
         <ErrorSummary
           heading={t("request.errorHeading")}
-          items={[{ id: NOTE_ID, message: t("request.noteRequired") }]}
+          items={[
+            { id: REQUEST_NOTE_INPUT_ID, message: t("request.noteRequired") },
+          ]}
         />
       )}
       {problem === "failed" && (
@@ -77,31 +82,31 @@ function RequestForm({
         </AlertBanner>
       )}
       <p className="text-base">{t("request.requiredNote")}</p>
-      <Form onSubmit={send} large noValidate>
-        <Label htmlFor={NOTE_ID} requiredMarker>
+      <Form onSubmit={sendInformationRequest} large noValidate>
+        <Label htmlFor={REQUEST_NOTE_INPUT_ID} requiredMarker>
           {t("request.label", { name })}
         </Label>
-        <div className="usa-hint" id={`${NOTE_ID}Hint`}>
+        <div className="usa-hint" id={`${REQUEST_NOTE_INPUT_ID}Hint`}>
           {t("request.hint", {
             name,
             date: formatDate(application.answer_by_if_asked),
           })}
         </div>
         <Textarea
-          id={NOTE_ID}
-          name={NOTE_ID}
-          aria-describedby={`${NOTE_ID}Hint`}
+          id={REQUEST_NOTE_INPUT_ID}
+          name={REQUEST_NOTE_INPUT_ID}
+          aria-describedby={`${REQUEST_NOTE_INPUT_ID}Hint`}
           maxLength={MAX_NOTE_LENGTH}
           required
           error={problem === "empty"}
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
-        <Button type="submit" disabled={sending}>
+        <Button type="submit" disabled={isSending}>
           {t("request.send")}
         </Button>
         <p>
-          <Link className="usa-link" href={caseHref(application.id)}>
+          <Link className="usa-link" href={applicationCaseHref(application.id)}>
             {t("request.cancel")}
           </Link>
         </p>

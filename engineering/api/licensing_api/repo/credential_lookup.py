@@ -48,8 +48,9 @@ class CredentialLookup(AuditColumns, table=True):
     """One answer from NCCPA or FSMB about a PA. Confidentiality tier: States and Commission.
 
     A row is written once and never changed: the ``prevent_mutation`` database trigger rejects
-    updates and deletes. ``result`` holds the fields the reviewing state is shown.
-    ``raw_response`` holds the provider's whole answer, and no route returns it.
+    updates and deletes. ``result`` holds the fields the reviewing state is shown, and the
+    routes build their responses from it alone. ``raw_response`` holds the provider's whole
+    answer, kept to investigate a lookup.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
@@ -99,7 +100,7 @@ async def find_latest_lookup(
     return (await session.scalars(statement)).one_or_none()
 
 
-async def record_lookup(
+async def record_credential_lookup(
     session: AsyncSession,
     ctx: ChangeContext,
     application: ParticipationApplication,

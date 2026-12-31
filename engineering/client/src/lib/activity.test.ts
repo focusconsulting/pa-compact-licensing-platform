@@ -12,8 +12,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("activity", () => {
-  it("records the time of the last input for every tab to read", () => {
+describe("the record of a person's last input", () => {
+  it("returns the time of the last input once one is recorded", () => {
     recordActivity(1_000);
 
     expect(lastRecordedActivity()).toBe(1_000);
@@ -34,17 +34,29 @@ describe("activity", () => {
     expect(isIdle(Date.now())).toBe(false);
   });
 
-  it("records nothing, and is never idle, when the browser blocks storage", () => {
+  /** Makes the browser refuse to read or write its storage, as a private window can. */
+  function makeBrowserBlockStorage() {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");
     });
+  }
+
+  it("has no last input after one is recorded when the browser blocks storage", () => {
+    makeBrowserBlockStorage();
 
     recordActivity(1_000);
 
     expect(lastRecordedActivity()).toBeNull();
+  });
+
+  it("is not idle once the limit has passed when the browser blocks storage", () => {
+    makeBrowserBlockStorage();
+
+    recordActivity(1_000);
+
     expect(isIdle(1_000 + IDLE_LIMIT_MS)).toBe(false);
   });
 });

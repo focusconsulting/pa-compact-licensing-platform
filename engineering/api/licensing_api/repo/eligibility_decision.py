@@ -92,7 +92,9 @@ async def record_eligibility_decision(
     }
     if decision.is_eligible:
         license = await _link_and_verify_license(session, ctx, application, now)
-        await _mark_profile_verified(session, ctx, application, now)
+        await _mark_profile_verified_and_set_state_of_qualifying_license(
+            session, ctx, application, now
+        )
         fields['qualifying_license_id'] = license.id
         status, event = ApplicationStatus.ELIGIBLE, EventType.APPLICATION_ELIGIBLE
     else:
@@ -101,7 +103,11 @@ async def record_eligibility_decision(
     await move_application_to_status(session, ctx, application, status, event, **fields)
     for document in decision.documents:
         await attach_document_to_owner(
-            session, ctx, document, owner_type=_APPLICATION_OWNER, owner_id=application.id
+            session,
+            ctx,
+            document,
+            owner_type=DocumentOwnerType.PARTICIPATION_APPLICATION,
+            owner_id=application.id,
         )
 
 
@@ -220,10 +226,11 @@ def _copy_license_fields(license: QualifyingLicense) -> LicenseFields:
 
 
 def _parse_iso_date(value: str | None) -> date | None:
+    """Return the date in a ``YYYY-MM-DD`` string, or None for a date FSMB did not give."""
     return date.fromisoformat(value) if value else None
 
 
-async def _mark_profile_verified(
+async def _mark_profile_verified_and_set_state_of_qualifying_license(
     session: AsyncSession,
     ctx: ChangeContext,
     application: ParticipationApplication,

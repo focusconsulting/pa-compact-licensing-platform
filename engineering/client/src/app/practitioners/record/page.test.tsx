@@ -8,10 +8,14 @@ import { STATES } from "src/tests/applicationData";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
 import {
-  practitionerRecord,
-  recordApplication,
+  makePractitionerRecord,
+  makeRecordApplication,
 } from "src/tests/practitionerRecord";
-import { meResponse, renderSignedIn, signInAsStaff } from "src/tests/staff";
+import {
+  currentUserResponseForStaff,
+  renderSignedIn,
+  signInAsStaff,
+} from "src/tests/staff";
 import Page from "./page";
 
 const PRACTITIONER_ID = "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37";
@@ -32,7 +36,7 @@ beforeEach(() => {
 /** Shows the page to Kansas staff with `record` as the API's answer, and waits for the PA's name. */
 async function renderRecord(record: PractitionerRecord, more = {}) {
   routeFetch({
-    "GET /api/me": meResponse("KS"),
+    "GET /api/me": currentUserResponseForStaff("KS"),
     [RECORD_ROUTE]: successResponse(record),
     "GET /api/public/states": successResponse(STATES),
     ...more,
@@ -54,7 +58,7 @@ const section = (heading: string | RegExp) =>
 
 describe("the PA record page", () => {
   it("summarises an eligible PA's decision: their state, license, who verified it, and the background check", async () => {
-    const { container } = await renderRecord(practitionerRecord());
+    const { container } = await renderRecord(makePractitionerRecord());
 
     expect(summary()).toHaveTextContent(
       "Eligible to participate in the compactKansas is Jordan Sample's State of Qualifying License.License PA-000123, expires Jun 30, 2027.Verified by Taylor Sample on Oct 20, 2026.Background check completed Oct 19, 2026.",
@@ -64,7 +68,7 @@ describe("the PA record page", () => {
   });
 
   it("shows the requirements the state checked, the PA's details, their statements, and no privileges yet", async () => {
-    await renderRecord(practitionerRecord());
+    await renderRecord(makePractitionerRecord());
 
     expect(section("Eligibility")).toHaveTextContent(
       "Kansas checked every requirement on Oct 20, 2026.",
@@ -81,7 +85,7 @@ describe("the PA record page", () => {
   });
 
   it("lists what happened to the application, newest first, with who did each", async () => {
-    await renderRecord(practitionerRecord());
+    await renderRecord(makePractitionerRecord());
 
     const rows = within(screen.getByRole("table", { name: "History" }))
       .getAllByRole("row")
@@ -102,8 +106,8 @@ describe("the PA record page", () => {
 
   it("leaves out of an eligible PA's summary each line the record has nothing for", async () => {
     await renderRecord(
-      practitionerRecord({
-        application: recordApplication({
+      makePractitionerRecord({
+        application: makeRecordApplication({
           license_number: null,
           license_expires_on: null,
           decided_at: null,
@@ -123,9 +127,9 @@ describe("the PA record page", () => {
 
   it("summarises a PA found not eligible: who decided, the reason, and how to appeal", async () => {
     await renderRecord(
-      practitionerRecord({
+      makePractitionerRecord({
         state_of_qualifying_license: null,
-        application: recordApplication({
+        application: makeRecordApplication({
           status: "denied",
           license_number: null,
           license_expires_on: null,
@@ -145,8 +149,8 @@ describe("the PA record page", () => {
 
   it("gives only the appeal line for a not-eligible decision whose record has no date or reason", async () => {
     await renderRecord(
-      practitionerRecord({
-        application: recordApplication({
+      makePractitionerRecord({
+        application: makeRecordApplication({
           status: "denied",
           decided_at: null,
           decided_by: null,
@@ -162,8 +166,8 @@ describe("the PA record page", () => {
 
   it("says when and where an undecided application was sent, with no requirements section", async () => {
     await renderRecord(
-      practitionerRecord({
-        application: recordApplication({
+      makePractitionerRecord({
+        application: makeRecordApplication({
           status: "submitted",
           decided_at: null,
           decided_by: null,
@@ -184,7 +188,9 @@ describe("the PA record page", () => {
   });
 
   it("says a PA has not applied when their record has no application", async () => {
-    await renderRecord(practitionerRecord({ application: null, history: [] }));
+    await renderRecord(
+      makePractitionerRecord({ application: null, history: [] }),
+    );
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Jordan Sample has not applied for PA Compact eligibility.",
@@ -206,8 +212,8 @@ describe("the state's documents on the PA record page", () => {
     scan_status: "clean" as const,
     created_at: "2026-10-20T16:00:00Z",
   };
-  const withDocument = practitionerRecord({
-    application: recordApplication({ documents: [document] }),
+  const withDocument = makePractitionerRecord({
+    application: makeRecordApplication({ documents: [document] }),
   });
   const DOWNLOAD_ROUTE = `GET /api/states/KS/documents/${document.id}/download`;
 
@@ -257,7 +263,7 @@ describe("the state's documents on the PA record page", () => {
 describe("loading the PA record page", () => {
   it("says the record couldn't be found when the state has no record of the PA", async () => {
     routeFetch({
-      "GET /api/me": meResponse("KS"),
+      "GET /api/me": currentUserResponseForStaff("KS"),
       [RECORD_ROUTE]: errorResponse("NOT_FOUND", 404),
       "GET /api/public/states": successResponse(STATES),
     });
@@ -272,7 +278,7 @@ describe("loading the PA record page", () => {
 
   it("says the record couldn't be loaded when the API fails another way", async () => {
     routeFetch({
-      "GET /api/me": meResponse("KS"),
+      "GET /api/me": currentUserResponseForStaff("KS"),
       [RECORD_ROUTE]: errorResponse("FORBIDDEN", 403),
       "GET /api/public/states": successResponse(STATES),
     });

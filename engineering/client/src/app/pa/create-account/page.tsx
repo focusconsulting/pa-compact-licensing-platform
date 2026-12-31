@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import PageHeading from "src/components/PageHeading";
 import SignInField from "src/components/SignInField";
 import SignInSteps, {
-  type Challenge,
+  type SignInChallenge,
   codeErrorKey,
   type LoginErrorKey,
 } from "src/components/SignInSteps";
@@ -23,25 +23,30 @@ import {
   signUp,
 } from "src/lib/auth";
 
-type Step = "details" | "check" | "closed" | "confirm" | "signIn";
+/** Where the PA is in creating an account: entering their details, checking the email address, told that accounts cannot be created here, confirming the emailed code, or answering the sign-in that follows. */
+type CreateAccountStep = "details" | "check" | "closed" | "confirm" | "signIn";
 
-// A refused password or email address is shown beside its field, on the first step.
-const FIELD_OF_ERROR: Partial<Record<LoginErrorKey, "email" | "password">> = {
+/** The field each message is shown beside, on the first step: a refused password or email address. Any other message is shown on the step that raised it. */
+const FIELD_FOR_ERROR_MESSAGE_KEY: Partial<
+  Record<LoginErrorKey, "email" | "password">
+> = {
   "error.passwordRejected": "password",
   "error.emailInvalid": "email",
 };
 
-const SIGN_UP_ERROR_KEYS: Record<string, LoginErrorKey> = {
+/** The key of the message, in the login translation file, for each error code Cognito gives when it refuses a sign-up. */
+const MESSAGE_KEY_FOR_COGNITO_SIGN_UP_ERROR: Record<string, LoginErrorKey> = {
   InvalidPasswordException: "error.passwordRejected",
   InvalidParameterException: "error.emailInvalid",
   LimitExceededException: "error.tooManyAttempts",
   TooManyRequestsException: "error.tooManyAttempts",
 };
 
-/** The message for a sign-up Cognito refused. */
+/** Returns the key of the message for `error`, which Cognito raised when it refused a sign-up. Returns the key of a general message for an error it does not know. */
 export function signUpErrorKey(error: unknown): LoginErrorKey {
   return (
-    SIGN_UP_ERROR_KEYS[cognitoErrorCode(error) ?? ""] ?? "error.signUpFailed"
+    MESSAGE_KEY_FOR_COGNITO_SIGN_UP_ERROR[cognitoErrorCode(error) ?? ""] ??
+    "error.signUpFailed"
   );
 }
 
@@ -49,7 +54,8 @@ export function signUpErrorKey(error: unknown): LoginErrorKey {
  * A PA creates an account: their email address and a password, a check that
  * the address is right, then the code Cognito emails to confirm it. They are
  * then signed in, set up their sign-in code, and reach the dashboard, where
- * their first request creates their records. An email that already has an
+ * the API creates the PA's user and profile the first time it hears from
+ * them. An email that already has an
  * account gets the same pages as a new one. The password stays in memory only
  * until the sign-in that follows.
  */
@@ -58,11 +64,11 @@ export default function CreateAccountPage() {
   const { signIn } = useAuth();
   const router = useRouter();
 
-  const [step, setStep] = useState<Step>("details");
+  const [step, setStep] = useState<CreateAccountStep>("details");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [challenge, setChallenge] = useState<SignInChallenge | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<{
     field: "email" | "password";
@@ -73,7 +79,8 @@ export default function CreateAccountPage() {
 
   const goToDashboard = () => router.push("/dashboard");
 
-  async function submit(
+  /** Runs `action` with the buttons disabled. When it fails, shows the message whose key `errorKeyFor` returns for the error. */
+  async function runStepAndShowError(
     action: () => Promise<void>,
     errorKeyFor: (caught: unknown) => LoginErrorKey,
   ) {
@@ -102,13 +109,13 @@ export default function CreateAccountPage() {
       const result = await signUp(email, password);
       setStep(result === "closed" ? "closed" : "confirm");
     } catch (caught: unknown) {
-      const key = signUpErrorKey(caught);
-      const field = FIELD_OF_ERROR[key];
+      const errorMessageKey = signUpErrorKey(caught);
+      const field = FIELD_FOR_ERROR_MESSAGE_KEY[errorMessageKey];
       if (field) {
-        setFieldError({ field, message: t(key) });
+        setFieldError({ field, message: t(errorMessageKey) });
         setStep("details");
       } else {
-        setError(t(key));
+        setError(t(errorMessageKey));
       }
     } finally {
       setIsSubmitting(false);
@@ -118,11 +125,11 @@ export default function CreateAccountPage() {
   // The password is still in memory, so the PA is signed in right after confirming.
   const handleConfirm = (event: React.FormEvent) => {
     event.preventDefault();
-    let confirmed = false;
-    return submit(
+    let isEmailConfirmed = false;
+    return runStepAndShowError(
       async () => {
         await confirmSignUp(email, code);
-        confirmed = true;
+        isEmailConfirmed = true;
         const result = await signIn("pa", email, password);
         setPassword("");
         if (result.type === "success") {
@@ -132,7 +139,8 @@ export default function CreateAccountPage() {
           setStep("signIn");
         }
       },
-      (caught) => (confirmed ? signInErrorKey(caught) : codeErrorKey(caught)),
+      (caught) =>
+        isEmailConfirmed ? signInErrorKey(caught) : codeErrorKey(caught),
     );
   };
 
@@ -141,7 +149,8 @@ export default function CreateAccountPage() {
     setCodeResent(true);
   };
 
-  const page = (content: React.ReactNode) => (
+  /** Returns `content` in the narrow column every step of the page is shown in. */
+  const renderInNarrowColumn = (content: React.ReactNode) => (
     <div className="usa-section">
       <div className="grid-container">
         <div className="grid-row">
@@ -154,7 +163,7 @@ export default function CreateAccountPage() {
   );
 
   if (step === "signIn" && challenge) {
-    return page(
+    return renderInNarrowColumn(
       <SignInSteps
         email={email}
         challenge={challenge}
@@ -166,7 +175,7 @@ export default function CreateAccountPage() {
   }
 
   if (step === "closed") {
-    return page(
+    return renderInNarrowColumn(
       <>
         <PageHeading title={t("createAccount.heading")} />
         <Alert type="info" slim>
@@ -177,7 +186,7 @@ export default function CreateAccountPage() {
   }
 
   if (step === "confirm") {
-    return page(
+    return renderInNarrowColumn(
       <>
         <PageHeading
           title={t("createAccount.confirm.heading")}
@@ -233,7 +242,7 @@ export default function CreateAccountPage() {
   }
 
   if (step === "check") {
-    return page(
+    return renderInNarrowColumn(
       <>
         <PageHeading
           title={t("createAccount.check.heading")}
@@ -270,7 +279,7 @@ export default function CreateAccountPage() {
     );
   }
 
-  return page(
+  return renderInNarrowColumn(
     <>
       <PageHeading
         title={t("createAccount.heading")}

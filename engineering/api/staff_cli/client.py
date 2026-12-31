@@ -26,35 +26,37 @@ class StaffApi:
         self._http = http
         self._role: str | None = None
 
-    def staff_path(self, state_code: str | None) -> str:
-        """Where the operator manages accounts in ``state_code``, or Commission accounts with none."""
+    def get_staff_path(self, state_code: str | None) -> str:
+        """Return the URL path of the routes the operator manages accounts with in ``state_code``. None is the Commission's accounts."""
         if state_code is None:
             return '/api/admin/staff'
-        if self._operator_role() in _COMMISSION_ROLES:
+        if self._fetch_operator_role() in _COMMISSION_ROLES:
             return f'/api/commission/states/{state_code.upper()}/staff'
         return f'/api/states/{state_code.upper()}/staff'
 
-    def reset_mfa_path(self, state_code: str | None) -> str:
-        """Where the operator resets an authenticator: in a state, or for any staff user with none."""
+    def get_reset_mfa_path(self, state_code: str | None) -> str:
+        """Return the URL path of the route the operator resets an authenticator with in ``state_code``. None is the route that finds any user by email."""
         if state_code is None:
             return '/api/commission/users/reset-mfa'
-        return f'{self.staff_path(state_code)}/reset-mfa'
+        return f'{self.get_staff_path(state_code)}/reset-mfa'
 
     def send_staff_request(self, method: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
         """Send ``body`` as JSON to ``path`` with ``method``, and return the response's ``data``.
 
         Raises ``ApiError`` with the API's reasons when it answers with an error.
         """
-        return self._response_data_or_raise(self._http.request(method, path, json=body))
+        return self._get_response_data_or_raise(self._http.request(method, path, json=body))
 
-    def _operator_role(self) -> str:
+    def _fetch_operator_role(self) -> str:
+        """Return the operator's role, asking the API for it the first time."""
         if self._role is None:
-            role: str = self._response_data_or_raise(self._http.get('/api/me'))['role']
+            role: str = self._get_response_data_or_raise(self._http.get('/api/me'))['role']
             self._role = role
         return self._role
 
     @staticmethod
-    def _response_data_or_raise(response: httpx.Response) -> dict[str, Any]:
+    def _get_response_data_or_raise(response: httpx.Response) -> dict[str, Any]:
+        """Return the ``data`` of a successful response. Raises ``ApiError`` with the API's reasons for any other."""
         if response.is_success:
             return response.json()['data']
         try:

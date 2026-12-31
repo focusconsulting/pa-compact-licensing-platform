@@ -16,16 +16,18 @@ from licensing_api.repo import history
 from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.fee import FeeType, fee_row_in_force
 from licensing_api.repo.state import State
-from licensing_api.repo.state_settings import SettingsError, set_fee
+from licensing_api.repo.state_settings import SettingsError, set_fee_from_today
 
 if TYPE_CHECKING:
     from licensing_api.context import ChangeContext
 
 
-async def make_live(
+async def make_state_live(
     session: AsyncSession, ctx: ChangeContext, state: State, *, today: date
 ) -> None:
-    """Let PAs pick ``state``. One-way.
+    """Make a member state live, so PAs can apply through it and request privileges in it, and emit ``state.went_live``.
+
+    A live state cannot be made not live.
 
     Raises ``SettingsError`` for a state that is already live, is not a member, has a membership
     that starts after ``today``, cannot be a state of qualifying license, or has no privilege fee
@@ -59,7 +61,7 @@ async def set_compact_fee(
     # The Commission's fee has no row of its own to lock, as a state's fee has the state's row,
     # so a lock held until the transaction ends keeps two saves from both adding today's row.
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('compact_fee'))"))
-    fee = await set_fee(
+    fee = await set_fee_from_today(
         session,
         ctx,
         state_code=None,

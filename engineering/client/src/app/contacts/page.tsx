@@ -23,12 +23,12 @@ function Contacts() {
     setOutcome(null);
     if (!user) return undefined;
     // A load for a user who has since changed must not overwrite the newer one.
-    let current = true;
+    let isLatestRequest = true;
     void loadMemberContacts(user).then((result) => {
-      if (current) setOutcome(result);
+      if (isLatestRequest) setOutcome(result);
     });
     return () => {
-      current = false;
+      isLatestRequest = false;
     };
   }, [user]);
 

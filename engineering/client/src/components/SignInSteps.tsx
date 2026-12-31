@@ -18,12 +18,13 @@ import {
 } from "src/lib/auth";
 
 /** What Cognito asks for before it completes a sign-in. */
-export type Challenge = Exclude<SignInResult, { type: "success" }>;
+export type SignInChallenge = Exclude<SignInResult, { type: "success" }>;
 
 /** A message under `error` in the login strings. */
 export type LoginErrorKey = `error.${keyof typeof login.error}`;
 
-const CODE_ERROR_KEYS: Record<string, LoginErrorKey> = {
+/** The key of the message, in the login translation file, for each error code Cognito gives when it refuses a code. */
+const MESSAGE_KEY_FOR_COGNITO_CODE_ERROR: Record<string, LoginErrorKey> = {
   CodeMismatchException: "error.codeIncorrect",
   // Cognito's answer to a wrong first code from a new authenticator app.
   EnableSoftwareTokenMFAException: "error.codeIncorrect",
@@ -32,28 +33,30 @@ const CODE_ERROR_KEYS: Record<string, LoginErrorKey> = {
   TooManyFailedAttemptsException: "error.tooManyAttempts",
 };
 
-/** The message for a code Cognito refused. */
+/** Returns the key of the message for `error`, which Cognito raised when it refused a code. Returns the key of a general message for an error it does not know. */
 export function codeErrorKey(error: unknown): LoginErrorKey {
   return (
-    CODE_ERROR_KEYS[cognitoErrorCode(error) ?? ""] ?? "error.codeNotAccepted"
+    MESSAGE_KEY_FOR_COGNITO_CODE_ERROR[cognitoErrorCode(error) ?? ""] ??
+    "error.codeNotAccepted"
   );
 }
 
-/** The message for a code from an authenticator app that Cognito refused. Cognito calls a code already used "expired", and the app shows a new one every 30 seconds. */
+/** Returns the key of the message for `error`, which Cognito raised when it refused a code from an authenticator app. Cognito calls a code already used "expired", and the app shows a new one every 30 seconds. */
 export function appCodeErrorKey(error: unknown): LoginErrorKey {
   return cognitoErrorCode(error) === "ExpiredCodeException"
     ? "error.appCodeExpired"
     : codeErrorKey(error);
 }
 
-/** The message for a new password Cognito refused. */
+/** Returns the key of the message for `error`, which Cognito raised when it refused a new password. */
 export function passwordErrorKey(error: unknown): LoginErrorKey {
   return cognitoErrorCode(error) === "InvalidPasswordException"
     ? "error.passwordRejected"
     : "error.passwordChangeFailed";
 }
 
-function StartOver({ onClick }: { onClick: () => void }) {
+/** A button that takes the person back to the email and password form. */
+function StartOverButton({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation("login");
   return (
     <p className="margin-top-3">
@@ -67,9 +70,9 @@ function StartOver({ onClick }: { onClick: () => void }) {
 export interface SignInStepsProps {
   /** The email address being signed in, which the authenticator app shows beside its codes. */
   email: string;
-  challenge: Challenge;
+  challenge: SignInChallenge;
   /** Called with the next challenge when answering this one leads to another. */
-  onChallenge: (next: Challenge) => void;
+  onChallenge: (next: SignInChallenge) => void;
   onSignedIn: () => void;
   /** Called to go back to the email and password, with a message to show there, if any. */
   onStartOver: (message: string | null) => void;
@@ -96,9 +99,13 @@ export default function SignInSteps({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Cognito gives the user a few minutes to answer a sign-in's challenges. After that no
-  // answer can succeed, so the user is sent back to sign in again.
-  async function answer(
+  /**
+   * Runs `action`, which answers the challenge, with the form disabled. When it fails, shows the
+   * message whose key `errorKeyFor` returns for the error. Cognito gives the user a few minutes to
+   * answer a sign-in's challenges. After that no answer can succeed, so the user is sent back to
+   * sign in again.
+   */
+  async function answerChallengeAndShowError(
     action: () => Promise<void>,
     errorKeyFor: (caught: unknown) => LoginErrorKey,
   ) {
@@ -124,7 +131,7 @@ export default function SignInSteps({
         setError(t("error.passwordsDoNotMatch"));
         return undefined;
       }
-      return answer(async () => {
+      return answerChallengeAndShowError(async () => {
         const result = await completeNewPassword(
           challenge.user,
           newPassword,
@@ -169,15 +176,15 @@ export default function SignInSteps({
               : t("newPassword.submit")}
           </Button>
         </Form>
-        <StartOver onClick={() => onStartOver(null)} />
+        <StartOverButton onClick={() => onStartOver(null)} />
       </>
     );
   }
 
-  const enrolling = challenge.type === "totpSetupRequired";
+  const isEnrollingAuthenticatorApp = challenge.type === "totpSetupRequired";
   const handleCode = (event: React.FormEvent) => {
     event.preventDefault();
-    return answer(async () => {
+    return answerChallengeAndShowError(async () => {
       if (challenge.type === "totpSetupRequired") {
         await verifyTotpSetup(challenge.user, code);
       } else {
@@ -190,12 +197,12 @@ export default function SignInSteps({
     <>
       <PageHeading
         title={
-          enrolling
+          isEnrollingAuthenticatorApp
             ? t("authenticator.setupHeading")
             : t("authenticator.codeHeading")
         }
       />
-      {enrolling ? (
+      {isEnrollingAuthenticatorApp ? (
         <>
           <p>{t("authenticator.setupIntro")}</p>
           <ol className="usa-list">
@@ -205,6 +212,7 @@ export default function SignInSteps({
                 value={totpUri(email, challenge.secret)}
                 title={t("authenticator.qrCodeTitle")}
                 role="img"
+                // The blank border a scanner needs around the code, in squares of the code.
                 marginSize={4}
               />
               <p>
@@ -216,6 +224,7 @@ export default function SignInSteps({
               </p>
               <p>{t("authenticator.setupKeyPrompt")}</p>
               <p>
+                {/* The key is shown in groups of four characters so it is easier to type. */}
                 <code data-testid="totp-secret">
                   {challenge.secret.match(/.{1,4}/g)?.join(" ")}
                 </code>
@@ -245,12 +254,12 @@ export default function SignInSteps({
             : t("authenticator.submit")}
         </Button>
       </Form>
-      {!enrolling && (
+      {!isEnrollingAuthenticatorApp && (
         <p className="margin-top-3">
           <Link href="/cant-get-a-code">{t("authenticator.cantGetACode")}</Link>
         </p>
       )}
-      <StartOver onClick={() => onStartOver(null)} />
+      <StartOverButton onClick={() => onStartOver(null)} />
     </>
   );
 }

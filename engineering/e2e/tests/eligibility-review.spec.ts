@@ -25,8 +25,10 @@ test("State staff review an application, find the PA eligible, and see it on the
   await test.step("The application shows the license the PA gave beside Kansas' record of it", async () => {
     await main.getByRole("link", { name: "Rae Review" }).click();
     await expect(main.getByRole("heading", { name: "Rae Review", level: 1 })).toBeVisible();
-    const license = main.getByRole("table", { name: /compared with Kansas' record/ });
-    await expect(license.getByRole("row", { name: /License number/ })).toContainText("Yes");
+    const licenseComparisonTable = main.getByRole("table", { name: /compared with Kansas' record/ });
+    await expect(licenseComparisonTable.getByRole("row", { name: /License number/ })).toContainText(
+      "Yes",
+    );
     await expect(main.getByRole("heading", { name: "Your review" })).toBeVisible();
     await expectAccessible(page);
   });
@@ -45,10 +47,12 @@ test("State staff review an application, find the PA eligible, and see it on the
   });
 
   await test.step("They enter the background check date, confirm their checks, and choose Eligible", async () => {
-    const completed = main.getByRole("group", { name: /Date the background check was completed/ });
-    await completed.getByRole("combobox").selectOption("01");
-    await completed.getByRole("textbox", { name: /Day/ }).fill("5");
-    await completed.getByRole("textbox", { name: /Year/ }).fill("2026");
+    const backgroundCheckDateGroup = main.getByRole("group", {
+      name: /Date the background check was completed/,
+    });
+    await backgroundCheckDateGroup.getByRole("combobox").selectOption("01");
+    await backgroundCheckDateGroup.getByRole("textbox", { name: /Day/ }).fill("5");
+    await backgroundCheckDateGroup.getByRole("textbox", { name: /Year/ }).fill("2026");
     await main.getByText("I checked the license details and the requirements").click();
     await main.getByText("Eligible", { exact: true }).click();
     await main.getByRole("button", { name: "Record decision" }).click();

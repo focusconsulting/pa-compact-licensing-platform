@@ -19,10 +19,10 @@ test.describe("Setting up the compact and a state", () => {
       await page.getByLabel("Add a member state").selectOption("VT");
       await page.getByRole("button", { name: "Add", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Vermont settings" })).toBeVisible();
-      const since = page.getByRole("group", { name: "Member since" });
-      await since.getByRole("combobox").selectOption("03");
-      await since.getByRole("textbox").first().fill("1");
-      await since.getByRole("textbox").last().fill("2026");
+      const memberSinceGroup = page.getByRole("group", { name: "Member since" });
+      await memberSinceGroup.getByRole("combobox").selectOption("03");
+      await memberSinceGroup.getByRole("textbox").first().fill("1");
+      await memberSinceGroup.getByRole("textbox").last().fill("2026");
       // A state goes live only once it can be a state of qualifying license. USWDS moves the
       // checkbox off-screen behind its own box, so click the label, as a person would. The
       // label's text goes on to give the hint, so it is matched by how it starts.
@@ -39,20 +39,20 @@ test.describe("Setting up the compact and a state", () => {
     await test.step("Make Vermont live, after confirming it can't be undone", async () => {
       await page.getByRole("link", { name: "Settings" }).click();
       await page.getByRole("button", { name: "Make Vermont live" }).click();
-      const confirm = page.getByRole("dialog", { name: "Make Vermont live?" });
+      const confirmDialog = page.getByRole("dialog", { name: "Make Vermont live?" });
       await expect(
-        confirm.getByText("PAs will be able to pick Vermont. You can't undo this."),
+        confirmDialog.getByText("PAs will be able to pick Vermont. You can't undo this."),
       ).toBeVisible();
       // Scan once the dialog has finished fading in, or its text reads as low contrast.
       await expect(page.locator(".usa-modal-wrapper.is-visible")).toHaveCSS("opacity", "1");
       await expectAccessible(page);
-      await confirm.getByRole("button", { name: "Make Vermont live" }).click();
+      await confirmDialog.getByRole("button", { name: "Make Vermont live" }).click();
       await expect(page.getByText("Vermont is live.")).toBeVisible();
       await expect(page.getByRole("button", { name: "Make Vermont live" })).toHaveCount(0);
     });
   });
 
-  test("A state's administrator saves the state's settings, fixing a link first", async ({
+  test("A state's administrator fixes a link, saves the state's settings, and sees Kansas' contact in the list of state contacts", async ({
     page,
     expectAccessible,
   }) => {
@@ -84,7 +84,7 @@ test.describe("Setting up the compact and a state", () => {
       await expect(page.getByText("Your changes are saved.")).toBeVisible();
     });
 
-    await test.step("See every member state's contact", async () => {
+    await test.step("Open the list of state contacts and see Kansas' contact", async () => {
       await page.getByRole("link", { name: "State contacts" }).click();
       await expect(page.getByRole("heading", { name: "State contacts" })).toBeVisible();
       await expect(page.getByRole("cell", { name: "Kansas Licensing" })).toBeVisible();

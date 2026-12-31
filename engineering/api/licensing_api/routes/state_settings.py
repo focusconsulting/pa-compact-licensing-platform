@@ -1,4 +1,4 @@
-"""A state's settings routes: what a state's administrator configures, and the directory of every
+"""A state's settings routes: what a state's administrator configures, and the list of every
 member state's contact, for staff in a member state.
 
 The request and response models and the helpers here are shared with the Commission's routes in
@@ -170,7 +170,7 @@ class MemberContactOut(BaseModel):
     contact: AdministratorOut | None
 
 
-DIRECTORY_DESCRIPTION = (
+MEMBER_CONTACTS_DESCRIPTION = (
     "Every member state's contact for other states, by state name. Staff in member states and "
     'the Commission see it; PAs and the public cannot.'
 )
@@ -188,7 +188,7 @@ async def get_state_settings(
 ) -> Data[StateSettingsOut]:
     """Return a state's settings to its administrator."""
     state = await get_state_or_404(session, state_code, member=True)
-    return Data(data=await state_settings_response(session, state))
+    return Data(data=await build_state_settings_response(session, state))
 
 
 @states.put(
@@ -199,26 +199,26 @@ async def get_state_settings(
         'are kept. A form that matches the stored settings changes nothing.'
     ),
 )
-async def save_my_state_settings(
+async def save_state_settings_for_state(
     state_code: StateCodeInPath,
     body: StateSettingsIn,
     _caller: Annotated[User, require(Permission.ADMIN, state_param='state_code')],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[StateSettingsOut]:
-    """A state's administrator saves their own state's settings."""
+    """Save a state's settings for its administrator, and return them as stored."""
     state = await get_state_or_404(session, state_code, member=True, for_update=True)
     today = await get_compact_today(session)
-    requested = state_settings_from_request(body)
+    requested = build_state_settings_from_request(body)
     stored = await read_state_settings(session, state, today=today)
     if not settings_are_unchanged(requested, stored):
         await save_state_settings(session, ctx, state, requested, today=today)
         await session.commit()
-    return Data(data=await state_settings_response(session, state))
+    return Data(data=await build_state_settings_response(session, state))
 
 
 @states.get(
-    '/member-contacts', name='List member state contacts', description=DIRECTORY_DESCRIPTION
+    '/member-contacts', name='List member state contacts', description=MEMBER_CONTACTS_DESCRIPTION
 )
 async def list_member_contacts_for_state(
     state_code: StateCodeInPath,
@@ -227,7 +227,7 @@ async def list_member_contacts_for_state(
 ) -> Data[list[MemberContactOut]]:
     """Return every member state's contact to staff in a member state; staff in a state that is not a member get 404."""
     await get_state_or_404(session, state_code, member=True)
-    return Data(data=await member_contacts_response(session))
+    return Data(data=await build_member_contacts_response(session))
 
 
 async def get_state_or_404(
@@ -241,7 +241,7 @@ async def get_state_or_404(
     return state
 
 
-def state_settings_from_request(body: StateSettingsIn) -> StateSettings:
+def build_state_settings_from_request(body: StateSettingsIn) -> StateSettings:
     """Return the settings in a request's form, ready to compare with those stored or to save."""
     administrator = body.administrator
     return StateSettings(
@@ -267,7 +267,7 @@ def state_settings_from_request(body: StateSettingsIn) -> StateSettings:
 
 
 def settings_are_unchanged(requested: StateSettings, stored: StateSettings) -> bool:
-    """Whether saving ``requested`` would leave the ``stored`` settings as they are.
+    """Return whether saving ``requested`` would leave the ``stored`` settings as they are.
 
     An empty fee leaves the fee as it is, and the order of an email list and any address given
     twice do not matter, since each address is stored once.
@@ -286,8 +286,8 @@ def _with_sorted_email_lists(settings: StateSettings) -> StateSettings:
     return replace(settings, email_lists=lists)
 
 
-async def state_settings_response(session: AsyncSession, state: State) -> StateSettingsOut:
-    """Return ``state``'s settings as stored, with its standing and the privilege fee in force today."""
+async def build_state_settings_response(session: AsyncSession, state: State) -> StateSettingsOut:
+    """Return ``state``'s settings as stored, with its membership and live status and the privilege fee in force today."""
     settings = await read_state_settings(session, state, today=await get_compact_today(session))
     requirements = settings.requirements
     administrator = settings.administrator
@@ -306,7 +306,7 @@ async def state_settings_response(session: AsyncSession, state: State) -> StateS
     )
 
 
-async def member_contacts_response(session: AsyncSession) -> list[MemberContactOut]:
+async def build_member_contacts_response(session: AsyncSession) -> list[MemberContactOut]:
     """Return every member state, by name, with its contact for other states or None."""
     return [
         MemberContactOut(

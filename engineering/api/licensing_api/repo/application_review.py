@@ -99,6 +99,7 @@ async def list_information_requests(
 async def _get_documents_the_pa_attached(
     session: AsyncSession, application_id: int
 ) -> Sequence[Document]:
+    """Return the documents attached to the application that the PA uploaded, oldest first."""
     statement = (
         select(Document)
         .where(

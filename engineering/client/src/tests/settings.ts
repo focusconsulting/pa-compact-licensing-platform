@@ -5,8 +5,13 @@ import type {
   StateStatus,
 } from "src/lib/settings";
 
-/** A state's standing; Kansas, a live member, unless overridden. */
-export function standing(overrides: Partial<StateStatus> = {}): StateStatus {
+/**
+ * Makes a state's status: whether it is a member, is live, and can be a PA's state of qualifying
+ * license. It is Kansas, a live member since January 1, 2026, unless `overrides` says otherwise.
+ */
+export function makeStateStatus(
+  overrides: Partial<StateStatus> = {},
+): StateStatus {
   return {
     code: "KS",
     name: "Kansas",
@@ -19,12 +24,12 @@ export function standing(overrides: Partial<StateStatus> = {}): StateStatus {
   };
 }
 
-/** Kansas's settings, as the API answers them. */
-export function stateSettings(
+/** Makes Kansas's settings as the API answers them, unless `overrides` says otherwise. */
+export function makeStateSettings(
   overrides: Partial<StateSettings> = {},
 ): StateSettings {
   return {
-    status: standing(),
+    status: makeStateStatus(),
     privilege_fee_cents: 10000,
     jurisprudence_requirement: "attestation",
     supervision_agreement_requirement: "none",
@@ -43,45 +48,52 @@ export function stateSettings(
   };
 }
 
+/** Kansas: a member that is live. */
+export const KANSAS_STATUS = makeStateStatus();
+
+/** Nebraska: a member since March 1, 2026 that is ready to go live. */
+export const NEBRASKA_STATUS = makeStateStatus({
+  code: "NE",
+  name: "Nebraska",
+  member_effective_on: "2026-03-01",
+  is_live: false,
+});
+
+/** Oklahoma: a member that can't yet be a state of qualifying license, with a note saying why. */
+export const OKLAHOMA_STATUS = makeStateStatus({
+  code: "OK",
+  name: "Oklahoma",
+  is_live: false,
+  can_be_sql: false,
+  can_be_sql_note: "background check not in place",
+});
+
+/** Texas: not a member. */
+export const TEXAS_STATUS = makeStateStatus({
+  code: "TX",
+  name: "Texas",
+  is_member: false,
+  member_effective_on: null,
+  is_live: false,
+  can_be_sql: false,
+});
+
 /**
- * The Commission's settings: a $10.00 fee; Kansas, live; Nebraska, ready to go live; Oklahoma,
- * not yet able to be a state of qualifying license; and Texas, which isn't a member.
+ * Makes the Commission's settings, unless `overrides` says otherwise: a $10.00 fee, and the
+ * statuses of Kansas, Nebraska, Oklahoma and Texas, in that order.
  */
-export function compactSettings(
+export function makeCompactSettings(
   overrides: Partial<CompactSettings> = {},
 ): CompactSettings {
   return {
     compact_fee_cents: 1000,
-    states: [
-      standing(),
-      standing({
-        code: "NE",
-        name: "Nebraska",
-        member_effective_on: "2026-03-01",
-        is_live: false,
-      }),
-      standing({
-        code: "OK",
-        name: "Oklahoma",
-        is_live: false,
-        can_be_sql: false,
-        can_be_sql_note: "background check not in place",
-      }),
-      standing({
-        code: "TX",
-        name: "Texas",
-        is_member: false,
-        member_effective_on: null,
-        is_live: false,
-        can_be_sql: false,
-      }),
-    ],
+    states: [KANSAS_STATUS, NEBRASKA_STATUS, OKLAHOMA_STATUS, TEXAS_STATUS],
     ...overrides,
   };
 }
 
-/** The contacts directory: Kansas has a contact, Oklahoma none yet. */
-export const MEMBERS: MemberContact[] = [
+/** Two member states with the contact each gives other states: Kansas has one, Oklahoma none yet. */
+export const MEMBER_CONTACTS: MemberContact[] = [
   {
     state_code: "KS",
     state_name: "Kansas",

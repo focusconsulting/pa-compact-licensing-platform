@@ -43,7 +43,7 @@ class IdentityProvider:
         try:
             await self._call_cognito('admin_create_user', lambda: self._create_user(email))
         except ClientError as error:
-            if _error_code(error) != 'UsernameExistsException':
+            if _get_cognito_error_code(error) != 'UsernameExistsException':
                 raise
             existing = await self._call_cognito(
                 'admin_get_user',
@@ -67,7 +67,7 @@ class IdentityProvider:
                 ),
             )
         except ClientError as error:
-            if _error_code(error) != 'ResourceNotFoundException':
+            if _get_cognito_error_code(error) != 'ResourceNotFoundException':
                 raise
 
     def _create_user(self, email: str, *, resend: bool = False) -> object:
@@ -90,6 +90,11 @@ class IdentityProvider:
         )
 
     async def _call_cognito[T](self, operation: str, call: Callable[[], T]) -> T:
+        """Run ``call``, a blocking boto3 call, in a thread, log how long it took, and return its result.
+
+        ``operation`` is the name of the Cognito operation, for the log. A ``ClientError`` is
+        logged with its error code and raised again.
+        """
         started = time.monotonic()
         try:
             result = await asyncio.to_thread(call)
@@ -98,9 +103,9 @@ class IdentityProvider:
                 'Cognito call',
                 extra={
                     'operation': operation,
-                    'duration_ms': _milliseconds_since(started),
+                    'duration_ms': _get_milliseconds_since(started),
                     'outcome': 'error',
-                    'error_code': _error_code(error),
+                    'error_code': _get_cognito_error_code(error),
                 },
             )
             raise
@@ -108,18 +113,20 @@ class IdentityProvider:
             'Cognito call',
             extra={
                 'operation': operation,
-                'duration_ms': _milliseconds_since(started),
+                'duration_ms': _get_milliseconds_since(started),
                 'outcome': 'ok',
             },
         )
         return result
 
 
-def _error_code(error: ClientError) -> str:
+def _get_cognito_error_code(error: ClientError) -> str:
+    """Return the code Cognito gave for ``error``, such as ``UserNotFoundException``, or '' when it gave none."""
     return error.response.get('Error', {}).get('Code', '')
 
 
-def _milliseconds_since(started: float) -> int:
+def _get_milliseconds_since(started: float) -> int:
+    """Return the whole milliseconds from ``started``, a ``time.monotonic()`` reading, to now."""
     return round((time.monotonic() - started) * 1000)
 
 

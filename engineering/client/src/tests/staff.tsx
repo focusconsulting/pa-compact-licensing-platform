@@ -1,15 +1,12 @@
 import { render } from "@testing-library/react";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import type { ReactElement } from "react";
-import { vi } from "vitest";
 
-import { useAuth } from "src/contexts/AuthContext";
 import {
   type CurrentUser,
   CurrentUserProvider,
 } from "src/contexts/CurrentUserContext";
-import { getCurrentSession } from "src/lib/auth";
 import { successResponse } from "src/tests/application";
+import { signInWithEmail } from "src/tests/signIn";
 
 /**
  * Signs a staff member in for a page test. The test file must itself call
@@ -17,23 +14,15 @@ import { successResponse } from "src/tests/application";
  * only to the file that declares it.
  */
 export function signInAsStaff() {
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "staff@example.org",
-    signOut: vi.fn(),
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-    verifyTotpSetup: vi.fn(),
-    answerTotp: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  signInWithEmail("staff@example.org");
 }
 
-/** Taylor Sample, who works for `stateCode` and holds `permissions` there; Commission staff when `stateCode` is null. */
-export function staffUser(
+/**
+ * Makes the staff member Taylor Sample. With a `stateCode`, Taylor works for that state and holds
+ * `permissions` there. With a null `stateCode`, Taylor is a Commission administrator, and
+ * `permissions` is ignored.
+ */
+export function makeStaffUser(
   stateCode: string | null,
   permissions: CurrentUser["permissions"] = ["read_general"],
 ): CurrentUser {
@@ -49,13 +38,13 @@ export function staffUser(
   };
 }
 
-/** The answer to `GET /api/me` for that staff member. */
-export const meResponse = (
+/** Makes the API's answer to `GET /api/me` for the staff member `makeStaffUser` makes from the same arguments. */
+export const currentUserResponseForStaff = (
   stateCode: string | null,
   permissions?: CurrentUser["permissions"],
-) => successResponse(staffUser(stateCode, permissions));
+) => successResponse(makeStaffUser(stateCode, permissions));
 
-/** Renders a page as the signed-in user sees it. */
+/** Renders `page` as the signed-in user sees it: inside the provider that loads the current user. */
 export function renderSignedIn(page: ReactElement) {
   return render(<CurrentUserProvider>{page}</CurrentUserProvider>);
 }

@@ -1,9 +1,12 @@
-"""The license-record service: every route, upload, and API write of a qualifying license goes through ``record_license``.
+"""Creates and updates qualifying licenses. Every write of one goes through ``record_license``:
+the route a state's staff record a license with, and a state's decision that a PA is eligible.
 
 A license is found by its state and number, or created. It is linked to a PA only when the
-match keys identify exactly one, because linking lets the license's state read the PA's
-private record (Rule 4 §4.6(a)). A linked license is never moved to another PA, and the
-verification stamp set by the state that issued the license is never set or cleared here.
+NPI, or the name, birth date, and SSN digits given with it, identify exactly one PA, because
+linking lets the license's state read the PA's private record (Rule 4 §4.6(a)). A write that
+names a different PA from the one a license is linked to changes nothing. ``record_license``
+does not write the ``verified_by`` and ``verified_at`` columns, which the state that issued
+the license sets when it finds the PA eligible.
 ``engineering/docs/qualifying-licenses.md`` describes the rules.
 """
 
@@ -14,16 +17,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, SQLColumnExpression, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from licensing_api.repo import history
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.history import HistoryRecord
 from licensing_api.repo.practitioner import Practitioner, PractitionerSsn
 from licensing_api.repo.qualifying_license import LicenseSource, LicenseStatus, QualifyingLicense
 
@@ -105,7 +107,7 @@ async def record_license(
     fields = replace(fields, license_number=fields.license_number.strip().upper())
     target = practitioner_id
     if target is None and match is not None:
-        target = await find_practitioner(session, match)
+        target = await find_practitioner_id_by_match_keys(session, match)
     license, created = await _lock_or_create_license(session, ctx, state_code, fields, source)
     if target is not None and license.practitioner_id not in (None, target):
         logger.warning(
@@ -115,7 +117,7 @@ async def record_license(
         return RecordedLicense(license, False, False, True, frozenset())
 
     before = None if created else history.snapshot_entity(license)
-    _apply_fields(license, fields, source)
+    _copy_reported_fields_onto_license(license, fields, source)
     linked_by_this_write = target is not None and license.practitioner_id is None
     if linked_by_this_write:
         license.practitioner_id = target
@@ -124,8 +126,9 @@ async def record_license(
 
     license.updated_by = ctx.user_id
     session.add(license)
-    # A new license or a changed field always writes a row, so the history row is never None here.
-    row = cast(HistoryRecord, await history.write_history(session, ctx, license, before=before))
+    row = await history.write_history(session, ctx, license, before=before)
+    # write_history returns None only for a change to no field, which returned above.
+    assert row is not None
     changes = classify_license_change(before, row.updated or {})
     await _emit_license_events(
         session, ctx, license, before, changes, recorded=created or linked_by_this_write
@@ -133,8 +136,8 @@ async def record_license(
     return RecordedLicense(license, created, linked_by_this_write, False, changes)
 
 
-async def find_practitioner(session: AsyncSession, match: MatchKeys) -> int | None:
-    """Return the ID of the one PA ``match`` identifies, or None.
+async def find_practitioner_id_by_match_keys(session: AsyncSession, match: MatchKeys) -> int | None:
+    """Return the ID of the one PA ``match`` identifies, or None when it identifies none or several.
 
     The NPI on its own is enough. Without it, the legal first and last name (trimmed,
     whatever their capitals), the date of birth, and the SSN's last four digits must all be
@@ -148,9 +151,11 @@ async def find_practitioner(session: AsyncSession, match: MatchKeys) -> int | No
         return None
     matches: list[set[int]] = []
     if match.npi is not None:
-        matches.append(await _matching_ids(session, _select_by_npi(match.npi)))
+        by_npi = _select_practitioner_ids_by_npi(match.npi)
+        matches.append(await _get_up_to_two_matching_practitioner_ids(session, by_npi))
     if all(key is not None for key in identity):
-        matches.append(await _matching_ids(session, _select_by_identity(match)))
+        by_identity = _select_practitioner_ids_by_name_birth_date_and_ssn(match)
+        matches.append(await _get_up_to_two_matching_practitioner_ids(session, by_identity))
     if not matches or any(len(ids) != 1 for ids in matches) or len(set.union(*matches)) != 1:
         return None
     return next(iter(matches[0]))
@@ -188,15 +193,15 @@ def classify_license_change(
 def _without_blank_keys(match: MatchKeys) -> MatchKeys:
     """Return ``match`` with each text key trimmed, and set to None when nothing is left."""
 
-    def _trimmed(value: str | None) -> str | None:
+    def _trim_or_none(value: str | None) -> str | None:
         return (value or '').strip() or None
 
     return replace(
         match,
-        npi=_trimmed(match.npi),
-        first_name=_trimmed(match.first_name),
-        last_name=_trimmed(match.last_name),
-        ssn_last4=_trimmed(match.ssn_last4),
+        npi=_trim_or_none(match.npi),
+        first_name=_trim_or_none(match.first_name),
+        last_name=_trim_or_none(match.last_name),
+        ssn_last4=_trim_or_none(match.ssn_last4),
     )
 
 
@@ -224,7 +229,7 @@ async def _lock_or_create_license(
         is_unrestricted=fields.is_unrestricted,
         created_by=ctx.user_id,
     )
-    _apply_fields(license, fields, source)
+    _copy_reported_fields_onto_license(license, fields, source)
     try:
         async with session.begin_nested():
             session.add(license)
@@ -251,7 +256,13 @@ async def _lock_license(
     return (await session.execute(statement)).scalar_one_or_none()
 
 
-def _apply_fields(license: QualifyingLicense, fields: LicenseFields, source: LicenseSource) -> None:
+def _copy_reported_fields_onto_license(
+    license: QualifyingLicense, fields: LicenseFields, source: LicenseSource
+) -> None:
+    """Set on ``license`` what the state reported in ``fields``, and ``source``, where the report came from.
+
+    The license's number and state are left as they are.
+    """
     license.state_reported_status = fields.state_reported_status
     license.status_effective_on = fields.status_effective_on
     license.issued_on = fields.issued_on
@@ -286,28 +297,35 @@ async def _emit_license_events(
         await emit_event(session, ctx, EventType.QUALIFYING_LICENSE_RENEWED, license, payload)
 
 
-async def _matching_ids(session: AsyncSession, statement: Select[tuple[int | None]]) -> set[int]:
-    """Return up to two matching practitioner IDs: enough to tell one match from several."""
+async def _get_up_to_two_matching_practitioner_ids(
+    session: AsyncSession, statement: Select[tuple[int | None]]
+) -> set[int]:
+    """Return up to two of the practitioner IDs ``statement`` selects: enough to tell one match from several."""
     rows = await session.execute(statement.limit(2))
     return {practitioner_id for (practitioner_id,) in rows if practitioner_id is not None}
 
 
-def _select_by_npi(npi: str) -> Select[tuple[int | None]]:
+def _select_practitioner_ids_by_npi(npi: str) -> Select[tuple[int | None]]:
+    """Build the query for the IDs of the PAs whose NPI is ``npi``."""
     return select(col(Practitioner.id)).where(col(Practitioner.npi) == npi)
 
 
-def _select_by_identity(match: MatchKeys) -> Select[tuple[int | None]]:
-    """Select PAs whose legal name, birth date, and SSN's last four digits all equal ``match``'s."""
+def _select_practitioner_ids_by_name_birth_date_and_ssn(
+    match: MatchKeys,
+) -> Select[tuple[int | None]]:
+    """Build the query for the IDs of the PAs whose legal name, birth date, and SSN's last four digits all equal ``match``'s."""
 
-    def _normalised(column: Any) -> Any:
+    def _trim_and_lowercase(column: SQLColumnExpression[str | None]) -> ColumnElement[str]:
         return func.lower(func.trim(column))
 
+    first_name = _trim_and_lowercase(col(Practitioner.legal_first_name))
+    last_name = _trim_and_lowercase(col(Practitioner.legal_last_name))
     return (
         select(col(Practitioner.id))
         .join(PractitionerSsn, col(PractitionerSsn.practitioner_id) == col(Practitioner.id))
         .where(
-            _normalised(col(Practitioner.legal_first_name)) == (match.first_name or '').lower(),
-            _normalised(col(Practitioner.legal_last_name)) == (match.last_name or '').lower(),
+            first_name == (match.first_name or '').lower(),
+            last_name == (match.last_name or '').lower(),
             col(Practitioner.date_of_birth) == match.date_of_birth,
             col(PractitionerSsn.ssn_last4) == match.ssn_last4,
         )

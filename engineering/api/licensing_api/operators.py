@@ -31,7 +31,7 @@ from licensing_api.routes.staff import Email, Name
 logger = logging.getLogger(__name__)
 
 _EMAIL_ADAPTER = TypeAdapter(Email)
-_NAME_ADAPTER = TypeAdapter(Name)
+_PERSON_NAME_ADAPTER = TypeAdapter(Name)
 
 
 class EmailTakenError(Exception):
@@ -80,26 +80,29 @@ async def _add_operator_with_audit_entry_and_invitation(
 
 
 def _parse_email(value: str) -> str:
+    """Return ``value`` as the routes store an email: trimmed and lowercased. Raises argparse's error when it is not an email address."""
     try:
         return _EMAIL_ADAPTER.validate_python(value)
     except ValidationError:
         raise argparse.ArgumentTypeError(f'not an email address: {value!r}') from None
 
 
-def _parse_name(value: str) -> str:
+def _parse_person_name(value: str) -> str:
+    """Return ``value`` trimmed. Raises argparse's error unless it is 1 to 100 characters."""
     try:
-        return _NAME_ADAPTER.validate_python(value)
+        return _PERSON_NAME_ADAPTER.validate_python(value)
     except ValidationError:
         raise argparse.ArgumentTypeError(f'must be 1 to 100 characters: {value!r}') from None
 
 
 def _build_argument_parser() -> argparse.ArgumentParser:
+    """Build the parser for the ``create`` command and its email and name arguments."""
     parser = argparse.ArgumentParser(prog='python -m licensing_api.operators')
     commands = parser.add_subparsers(dest='command', required=True)
     create = commands.add_parser('create', help='Create a system operator and email an invitation')
     create.add_argument('email', type=_parse_email)
-    create.add_argument('--given-name', type=_parse_name, required=True)
-    create.add_argument('--family-name', type=_parse_name, required=True)
+    create.add_argument('--given-name', type=_parse_person_name, required=True)
+    create.add_argument('--family-name', type=_parse_person_name, required=True)
     return parser
 
 
@@ -112,7 +115,7 @@ async def main(
     roll back what the command writes.
     """
     args = _build_argument_parser().parse_args(argv)
-    async with _database_sessions(session_factory) as sessions:
+    async with _open_database_session_factory(session_factory) as sessions:
         try:
             operator = await create_operator(
                 sessions,
@@ -131,11 +134,11 @@ async def main(
 
 
 @asynccontextmanager
-async def _database_sessions(
+async def _open_database_session_factory(
     session_factory: async_sessionmaker[AsyncSession] | None,
 ) -> AsyncGenerator[async_sessionmaker[AsyncSession]]:
-    """Yield ``session_factory``, or with none, sessions on the database ``settings`` describe,
-    whose connections are closed afterwards."""
+    """Yield the session factory given. When none is given, open one on the configured database
+    and close its connections afterwards."""
     if session_factory is not None:
         yield session_factory
         return

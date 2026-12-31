@@ -22,8 +22,10 @@ export function stubApi(routes: Record<string, unknown>): () => void {
 
 type CurrentUser = components["schemas"]["CurrentUser"];
 
-/** A signed-in user for `GET /api/me`; a PA unless overridden. */
-export function currentUser(overrides: Partial<CurrentUser> = {}): CurrentUser {
+/** Makes a signed-in user for `GET /api/me`: the PA Jordan Sample, unless `overrides` says otherwise. */
+export function makeCurrentUser(
+  overrides: Partial<CurrentUser> = {},
+): CurrentUser {
   return {
     user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
     email: "jordan.sample@example.com",

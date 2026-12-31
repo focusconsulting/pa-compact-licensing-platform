@@ -20,7 +20,7 @@ from licensing_api.repo.participation_application import (
     ParticipationApplication,
 )
 from licensing_api.repo.practitioner import Practitioner
-from licensing_api.repo.scope import related_to
+from licensing_api.repo.scope import practitioner_is_related_to_state
 from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
 
 
@@ -42,7 +42,7 @@ class RecordEventKind(StrEnum):
 # What each change of an application's status adds to the history, newest first. A decision
 # is three rows, because the reviewer records the license and requirements check, the
 # background check date, and the decision together.
-_KINDS_BY_NEW_STATUS: dict[str, tuple[RecordEventKind, ...]] = {
+_RECORD_EVENT_KINDS_BY_NEW_STATUS: dict[str, tuple[RecordEventKind, ...]] = {
     ApplicationStatus.INFO_REQUESTED: (RecordEventKind.INFORMATION_REQUESTED,),
     ApplicationStatus.ELIGIBLE: (
         RecordEventKind.DECIDED_ELIGIBLE,
@@ -78,7 +78,7 @@ async def find_practitioner_related_to_state(
     """
     statement = select(Practitioner).where(
         col(Practitioner.public_id) == practitioner_public_id,
-        related_to(state_code, col(Practitioner.id)),
+        practitioner_is_related_to_state(state_code, col(Practitioner.id)),
     )
     return (await session.scalars(statement)).one_or_none()
 
@@ -122,7 +122,7 @@ async def list_record_events(
     events = await _list_status_changes(session, application)
     events += await _list_emails_sent_to_the_pa(session, practitioner, application)
     # The sort keeps rows of the same instant in the order they were built, so the rows of
-    # one decision stay in the order ``_KINDS_BY_NEW_STATUS`` gives them.
+    # one decision stay in the order ``_RECORD_EVENT_KINDS_BY_NEW_STATUS`` gives them.
     return sorted(events, key=lambda event: event.at, reverse=True)
 
 
@@ -142,7 +142,7 @@ async def _list_status_changes(
     answers_a_request = False
     for row in history:
         new_status = (row.updated or {}).get('status')
-        kinds = _KINDS_BY_NEW_STATUS.get(new_status or '', ())
+        kinds = _RECORD_EVENT_KINDS_BY_NEW_STATUS.get(new_status or '', ())
         if new_status == ApplicationStatus.SUBMITTED:
             kinds = (
                 RecordEventKind.APPLICATION_RESUBMITTED

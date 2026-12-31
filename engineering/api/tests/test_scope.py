@@ -15,10 +15,10 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.scope import (
-    has_applied_through,
-    has_submitted_privilege_request_to,
-    holds_license_in,
-    related_to,
+    has_applied_through_state,
+    has_submitted_privilege_request_to_state,
+    holds_license_in_state,
+    practitioner_is_related_to_state,
 )
 from tests.factories import (
     make_application,
@@ -36,16 +36,17 @@ _PRACTITIONER_ID_COLUMN = col(Practitioner.id)
 async def _fetch_ids_of_practitioners_matching(
     session: AsyncSession, condition: ColumnElement[bool], *candidates: Practitioner
 ) -> set[int | None]:
+    """Return the IDs of those of ``candidates`` that ``condition`` matches."""
     rows = await session.scalars(
         select(Practitioner.id).where(
-            condition, col(Practitioner.id).in_([p.id for p in candidates])
+            condition, col(Practitioner.id).in_([candidate.id for candidate in candidates])
         )
     )
     return set(rows.all())
 
 
 @pytest.mark.parametrize(
-    ('status', 'fields', 'matches'),
+    ('status', 'application_fields', 'matches'),
     [
         pytest.param(ApplicationStatus.DRAFT, {}, False, id='draft'),
         pytest.param(ApplicationStatus.SUBMITTED, {'opened_at': _OPENED_AT}, True, id='submitted'),
@@ -57,25 +58,27 @@ async def _fetch_ids_of_practitioners_matching(
         ),
     ],
 )
-async def test_has_applied_through_matches_a_pa_whose_application_names_the_state_unless_it_is_a_draft(
-    db_session, status, fields, matches
+async def test_has_applied_through_state_matches_a_pa_whose_application_names_the_state_unless_it_is_a_draft(
+    db_session, status, application_fields, matches
 ):
     practitioner = await make_practitioner(db_session)
-    await make_application(db_session, practitioner, sql_state_code='NE', status=status, **fields)
+    await make_application(
+        db_session, practitioner, sql_state_code='NE', status=status, **application_fields
+    )
 
     # The state code is given in lower case to show that it matches in either case.
     matched_in_ne = await _fetch_ids_of_practitioners_matching(
-        db_session, has_applied_through('ne', _PRACTITIONER_ID_COLUMN), practitioner
+        db_session, has_applied_through_state('ne', _PRACTITIONER_ID_COLUMN), practitioner
     )
     matched_in_ks = await _fetch_ids_of_practitioners_matching(
-        db_session, has_applied_through('KS', _PRACTITIONER_ID_COLUMN), practitioner
+        db_session, has_applied_through_state('KS', _PRACTITIONER_ID_COLUMN), practitioner
     )
 
     assert matched_in_ne == ({practitioner.id} if matches else set())
     assert matched_in_ks == set()
 
 
-async def test_has_submitted_privilege_request_to_matches_only_a_pa_whose_request_was_paid_for(
+async def test_has_submitted_privilege_request_to_state_matches_only_a_pa_whose_request_was_paid_for(
     db_session,
 ):
     """Payment sends a request to the state. One withdrawn after payment still counts; one never paid for does not."""
@@ -84,28 +87,34 @@ async def test_has_submitted_privilege_request_to_matches_only_a_pa_whose_reques
     ]
     never_submitted = {'submitted_at': None, 'ql_expires_on_snapshot': None}
     withdrawn = {'status': PrivilegeRequestStatus.WITHDRAWN, 'withdrawn_at': _WITHDRAWN_AT}
-    for practitioner, fields in [
+    for practitioner, request_fields in [
         (unpaid, {'status': PrivilegeRequestStatus.PENDING_PAYMENT, **never_submitted}),
         (paid, {}),
         (withdrawn_after_paying, withdrawn),
         (withdrawn_unpaid, {**withdrawn, **never_submitted}),
     ]:
         application = await make_eligible_application(db_session, practitioner)
-        await make_submitted_request(db_session, application, remote_state_code='OK', **fields)
+        await make_submitted_request(
+            db_session, application, remote_state_code='OK', **request_fields
+        )
     candidates = (unpaid, paid, withdrawn_after_paying, withdrawn_unpaid)
 
     matched_in_ok = await _fetch_ids_of_practitioners_matching(
-        db_session, has_submitted_privilege_request_to('ok', _PRACTITIONER_ID_COLUMN), *candidates
+        db_session,
+        has_submitted_privilege_request_to_state('ok', _PRACTITIONER_ID_COLUMN),
+        *candidates,
     )
     matched_in_mo = await _fetch_ids_of_practitioners_matching(
-        db_session, has_submitted_privilege_request_to('MO', _PRACTITIONER_ID_COLUMN), *candidates
+        db_session,
+        has_submitted_privilege_request_to_state('MO', _PRACTITIONER_ID_COLUMN),
+        *candidates,
     )
 
     assert matched_in_ok == {paid.id, withdrawn_after_paying.id}
     assert matched_in_mo == set()
 
 
-async def test_holds_license_in_matches_a_pa_licensed_in_the_state_whatever_the_license_status(
+async def test_holds_license_in_state_matches_a_pa_licensed_in_the_state_whatever_the_license_status(
     db_session,
 ):
     active_in_mo, expired_in_mo, licensed_in_ne = [
@@ -121,7 +130,7 @@ async def test_holds_license_in_matches_a_pa_licensed_in_the_state_whatever_the_
 
     matched = await _fetch_ids_of_practitioners_matching(
         db_session,
-        holds_license_in('mo', _PRACTITIONER_ID_COLUMN),
+        holds_license_in_state('mo', _PRACTITIONER_ID_COLUMN),
         active_in_mo,
         expired_in_mo,
         licensed_in_ne,
@@ -130,18 +139,20 @@ async def test_holds_license_in_matches_a_pa_licensed_in_the_state_whatever_the_
     assert matched == {active_in_mo.id, expired_in_mo.id}
 
 
-async def test_related_to_matches_a_pa_with_any_one_of_the_three_relationships(db_session):
+async def test_practitioner_is_related_to_state_matches_a_pa_with_any_one_of_the_three_relationships(
+    db_session,
+):
     applied_through_mo, requested_privilege_in_mo, licensed_in_mo, drafted_for_mo = [
         await make_practitioner(db_session) for _ in range(4)
     ]
     await _apply_through_mo(db_session, applied_through_mo)
     await _submit_privilege_request_to_mo(db_session, requested_privilege_in_mo)
-    await _license_in_mo(db_session, licensed_in_mo)
+    await _make_license_in_mo(db_session, licensed_in_mo)
     await make_application(db_session, drafted_for_mo, sql_state_code='MO')
 
     matched = await _fetch_ids_of_practitioners_matching(
         db_session,
-        related_to('MO', _PRACTITIONER_ID_COLUMN),
+        practitioner_is_related_to_state('MO', _PRACTITIONER_ID_COLUMN),
         applied_through_mo,
         requested_privilege_in_mo,
         licensed_in_mo,
@@ -151,12 +162,12 @@ async def test_related_to_matches_a_pa_with_any_one_of_the_three_relationships(d
     assert matched == {applied_through_mo.id, requested_privilege_in_mo.id, licensed_in_mo.id}
 
 
-async def test_related_to_filters_a_query_on_another_table_by_that_tables_practitioner_id_column(
+async def test_practitioner_is_related_to_state_filters_a_query_on_another_table_by_that_tables_practitioner_id_column(
     db_session,
 ):
     """A route gives a condition the column of its own query that holds the PA's ID; here that is ``privilege_requests.practitioner_id``."""
     related, unrelated = [await make_practitioner(db_session) for _ in range(2)]
-    await _license_in_mo(db_session, related)
+    await _make_license_in_mo(db_session, related)
     requests = [
         await make_submitted_request(
             db_session, await make_eligible_application(db_session, practitioner)
@@ -168,8 +179,8 @@ async def test_related_to_filters_a_query_on_another_table_by_that_tables_practi
 
     rows = await db_session.scalars(
         select(PrivilegeRequest.id).where(
-            related_to('MO', col(PrivilegeRequest.practitioner_id)),
-            col(PrivilegeRequest.id).in_([r.id for r in requests]),
+            practitioner_is_related_to_state('MO', col(PrivilegeRequest.practitioner_id)),
+            col(PrivilegeRequest.id).in_([request.id for request in requests]),
         )
     )
 
@@ -194,16 +205,20 @@ async def _submit_privilege_request_to_mo(
     )
 
 
-async def _license_in_mo(session: AsyncSession, practitioner: Practitioner) -> None:
+async def _make_license_in_mo(session: AsyncSession, practitioner: Practitioner) -> None:
     await make_qualifying_license(session, practitioner, state_code='MO')
 
 
 @pytest.mark.parametrize(
     ('condition_for', 'table', 'form_relationship_with_mo'),
     [
-        (has_applied_through, ParticipationApplication, _apply_through_mo),
-        (has_submitted_privilege_request_to, PrivilegeRequest, _submit_privilege_request_to_mo),
-        (holds_license_in, QualifyingLicense, _license_in_mo),
+        (has_applied_through_state, ParticipationApplication, _apply_through_mo),
+        (
+            has_submitted_privilege_request_to_state,
+            PrivilegeRequest,
+            _submit_privilege_request_to_mo,
+        ),
+        (holds_license_in_state, QualifyingLicense, _make_license_in_mo),
     ],
 )
 async def test_each_condition_filters_a_query_on_the_same_table_the_condition_reads(

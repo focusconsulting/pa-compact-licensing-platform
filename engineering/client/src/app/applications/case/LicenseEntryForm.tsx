@@ -11,14 +11,15 @@ import { SelectField } from "src/components/SelectField";
 import { type LicenseStatus, saveLicense } from "src/lib/applicationReview";
 import { isRealDate } from "src/lib/dates";
 
-const NUMBER_ID = "licenseNumber";
-const STATUS_ID = "licenseStatus";
-const STATUS_DATE_ID = "licenseStatusEffectiveOn";
-const ISSUED_ID = "licenseIssuedOn";
-const EXPIRES_ID = "licenseExpiresOn";
+// The IDs of the form's inputs. An ID is also the name of the field in `react-hook-form`.
+const LICENSE_NUMBER_INPUT_ID = "licenseNumber";
+const LICENSE_STATUS_INPUT_ID = "licenseStatus";
+const LICENSE_STATUS_DATE_INPUT_ID = "licenseStatusEffectiveOn";
+const LICENSE_ISSUED_DATE_INPUT_ID = "licenseIssuedOn";
+const LICENSE_EXPIRY_DATE_INPUT_ID = "licenseExpiresOn";
 
 /** The statuses a state reports for a license, in the order the select lists them. */
-const STATUSES: LicenseStatus[] = [
+const LICENSE_STATUS_OPTIONS: LicenseStatus[] = [
   "active",
   "expired",
   "lapsed",
@@ -26,30 +27,32 @@ const STATUSES: LicenseStatus[] = [
   "terminated",
 ];
 
-interface Values {
-  [STATUS_ID]: LicenseStatus;
-  [STATUS_DATE_ID]: string | null;
-  [ISSUED_ID]: string | null;
-  [EXPIRES_ID]: string | null;
+/** What the form holds through `react-hook-form`: the license's status and its three dates, each date null until its month, day and year are all filled in. */
+interface LicenseEntryFormValues {
+  [LICENSE_STATUS_INPUT_ID]: LicenseStatus;
+  [LICENSE_STATUS_DATE_INPUT_ID]: string | null;
+  [LICENSE_ISSUED_DATE_INPUT_ID]: string | null;
+  [LICENSE_EXPIRY_DATE_INPUT_ID]: string | null;
 }
 
-/** What is still missing, or must be fixed, when staff try to save the license. */
-type Missing = "statusDate" | "statusDateNotReal" | "issued" | "expires";
+/** Each thing that can be missing, or must be fixed, when staff try to save the license. */
+type LicenseEntryProblem =
+  "statusDate" | "statusDateNotReal" | "issued" | "expires";
 
-/** The input an error summary link moves to for each item. */
-const INPUT_FOR: Record<Missing, string> = {
-  statusDate: `${STATUS_DATE_ID}Month`,
-  statusDateNotReal: `${STATUS_DATE_ID}Month`,
-  issued: `${ISSUED_ID}Month`,
-  expires: `${EXPIRES_ID}Month`,
+/** The ID of the input an error summary link moves to for each problem. */
+const FIELD_OF_FIX: Record<LicenseEntryProblem, string> = {
+  statusDate: `${LICENSE_STATUS_DATE_INPUT_ID}Month`,
+  statusDateNotReal: `${LICENSE_STATUS_DATE_INPUT_ID}Month`,
+  issued: `${LICENSE_ISSUED_DATE_INPUT_ID}Month`,
+  expires: `${LICENSE_EXPIRY_DATE_INPUT_ID}Month`,
 };
 
-/** Whether an optional date is partly filled in, or filled in with a day that doesn't exist. `filledParts` is how many of its month, day, and year are filled in. */
+/** Returns whether an optional date is partly filled in, or filled in with a day that doesn't exist. `filledParts` is how many of its month, day, and year are filled in. */
 const isOptionalDateWrong = (value: string | null, filledParts: number) =>
   value ? !isRealDate(value) : filledParts > 0;
 
 /** One of the license's dates, with its message above the inputs when it must be fixed. */
-function LicenseDate({
+function LicenseDateFields({
   id,
   legend,
   name,
@@ -109,43 +112,55 @@ export default function LicenseEntryForm({
 }: LicenseEntryFormProps) {
   const { t } = useTranslation("review");
   const { t: tStatus } = useTranslation("status");
-  const form = useForm<Values>({
+  const form = useForm<LicenseEntryFormValues>({
     defaultValues: {
-      [STATUS_ID]: "active",
-      [STATUS_DATE_ID]: null,
-      [ISSUED_ID]: null,
-      [EXPIRES_ID]: null,
+      [LICENSE_STATUS_INPUT_ID]: "active",
+      [LICENSE_STATUS_DATE_INPUT_ID]: null,
+      [LICENSE_ISSUED_DATE_INPUT_ID]: null,
+      [LICENSE_EXPIRY_DATE_INPUT_ID]: null,
     },
   });
-  const [unrestricted, setUnrestricted] = useState(true);
-  const [missing, setMissing] = useState<Missing[]>([]);
+  const [isUnrestricted, setIsUnrestricted] = useState(true);
+  const [problemsFound, setProblemsFound] = useState<LicenseEntryProblem[]>([]);
   const [wasRefused, setWasRefused] = useState(false);
-  const issuedParts = useRef(0);
-  const expiresParts = useRef(0);
+  const issuedDateFilledParts = useRef(0);
+  const expiryDateFilledParts = useRef(0);
   const [isSaving, setIsSaving] = useState(false);
 
-  const save = (event: FormEvent) => {
+  /** Shows what must be fixed, or saves the license when nothing must be. Calls `onSaved` once it is saved, or shows that it was refused. */
+  const validateThenSaveLicense = (event: FormEvent) => {
     event.preventDefault();
     const values = form.getValues();
-    const stillMissing: Missing[] = [];
-    if (!values[STATUS_DATE_ID]) stillMissing.push("statusDate");
-    else if (!isRealDate(values[STATUS_DATE_ID]))
-      stillMissing.push("statusDateNotReal");
-    if (isOptionalDateWrong(values[ISSUED_ID], issuedParts.current))
-      stillMissing.push("issued");
-    if (isOptionalDateWrong(values[EXPIRES_ID], expiresParts.current))
-      stillMissing.push("expires");
-    setMissing(stillMissing);
+    const problemsStillFound: LicenseEntryProblem[] = [];
+    if (!values[LICENSE_STATUS_DATE_INPUT_ID])
+      problemsStillFound.push("statusDate");
+    else if (!isRealDate(values[LICENSE_STATUS_DATE_INPUT_ID]))
+      problemsStillFound.push("statusDateNotReal");
+    if (
+      isOptionalDateWrong(
+        values[LICENSE_ISSUED_DATE_INPUT_ID],
+        issuedDateFilledParts.current,
+      )
+    )
+      problemsStillFound.push("issued");
+    if (
+      isOptionalDateWrong(
+        values[LICENSE_EXPIRY_DATE_INPUT_ID],
+        expiryDateFilledParts.current,
+      )
+    )
+      problemsStillFound.push("expires");
+    setProblemsFound(problemsStillFound);
     setWasRefused(false);
-    if (stillMissing.length > 0) return;
+    if (problemsStillFound.length > 0) return;
     setIsSaving(true);
     saveLicense(stateCode, {
       license_number: licenseNumber,
-      state_reported_status: values[STATUS_ID],
-      status_effective_on: String(values[STATUS_DATE_ID]),
-      issued_on: values[ISSUED_ID],
-      expires_on: values[EXPIRES_ID],
-      is_unrestricted: unrestricted,
+      state_reported_status: values[LICENSE_STATUS_INPUT_ID],
+      status_effective_on: String(values[LICENSE_STATUS_DATE_INPUT_ID]),
+      issued_on: values[LICENSE_ISSUED_DATE_INPUT_ID],
+      expires_on: values[LICENSE_EXPIRY_DATE_INPUT_ID],
+      is_unrestricted: isUnrestricted,
     })
       .then(onSaved)
       .catch(() => {
@@ -154,18 +169,21 @@ export default function LicenseEntryForm({
       });
   };
 
-  const fix = (item: Missing) =>
-    missing.includes(item) ? t(`licenseEntry.missing.${item}`) : undefined;
+  /** Returns the message for `item`, or undefined when that problem was not found. */
+  const messageForProblem = (item: LicenseEntryProblem) =>
+    problemsFound.includes(item)
+      ? t(`licenseEntry.missing.${item}`)
+      : undefined;
 
   return (
     <section className="margin-bottom-4">
       <h2>{t("licenseEntry.heading")}</h2>
       <p>{t("licenseEntry.intro", { state: stateName })}</p>
-      {missing.length > 0 && (
+      {problemsFound.length > 0 && (
         <ErrorSummary
           heading={t("licenseEntry.missing.heading")}
-          items={missing.map((item) => ({
-            id: INPUT_FOR[item],
+          items={problemsFound.map((item) => ({
+            id: FIELD_OF_FIX[item],
             message: t(`licenseEntry.missing.${item}`),
           }))}
         />
@@ -176,25 +194,25 @@ export default function LicenseEntryForm({
         </AlertBanner>
       )}
       <FormProvider {...form}>
-        <Form onSubmit={save} large noValidate>
+        <Form onSubmit={validateThenSaveLicense} large noValidate>
           <DisplayField
-            id={NUMBER_ID}
+            id={LICENSE_NUMBER_INPUT_ID}
             label={t("licenseEntry.number")}
             value={licenseNumber}
             hint={t("licenseEntry.numberHint")}
           />
           <SelectField
-            id={STATUS_ID}
+            id={LICENSE_STATUS_INPUT_ID}
             label={t("licenseEntry.status")}
             required
             placeholder=""
-            options={STATUSES.map((status) => [
+            options={LICENSE_STATUS_OPTIONS.map((status) => [
               status,
               tStatus(`license.${status}`),
             ])}
           />
-          <LicenseDate
-            id={STATUS_DATE_ID}
+          <LicenseDateFields
+            id={LICENSE_STATUS_DATE_INPUT_ID}
             name={t("licenseEntry.statusDate.name")}
             legend={
               <>
@@ -204,34 +222,37 @@ export default function LicenseEntryForm({
                 </span>
               </>
             }
-            error={fix("statusDate") ?? fix("statusDateNotReal")}
+            error={
+              messageForProblem("statusDate") ??
+              messageForProblem("statusDateNotReal")
+            }
           />
-          <LicenseDate
-            id={ISSUED_ID}
+          <LicenseDateFields
+            id={LICENSE_ISSUED_DATE_INPUT_ID}
             name={t("licenseEntry.issuedName")}
             legend={t("licenseEntry.issued")}
             optional
-            error={fix("issued")}
+            error={messageForProblem("issued")}
             onPartsChange={(filledParts) => {
-              issuedParts.current = filledParts;
+              issuedDateFilledParts.current = filledParts;
             }}
           />
-          <LicenseDate
-            id={EXPIRES_ID}
+          <LicenseDateFields
+            id={LICENSE_EXPIRY_DATE_INPUT_ID}
             name={t("licenseEntry.expiresName")}
             legend={t("licenseEntry.expires")}
             optional
-            error={fix("expires")}
+            error={messageForProblem("expires")}
             onPartsChange={(filledParts) => {
-              expiresParts.current = filledParts;
+              expiryDateFilledParts.current = filledParts;
             }}
           />
           <Checkbox
             id="licenseUnrestricted"
             name="licenseUnrestricted"
             label={t("licenseEntry.unrestricted")}
-            checked={unrestricted}
-            onChange={(event) => setUnrestricted(event.target.checked)}
+            checked={isUnrestricted}
+            onChange={(event) => setIsUnrestricted(event.target.checked)}
           />
           <Button type="submit" disabled={isSaving}>
             {t("licenseEntry.save")}
