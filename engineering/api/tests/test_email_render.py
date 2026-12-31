@@ -1,7 +1,5 @@
 """Email templates: subject, text, and HTML from one name, with a test-system banner outside PROD (ADR-0014)."""
 
-from pathlib import Path
-
 import pytest
 from jinja2 import Environment, TemplateNotFound, UndefinedError
 
@@ -16,9 +14,8 @@ from licensing_api.notifications.render import (
     render_email,
 )
 from tests.conftest import TEST_SETTINGS
+from tests.notification_helpers import TEST_TEMPLATES_DIR
 from tests.snapshots import assert_matches_snapshot
-
-TEST_TEMPLATES_DIR = Path(__file__).parent / 'email_templates'
 
 _EXAMPLE_CONTEXT = {
     'state_name': 'Kansas',
@@ -100,7 +97,7 @@ def test_values_are_escaped_in_html_but_not_in_text():
     assert 'Hello <b>Avery</b> & Co' in email.text
 
 
-def test_a_missing_value_raises_rather_than_rendering_blank():
+def test_rendering_without_a_value_the_template_uses_raises_undefined_error():
     with pytest.raises(UndefinedError, match='practitioner_name'):
         render_email(
             _create_environment_with_the_test_template(),

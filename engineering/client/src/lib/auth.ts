@@ -12,17 +12,23 @@ import {
  * pools, each from its own sign-in page, and the API accepts a PA-pool account
  * only as a PA.
  */
-export type Entry = "pa" | "staff";
+export type SignInEntry = "pa" | "staff";
 
 /** The pages each entry signs in at. */
-export const SIGN_IN_PATHS: Record<Entry, string> = {
+export const SIGN_IN_PATHS: Record<SignInEntry, string> = {
   pa: "/pa/login",
   staff: "/login",
 };
 
-// The variables are named in full, not built from a prefix: Next.js writes each NEXT_PUBLIC_*
-// value into the build only where the code names it.
-function poolSettings(entry: Entry): { UserPoolId: string; ClientId: string } {
+/**
+ * Returns the ID of the Cognito user pool that `entry` signs in on, and of the pool's app client.
+ * The variables are named in full, not built from a prefix: Next.js writes each NEXT_PUBLIC_*
+ * value into the build only where the code names it.
+ */
+function userPoolSettingsForEntry(entry: SignInEntry): {
+  UserPoolId: string;
+  ClientId: string;
+} {
   return entry === "pa"
     ? {
         UserPoolId: process.env.NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID!,
@@ -34,52 +40,65 @@ function poolSettings(entry: Entry): { UserPoolId: string; ClientId: string } {
       };
 }
 
-// Created on first use, not when this module loads: CognitoUserPool reads the browser's
-// localStorage, which does not exist while Next.js pre-renders the pages at build time.
-const userPools: Partial<Record<Entry, CognitoUserPool>> = {};
+const userPools: Partial<Record<SignInEntry, CognitoUserPool>> = {};
 
-function getUserPool(entry: Entry): CognitoUserPool {
+/**
+ * Returns the Cognito user pool that `entry` signs in on. The pool is created on first use, not
+ * when this module loads: CognitoUserPool reads the browser's localStorage, which does not exist
+ * while Next.js pre-renders the pages at build time.
+ */
+function getUserPool(entry: SignInEntry): CognitoUserPool {
   userPools[entry] ??= new CognitoUserPool({
-    ...poolSettings(entry),
+    ...userPoolSettingsForEntry(entry),
     // Unset in AWS, so the library calls Cognito itself. Local development sets it to the local Cognito's address.
     endpoint: process.env.NEXT_PUBLIC_COGNITO_ENDPOINT_URL || undefined,
   });
   return userPools[entry];
 }
 
-/** Where the browser last signed in, so a signed-out visitor is sent back to the same page. */
-const LAST_ENTRY_KEY = "pa-compact.signInEntry";
+/** The key under which the browser's storage holds the entry it last signed in at. */
+const LAST_SIGN_IN_ENTRY_STORAGE_KEY = "pa-compact.signInEntry";
 
-function rememberEntry(entry: Entry): void {
+/** Stores `entry` in the browser, so that a visitor who is signed out is sent back to the page they signed in at. */
+function rememberSignInEntry(entry: SignInEntry): void {
   try {
-    localStorage.setItem(LAST_ENTRY_KEY, entry);
+    localStorage.setItem(LAST_SIGN_IN_ENTRY_STORAGE_KEY, entry);
   } catch {
     // Storage can be blocked, as in a private window. The visitor is then sent to the staff page.
   }
 }
 
-/** The entry this browser last signed in at, or `staff` when it never has. */
-export function lastSignInEntry(): Entry {
+/** Returns the entry this browser last signed in at, or `staff` when it never has. */
+export function lastSignInEntry(): SignInEntry {
   try {
-    return localStorage.getItem(LAST_ENTRY_KEY) === "pa" ? "pa" : "staff";
+    return localStorage.getItem(LAST_SIGN_IN_ENTRY_STORAGE_KEY) === "pa"
+      ? "pa"
+      : "staff";
   } catch {
     return "staff";
   }
 }
 
-/** The signed-in user, in whichever pool holds a session in this browser. Signing in to one entry signs the other out. */
-function currentUser(): CognitoUser | null {
+/**
+ * Returns the Cognito user signed in on this browser, or null when there is none. Only one pool
+ * can hold a session at a time, because signing in at one entry signs the other out.
+ */
+function getSignedInCognitoUser(): CognitoUser | null {
   return (
     getUserPool("pa").getCurrentUser() ?? getUserPool("staff").getCurrentUser()
   );
 }
 
 /**
- * The Cognito user for an email, in the pool for the entry. The staff pool matches usernames
+ * Returns the Cognito user for `email` in the pool that `entry` signs in on, without asking
+ * Cognito whether the account exists. The staff pool matches usernames
  * case-sensitively, and staff accounts are created with the email in lowercase, so the email is
  * lowercased: one typed with capitals would not be found.
  */
-function cognitoUser(entry: Entry, email: string): CognitoUser {
+function getCognitoUserForEmail(
+  entry: SignInEntry,
+  email: string,
+): CognitoUser {
   return new CognitoUser({
     Username: email.toLowerCase(),
     Pool: getUserPool(entry),
@@ -93,7 +112,10 @@ export function cognitoErrorCode(error: unknown): string | undefined {
     : undefined;
 }
 
-/** The name an authenticator app shows for the account. */
+/**
+ * The name an authenticator app shows for the account. It is not in a translation file because
+ * the app stores it when the person enrols, so it must be the same for everyone.
+ */
 const TOTP_ISSUER = "PA Compact Data System";
 
 /**
@@ -110,8 +132,11 @@ export type SignInResult =
   | { type: "totpSetupRequired"; user: CognitoUser; secret: string }
   | { type: "totpRequired"; user: CognitoUser };
 
-/** The callbacks that settle a sign-in step's promise: with the session, with the next challenge, or with the error. */
-function challengeCallbacks(
+/**
+ * Returns the callbacks Cognito calls when a sign-in step for `user` ends. They call `resolve`
+ * with the session or with the challenge to answer next, and `reject` with the error.
+ */
+function buildSignInChallengeCallbacks(
   user: CognitoUser,
   resolve: (result: SignInResult) => void,
   reject: (error: unknown) => void,
@@ -149,14 +174,14 @@ function challengeCallbacks(
  * admin created, enrolling an authenticator app, or a code from it.
  */
 export function signIn(
-  entry: Entry,
+  entry: SignInEntry,
   email: string,
   password: string,
 ): Promise<SignInResult> {
-  currentUser()?.signOut();
-  rememberEntry(entry);
+  getSignedInCognitoUser()?.signOut();
+  rememberSignInEntry(entry);
   return new Promise((resolve, reject) => {
-    const user = cognitoUser(entry, email);
+    const user = getCognitoUserForEmail(entry, email);
     user.setAuthenticationFlowType("USER_SRP_AUTH");
     const authenticationDetails = new AuthenticationDetails({
       Username: user.getUsername(),
@@ -165,7 +190,7 @@ export function signIn(
 
     user.authenticateUser(
       authenticationDetails,
-      challengeCallbacks(user, resolve, reject),
+      buildSignInChallengeCallbacks(user, resolve, reject),
     );
   });
 }
@@ -180,7 +205,7 @@ export function completeNewPassword(
     user.completeNewPasswordChallenge(
       newPassword,
       userAttributes,
-      challengeCallbacks(user, resolve, reject),
+      buildSignInChallengeCallbacks(user, resolve, reject),
     );
   });
 }
@@ -191,6 +216,7 @@ export function verifyTotpSetup(
   code: string,
 ): Promise<CognitoUserSession> {
   return new Promise((resolve, reject) => {
+    // The second argument is the name Cognito stores for the device. No page shows it.
     user.verifySoftwareToken(code, "Authenticator app", {
       onSuccess: resolve,
       onFailure: reject,
@@ -213,7 +239,10 @@ export function answerTotp(
 }
 
 /** Returns the `otpauth://` address that enrols an authenticator app, as a QR code or a link. `secret` is the key Cognito issued for the user. */
-export function totpUri(email: string, secret: string): string {
+export function buildAuthenticatorEnrolmentUri(
+  email: string,
+  secret: string,
+): string {
   const label = encodeURIComponent(`${TOTP_ISSUER}:${email}`);
   const issuer = encodeURIComponent(TOTP_ISSUER);
   return `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}`;
@@ -237,12 +266,17 @@ export function isSessionExpired(error: unknown): boolean {
 /**
  * Asks Cognito to email a code that resets the password. Resolves the same way
  * whether or not the email has an account, so the page cannot say which. Cognito
- * in AWS already answers alike; the local Cognito reports a missing account,
- * which is treated as success.
+ * in AWS already answers alike, because both app clients set
+ * `prevent_user_existence_errors` in
+ * `engineering/infrastructure/iac/components/app/opentofu/cognito.tf`. The
+ * local Cognito reports a missing account, which is treated as success.
  */
-export function startPasswordReset(entry: Entry, email: string): Promise<void> {
+export function startPasswordReset(
+  entry: SignInEntry,
+  email: string,
+): Promise<void> {
   return new Promise((resolve, reject) => {
-    cognitoUser(entry, email).forgotPassword({
+    getCognitoUserForEmail(entry, email).forgotPassword({
       onSuccess: () => resolve(),
       onFailure: (error) =>
         cognitoErrorCode(error) === "UserNotFoundException"
@@ -257,13 +291,13 @@ export function startPasswordReset(entry: Entry, email: string): Promise<void> {
  * refused as a wrong code is, with `CodeMismatchException`.
  */
 export function confirmPasswordReset(
-  entry: Entry,
+  entry: SignInEntry,
   email: string,
   code: string,
   newPassword: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    cognitoUser(entry, email).confirmPassword(code, newPassword, {
+    getCognitoUserForEmail(entry, email).confirmPassword(code, newPassword, {
       onSuccess: () => resolve(),
       onFailure: (error) =>
         reject(
@@ -300,7 +334,7 @@ export function signUp(email: string, password: string): Promise<SignUpResult> {
         if (!error) {
           resolve("codeSent");
         } else if (code === "UsernameExistsException") {
-          cognitoUser("pa", email).resendConfirmationCode(() =>
+          getCognitoUserForEmail("pa", email).resendConfirmationCode(() =>
             resolve("codeSent"),
           );
         } else if (code === "NotAuthorizedException") {
@@ -320,30 +354,34 @@ export function signUp(email: string, password: string): Promise<SignUpResult> {
  */
 export function confirmSignUp(email: string, code: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    cognitoUser("pa", email).confirmRegistration(code, false, (error) => {
-      const errorCode = cognitoErrorCode(error);
-      if (!error) {
-        resolve();
-      } else if (
-        errorCode === "ExpiredCodeException" ||
-        errorCode === "LimitExceededException"
-      ) {
-        reject(error);
-      } else {
-        reject(
-          Object.assign(new Error(error.message), {
-            code: "CodeMismatchException",
-          }),
-        );
-      }
-    });
+    getCognitoUserForEmail("pa", email).confirmRegistration(
+      code,
+      false,
+      (error) => {
+        const errorCode = cognitoErrorCode(error);
+        if (!error) {
+          resolve();
+        } else if (
+          errorCode === "ExpiredCodeException" ||
+          errorCode === "LimitExceededException"
+        ) {
+          reject(error);
+        } else {
+          reject(
+            Object.assign(new Error(error.message), {
+              code: "CodeMismatchException",
+            }),
+          );
+        }
+      },
+    );
   });
 }
 
 /** Asks Cognito to email a new confirmation code. Resolves whatever Cognito answers, so the page cannot say whether the email has an account. */
 export function resendSignUpCode(email: string): Promise<void> {
   return new Promise((resolve) => {
-    cognitoUser("pa", email).resendConfirmationCode(() => resolve());
+    getCognitoUserForEmail("pa", email).resendConfirmationCode(() => resolve());
   });
 }
 
@@ -354,7 +392,7 @@ export function resendSignUpCode(email: string): Promise<void> {
  * cleared anyway.
  */
 export function signOut(): Promise<void> {
-  const user = currentUser();
+  const user = getSignedInCognitoUser();
   if (!user) return Promise.resolve();
   return new Promise((resolve) => {
     user.signOut((error?: unknown) => {
@@ -373,7 +411,7 @@ export function changePassword(
   newPassword: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const user = currentUser();
+    const user = getSignedInCognitoUser();
     if (!user) {
       reject(new Error("Not signed in"));
       return;
@@ -394,7 +432,7 @@ export function changePassword(
 /** Returns the session stored in this browser if it is still valid, refreshing it first when it has expired. Returns null when there is none. */
 export function getCurrentSession(): Promise<CognitoUserSession | null> {
   return new Promise((resolve) => {
-    const user = currentUser();
+    const user = getSignedInCognitoUser();
     if (!user) {
       resolve(null);
       return;

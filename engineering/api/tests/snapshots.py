@@ -10,6 +10,7 @@ SNAPSHOTS_DIR = Path(__file__).parent / 'snapshots'
 
 
 def assert_matches_snapshot(name: str, actual: str) -> None:
+    """Assert that ``actual`` is the text saved in the snapshot file ``name``, or save it there when ``UPDATE_SNAPSHOTS`` is ``1``."""
     path = SNAPSHOTS_DIR / name
     if os.environ.get('UPDATE_SNAPSHOTS') == '1':
         path.write_text(actual)

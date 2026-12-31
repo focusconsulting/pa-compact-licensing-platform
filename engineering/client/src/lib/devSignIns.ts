@@ -1,4 +1,4 @@
-import type { Entry } from "src/lib/auth";
+import type { SignInEntry } from "src/lib/auth";
 
 /**
  * Returns the email address of every user in the entry's local Cognito pool,
@@ -8,7 +8,7 @@ import type { Entry } from "src/lib/auth";
  * Cognito in AWS refuses this call without AWS credentials, and a build for a
  * deployed environment does not include this module.
  */
-export async function listMockUsers(entry: Entry): Promise<string[]> {
+export async function listMockUsers(entry: SignInEntry): Promise<string[]> {
   const response = await fetch(
     `${process.env.NEXT_PUBLIC_COGNITO_ENDPOINT_URL}/`,
     {

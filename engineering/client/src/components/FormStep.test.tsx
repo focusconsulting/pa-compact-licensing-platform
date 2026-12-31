@@ -7,8 +7,8 @@ import { useForm, useFormContext } from "react-hook-form";
 import FormStep from "./FormStep";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("FormStep component", () => {
-  it("renders children", () => {
+describe("one step of a form", () => {
+  it("shows the content it is given", () => {
     render(
       <FormStep>
         <p>Step content</p>
@@ -17,7 +17,7 @@ describe("FormStep component", () => {
     expect(screen.getByText("Step content")).toBeInTheDocument();
   });
 
-  it("renders title when provided", () => {
+  it("shows the title when given one", () => {
     render(
       <FormStep title="Step Title">
         <p>Content</p>
@@ -28,7 +28,7 @@ describe("FormStep component", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders required marker by default", () => {
+  it("says which fields are required when not told otherwise", () => {
     render(
       <FormStep>
         <p>Content</p>
@@ -37,7 +37,7 @@ describe("FormStep component", () => {
     expect(screen.getByText(/Required fields are marked/)).toBeInTheDocument();
   });
 
-  it("hides required marker when noRequiredMarker is true", () => {
+  it("does not say which fields are required when noRequiredMarker is true", () => {
     render(
       <FormStep noRequiredMarker>
         <p>Content</p>
@@ -48,7 +48,7 @@ describe("FormStep component", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders submit button with default text", () => {
+  it('labels the submit button "Save and Continue" when given no label', () => {
     render(
       <FormStep>
         <p>Content</p>
@@ -59,7 +59,7 @@ describe("FormStep component", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders submit button with custom title", () => {
+  it("labels the submit button with the label it is given", () => {
     render(
       <FormStep submitTitle="Finish">
         <p>Content</p>
@@ -68,7 +68,7 @@ describe("FormStep component", () => {
     expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
   });
 
-  it("renders back button when onBack is provided", () => {
+  it("shows a Back button when given onBack", () => {
     render(
       <FormStep onBack={() => {}}>
         <p>Content</p>
@@ -77,7 +77,7 @@ describe("FormStep component", () => {
     expect(screen.getByRole("button", { name: /Back/ })).toBeInTheDocument();
   });
 
-  it("does not render back button when onBack is not provided", () => {
+  it("shows no Back button when given no onBack", () => {
     render(
       <FormStep>
         <p>Content</p>
@@ -88,7 +88,7 @@ describe("FormStep component", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("calls onSubmit when form is submitted", async () => {
+  it("calls onSubmit when the form is submitted", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     render(
@@ -132,7 +132,7 @@ describe("FormStep component", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("calls onBack when back button is clicked", async () => {
+  it("calls onBack when the Back button is clicked", async () => {
     const user = userEvent.setup();
     const onBack = vi.fn();
     render(
@@ -162,7 +162,7 @@ describe("FormStep component", () => {
     expect(screen.getByText("Ada")).toBeInTheDocument();
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = render(
       <FormStep title="Your details" onBack={vi.fn()}>
         <p>Step content</p>

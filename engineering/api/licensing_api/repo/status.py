@@ -36,6 +36,7 @@ from sqlalchemy import (
     or_,
 )
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped
 from sqlmodel import Field, SQLModel, col, select
 
@@ -311,3 +312,16 @@ def status_ddl() -> list[str]:
         for f in STATUS_FUNCTIONS
     ]
     return functions + views
+
+
+async def get_qualifying_license_status(
+    session: AsyncSession, qualifying_license_id: int | None
+) -> LicenseComputedStatus:
+    """Return whether a saved license is in effect today, read from the license status view.
+
+    The view has a row for every saved license.
+    """
+    statement = select(QualifyingLicenseStatus.status).where(
+        col(QualifyingLicenseStatus.qualifying_license_id) == qualifying_license_id
+    )
+    return LicenseComputedStatus((await session.execute(statement)).scalar_one())

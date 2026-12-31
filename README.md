@@ -101,7 +101,7 @@ just totp alex.admin@example.org
 and set up an authenticator app on first sign-in
 ([`engineering/mocks/cognito`](engineering/mocks/cognito/README.md)).
 
-The local Cognito does not say in its tokens that a code was given, so
+The Cognito mock does not say in its tokens that a code was given, so
 locally the API does not check for it. To check sign-in against a real
 Cognito pool, sign in against a deployed environment's pool. Everything
 else stays local. You need:

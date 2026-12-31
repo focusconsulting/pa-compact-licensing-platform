@@ -1,7 +1,6 @@
 """Who may see and download a document, and what a download records (Rule 4 §4.5)."""
 
 import uuid
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -20,7 +19,7 @@ from licensing_api.repo.privilege_request import PrivilegeRequest
 from licensing_api.repo.sii_report import SiiReport
 from licensing_api.repo.user import User
 from licensing_api.storage import Storage
-from tests.conftest import TEST_SETTINGS
+from tests.conftest import TEST_SETTINGS, AuthHeaderBuilder
 from tests.factories import (
     get_system_user_id,
     make_adverse_action,
@@ -28,6 +27,7 @@ from tests.factories import (
     make_practitioner,
     make_user,
 )
+from tests.route_helpers import run_on_app_event_loop
 
 _DOCUMENTS_BUCKET = TEST_SETTINGS.s3_documents_bucket
 
@@ -45,8 +45,6 @@ _CALLERS_WHO_SEE_EACH_DOCUMENT = {
     'unattached_uploaded_by_pa': {'pa', 'compact_admin'},
 }
 _STAFF_STATE_CODES = ('KS', 'OK', 'CO', 'MO')
-
-type AuthHeaderBuilder = Callable[..., dict]
 
 
 @dataclass
@@ -68,14 +66,6 @@ class VisibilityScenario:
 
     callers: dict[str, Caller]
     documents: dict[str, Document]
-
-
-def _run_on_app_event_loop[T](
-    client: TestClient, coroutine_function: Callable[[], Awaitable[T]]
-) -> T:
-    """Run ``coroutine_function`` on the event loop the app runs on, where ``route_db_session`` lives, and return its result."""
-    assert client.portal is not None
-    return client.portal.call(coroutine_function)
 
 
 async def _make_document(
@@ -111,7 +101,10 @@ async def _make_document(
     return document
 
 
-async def _make_state_staff(session: AsyncSession, state_code: str, permissions: list[str]) -> User:
+async def _make_state_staff_with_permissions(
+    session: AsyncSession, state_code: str, permissions: list[str]
+) -> User:
+    """Insert a staff member of the state who holds ``permissions`` in it, and return the user."""
     return await make_user(
         session,
         role='state_staff',
@@ -126,7 +119,7 @@ async def _make_visibility_scenario(session: AsyncSession) -> VisibilityScenario
     The PA's state of qualifying license is KS and they hold a privilege in OK. OK reported an
     adverse action against them and CO a report of significant investigative information.
     """
-    system = await get_system_user_id(session)
+    system_user_id = await get_system_user_id(session)
     privilege = await make_issued_privilege(session)
     practitioner = await session.get(Practitioner, privilege.practitioner_id)
     request = await session.get(PrivilegeRequest, privilege.privilege_request_id)
@@ -134,49 +127,60 @@ async def _make_visibility_scenario(session: AsyncSession) -> VisibilityScenario
     application = await session.get(ParticipationApplication, request.participation_application_id)
     pa = await session.get(User, practitioner.user_id)
     assert application is not None and pa is not None
-    action = await make_adverse_action(session, privilege)
-    sii = SiiReport(
+    adverse_action = await make_adverse_action(session, privilege)
+    sii_report = SiiReport(
         practitioner_id=practitioner.id,  # type: ignore[arg-type]  # a loaded row has an id
         reporting_state_code='CO',
         description='Investigation opened.',
         contact_name='CO Board',
         contact_email='board@co.example.gov',
         determined_on=date(2026, 7, 1),
-        created_by=system,
+        created_by=system_user_id,
     )
-    session.add(sii)
+    session.add(sii_report)
     await session.flush()
-    staff = {
-        code: await _make_state_staff(session, code, ['read_private', 'write'])
+    state_staff_by_state_code = {
+        code: await _make_state_staff_with_permissions(session, code, ['read_private', 'write'])
         for code in _STAFF_STATE_CODES
     }
     compact_admin = await make_user(session, role='compact_admin')
     another_pa = await session.get(User, (await make_practitioner(session)).user_id)
     assert another_pa is not None
 
-    owner = DocumentOwnerType
     documents = {
         'practitioner': await _make_document(
-            session, system, owner_type=owner.PRACTITIONER, owner_id=practitioner.id
+            session,
+            system_user_id,
+            owner_type=DocumentOwnerType.PRACTITIONER,
+            owner_id=practitioner.id,
         ),
         'application': await _make_document(
-            session, system, owner_type=owner.PARTICIPATION_APPLICATION, owner_id=application.id
+            session,
+            system_user_id,
+            owner_type=DocumentOwnerType.PARTICIPATION_APPLICATION,
+            owner_id=application.id,
         ),
         'privilege_request': await _make_document(
-            session, system, owner_type=owner.PRIVILEGE_REQUEST, owner_id=request.id
+            session,
+            system_user_id,
+            owner_type=DocumentOwnerType.PRIVILEGE_REQUEST,
+            owner_id=request.id,
         ),
         'adverse_action': await _make_document(
-            session, system, owner_type=owner.ADVERSE_ACTION, owner_id=action.id
+            session,
+            system_user_id,
+            owner_type=DocumentOwnerType.ADVERSE_ACTION,
+            owner_id=adverse_action.id,
         ),
         'sii_report': await _make_document(
-            session, system, owner_type=owner.SII_REPORT, owner_id=sii.id
+            session, system_user_id, owner_type=DocumentOwnerType.SII_REPORT, owner_id=sii_report.id
         ),
         'state_of_ks': await _make_document(
-            session, system, owner_type=owner.STATE, owner_key='KS'
+            session, system_user_id, owner_type=DocumentOwnerType.STATE, owner_key='KS'
         ),
         'unattached_uploaded_by_ks_state_staff': await _make_document(
             session,
-            staff['KS'].id,  # type: ignore[arg-type]  # flushed rows have ids
+            state_staff_by_state_code['KS'].id,  # type: ignore[arg-type]  # flushed rows have ids
             uploaded_in_state='KS',
         ),
         'unattached_uploaded_by_pa': await _make_document(session, pa.id),  # type: ignore[arg-type]  # flushed rows have ids
@@ -187,7 +191,7 @@ async def _make_visibility_scenario(session: AsyncSession) -> VisibilityScenario
         'compact_admin': Caller(compact_admin.email, '/api/commission/documents'),
         **{
             f'{code.lower()}_state_staff': Caller(user.email, f'/api/states/{code}/documents')
-            for code, user in staff.items()
+            for code, user in state_staff_by_state_code.items()
         },
     }
     return VisibilityScenario(callers=callers, documents=documents)
@@ -196,7 +200,7 @@ async def _make_visibility_scenario(session: AsyncSession) -> VisibilityScenario
 def test_a_documents_details_return_200_to_the_callers_who_may_see_it_and_404_to_the_rest(
     client, auth_header, route_db_session
 ):
-    scenario = client.portal.call(_make_visibility_scenario, route_db_session)
+    scenario = run_on_app_event_loop(client, lambda: _make_visibility_scenario(route_db_session))
 
     status_codes = {
         document_name: {
@@ -223,7 +227,7 @@ def test_state_staff_downloading_a_document_their_state_may_not_see_returns_404(
 ):
     # An application's documents are seen by the PA's state of qualifying license, here KS. MO
     # has no part in this PA's records, so its staff get the same 404 as for an unknown document.
-    scenario = client.portal.call(_make_visibility_scenario, route_db_session)
+    scenario = run_on_app_event_loop(client, lambda: _make_visibility_scenario(route_db_session))
     application_document = scenario.documents['application']
     ks_state_staff = scenario.callers['ks_state_staff']
     mo_state_staff = scenario.callers['mo_state_staff']
@@ -246,8 +250,12 @@ def test_state_staff_without_the_read_private_permission_reading_a_document_retu
     client, auth_header, route_db_session
 ):
     async def _make_two_ks_staff_and_a_ks_document() -> tuple[User, User, Document]:
-        with_read_private = await _make_state_staff(route_db_session, 'KS', ['read_private'])
-        without_read_private = await _make_state_staff(route_db_session, 'KS', ['write'])
+        with_read_private = await _make_state_staff_with_permissions(
+            route_db_session, 'KS', ['read_private']
+        )
+        without_read_private = await _make_state_staff_with_permissions(
+            route_db_session, 'KS', ['write']
+        )
         document = await _make_document(
             route_db_session,
             without_read_private.id,  # type: ignore[arg-type]  # flushed rows have ids
@@ -255,8 +263,8 @@ def test_state_staff_without_the_read_private_permission_reading_a_document_retu
         )
         return with_read_private, without_read_private, document
 
-    with_read_private, without_read_private, document = client.portal.call(
-        _make_two_ks_staff_and_a_ks_document
+    with_read_private, without_read_private, document = run_on_app_event_loop(
+        client, _make_two_ks_staff_and_a_ks_document
     )
     document_url = f'/api/states/KS/documents/{document.public_id}'
 
@@ -295,6 +303,8 @@ async def _make_scanned_document_with_a_later_unscanned_version(
 def _fetch_document_audit_entries(
     client: TestClient, session: AsyncSession, document: Document
 ) -> list[AuditLogEntry]:
+    """Return the audit entries written about the document."""
+
     async def _select_audit_entries() -> list[AuditLogEntry]:
         statement = select(AuditLogEntry).where(
             col(AuditLogEntry.entity_type) == 'documents',
@@ -302,15 +312,18 @@ def _fetch_document_audit_entries(
         )
         return list((await session.scalars(statement)).all())
 
-    return _run_on_app_event_loop(client, _select_audit_entries)
+    return run_on_app_event_loop(client, _select_audit_entries)
 
 
 def test_a_download_link_serves_the_version_that_was_scanned_not_a_later_one(
     client, pa_auth_header, route_db_session, storage
 ):
-    pa = client.portal.call(lambda: make_user(route_db_session, role='licensee'))
-    document = client.portal.call(
-        _make_scanned_document_with_a_later_unscanned_version, route_db_session, storage, pa.id
+    pa = run_on_app_event_loop(client, lambda: make_user(route_db_session, role='licensee'))
+    document = run_on_app_event_loop(
+        client,
+        lambda: _make_scanned_document_with_a_later_unscanned_version(
+            route_db_session, storage, pa.id
+        ),
     )
 
     response = client.get(
@@ -324,9 +337,12 @@ def test_a_download_link_serves_the_version_that_was_scanned_not_a_later_one(
 def test_a_download_by_a_pa_writes_no_audit_entry(
     client, pa_auth_header, route_db_session, storage
 ):
-    pa = client.portal.call(lambda: make_user(route_db_session, role='licensee'))
-    document = client.portal.call(
-        _make_scanned_document_with_a_later_unscanned_version, route_db_session, storage, pa.id
+    pa = run_on_app_event_loop(client, lambda: make_user(route_db_session, role='licensee'))
+    document = run_on_app_event_loop(
+        client,
+        lambda: _make_scanned_document_with_a_later_unscanned_version(
+            route_db_session, storage, pa.id
+        ),
     )
 
     response = client.get(
@@ -340,16 +356,20 @@ def test_a_download_by_a_pa_writes_no_audit_entry(
 def test_a_download_by_state_staff_or_a_compact_admin_writes_an_audit_entry(
     client, auth_header, route_db_session, storage
 ):
-    ks_state_staff = client.portal.call(
-        _make_state_staff, route_db_session, 'KS', ['read_private', 'write']
+    ks_state_staff = run_on_app_event_loop(
+        client,
+        lambda: _make_state_staff_with_permissions(
+            route_db_session, 'KS', ['read_private', 'write']
+        ),
     )
-    compact_admin = client.portal.call(lambda: make_user(route_db_session, role='compact_admin'))
-    document = client.portal.call(
-        _make_scanned_document_with_a_later_unscanned_version,
-        route_db_session,
-        storage,
-        ks_state_staff.id,
-        'KS',
+    compact_admin = run_on_app_event_loop(
+        client, lambda: make_user(route_db_session, role='compact_admin')
+    )
+    document = run_on_app_event_loop(
+        client,
+        lambda: _make_scanned_document_with_a_later_unscanned_version(
+            route_db_session, storage, ks_state_staff.id, 'KS'
+        ),
     )
 
     for url, user in [
@@ -367,7 +387,7 @@ def test_a_download_by_state_staff_or_a_compact_admin_writes_an_audit_entry(
     ]
 
 
-def _download_as_its_uploader(
+def _make_document_and_download_it_as_its_uploader(
     client: TestClient,
     pa_auth_header: AuthHeaderBuilder,
     session: AsyncSession,
@@ -386,7 +406,7 @@ def _download_as_its_uploader(
         )
         return pa, document
 
-    pa, document = _run_on_app_event_loop(client, _make_pa_and_document)
+    pa, document = run_on_app_event_loop(client, _make_pa_and_document)
     return client.get(
         f'/api/me/documents/{document.public_id}/download', headers=pa_auth_header(pa.email)
     )
@@ -400,7 +420,7 @@ def _download_as_its_uploader(
 def test_downloading_a_document_whose_scan_did_not_find_it_clean_returns_409(
     client, pa_auth_header, route_db_session, scan_status, scanned_version_id
 ):
-    response = _download_as_its_uploader(
+    response = _make_document_and_download_it_as_its_uploader(
         client, pa_auth_header, route_db_session, scan_status, scanned_version_id
     )
 
@@ -416,7 +436,7 @@ def test_downloading_a_clean_document_with_no_record_of_which_version_was_scanne
 ):
     # A download link serves only the version of the file that was scanned. With no record of
     # which version that was, the link could serve a version nobody scanned, so there is no link.
-    response = _download_as_its_uploader(
+    response = _make_document_and_download_it_as_its_uploader(
         client, pa_auth_header, route_db_session, ScanStatus.CLEAN, scanned_version_id=None
     )
 
@@ -432,11 +452,12 @@ def test_downloading_a_clean_document_with_no_record_of_which_version_was_scanne
 def test_a_clean_document_with_its_scanned_version_recorded_returns_a_download_link(
     client, pa_auth_header, route_db_session
 ):
-    response = _download_as_its_uploader(
+    response = _make_document_and_download_it_as_its_uploader(
         client, pa_auth_header, route_db_session, ScanStatus.CLEAN, scanned_version_id='v1'
     )
 
     assert response.status_code == 200
+    # The link and its expiry time differ on every call, so only their presence is checked.
     assert set(response.json()['data']) == {'url', 'expires_at'}
 
 
@@ -445,19 +466,26 @@ def test_an_unattached_document_uploaded_for_ok_is_seen_by_ok_staff_and_not_by_k
 ):
     # The uploader works for KS and also holds grants in OK. The document belongs to OK, the
     # state in the upload's path, and not to KS, the uploader's own state.
-    ks_staff_with_ok_grants = client.portal.call(
+    ks_staff_with_ok_grants = run_on_app_event_loop(
+        client,
         lambda: make_user(
             route_db_session,
             role='state_staff',
             state_code='KS',
             permissions={'KS': ['read_private'], 'OK': ['read_private', 'write']},
-        )
+        ),
     )
-    ks_state_staff = client.portal.call(
-        _make_state_staff, route_db_session, 'KS', ['read_private', 'write']
+    ks_state_staff = run_on_app_event_loop(
+        client,
+        lambda: _make_state_staff_with_permissions(
+            route_db_session, 'KS', ['read_private', 'write']
+        ),
     )
-    ok_state_staff = client.portal.call(
-        _make_state_staff, route_db_session, 'OK', ['read_private', 'write']
+    ok_state_staff = run_on_app_event_loop(
+        client,
+        lambda: _make_state_staff_with_permissions(
+            route_db_session, 'OK', ['read_private', 'write']
+        ),
     )
     uploaded_document = client.post(
         '/api/states/OK/documents',

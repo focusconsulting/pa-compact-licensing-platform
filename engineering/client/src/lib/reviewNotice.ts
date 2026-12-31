@@ -22,17 +22,21 @@ export type ReviewNotice =
       stateName: string;
     };
 
-const STORAGE_KEY = "pa-compact.review-notice";
+/** The key under which the browser tab's session storage holds the notice. */
+const REVIEW_NOTICE_STORAGE_KEY = "pa-compact.review-notice";
 
-/** Keeps `notice` for the list of applications to show. */
-export function leaveReviewNotice(notice: ReviewNotice) {
-  window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(notice));
+/** Stores `notice` in the browser tab for the list of applications to show. */
+export function storeReviewNoticeForApplicationList(notice: ReviewNotice) {
+  window.sessionStorage.setItem(
+    REVIEW_NOTICE_STORAGE_KEY,
+    JSON.stringify(notice),
+  );
 }
 
-/** Returns the notice left for the list, and forgets it, so it is shown once. Null when there is none. */
-export function takeReviewNotice(): ReviewNotice | null {
-  const kept = window.sessionStorage.getItem(STORAGE_KEY);
-  if (kept === null) return null;
-  window.sessionStorage.removeItem(STORAGE_KEY);
-  return JSON.parse(kept) as ReviewNotice;
+/** Returns the notice stored for the list of applications, and removes it, so it is shown once. Returns null when there is none. */
+export function readAndClearReviewNotice(): ReviewNotice | null {
+  const storedNotice = window.sessionStorage.getItem(REVIEW_NOTICE_STORAGE_KEY);
+  if (storedNotice === null) return null;
+  window.sessionStorage.removeItem(REVIEW_NOTICE_STORAGE_KEY);
+  return JSON.parse(storedNotice) as ReviewNotice;
 }

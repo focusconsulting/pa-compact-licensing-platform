@@ -36,12 +36,14 @@ class EmailChangeRequest(AuditColumns, table=True):
 
     @property
     def is_open(self) -> bool:
-        """Whether the request can still be confirmed: it is neither confirmed nor cancelled."""
+        """Return whether the request can still be confirmed: it is neither confirmed nor cancelled."""
         return self.confirmed_at is None and self.cancelled_at is None
 
 
-async def lock_open_request(session: AsyncSession, user_id: int) -> EmailChangeRequest | None:
-    """Return the user's open request, locked until the transaction ends, or None.
+async def lock_open_email_change_request(
+    session: AsyncSession, user_id: int
+) -> EmailChangeRequest | None:
+    """Return the user's open request to change their email, locked until the transaction ends, or None when they have none.
 
     A user has at most one, because a new request cancels the last.
     """
@@ -57,8 +59,10 @@ async def lock_open_request(session: AsyncSession, user_id: int) -> EmailChangeR
     return (await session.scalars(statement)).one_or_none()
 
 
-async def count_requests_since(session: AsyncSession, user_id: int, since: datetime) -> int:
-    """Return how many requests the user has made since ``since``, whatever became of them."""
+async def count_email_change_requests_since(
+    session: AsyncSession, user_id: int, since: datetime
+) -> int:
+    """Return how many requests to change their email the user has made since ``since``, whatever became of them."""
     statement = select(func.count()).where(
         col(EmailChangeRequest.user_id) == user_id, col(EmailChangeRequest.created_at) >= since
     )

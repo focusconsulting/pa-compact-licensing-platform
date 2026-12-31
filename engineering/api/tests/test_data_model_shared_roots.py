@@ -14,7 +14,7 @@ from licensing_api.repo.state import State
 from licensing_api.repo.user import User
 from tests.factories import assert_database_rejects, get_system_user_id, make_user
 
-_LONG_AGO = datetime(2020, 1, 1, tzinfo=timezone.utc)
+_CREATED_LONG_AGO = datetime(2020, 1, 1, tzinfo=timezone.utc)
 
 
 async def test_insert_copies_created_columns_into_updated_columns(db_session):
@@ -25,7 +25,7 @@ async def test_insert_copies_created_columns_into_updated_columns(db_session):
 
 
 async def test_update_stamps_updated_at(db_session):
-    user = await make_user(db_session, created_at=_LONG_AGO)
+    user = await make_user(db_session, created_at=_CREATED_LONG_AGO)
 
     user.given_name = 'Renamed'
     user.updated_by = user.created_by
@@ -33,7 +33,7 @@ async def test_update_stamps_updated_at(db_session):
     await db_session.refresh(user)
 
     assert user.updated_at is not None
-    assert user.updated_at > _LONG_AGO
+    assert user.updated_at > _CREATED_LONG_AGO
 
 
 async def test_the_system_user_is_inactive_and_created_by_itself(db_session):
@@ -77,11 +77,12 @@ async def test_a_user_with_an_unknown_state_code_is_rejected(db_session):
     await assert_database_rejects(
         db_session,
         'INSERT INTO users (email, role, state_code, is_active, created_by) '
-        "VALUES ('zz@example.com', 'state_staff', 'ZZ', TRUE, 1)",
+        "VALUES ('zz@example.com', 'state_staff', 'ZZ', TRUE, :system_user_id)",
+        {'system_user_id': await get_system_user_id(db_session)},
     )
 
 
-async def test_audit_log_rejects_update_and_delete(db_session):
+async def test_audit_log_rejects_update(db_session):
     entry = AuditLogEntry(action='test.created', entity_type='test')
     db_session.add(entry)
     await db_session.flush()
@@ -89,15 +90,23 @@ async def test_audit_log_rejects_update_and_delete(db_session):
     await assert_database_rejects(
         db_session, "UPDATE audit_log SET action = 'changed' WHERE id = :id", {'id': entry.id}
     )
+
+
+async def test_audit_log_rejects_delete(db_session):
+    entry = AuditLogEntry(action='test.created', entity_type='test')
+    db_session.add(entry)
+    await db_session.flush()
+
     await assert_database_rejects(
         db_session, 'DELETE FROM audit_log WHERE id = :id', {'id': entry.id}
     )
 
 
-async def test_audit_log_can_be_redacted_only_in_a_transaction_marked_as_expungement(db_session):
-    # Expungement is the one case where stored values are redacted (ADR-0008). A transaction
-    # marks itself as an expungement with SET LOCAL app.expunge = 'on'; the test above shows
-    # that any other transaction is refused.
+async def test_audit_log_accepts_an_update_in_a_transaction_marked_as_expungement(db_session):
+    # Expungement, the permanent erasure of a record on legal order, is the one case where
+    # stored values are redacted (ADR-0008). A transaction marks itself as an expungement with
+    # SET LOCAL app.expunge = 'on'. test_audit_log_rejects_update shows that any other
+    # transaction is refused.
     entry = AuditLogEntry(action='test.created', entity_type='test', reason='to be expunged')
     db_session.add(entry)
     await db_session.flush()
@@ -116,6 +125,7 @@ def _utc_datetime(year: int, month: int, day: int, hour: int, minute: int) -> da
 
 
 async def _fetch_compact_date_at(db_session: AsyncSession, instant: datetime) -> date:
+    """Return what the database function ``compact_date_at`` gives for ``instant``: the calendar day in the compact's time zone."""
     result = await db_session.execute(
         text('SELECT compact_date_at(:instant)'), {'instant': instant}
     )
@@ -142,7 +152,10 @@ async def test_compact_date_at_follows_daylight_saving(db_session):
 
 
 async def test_compact_date_at_follows_the_time_zone_setting(db_session):
-    await db_session.execute(text("UPDATE compact_settings SET time_zone = 'UTC', updated_by = 1"))
+    await db_session.execute(
+        text("UPDATE compact_settings SET time_zone = 'UTC', updated_by = :system_user_id"),
+        {'system_user_id': await get_system_user_id(db_session)},
+    )
 
     assert await _fetch_compact_date_at(db_session, _utc_datetime(2026, 10, 8, 3, 30)) == date(
         2026, 10, 8
@@ -156,8 +169,11 @@ async def test_compact_today_is_today_in_new_york(db_session):
 
 
 async def test_a_second_compact_settings_row_is_rejected(db_session):
+    # The migrations insert the one row, with id 1.
     await assert_database_rejects(
-        db_session, 'INSERT INTO compact_settings (id, created_by) VALUES (2, 1)'
+        db_session,
+        'INSERT INTO compact_settings (id, created_by) VALUES (2, :system_user_id)',
+        {'system_user_id': await get_system_user_id(db_session)},
     )
 
 
@@ -174,24 +190,44 @@ async def test_no_jurisdiction_is_seeded_as_a_member(db_session):
     assert list(members.scalars()) == []
 
 
-async def test_a_state_goes_live_only_once_it_is_a_member(db_session):
-    # Kansas is not a member: no state is in a newly migrated database (the test above).
+async def test_making_a_state_that_is_not_a_member_live_is_rejected(db_session):
+    await db_session.execute(text("UPDATE states SET is_member = FALSE WHERE code = 'KS'"))
+
     await assert_database_rejects(
-        db_session, "UPDATE states SET is_live = TRUE, can_be_sql = TRUE WHERE code = 'KS'"
+        db_session,
+        "UPDATE states SET is_live = TRUE, can_be_qualifying_license_state = TRUE WHERE code = 'KS'",
     )
 
+
+async def test_making_a_member_that_can_be_a_state_of_qualifying_license_live_is_accepted(
+    db_session,
+):
     await db_session.execute(
         text(
-            "UPDATE states SET is_member = TRUE, is_live = TRUE, can_be_sql = TRUE WHERE code = 'KS'"
+            "UPDATE states SET is_member = TRUE, can_be_qualifying_license_state = TRUE WHERE code = 'KS'"
         )
     )
+
+    await db_session.execute(text("UPDATE states SET is_live = TRUE WHERE code = 'KS'"))
+
     kansas = await db_session.get_one(State, 'KS')
     await db_session.refresh(kansas)
-    assert (kansas.is_member, kansas.is_live, kansas.can_be_sql) == (True, True, True)
+    assert (kansas.is_member, kansas.is_live, kansas.can_be_qualifying_license_state) == (
+        True,
+        True,
+        True,
+    )
 
 
-async def test_making_a_member_live_that_cannot_be_a_sql_is_rejected(db_session):
-    await db_session.execute(text("UPDATE states SET is_member = TRUE WHERE code = 'KS'"))
+async def test_making_a_member_that_cannot_be_a_state_of_qualifying_license_live_is_rejected(
+    db_session,
+):
+    # ``can_be_qualifying_license_state`` is the column that says whether a state can be a state of qualifying license.
+    await db_session.execute(
+        text(
+            "UPDATE states SET is_member = TRUE, can_be_qualifying_license_state = FALSE WHERE code = 'KS'"
+        )
+    )
 
     await assert_database_rejects(db_session, "UPDATE states SET is_live = TRUE WHERE code = 'KS'")
 
@@ -229,7 +265,8 @@ async def test_a_sent_notification_without_a_sent_time_is_rejected(db_session):
     await assert_database_rejects(
         db_session,
         'INSERT INTO notifications (template, recipient_email, idempotency_key, status, created_by) '
-        "VALUES ('welcome', 'pa@example.com', 'key-1', 'sent', 1)",
+        "VALUES ('welcome', 'pa@example.com', 'key-1', 'sent', :system_user_id)",
+        {'system_user_id': await get_system_user_id(db_session)},
     )
 
 
@@ -241,7 +278,7 @@ async def test_a_delivery_for_an_event_that_does_not_exist_is_rejected(db_sessio
     )
 
 
-def test_ssn_is_masked_in_logs():
+def test_an_ssn_and_its_last_four_digits_are_masked_in_logs():
     assert _mask_sensitive_values({'ssn': '123-45-6789', 'ssn_last4': '6789', 'name': 'A'}) == {
         'ssn': '****',
         'ssn_last4': '****',
@@ -259,7 +296,8 @@ async def test_a_state_staff_user_without_a_state_is_rejected(db_session):
     await assert_database_rejects(
         db_session,
         'INSERT INTO users (email, role, state_code, is_active, created_by) '
-        "VALUES ('staff@example.com', 'state_staff', NULL, TRUE, 1)",
+        "VALUES ('staff@example.com', 'state_staff', NULL, TRUE, :system_user_id)",
+        {'system_user_id': await get_system_user_id(db_session)},
     )
 
 
@@ -275,11 +313,14 @@ async def test_an_event_about_a_state_is_accepted_with_the_state_code_as_its_key
     assert result.one() == (None, 'KS')
 
 
-async def test_an_event_with_neither_or_both_of_an_id_and_a_key_is_rejected(db_session):
+async def test_an_event_with_neither_an_id_nor_a_key_is_rejected(db_session):
     await assert_database_rejects(
         db_session,
         "INSERT INTO domain_events (type, aggregate_type) VALUES ('state.configured', 'state')",
     )
+
+
+async def test_an_event_with_both_an_id_and_a_key_is_rejected(db_session):
     await assert_database_rejects(
         db_session,
         'INSERT INTO domain_events (type, aggregate_type, aggregate_id, aggregate_key) '
@@ -295,7 +336,7 @@ async def test_an_audit_entry_with_both_an_id_and_a_key_is_rejected(db_session):
     )
 
 
-async def test_every_domain_foreign_key_is_indexed(db_session):
+async def test_every_foreign_key_except_the_audit_columns_is_indexed(db_session):
     # Audit columns are written on every row and never looked up, so they are left unindexed (ADR-0005).
     result = await db_session.execute(
         text(

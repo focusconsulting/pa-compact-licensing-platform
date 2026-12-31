@@ -7,7 +7,7 @@ import {
   makeProfile,
   makeVerifiedProfile,
 } from "../../tests/applicationData";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
 const meta: Meta<typeof Profile> = {
   title: "App/Profile",
@@ -22,7 +22,7 @@ type Story = StoryObj<typeof Profile>;
 export const VerifiedByTheirState: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser(),
+      "GET /api/me": makeCurrentUser(),
       "GET /api/me/profile": makeVerifiedProfile(),
       "GET /api/me/dashboard": makeDashboardWithLicense(),
       "GET /api/public/states": STATES,
@@ -33,7 +33,7 @@ export const VerifiedByTheirState: Story = {
 export const NotYetVerified: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser(),
+      "GET /api/me": makeCurrentUser(),
       "GET /api/me/profile": makeProfile({
         date_of_birth: "1988-03-14",
         nccpa_certification_number: "1234567",
@@ -53,7 +53,7 @@ export const AddressSaved: Story = {
 export const Staff: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser({
+      "GET /api/me": makeCurrentUser({
         email: "taylor.sample@samplestate.example",
         given_name: "Taylor",
         family_name: "Sample",

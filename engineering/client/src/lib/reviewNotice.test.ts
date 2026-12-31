@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   type ReviewNotice,
-  leaveReviewNotice,
-  takeReviewNotice,
+  storeReviewNoticeForApplicationList,
+  readAndClearReviewNotice,
 } from "./reviewNotice";
 
-const REQUEST_SENT: ReviewNotice = {
+const REQUEST_SENT_NOTICE: ReviewNotice = {
   kind: "requested",
   name: "Jordan Sample",
   answerBy: "2026-12-13",
@@ -17,14 +17,20 @@ beforeEach(() => {
 });
 
 describe("the notice left for the list of applications", () => {
-  it("is returned once, and not a second time", () => {
-    leaveReviewNotice(REQUEST_SENT);
+  it("is returned the first time it is read", () => {
+    storeReviewNoticeForApplicationList(REQUEST_SENT_NOTICE);
 
-    expect(takeReviewNotice()).toEqual(REQUEST_SENT);
-    expect(takeReviewNotice()).toBeNull();
+    expect(readAndClearReviewNotice()).toEqual(REQUEST_SENT_NOTICE);
+  });
+
+  it("is null the second time it is read", () => {
+    storeReviewNoticeForApplicationList(REQUEST_SENT_NOTICE);
+    readAndClearReviewNotice();
+
+    expect(readAndClearReviewNotice()).toBeNull();
   });
 
   it("is null when none was left", () => {
-    expect(takeReviewNotice()).toBeNull();
+    expect(readAndClearReviewNotice()).toBeNull();
   });
 });

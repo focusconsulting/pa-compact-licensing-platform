@@ -1,8 +1,9 @@
 # End-to-end tests
 
 Playwright tests of the whole system: the client, the API, and the local
-mocks. The tests sign in through Floci, the local Cognito, with SRP and a code
-from each user's authenticator app, as a deployed environment asks for.
+mocks. The tests sign in through the Cognito mock as a deployed environment
+asks: the browser proves it knows the password without sending it, then gives
+a code from the user's authenticator app.
 Every page a test visits is scanned with axe for WCAG 2.1
 A and AA, colour contrast included (constitution Principle V).
 
@@ -22,8 +23,10 @@ policy or arrives without one. The API must allow that origin: `CORS_ORIGINS`
 in `engineering/api/.env` lists `http://localhost:3200`, as
 [`.env.example`](../api/.env.example) does.
 
-`E2E_BASE_URL` points the tests at a site that is already served, which must
-send the policy itself. CI runs them on every pull request, against the
+`E2E_BASE_URL` points the tests at a client that is already running on this
+machine beside the local services, which must send the policy itself. It
+cannot point at a deployed site: the tests take each sign-in code from the
+local Cognito mock. CI runs them on every pull request, against the
 same local stack, in [`e2e.yml`](../../.github/workflows/e2e.yml); the test
 step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
 `main`.
@@ -44,9 +47,9 @@ step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
   `signIn(page, demoPa("sam.submitted"))` signs in as a PA from
   `just seed demo` ([`docs/demo.md`](../docs/demo.md) lists them), which CI
   loads. Locally, run `just seed demo` once `just up` is running.
-- A test of a new PA account creates it with `newPaEmail()`, which is
+- A test of a new PA account creates it with `makeNewPaEmail()`, which is
   different on every run, and reads the code Cognito would have emailed with
-  `latestEmailedCode(email)`, from the local Cognito's record of its email.
+  `waitForLatestEmailedCode(email)`, from the Cognito mock's record of its email.
   A code the API emails, such as the one that confirms a PA's new email
   address, is read from maildev with `latestCodeEmailedByApi(email)`. The
   Worker sends that email, so `just up` starts it, and so does CI.

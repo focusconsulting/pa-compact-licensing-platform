@@ -7,7 +7,8 @@ import type {
   StateChoice,
 } from "src/lib/privileges";
 
-function liveState(code: string, name: string): State {
+/** Makes a member state that is live, with the given `code` and `name`. */
+function makeLiveState(code: string, name: string): State {
   return {
     code,
     name,
@@ -17,18 +18,18 @@ function liveState(code: string, name: string): State {
   };
 }
 
-/** Every state the privilege fixtures name. */
+/** Every state the privilege fixtures name. All are live except Texas. */
 export const PRIVILEGE_STATES: State[] = [
-  liveState("KS", "Kansas"),
-  liveState("OK", "Oklahoma"),
-  liveState("MO", "Missouri"),
-  liveState("CO", "Colorado"),
-  liveState("NE", "Nebraska"),
-  { ...liveState("TX", "Texas"), is_live: false },
+  makeLiveState("KS", "Kansas"),
+  makeLiveState("OK", "Oklahoma"),
+  makeLiveState("MO", "Missouri"),
+  makeLiveState("CO", "Colorado"),
+  makeLiveState("NE", "Nebraska"),
+  { ...makeLiveState("TX", "Texas"), is_live: false },
 ];
 
-/** Missouri asks for an uploaded proof, and its fee is $125. */
-export const MISSOURI: StateChoice = {
+/** What a PA sees when choosing Missouri: it asks for an uploaded proof of its jurisprudence requirement, and its fee is $125. */
+export const MISSOURI_STATE_CHOICE: StateChoice = {
   code: "MO",
   name: "Missouri",
   privilege_fee_cents: 12_500,
@@ -37,8 +38,8 @@ export const MISSOURI: StateChoice = {
   practice_requirements_url: null,
 };
 
-/** Nebraska asks for nothing about jurisprudence, and its fee is $80. */
-export const NEBRASKA: StateChoice = {
+/** What a PA sees when choosing Nebraska: it asks for nothing about jurisprudence, and its fee is $80. */
+export const NEBRASKA_STATE_CHOICE: StateChoice = {
   code: "NE",
   name: "Nebraska",
   privilege_fee_cents: 8_000,
@@ -47,8 +48,8 @@ export const NEBRASKA: StateChoice = {
   practice_requirements_url: null,
 };
 
-/** Oklahoma asks for the jurisprudence attestation, and its fee is $100. */
-export const OKLAHOMA: StateChoice = {
+/** What a PA sees when choosing Oklahoma: it asks for the jurisprudence attestation, and its fee is $100. */
+export const OKLAHOMA_STATE_CHOICE: StateChoice = {
   code: "OK",
   name: "Oklahoma",
   privilege_fee_cents: 10_000,
@@ -57,15 +58,23 @@ export const OKLAHOMA: StateChoice = {
   practice_requirements_url: "https://ok.example/pa-practice",
 };
 
-/** A PA with a Kansas license found eligible on Oct 20, 2026, who applied to Colorado and can choose Missouri, Nebraska, and Oklahoma. Texas is not open. */
-export function makeOptions(
+/**
+ * Makes what a PA can choose when applying for Compact Privileges, unless `overrides` says
+ * otherwise: Kansas found the PA eligible on Oct 20, 2026, the PA has applied to Colorado and can
+ * choose Missouri, Nebraska, and Oklahoma, and Texas is not open for applications.
+ */
+export function makePrivilegeOptions(
   overrides: Partial<PrivilegeOptions> = {},
 ): PrivilegeOptions {
   return {
     eligible_since: "2026-10-20T15:00:00Z",
     qualifying_license_state_code: "KS",
     qualifying_license_expires_on: "2027-06-30",
-    states: [MISSOURI, NEBRASKA, OKLAHOMA],
+    states: [
+      MISSOURI_STATE_CHOICE,
+      NEBRASKA_STATE_CHOICE,
+      OKLAHOMA_STATE_CHOICE,
+    ],
     held_or_applied_to: ["CO"],
     not_open: ["TX"],
     max_states: 20,
@@ -73,7 +82,13 @@ export function makeOptions(
   };
 }
 
-/** The current privilege attestations: two every state asks for, and the jurisprudence attestation. */
+/** The proof a PA uploaded for Missouri's jurisprudence requirement, as the Choose states page keeps it. */
+export const MISSOURI_PROOF = {
+  id: "7a1c9e2b-0d3f-4e5a-8b6c-1f2e3d4c5b6a",
+  fileName: "mo.pdf",
+};
+
+/** The statements a PA accepts when applying for Compact Privileges: two every state asks for, and the jurisprudence attestation. */
 export const PRIVILEGE_ATTESTATIONS: Attestation[] = [
   {
     code: "patient_location_compliance",
@@ -95,9 +110,12 @@ export const PRIVILEGE_ATTESTATIONS: Attestation[] = [
   },
 ];
 
-/** Requests awaiting payment in Missouri and Oklahoma, each with its privilege fee and the $10 administrative fee. */
-export function makeAwaitingPayment(): AwaitingPayment {
-  const requestTo = (state: StateChoice, id: string) => ({
+/**
+ * Makes the PA's applications for Compact Privileges that are not paid for yet: one to Missouri
+ * and one to Oklahoma, each with its privilege fee and the $10 administrative fee, $245 in all.
+ */
+export function makeRequestsAwaitingPayment(): AwaitingPayment {
+  const makeRequestToState = (state: StateChoice, id: string) => ({
     id,
     remote_state_code: state.code,
     expires_on: "2027-06-30",
@@ -116,20 +134,26 @@ export function makeAwaitingPayment(): AwaitingPayment {
   });
   return {
     requests: [
-      requestTo(MISSOURI, "2c9d1f0e-5b7a-4e8c-9d3f-6a1b2c3d4e5f"),
-      requestTo(OKLAHOMA, "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f"),
+      makeRequestToState(
+        MISSOURI_STATE_CHOICE,
+        "2c9d1f0e-5b7a-4e8c-9d3f-6a1b2c3d4e5f",
+      ),
+      makeRequestToState(
+        OKLAHOMA_STATE_CHOICE,
+        "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+      ),
     ],
     total_cents: 24_500,
   };
 }
 
-/** The PA's payment for Missouri and Oklahoma on Oct 22, 2026. */
+/** Makes the PA's payment of $245 on Oct 22, 2026 for the two applications `makeRequestsAwaitingPayment` makes. */
 export function makePayment(): Payment {
   return {
     transaction_id: "0d1e2f3a-4b5c-4d6e-8f7a-9b0c1d2e3f4a",
     paid_at: "2026-10-22T16:00:00Z",
     amount_cents: 24_500,
-    fees: makeAwaitingPayment().requests.flatMap((request) =>
+    fees: makeRequestsAwaitingPayment().requests.flatMap((request) =>
       request.fees.map((fee) => ({
         ...fee,
         privilege_request_id: request.id,

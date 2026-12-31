@@ -19,19 +19,23 @@ from licensing_api.repo import audit_log
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
+    get_application_id,
+    get_received_at,
 )
-from licensing_api.repo.practitioner import Practitioner
+from licensing_api.repo.practitioner import Practitioner, join_name_parts
 from licensing_api.repo.practitioner_record import (
     RecordEvent,
     RecordEventKind,
     find_latest_application,
     find_practitioner_related_to_state,
+    find_users_who_work_for_state,
     get_names_of_users,
     list_record_events,
     list_state_documents,
 )
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.reference import RefDenialReason
+from licensing_api.repo.state import State
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.application_review import (
@@ -40,13 +44,12 @@ from licensing_api.routes.application_review import (
     PersonalInformationOut,
     build_personal_information,
     get_accepted_statements,
-    join_names,
 )
 from licensing_api.routes.document import DocumentOut
 
 states = APIRouter(prefix='/practitioners')
 
-_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+_PRACTITIONER_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No such PA with a record in this state'}
 }
 # The name shown for what the system did, such as sending an email.
@@ -80,9 +83,21 @@ _EXAMPLE_RECORD: dict[str, Any] = {
     },
     'personal': PERSONAL_INFORMATION_EXAMPLE,
     'history': [
-        {'at': '2026-11-02T09:30:00Z', 'what': 'address_changed', 'by': 'Jordan Sample'},
-        {'at': '2026-10-20T16:00:00Z', 'what': 'decided_eligible', 'by': 'Taylor Sample'},
-        {'at': '2026-10-14T15:04:05Z', 'what': 'application_submitted', 'by': 'Jordan Sample'},
+        {
+            'happened_at': '2026-11-02T09:30:00Z',
+            'kind': 'address_changed',
+            'done_by': 'Jordan Sample',
+        },
+        {
+            'happened_at': '2026-10-20T16:00:00Z',
+            'kind': 'decided_eligible',
+            'done_by': 'Taylor Sample',
+        },
+        {
+            'happened_at': '2026-10-14T15:04:05Z',
+            'kind': 'application_submitted',
+            'done_by': 'Jordan Sample',
+        },
     ],
 }
 
@@ -90,9 +105,11 @@ _EXAMPLE_RECORD: dict[str, Any] = {
 class RecordApplicationOut(BaseModel):
     """The application a PA sent most recently, and the decision on it.
 
-    The decision fields are null until the state decides. ``license_number`` and
-    ``license_expires_on`` are the license the state linked to the PA when it found them
-    eligible, and ``denial_reason`` the reason it gave for finding them not eligible.
+    The decision fields are null until the state decides. ``decided_by`` is the name of the
+    staff member who recorded the decision, and is null for every state but the one that
+    decided. ``license_number`` and ``license_expires_on`` are the license the state linked to
+    the PA when it found them eligible, and ``denial_reason`` the reason it gave for finding
+    them not eligible.
     ``documents`` are the files the state attached to its decision, which only that state sees.
     """
 
@@ -113,11 +130,15 @@ class RecordApplicationOut(BaseModel):
 
 
 class RecordEventOut(BaseModel):
-    """One row of a PA's history: when, what happened, and the name of who did it."""
+    """One row of a PA's history: when, what happened, and the name of who did it.
 
-    at: datetime
-    what: RecordEventKind
-    by: str
+    A state reading the history of an application another state decided sees that state's
+    staff as, for example, "Kansas staff".
+    """
+
+    happened_at: datetime
+    kind: RecordEventKind
+    done_by: str
 
 
 class PractitionerRecordOut(BaseModel):
@@ -146,7 +167,7 @@ class PractitionerRecordOut(BaseModel):
         'a PA who applied through it, sent it a privilege request, or holds a license there; '
         'any other PA is `404`. Each read is written to the audit log.'
     ),
-    responses=_NOT_FOUND,
+    responses=_PRACTITIONER_NOT_FOUND_RESPONSE,
 )
 async def get_practitioner_record(
     state_code: StateCodeInPath,
@@ -164,16 +185,22 @@ async def get_practitioner_record(
     application = await find_latest_application(session, practitioner)
     events = await list_record_events(session, practitioner, application)
     names = await _get_names_for_history(session, practitioner, application, events)
+    if application is not None and application.qualifying_license_state_code != state_code:
+        names.update(await _get_state_name_for_staff_of_deciding_state(session, application, names))
     record = PractitionerRecordOut(
         id=practitioner.public_id,
-        name=join_names(practitioner.legal_first_name, practitioner.legal_last_name),
-        state_of_qualifying_license=practitioner.current_sql_state_code,
-        application=await _build_application(session, application, names, state_code)
-        if application
-        else None,
+        name=join_name_parts(practitioner.legal_first_name, practitioner.legal_last_name),
+        state_of_qualifying_license=practitioner.current_qualifying_license_state_code,
+        application=(
+            await _build_record_application_response(session, application, names, state_code)
+            if application
+            else None
+        ),
         personal=await build_personal_information(session, practitioner),
         history=[
-            RecordEventOut(at=event.at, what=event.kind, by=names[event.by_user_id])
+            RecordEventOut(
+                happened_at=event.happened_at, kind=event.kind, done_by=names[event.by_user_id]
+            )
             for event in events
         ],
     )
@@ -186,9 +213,10 @@ async def _get_names_for_history(
     application: ParticipationApplication | None,
     events: list[RecordEvent],
 ) -> dict[int | None, str]:
-    """Return the name to show for each user in the history and for whoever decided the application.
+    """Return the name to show for each user in the history and for whoever decided the application, keyed by user ID.
 
-    The PA is shown by their legal name, and the system, which also sends the emails, as "PA Compact".
+    The PA is shown by their legal name. The key None is the system, which sends the emails
+    and is shown as "PA Compact".
     """
     user_ids = {event.by_user_id for event in events if event.by_user_id is not None}
     if application is not None and application.decided_by is not None:
@@ -199,37 +227,58 @@ async def _get_names_for_history(
     }
     names[None] = _SYSTEM_NAME
     if practitioner.user_id in names:
-        names[practitioner.user_id] = join_names(
+        names[practitioner.user_id] = join_name_parts(
             practitioner.legal_first_name, practitioner.legal_last_name
         )
     return names
 
 
-async def _build_application(
+async def _get_state_name_for_staff_of_deciding_state(
+    session: AsyncSession, application: ParticipationApplication, names: dict[int | None, str]
+) -> dict[int | None, str]:
+    """Return what to show in place of the name of each user in ``names`` who works for the state the application was sent to, keyed by user ID.
+
+    Each is shown as the state's name followed by "staff", such as "Kansas staff".
+    """
+    deciding_state_code = application.qualifying_license_state_code
+    user_ids = {user_id for user_id in names if user_id is not None}
+    staff_of_deciding_state = await find_users_who_work_for_state(
+        session, user_ids, deciding_state_code
+    )
+    deciding_state = await session.get_one(State, deciding_state_code)
+    return dict.fromkeys(staff_of_deciding_state, f'{deciding_state.name} staff')
+
+
+async def _build_record_application_response(
     session: AsyncSession,
     application: ParticipationApplication,
     names: dict[int | None, str],
     state_code: str,
 ) -> RecordApplicationOut:
-    application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
+    """Build the response for the PA's latest application, as ``state_code`` may see it.
+
+    ``names`` gives the name to show for each user ID, as ``_get_names_for_history`` returns it.
+    """
     license_id, reason_code = application.qualifying_license_id, application.denial_reason_code
     license = await session.get_one(QualifyingLicense, license_id) if license_id else None
     reason = await session.get_one(RefDenialReason, reason_code) if reason_code else None
-    # Only the state that made the decision sees the documents it attached as proof.
-    is_deciding_state = application.sql_state_code == state_code.upper()
+    # Only the state that made the decision sees the documents it attached as proof and the
+    # name of the staff member who recorded it.
+    is_deciding_state = application.qualifying_license_state_code == state_code
+    decider_is_shown = is_deciding_state and application.decided_by is not None
     documents = await list_state_documents(session, application) if is_deciding_state else []
     return RecordApplicationOut(
         id=application.public_id,
-        state_code=application.sql_state_code,
+        state_code=application.qualifying_license_state_code,
         status=ApplicationStatus(application.status),
-        opened_at=application.opened_at,  # type: ignore[arg-type]  # the database requires a received date on every application that is not a draft
+        opened_at=get_received_at(application),
         decided_at=application.decided_at,
-        decided_by=names[application.decided_by] if application.decided_by else None,
+        decided_by=names[application.decided_by] if decider_is_shown else None,
         background_check_completed_on=application.cbc_completed_on,
         license_number=license.license_number if license else None,
         license_expires_on=license.expires_on if license else None,
         denial_reason=reason.label if reason else None,
-        statements=await get_accepted_statements(session, application_id),
+        statements=await get_accepted_statements(session, get_application_id(application)),
         sworn_name=application.sworn_name,
         sworn_at=application.sworn_at,
         documents=[DocumentOut.model_validate(document) for document in documents],

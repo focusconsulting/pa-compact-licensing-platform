@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { changePassword } from "src/lib/auth";
 import { expectNoAxeViolations } from "src/tests/axe";
-import { signInAsPa } from "src/tests/profile";
+import { makeCognitoError } from "src/tests/cognito";
+import { signInAsPa } from "src/tests/signIn";
 import Page from "./page";
 
 vi.mock("src/lib/auth", async (importOriginal) => ({
@@ -13,12 +14,8 @@ vi.mock("src/lib/auth", async (importOriginal) => ({
   changePassword: vi.fn(),
 }));
 vi.mock("src/contexts/AuthContext");
-const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-
-function cognitoError(code: string): Error {
-  return Object.assign(new Error(code), { code });
-}
+const routerPush = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush }) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -26,33 +23,53 @@ beforeEach(() => {
   vi.mocked(changePassword).mockResolvedValue(undefined);
 });
 
-async function typeInto(label: RegExp, value: string) {
-  if (value) await userEvent.type(await screen.findByLabelText(label), value);
+/** Types `text` into the field whose label matches `label`; types nothing when `text` is empty. */
+async function typeIntoFieldLabelled(label: RegExp, text: string) {
+  if (text) await userEvent.type(await screen.findByLabelText(label), text);
 }
 
-async function changeFrom(current: string, next: string, confirm = next) {
-  await typeInto(/^Current password/, current);
-  await typeInto(/^New password/, next);
-  await typeInto(/^Confirm new password/, confirm);
+/**
+ * Fills in the three password fields and presses Save. The new password is typed again as its
+ * confirmation unless `confirmationOfNewPassword` gives other text. An empty value leaves its
+ * field empty.
+ */
+async function typePasswordsAndPressSave(
+  currentPassword: string,
+  newPassword: string,
+  confirmationOfNewPassword = newPassword,
+) {
+  await typeIntoFieldLabelled(/^Current password/, currentPassword);
+  await typeIntoFieldLabelled(/^New password/, newPassword);
+  await typeIntoFieldLabelled(
+    /^Confirm new password/,
+    confirmationOfNewPassword,
+  );
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
 }
 
-describe("Change your password", () => {
-  it("passes the accessibility scan", async () => {
+describe("the page where a person changes their password", () => {
+  it("has no accessibility errors", async () => {
     const { container } = render(<Page />);
 
     await screen.findByLabelText(/^Current password/);
     await expectNoAxeViolations(container);
   });
 
-  it("changes the password and goes back to the profile", async () => {
+  it("asks Cognito to change the current password to the new one when the person presses Save", async () => {
     render(<Page />);
 
-    await changeFrom("OldPassw0rd!", "NewPassw0rd!");
+    await typePasswordsAndPressSave("OldPassw0rd!", "NewPassw0rd!");
 
     expect(changePassword).toHaveBeenCalledWith("OldPassw0rd!", "NewPassw0rd!");
+  });
+
+  it("goes back to the profile, which says the password is changed, when Cognito changes it", async () => {
+    render(<Page />);
+
+    await typePasswordsAndPressSave("OldPassw0rd!", "NewPassw0rd!");
+
     await waitFor(() =>
-      expect(push).toHaveBeenCalledWith("/profile?saved=password"),
+      expect(routerPush).toHaveBeenCalledWith("/profile?saved=password"),
     );
   });
 
@@ -82,15 +99,27 @@ describe("Change your password", () => {
       "The passwords do not match.",
     ],
   ])(
-    "says what to fix, without asking Cognito, when %s",
-    async (_case, current, next, confirm, field, message) => {
+    "says beside the field what to fix, without asking Cognito, when %s",
+    async (
+      _whatIsWrong,
+      currentPassword,
+      newPassword,
+      confirmationOfNewPassword,
+      fieldLabel,
+      message,
+    ) => {
       render(<Page />);
 
-      await changeFrom(current, next, confirm);
-
-      expect(await screen.findByLabelText(field)).toHaveAccessibleDescription(
-        expect.stringContaining(message),
+      await typePasswordsAndPressSave(
+        currentPassword,
+        newPassword,
+        confirmationOfNewPassword,
       );
+
+      // The field's description also holds its hint, so the message is looked for within it.
+      expect(
+        await screen.findByLabelText(fieldLabel),
+      ).toHaveAccessibleDescription(expect.stringContaining(message));
       expect(changePassword).not.toHaveBeenCalled();
     },
   );
@@ -112,25 +141,28 @@ describe("Change your password", () => {
       "The password does not meet the requirements.",
     ],
   ])(
-    "says beside the field what to fix when Cognito answers %s",
-    async (code, field, message) => {
-      vi.mocked(changePassword).mockRejectedValue(cognitoError(code));
+    "says beside the field what to fix, and stays on the page, when Cognito refuses the change with %s",
+    async (cognitoErrorCode, fieldLabel, message) => {
+      vi.mocked(changePassword).mockRejectedValue(
+        makeCognitoError(cognitoErrorCode),
+      );
       render(<Page />);
 
-      await changeFrom("OldPassw0rd!", "NewPassw0rd!");
+      await typePasswordsAndPressSave("OldPassw0rd!", "NewPassw0rd!");
 
-      expect(await screen.findByLabelText(field)).toHaveAccessibleDescription(
-        expect.stringContaining(message),
-      );
-      expect(push).not.toHaveBeenCalled();
+      // The field's description also holds its hint, so the message is looked for within it.
+      expect(
+        await screen.findByLabelText(fieldLabel),
+      ).toHaveAccessibleDescription(expect.stringContaining(message));
+      expect(routerPush).not.toHaveBeenCalled();
     },
   );
 
-  it("says when the password couldn't be changed for another reason", async () => {
+  it("says the changes couldn't be saved when the request never reaches Cognito", async () => {
     vi.mocked(changePassword).mockRejectedValue(new Error("Network error"));
     render(<Page />);
 
-    await changeFrom("OldPassw0rd!", "NewPassw0rd!");
+    await typePasswordsAndPressSave("OldPassw0rd!", "NewPassw0rd!");
 
     expect(
       await screen.findByText("We couldn't save your changes. Try again."),

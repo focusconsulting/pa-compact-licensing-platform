@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 import { useAuth } from "src/contexts/AuthContext";
 import { expectNoAxeViolations } from "src/tests/axe";
+import { makeCognitoError } from "src/tests/cognito";
+import { typeEmailAndPasswordAndPressSignIn } from "src/tests/signIn";
 import SignInForm, { signInErrorKey } from "./SignInForm";
 
 const mockPush = vi.hoisted(() => vi.fn());
@@ -15,18 +17,22 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("src/contexts/AuthContext");
 
-function LoginPage() {
+/** The sign-in form as the staff sign-in page shows it. */
+function StaffSignInForm() {
   return <SignInForm entry="staff" />;
-}
-
-function cognitoError(code: string): Error {
-  return Object.assign(new Error(code), { code });
 }
 
 const mockSignIn = vi.fn();
 const mockCompleteNewPassword = vi.fn();
 const mockVerifyTotpSetup = vi.fn();
 const mockAnswerTotp = vi.fn();
+
+/** What the sign-in call answers when Cognito asks a new user to set a password. */
+const NEW_PASSWORD_REQUIRED_RESULT = {
+  type: "newPasswordRequired",
+  user: {},
+  userAttributes: {},
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,9 +49,32 @@ beforeEach(() => {
   } as ReturnType<typeof useAuth>);
 });
 
-describe("SignInForm", () => {
-  it("renders the sign-in form", () => {
-    render(<LoginPage />);
+/**
+ * Renders the staff sign-in form and signs in as kim@example.com. `signInResult` is what the
+ * mocked sign-in call answers.
+ */
+async function renderAndSignIn(signInResult: object) {
+  const user = userEvent.setup();
+  mockSignIn.mockResolvedValue(signInResult);
+  const view = render(<StaffSignInForm />);
+  await typeEmailAndPasswordAndPressSignIn("kim@example.com", "password");
+  return { user, ...view };
+}
+
+/** Types `newPassword` and `confirmation` into the set-password form and presses Set password. */
+async function typeNewPasswordAndPressSetPassword(
+  user: ReturnType<typeof userEvent.setup>,
+  newPassword: string,
+  confirmation: string,
+) {
+  await user.type(await screen.findByLabelText(/New password/), newPassword);
+  await user.type(screen.getByLabelText(/Confirm new password/), confirmation);
+  await user.click(screen.getByRole("button", { name: /Set password/i }));
+}
+
+describe("the sign-in form", () => {
+  it("shows the Sign in heading and button", () => {
+    render(<StaffSignInForm />);
     expect(
       screen.getByRole("heading", { name: /Sign in/i }),
     ).toBeInTheDocument();
@@ -54,34 +83,31 @@ describe("SignInForm", () => {
     ).toBeInTheDocument();
   });
 
-  it("goes to the dashboard after a successful sign-in", async () => {
-    const user = userEvent.setup();
+  it("signs in as staff with the email and password typed, and goes to the dashboard", async () => {
     mockSignIn.mockResolvedValue({ type: "success", session: {} });
+    render(<StaffSignInForm />);
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "test@example.com",
-    );
-    await user.type(document.getElementById("password")!, "password123");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
+    await typeEmailAndPasswordAndPressSignIn("test@example.com", "password123");
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
-    expect(mockSignIn).toHaveBeenCalledWith(
-      "staff",
-      "test@example.com",
-      "password123",
-    );
+    expect(mockSignIn.mock.calls).toEqual([
+      ["staff", "test@example.com", "password123"],
+    ]);
   });
 
-  it("shows who the sign-in is for above the heading, and the links it is given under the form", () => {
+  it("shows who the sign-in is for above the heading", () => {
+    render(<SignInForm entry="pa" eyebrow="PAs" />);
+
+    expect(screen.getByText("PAs")).toBeInTheDocument();
+  });
+
+  it("shows the links it is given under the form", () => {
     render(
-      <SignInForm entry="pa" eyebrow="PAs">
+      <SignInForm entry="pa">
         <a href="/forgot-password?entry=pa">Forgot password?</a>
       </SignInForm>,
     );
 
-    expect(screen.getByText("PAs")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Forgot password?" }),
     ).toHaveAttribute("href", "/forgot-password?entry=pa");
@@ -90,7 +116,7 @@ describe("SignInForm", () => {
   it("says the person was signed out for being idle when the address says so", () => {
     mockSearchParams.current = new URLSearchParams("signedOut=idle");
 
-    render(<LoginPage />);
+    render(<StaffSignInForm />);
 
     expect(
       screen.getByText(
@@ -101,53 +127,32 @@ describe("SignInForm", () => {
 
   it("says the password was changed when the address says so, and not otherwise", () => {
     mockSearchParams.current = new URLSearchParams("passwordChanged=1");
-    const { unmount } = render(<LoginPage />);
+    const { unmount } = render(<StaffSignInForm />);
     expect(
       screen.getByRole("heading", { name: "Password changed" }),
     ).toBeInTheDocument();
     unmount();
 
     mockSearchParams.current = new URLSearchParams();
-    render(<LoginPage />);
+    render(<StaffSignInForm />);
     expect(
       screen.queryByRole("heading", { name: "Password changed" }),
     ).not.toBeInTheDocument();
   });
 
-  it("shows the set-password form when sign-in answers newPasswordRequired", async () => {
-    const user = userEvent.setup();
-    mockSignIn.mockResolvedValue({
-      type: "newPasswordRequired",
-      user: {},
-      userAttributes: { phone_number: "+1234" },
-    });
+  it("shows the set-password form when Cognito asks a new user to set a password", async () => {
+    await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "test@example.com",
-    );
-    await user.type(document.getElementById("password")!, "password");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: /Set a new password/i }),
-      ).toBeInTheDocument(),
-    );
+    expect(
+      await screen.findByRole("heading", { name: /Set a new password/i }),
+    ).toBeInTheDocument();
   });
 
   it("says the email address or password is incorrect when Cognito refuses them", async () => {
-    const user = userEvent.setup();
-    mockSignIn.mockRejectedValue(cognitoError("NotAuthorizedException"));
+    mockSignIn.mockRejectedValue(makeCognitoError("NotAuthorizedException"));
+    render(<StaffSignInForm />);
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "bad@example.com",
-    );
-    await user.type(document.getElementById("password")!, "wrongpass");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
+    await typeEmailAndPasswordAndPressSignIn("bad@example.com", "wrongpass");
 
     expect(
       await screen.findByText("The email address or password is incorrect."),
@@ -155,184 +160,91 @@ describe("SignInForm", () => {
   });
 
   it("says the passwords do not match when the two new passwords differ", async () => {
-    const user = userEvent.setup();
-    mockSignIn.mockResolvedValue({
-      type: "newPasswordRequired",
-      user: {},
-      userAttributes: {},
-    });
+    const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "test@example.com",
-    );
-    await user.type(document.getElementById("password")!, "pass");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
-
-    await waitFor(() => screen.getByLabelText(/New password/));
-    await user.type(screen.getByLabelText(/New password/), "NewPass123!");
-    await user.type(
-      screen.getByLabelText(/Confirm new password/),
+    await typeNewPasswordAndPressSetPassword(
+      user,
+      "NewPass123!",
       "DifferentPass!",
     );
-    await user.click(screen.getByRole("button", { name: /Set password/i }));
 
-    expect(screen.getByText(/Passwords do not match/i)).toBeInTheDocument();
+    expect(screen.getByText("The passwords do not match.")).toBeInTheDocument();
   });
 
-  it("goes to the dashboard after a successful password change", async () => {
-    const user = userEvent.setup();
-    mockSignIn.mockResolvedValue({
-      type: "newPasswordRequired",
-      user: {},
-      userAttributes: {},
-    });
+  it("goes to the dashboard when Cognito accepts a new user's password", async () => {
+    const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
     mockCompleteNewPassword.mockResolvedValue({ type: "success", session: {} });
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "test@example.com",
-    );
-    await user.type(document.getElementById("password")!, "pass");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
-
-    await waitFor(() => screen.getByLabelText(/New password/));
-    await user.type(screen.getByLabelText(/New password/), "NewPass123!");
-    await user.type(
-      screen.getByLabelText(/Confirm new password/),
+    await typeNewPasswordAndPressSetPassword(
+      user,
+      "NewPass123!",
       "NewPass123!",
     );
-    await user.click(screen.getByRole("button", { name: /Set password/i }));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 
   it("says the password does not meet the requirements when Cognito refuses it", async () => {
-    const user = userEvent.setup();
-    mockSignIn.mockResolvedValue({
-      type: "newPasswordRequired",
-      user: {},
-      userAttributes: {},
-    });
+    const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
     mockCompleteNewPassword.mockRejectedValue(
-      cognitoError("InvalidPasswordException"),
+      makeCognitoError("InvalidPasswordException"),
     );
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "test@example.com",
-    );
-    await user.type(document.getElementById("password")!, "pass");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
-
-    await waitFor(() => screen.getByLabelText(/New password/));
-    await user.type(screen.getByLabelText(/New password/), "NewPass123!");
-    await user.type(
-      screen.getByLabelText(/Confirm new password/),
+    await typeNewPasswordAndPressSetPassword(
+      user,
+      "NewPass123!",
       "NewPass123!",
     );
-    await user.click(screen.getByRole("button", { name: /Set password/i }));
 
     expect(
       await screen.findByText("The password does not meet the requirements."),
     ).toBeInTheDocument();
   });
 
-  it("shows a generic error when sign-in fails with a non-Error value", async () => {
-    const user = userEvent.setup();
+  // A request that never reaches Cognito rejects with a value that is not a Cognito error.
+  it("says the sign-in failed when the request never reaches Cognito", async () => {
     mockSignIn.mockRejectedValue("network down");
+    render(<StaffSignInForm />);
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "a@example.com",
-    );
-    await user.type(document.getElementById("password")!, "pass");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
+    await typeEmailAndPasswordAndPressSignIn("a@example.com", "pass");
 
-    await waitFor(() =>
-      expect(
-        screen.getByText("Sign in failed. Try again."),
-      ).toBeInTheDocument(),
-    );
+    expect(
+      await screen.findByText("Sign in failed. Try again."),
+    ).toBeInTheDocument();
   });
 
-  it("shows a generic error when the password change fails with a non-Error value", async () => {
-    const user = userEvent.setup();
-    mockSignIn.mockResolvedValue({
-      type: "newPasswordRequired",
-      user: {},
-      userAttributes: {},
-    });
+  it("says the password was not changed when the request never reaches Cognito", async () => {
+    const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
     mockCompleteNewPassword.mockRejectedValue("network down");
 
-    render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "a@example.com",
-    );
-    await user.type(document.getElementById("password")!, "pass");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
-    await waitFor(() => screen.getByLabelText(/New password/));
-    await user.type(screen.getByLabelText(/New password/), "NewPass123!");
-    await user.type(
-      screen.getByLabelText(/Confirm new password/),
+    await typeNewPasswordAndPressSetPassword(
+      user,
+      "NewPass123!",
       "NewPass123!",
     );
-    await user.click(screen.getByRole("button", { name: /Set password/i }));
 
-    await waitFor(() =>
-      expect(
-        screen.getByText("The password was not changed. Try again."),
-      ).toBeInTheDocument(),
-    );
+    expect(
+      await screen.findByText("The password was not changed. Try again."),
+    ).toBeInTheDocument();
   });
 
-  it("has no axe violations on the sign-in form", async () => {
-    const { container } = render(<LoginPage />);
+  it("has no accessibility errors on the sign-in form", async () => {
+    const { container } = render(<StaffSignInForm />);
     await expectNoAxeViolations(container);
   });
 
-  it("has no axe violations on the set-password form", async () => {
-    const user = userEvent.setup();
-    mockSignIn.mockResolvedValue({
-      type: "newPasswordRequired",
-      user: {},
-      userAttributes: {},
-    });
-
-    const { container } = render(<LoginPage />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Email address/i }),
-      "test@example.com",
-    );
-    await user.type(document.getElementById("password")!, "password");
-    await user.click(screen.getByRole("button", { name: /Sign in/i }));
+  it("has no accessibility errors on the set-password form", async () => {
+    const { container } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
     await screen.findByRole("heading", { name: /Set a new password/i });
 
     await expectNoAxeViolations(container);
   });
 
   describe("codes from an authenticator app", () => {
+    /** The setup key Cognito gives a user who is setting up an authenticator app. */
     const TOTP_SECRET = "JBSWY3DPEHPK3PXP";
 
-    /** `signInResult` is what the mocked sign-in call returns. */
-    async function renderAndSignIn(signInResult: object) {
-      const user = userEvent.setup();
-      mockSignIn.mockResolvedValue(signInResult);
-      const view = render(<LoginPage />);
-      await user.type(
-        screen.getByRole("textbox", { name: /Email address/i }),
-        "kim@example.com",
-      );
-      await user.type(document.getElementById("password")!, "password");
-      await user.click(screen.getByRole("button", { name: /Sign in/i }));
-      return { user, ...view };
-    }
-
+    /** Types the code 123456 into the code field and presses Continue. */
     async function enterAuthenticationCode(
       user: ReturnType<typeof userEvent.setup>,
     ) {
@@ -343,7 +255,7 @@ describe("SignInForm", () => {
       await user.click(screen.getByRole("button", { name: /Continue/i }));
     }
 
-    it("sends the code entered and goes to the dashboard when sign-in asks for a code", async () => {
+    it("sends the code entered and goes to the dashboard when Cognito asks for a code", async () => {
       const cognitoUser = {};
       const { user } = await renderAndSignIn({
         type: "totpRequired",
@@ -357,17 +269,15 @@ describe("SignInForm", () => {
       await enterAuthenticationCode(user);
 
       await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
-      expect(mockAnswerTotp).toHaveBeenCalledWith(cognitoUser, "123456");
+      expect(mockAnswerTotp.mock.calls).toEqual([[cognitoUser, "123456"]]);
     });
 
-    it("shows the QR code and setup key, then verifies the code entered, when sign-in asks the user to set up an app", async () => {
-      const cognitoUser = {};
-      const { user } = await renderAndSignIn({
+    it("shows the QR code, the setup key, and a link that opens the authenticator app, when Cognito asks the user to set up an app", async () => {
+      await renderAndSignIn({
         type: "totpSetupRequired",
-        user: cognitoUser,
+        user: {},
         secret: TOTP_SECRET,
       });
-      mockVerifyTotpSetup.mockResolvedValue(undefined);
 
       await screen.findByRole("heading", {
         name: /Set up your sign-in code/i,
@@ -384,37 +294,39 @@ describe("SignInForm", () => {
         screen.getByRole("link", { name: /open it in your authenticator/i }),
       ).toHaveAttribute(
         "href",
-        expect.stringMatching(
-          /^otpauth:\/\/totp\/.*kim%40example\.com\?secret=JBSWY3DPEHPK3PXP/,
-        ),
+        "otpauth://totp/PA%20Compact%20Data%20System%3Akim%40example.com" +
+          "?secret=JBSWY3DPEHPK3PXP&issuer=PA%20Compact%20Data%20System",
       );
+    });
+
+    it("sends the first code from the app and goes to the dashboard when the user is setting up an app", async () => {
+      const cognitoUser = {};
+      const { user } = await renderAndSignIn({
+        type: "totpSetupRequired",
+        user: cognitoUser,
+        secret: TOTP_SECRET,
+      });
+      mockVerifyTotpSetup.mockResolvedValue(undefined);
+
       await enterAuthenticationCode(user);
 
       await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
-      expect(mockVerifyTotpSetup).toHaveBeenCalledWith(cognitoUser, "123456");
+      expect(mockVerifyTotpSetup.mock.calls).toEqual([[cognitoUser, "123456"]]);
     });
 
     it("shows the authenticator app setup, without going to the dashboard, after a new user sets a password", async () => {
-      const { user } = await renderAndSignIn({
-        type: "newPasswordRequired",
-        user: {},
-        userAttributes: {},
-      });
+      const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
       mockCompleteNewPassword.mockResolvedValue({
         type: "totpSetupRequired",
         user: {},
         secret: TOTP_SECRET,
       });
 
-      await user.type(
-        await screen.findByLabelText(/New password/),
+      await typeNewPasswordAndPressSetPassword(
+        user,
+        "NewPass123!",
         "NewPass123!",
       );
-      await user.type(
-        screen.getByLabelText(/Confirm new password/),
-        "NewPass123!",
-      );
-      await user.click(screen.getByRole("button", { name: /Set password/i }));
 
       expect(
         await screen.findByRole("heading", {
@@ -429,7 +341,9 @@ describe("SignInForm", () => {
         type: "totpRequired",
         user: {},
       });
-      mockAnswerTotp.mockRejectedValue(cognitoError("CodeMismatchException"));
+      mockAnswerTotp.mockRejectedValue(
+        makeCognitoError("CodeMismatchException"),
+      );
 
       await enterAuthenticationCode(user);
 
@@ -439,7 +353,7 @@ describe("SignInForm", () => {
       expect(mockPush).not.toHaveBeenCalled();
     });
 
-    it("shows a generic error when a code fails with a non-Error value", async () => {
+    it("says the code was not accepted when the request never reaches Cognito", async () => {
       const { user } = await renderAndSignIn({
         type: "totpRequired",
         user: {},
@@ -531,7 +445,9 @@ describe("SignInForm", () => {
         type: "totpRequired",
         user: {},
       });
-      mockAnswerTotp.mockRejectedValue(cognitoError("CodeMismatchException"));
+      mockAnswerTotp.mockRejectedValue(
+        makeCognitoError("CodeMismatchException"),
+      );
       await enterAuthenticationCode(user);
       await screen.findByText("That code is incorrect.");
 
@@ -546,11 +462,7 @@ describe("SignInForm", () => {
     });
 
     it("returns to the sign-in form when Start over is clicked at the set-password step", async () => {
-      const { user } = await renderAndSignIn({
-        type: "newPasswordRequired",
-        user: {},
-        userAttributes: {},
-      });
+      const { user } = await renderAndSignIn(NEW_PASSWORD_REQUIRED_RESULT);
 
       await user.click(
         await screen.findByRole("button", { name: /Start over/i }),
@@ -561,7 +473,7 @@ describe("SignInForm", () => {
       ).toBeInTheDocument();
     });
 
-    it("has no axe violations on the setup step", async () => {
+    it("has no accessibility errors on the authenticator app setup step", async () => {
       const { container } = await renderAndSignIn({
         type: "totpSetupRequired",
         user: {},
@@ -576,7 +488,7 @@ describe("SignInForm", () => {
   });
 });
 
-describe("signInErrorKey", () => {
+describe("the message for a sign-in Cognito refuses", () => {
   it.each([
     ["NotAuthorizedException", "error.incorrectEmailOrPassword"],
     ["UserNotFoundException", "error.incorrectEmailOrPassword"],
@@ -585,17 +497,20 @@ describe("signInErrorKey", () => {
     ["LimitExceededException", "error.tooManyAttempts"],
     ["TooManyRequestsException", "error.tooManyAttempts"],
     ["InternalErrorException", "error.signInFailed"],
-  ])("gives %s the message %s", (code, key) => {
-    expect(signInErrorKey(cognitoError(code))).toBe(key);
+  ])("gives Cognito's %s the message under the key %s", (code, key) => {
+    expect(signInErrorKey(makeCognitoError(code))).toBe(key);
   });
 });
 
-describe("SignInForm, in a build that sets the local password", () => {
+// A development build can set NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD, the password every user of the
+// Cognito mock shares. The form then lists the mock's users, and clicking one signs in as them.
+describe("the sign-in form, in a build that sets the Cognito mock's password", () => {
   /**
-   * Imports the page afresh with the password set, because the page decides whether to
-   * list the seeded users when its module loads.
+   * Renders the PA sign-in form from a fresh import with the password set, because the form
+   * decides whether to list the Cognito mock's users when its module loads. The mock's one user
+   * is pa.user@demo.example.
    */
-  async function renderPageWithLocalPassword() {
+  async function renderPaSignInFormWithMockPassword() {
     vi.stubEnv("NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD", "Local-Passw0rd!");
     vi.resetModules();
     vi.doMock("src/lib/devSignIns", () => ({
@@ -613,38 +528,55 @@ describe("SignInForm, in a build that sets the local password", () => {
       idToken: null,
       email: null,
     } as ReturnType<typeof useAuth>);
-    const { default: SignInFormWithLocalPassword } =
+    const { default: SignInFormWithMockPassword } =
       await import("./SignInForm");
-    const view = render(<SignInFormWithLocalPassword entry="pa" />);
+    const view = render(<SignInFormWithMockPassword entry="pa" />);
     vi.unstubAllEnvs();
     return view;
   }
 
-  it("lists the entry's seeded users, and signs in on that entry with the local password when one is clicked, filling the form with what it sent", async () => {
+  it("lists the Cognito mock's PA users on the PA sign-in form", async () => {
+    await renderPaSignInFormWithMockPassword();
+
+    expect(
+      await screen.findByRole("button", { name: "pa.user@demo.example" }),
+    ).toBeInTheDocument();
+  });
+
+  it("signs in as a PA with the mock's password, and goes to the dashboard, when a listed user is clicked", async () => {
     mockSignIn.mockResolvedValue({ type: "success", session: {} });
-    await renderPageWithLocalPassword();
+    await renderPaSignInFormWithMockPassword();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "pa.user@demo.example" }),
     );
 
-    expect(mockSignIn).toHaveBeenCalledWith(
-      "pa",
-      "pa.user@demo.example",
-      "Local-Passw0rd!",
+    expect(mockSignIn.mock.calls).toEqual([
+      ["pa", "pa.user@demo.example", "Local-Passw0rd!"],
+    ]);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
+  });
+
+  it("fills the form with the email and password it signed in with when a listed user is clicked", async () => {
+    mockSignIn.mockResolvedValue({ type: "success", session: {} });
+    await renderPaSignInFormWithMockPassword();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "pa.user@demo.example" }),
     );
+
     expect(screen.getByRole("textbox", { name: /Email address/i })).toHaveValue(
       "pa.user@demo.example",
     );
     expect(document.getElementById("password")).toHaveValue("Local-Passw0rd!");
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
   });
 });
 
-describe("SignInForm, in a build that does not set the local password", () => {
-  it("has no list of seeded users", () => {
-    render(<LoginPage />);
+describe("the sign-in form, in a build that does not set the Cognito mock's password", () => {
+  it("shows no list of the Cognito mock's users", () => {
+    render(<StaffSignInForm />);
 
+    // "Seeded users" is the heading over the list.
     expect(screen.queryByText("Seeded users")).toBeNull();
   });
 });

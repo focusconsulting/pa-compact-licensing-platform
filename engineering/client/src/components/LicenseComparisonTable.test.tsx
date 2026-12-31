@@ -1,22 +1,23 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
+import { getCellTextsByRow } from "src/tests/page";
 import LicenseComparisonTable from "./LicenseComparisonTable";
 
-const HEADERS = {
+const COLUMN_HEADERS = {
   item: "Item",
   provided: "The PA provided",
   onRecord: "Kansas' record",
   match: "Match",
 };
 
-describe("LicenseComparisonTable", () => {
+describe("the table comparing a license with the state's record", () => {
   it("shows each item with what the PA gave, what the record holds, and whether they match", async () => {
     const { container } = render(
       <LicenseComparisonTable
         caption="The license compared with Kansas' record"
-        headers={HEADERS}
+        headers={COLUMN_HEADERS}
         matchLabels={{ yes: "Yes", no: "No" }}
         items={[
           {
@@ -38,10 +39,7 @@ describe("LicenseComparisonTable", () => {
     const table = screen.getByRole("table", {
       name: "The license compared with Kansas' record",
     });
-    const rows = within(table)
-      .getAllByRole("row")
-      .map((row) => Array.from(row.children).map((cell) => cell.textContent));
-    expect(rows).toEqual([
+    expect(getCellTextsByRow(table)).toEqual([
       ["Item", "The PA provided", "Kansas' record", "Match"],
       ["License number", "PA-000123", "PA-000123", "Yes"],
       ["License expiration date", "Jun 30, 2027", "Jun 30, 2028", "No"],

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import ListPage from "src/app/applications/ListPage";
+import ApplicationListPage from "src/app/applications/ApplicationListPage";
 import { useStateApplications } from "src/app/applications/useStateApplications";
 import AlertBanner from "src/components/AlertBanner";
 import type { Column } from "src/components/DataTable";
@@ -17,12 +17,15 @@ import StatusTag from "src/components/StatusTag";
 import {
   type ApplicationList,
   type ApplicationRow,
-  caseHref,
+  applicationCaseHref,
   loadApplicationsToReview,
-  recordHref,
+  practitionerRecordHref,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
-import { type ReviewNotice, takeReviewNotice } from "src/lib/reviewNotice";
+import {
+  type ReviewNotice,
+  readAndClearReviewNotice,
+} from "src/lib/reviewNotice";
 
 /** The steps of a review, in a closed or open accordion under the list they explain. */
 function HowReviewingWorks({
@@ -53,8 +56,8 @@ function HowReviewingWorks({
   );
 }
 
-/** The columns of the list to review. The days a PA has left to answer are shown only when some application waits on its PA. */
-function columnsFor(
+/** Returns the columns of the list of applications to review, for `rows`. The days a PA has left to answer are shown only when some application waits on its PA. */
+function applicationsToReviewColumns(
   t: TFunction<"review">,
   tCommon: TFunction<"common">,
   rows: ApplicationRow[],
@@ -75,7 +78,7 @@ function columnsFor(
       key: "name",
       header: t("columns.name"),
       cell: (row) => (
-        <Link className="usa-link" href={caseHref(row.id)}>
+        <Link className="usa-link" href={applicationCaseHref(row.id)}>
           {row.name}
         </Link>
       ),
@@ -120,7 +123,7 @@ function EligibilityApplications({
   const { t } = useTranslation("review");
   const { t: tCommon } = useTranslation("common");
   const { rows, total } = list;
-  const columns = columnsFor(t, tCommon, rows);
+  const columns = applicationsToReviewColumns(t, tCommon, rows);
 
   return (
     <>
@@ -150,7 +153,7 @@ function EligibilityApplications({
   );
 }
 
-/** Compact Privilege applications, which the system does not take yet, so the list is always empty. */
+/** The section for Compact Privilege applications. It always shows an empty list, because this page loads only applications for eligibility. */
 function PrivilegeApplications({ stateName }: { stateName: string }) {
   const { t } = useTranslation("review");
   const { t: tCommon } = useTranslation("common");
@@ -180,16 +183,16 @@ function PrivilegeApplications({ stateName }: { stateName: string }) {
   );
 }
 
-/** What staff just did to an application, said once at the top of the list they return to. */
-function Notice() {
+/** A banner that says what staff just did to an application, shown once at the top of the list they return to. */
+function ReviewNoticeBanner() {
   const { t } = useTranslation("review");
   const [notice, setNotice] = useState<ReviewNotice | null>(null);
 
   useEffect(() => {
     // React runs an effect twice in development. The second run finds nothing, and must not
-    // clear what the first one took.
-    const left = takeReviewNotice();
-    if (left) setNotice(left);
+    // clear what the first one read.
+    const noticeFromReview = readAndClearReviewNotice();
+    if (noticeFromReview) setNotice(noticeFromReview);
   }, []);
 
   if (!notice) return null;
@@ -216,7 +219,10 @@ function Notice() {
         state: notice.stateName,
       })}
       <span className="display-block">
-        <Link className="usa-link" href={recordHref(notice.practitionerId)}>
+        <Link
+          className="usa-link"
+          href={practitionerRecordHref(notice.practitionerId)}
+        >
           {t("notice.viewRecord", { name: notice.name })}
         </Link>
       </span>
@@ -229,9 +235,9 @@ function ApplicationsToReview() {
   const { t } = useTranslation("review");
   const applications = useStateApplications(loadApplicationsToReview);
   return (
-    <ListPage
+    <ApplicationListPage
       title={t("queue.title")}
-      notice={<Notice />}
+      notice={<ReviewNoticeBanner />}
       applications={applications}
     >
       {(list, stateName) => (
@@ -245,7 +251,7 @@ function ApplicationsToReview() {
           </p>
         </>
       )}
-    </ListPage>
+    </ApplicationListPage>
   );
 }
 

@@ -2,8 +2,12 @@
 
 Both routes need ``write`` in the state in the path, and reach only that state's licenses
 (Rule 4 §4.6(a)). Only a member state records licenses, because a linked license lets its
-state read the PA's private record. Each write goes through ``record_license``, which links a license to a PA
-only on one exact match (``engineering/docs/qualifying-licenses.md``).
+state read the PA's private record. Each write goes through ``record_license``, which links a
+license to a PA only on one exact match (``engineering/docs/qualifying-licenses.md``).
+
+A license is recorded with ``PUT`` on the collection, not on a path that names it, because a
+license is identified by its number, which is in the body, and the caller does not know whether
+the state already has it.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from licensing_api.consts import StateCodeInPath
+from licensing_api.consts import PersonName, StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
@@ -33,18 +37,16 @@ from licensing_api.repo.license_record import (
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.qualifying_license import LicenseSource, LicenseStatus, QualifyingLicense
 from licensing_api.repo.state import State
-from licensing_api.repo.status import LicenseComputedStatus, QualifyingLicenseStatus
+from licensing_api.repo.status import LicenseComputedStatus, get_qualifying_license_status
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 
 states = APIRouter(prefix='/qualifying-licenses')
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-
-_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+_LICENSE_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No such license in this state'}
 }
-_PUT_ERRORS: dict[int | str, dict[str, Any]] = {
+_RECORD_LICENSE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No such member state'},
     409: {'model': ErrorResponse, 'description': 'The license is linked to another PA'},
 }
@@ -72,8 +74,8 @@ class MatchKeysIn(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     npi: Annotated[str, StringConstraints(pattern=r'^\d{10}$')] | None = None
-    first_name: Name | None = None
-    last_name: Name | None = None
+    first_name: PersonName | None = None
+    last_name: PersonName | None = None
     date_of_birth: date | None = None
     ssn_last4: Annotated[str, StringConstraints(pattern=r'^\d{4}$')] | None = None
 
@@ -105,7 +107,8 @@ class LicenseIn(BaseModel):
     match: MatchKeysIn | None = None
 
     @model_validator(mode='after')
-    def _issued_before_expiry(self) -> Self:
+    def _require_issued_on_not_after_expires_on(self) -> Self:
+        """Reject a license whose issue date is after its expiry date."""
         if self.issued_on and self.expires_on and self.issued_on > self.expires_on:
             raise ValueError('issued_on must be on or before expires_on')
         return self
@@ -168,7 +171,7 @@ class LicenseDetailOut(LicenseOut):
 
 
 Session = Annotated[AsyncSession, Depends(get_db_session)]
-StateWriter = Annotated[User, require(Permission.WRITE, state_param='state_code')]
+CallerWithWriteInState = Annotated[User, require(Permission.WRITE, state_param='state_code')]
 
 
 @states.put(
@@ -181,70 +184,82 @@ StateWriter = Annotated[User, require(Permission.WRITE, state_param='state_code'
         'else saves nothing and is `409 LINKED_TO_ANOTHER_PA`. A state that is not a member is '
         '`404`.'
     ),
-    responses=_PUT_ERRORS,
+    responses=_RECORD_LICENSE_ERROR_RESPONSES,
 )
 async def put_qualifying_license(
     state_code: StateCodeInPath,
     body: LicenseIn,
-    _caller: StateWriter,
+    _caller: CallerWithWriteInState,
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Session,
 ) -> Data[RecordedLicenseOut]:
-    """Record a license the state reports, entered by its staff."""
-    state = await session.get(State, state_code.upper())
+    """Create or update the license in ``body`` for the state, and return it with what the write did."""
+    state = await session.get(State, state_code)
     if state is None or not state.is_member:
-        raise AppError(404, ErrorCode.NotFound, [f'No such member state: {state_code.upper()}'])
+        raise AppError(404, ErrorCode.NotFound, [f'No such member state: {state_code}'])
     match = MatchKeys(**body.match.model_dump()) if body.match else None
     fields = LicenseFields(**body.model_dump(exclude={'match'}))
     recorded = await record_license(
         session,
         ctx,
-        state_code=state_code.upper(),
+        state_code=state_code,
         fields=fields,
         source=LicenseSource.MANUAL,
         match=match,
     )
     if recorded.link_conflict:
-        raise AppError(
-            409,
-            ErrorCode.LinkedToAnotherPa,
-            ['This license is linked to another PA; check who it belongs to'],
-        )
+        raise build_linked_to_another_pa_error()
     await session.commit()
     return Data(
         data=RecordedLicenseOut(
-            license=await _license_response(session, recorded.license),
+            license=await _build_license_response(session, recorded.license),
             created=recorded.created,
             linked_by_this_write=recorded.linked_by_this_write,
         )
     )
 
 
-@states.get('/{license_id}', name="Get a state's qualifying license", responses=_NOT_FOUND)
+# This route fills the form staff use to record or correct a license, so it needs the same
+# grant as recording one.
+@states.get(
+    '/{license_id}',
+    name="Get a state's qualifying license",
+    description=(
+        "One of the state's licenses, with each change labelled a renewal, deactivation, "
+        'reinstatement, or other.'
+    ),
+    responses=_LICENSE_NOT_FOUND_RESPONSE,
+)
 async def get_qualifying_license(
-    state_code: StateCodeInPath, license_id: UUID, _caller: StateWriter, session: Session
+    state_code: StateCodeInPath, license_id: UUID, _caller: CallerWithWriteInState, session: Session
 ) -> Data[LicenseDetailOut]:
-    """One of the state's licenses, with each change labelled a renewal, deactivation, reinstatement, or other."""
+    """Return one of the state's licenses, with each change in its history labelled a renewal, deactivation, reinstatement, or other."""
     statement = select(QualifyingLicense).where(
         col(QualifyingLicense.public_id) == license_id,
-        col(QualifyingLicense.state_code) == state_code.upper(),
+        col(QualifyingLicense.state_code) == state_code,
     )
     license = (await session.execute(statement)).scalar_one_or_none()
     if license is None:
         raise AppError(404, ErrorCode.NotFound, ['No such license in this state'])
-    response = await _license_response(session, license)
+    response = await _build_license_response(session, license)
     return Data(
         data=LicenseDetailOut(
-            **response.model_dump(), history=await _license_history(session, license)
+            **response.model_dump(), history=await _list_license_history(session, license)
         )
     )
 
 
-async def _license_response(session: AsyncSession, license: QualifyingLicense) -> LicenseOut:
-    """Build the response for ``license``, with today's status and the linked PA's public ID."""
-    status_statement = select(QualifyingLicenseStatus.status).where(
-        col(QualifyingLicenseStatus.qualifying_license_id) == license.id
+def build_linked_to_another_pa_error() -> AppError:
+    """Build the ``409`` for a write that names a PA other than the one the license is linked to."""
+    return AppError(
+        409,
+        ErrorCode.LinkedToAnotherPa,
+        ['This license is linked to another PA; check who it belongs to'],
     )
+
+
+async def _build_license_response(session: AsyncSession, license: QualifyingLicense) -> LicenseOut:
+    """Build the response for ``license``, with today's status and the linked PA's public ID."""
     practitioner_public_id = None
     if license.practitioner_id is not None:
         practitioner_public_id = await session.scalar(
@@ -260,14 +275,13 @@ async def _license_response(session: AsyncSession, license: QualifyingLicense) -
         expires_on=license.expires_on,
         is_unrestricted=license.is_unrestricted,
         source=LicenseSource(license.source),
-        # The status view has a row for every license.
-        status=LicenseComputedStatus((await session.execute(status_statement)).scalar_one()),
+        status=await get_qualifying_license_status(session, license.id),
         practitioner_id=practitioner_public_id,
         verified_at=license.verified_at,
     )
 
 
-async def _license_history(
+async def _list_license_history(
     session: AsyncSession, license: QualifyingLicense
 ) -> list[LicenseHistoryEntry]:
     """Return the license's history, newest first, each change labelled with its kinds."""

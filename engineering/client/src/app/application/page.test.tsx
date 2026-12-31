@@ -1,10 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAuth } from "src/contexts/AuthContext";
-import { getCurrentSession } from "src/lib/auth";
 import {
   APPLICATION_ID,
   STATES,
@@ -17,13 +14,21 @@ import {
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
+import {
+  letAnsweredRequestsFinish,
+  makePendingResponse,
+} from "src/tests/pendingResponse";
+import { signInWithEmail } from "src/tests/signIn";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
 const push = vi.fn();
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
+// The same object each render, as Next.js gives, so the page loads once. A test that needs the
+// page to load a second time replaces it.
+let router = { push, replace };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const APPLICATION_PATH = `/api/me/applications/${APPLICATION_ID}`;
 
@@ -35,24 +40,12 @@ const QUALIFYING_LICENSE_STATE = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "pa@example.com",
-    signOut: vi.fn(),
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-    verifyTotpSetup: vi.fn(),
-    answerTotp: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  signInWithEmail("pa@example.com");
 });
 
 /** Answers the page's requests for a PA with no application yet, unless `overrides` says otherwise. */
 function routeApplicationPageRequests(
-  overrides: Record<string, Response | Response[]> = {},
+  overrides: Parameters<typeof routeFetch>[0] = {},
 ) {
   return routeFetch({
     "GET /api/me/applications": successResponse([]),
@@ -270,14 +263,14 @@ describe("the application's first step", () => {
     ]);
     expect(
       await requestBodiesSentTo(fetchSpy, "POST /api/me/applications"),
-    ).toEqual([{ sql_state_code: "OK" }]);
+    ).toEqual([{ qualifying_license_state_code: "OK" }]);
     expect(
       await requestBodiesSentTo(fetchSpy, `PATCH ${APPLICATION_PATH}`),
     ).toEqual([
       {
         claimed_license_number: "PA-000123",
         claimed_license_expires_on: "2027-12-31",
-        sql_state_code: "OK",
+        qualifying_license_state_code: "OK",
       },
     ]);
     await expectNoAxeViolations(container);
@@ -436,7 +429,7 @@ describe("the application's first step", () => {
           request_note: "Upload your NCCPA certificate.",
           requested_at: "2026-10-19T15:00:00Z",
           resubmit_by: "2026-12-13",
-          sql_state_code: "OK",
+          qualifying_license_state_code: "OK",
           response_note: "Here it is.",
           response_document: { ...REPLY_UPLOAD, scan_status: "clean" },
         }),
@@ -943,7 +936,7 @@ describe("the application's first step", () => {
   it("says the application cannot be loaded when its state is not listed", async () => {
     routeApplicationPageRequests({
       "GET /api/me/applications": successResponse([
-        makeApplication({ sql_state_code: "ZZ" }),
+        makeApplication({ qualifying_license_state_code: "ZZ" }),
       ]),
     });
     render(<Page />);
@@ -968,22 +961,43 @@ describe("the application's first step", () => {
     ).toBeInTheDocument();
   });
 
-  // Protects against updating a page that is no longer on screen.
+  // Protects against an earlier load, answered late, replacing what a later load showed.
   it.each([
-    ["loads", {}],
-    ["fails", { "GET /api/me/profile": errorResponse("NOT_FOUND", 404) }],
+    [
+      "is answered with a draft application",
+      successResponse([makeApplication()]),
+    ],
+    ["fails", errorResponse("NOT_FOUND", 404)],
   ])(
-    "renders nothing when the page's data %s after the page is unmounted",
-    async (_, overrides) => {
-      routeApplicationPageRequests(overrides);
-      const { unmount, container } = render(<Page />);
-      unmount();
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
+    "keeps showing the second load's introduction, with no form and no error, when the first load %s after it",
+    async (_howTheFirstLoadEnds, firstLoadAnswer) => {
+      const firstLoad = makePendingResponse();
+      routeApplicationPageRequests({
+        "GET /api/me/applications": [
+          firstLoad.waitForAnswer,
+          successResponse([]),
+        ],
+      });
+      const { rerender } = render(<Page />);
+      router = { push, replace };
+      rerender(<Page />);
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Join the PA Compact",
       });
 
-      expect(container).toBeEmptyDOMElement();
+      firstLoad.answerWith(firstLoadAnswer);
+      await letAnsweredRequestsFinish();
+
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Join the PA Compact" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+      expect(
+        screen.queryByText(
+          "We couldn't load your application. Try again later.",
+        ),
+      ).toBeNull();
     },
   );
 });

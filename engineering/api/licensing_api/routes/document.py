@@ -197,7 +197,7 @@ async def upload_state_document(
     """Create a document for a state's staff member, such as an order to attach to an adverse action, and return the form that uploads its file."""
     return Data(
         data=await _create_document_and_upload_form(
-            session, ctx, storage, body, uploaded_in_state=state_code.upper()
+            session, ctx, storage, body, uploaded_in_state=state_code
         )
     )
 

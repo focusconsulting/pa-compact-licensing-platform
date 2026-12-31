@@ -19,13 +19,13 @@ async def test_a_change_committed_without_an_event_is_a_violation(db_session):
     assert guard.violations == ['Committed privileges_history with no domain_events row']
 
 
-async def test_a_change_committed_with_its_event_passes(db_session):
+async def test_a_change_committed_with_its_event_is_not_a_violation(db_session):
     guard = RecordGuard(db_session)
     privilege = await make_issued_privilege(db_session)
-    ctx = await get_system_context(db_session)
+    system_context = await get_system_context(db_session)
 
-    await history.write_history(db_session, ctx, privilege, before=None)
-    await emit_event(db_session, ctx, EventType.PRIVILEGE_ISSUED, privilege)
+    await history.write_history(db_session, system_context, privilege, before=None)
+    await emit_event(db_session, system_context, EventType.PRIVILEGE_ISSUED, privilege)
     await db_session.commit()
 
     assert guard.violations == []

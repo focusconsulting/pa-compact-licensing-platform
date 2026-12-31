@@ -1,83 +1,60 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAuth } from "src/contexts/AuthContext";
-import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
-import { getCurrentSession } from "src/lib/auth";
 import {
   errorResponse,
   errorSummaryLinks,
   successResponse,
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
-import { routeFetch } from "src/tests/fetch";
-import { compactSettings, standing, stateSettings } from "src/tests/settings";
+import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
+import { getCellTextsByRow, giveEveryElementASize } from "src/tests/page";
+import {
+  KANSAS_STATUS,
+  makeCompactSettings,
+  makeStateSettings,
+  NEBRASKA_STATUS,
+  OKLAHOMA_STATUS,
+  TEXAS_STATUS,
+} from "src/tests/settings";
+import {
+  currentUserResponseForStaff,
+  renderSignedIn,
+  signInAsStaff,
+} from "src/tests/staff";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
-const push = vi.fn();
+const routerPush = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 
-// The modal's focus trap counts an element as visible only if it has layout, which jsdom never gives.
-beforeAll(() => {
-  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
-    {},
-  ] as unknown as DOMRectList);
-});
+// The confirmation dialog needs something it can focus.
+beforeAll(giveEveryElementASize);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "staff@example.org",
-    signOut: vi.fn(),
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-    verifyTotpSetup: vi.fn(),
-    answerTotp: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  signInAsStaff();
 });
 
-function me(role: string, state: string | null, permissions: string[]) {
-  return successResponse({
-    user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
-    email: "staff@example.org",
-    given_name: "Avery",
-    family_name: "Sample",
-    role,
-    state_code: state,
-    is_active: true,
-    permissions,
-  });
-}
-
-const COMMISSION = me("compact_admin", null, ["read_general", "compact_admin"]);
-const KANSAS_ADMIN = me("state_admin", "KS", ["read_general", "admin"]);
-
-function renderPage() {
-  return render(
-    <CurrentUserProvider>
-      <Page />
-    </CurrentUserProvider>,
-  );
-}
+/** The answer to `GET /api/me` for a Commission staff member. */
+const COMMISSION_STAFF_RESPONSE = currentUserResponseForStaff(null);
+/** The answer to `GET /api/me` for Kansas's administrator, who holds the `admin` permission there. */
+const KANSAS_ADMIN_RESPONSE = currentUserResponseForStaff("KS", [
+  "read_general",
+  "admin",
+]);
 
 describe("the Commission's settings", () => {
-  it("shows the Commission's fee and every member state", async () => {
+  it("shows the Commission's fee, a row for every member state, and the states that can be added", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": successResponse(compactSettings()),
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
-    const { container } = renderPage();
+    const { container } = renderSignedIn(<Page />);
 
     expect(
       await screen.findByRole("heading", {
@@ -88,9 +65,25 @@ describe("the Commission's settings", () => {
     expect(
       screen.getByRole("textbox", { name: /^PA Compact fee per Compact/ }),
     ).toHaveValue("10.00");
-    const table = screen.getByRole("table");
-    expect(within(table).getByText("Kansas")).toBeInTheDocument();
-    expect(within(table).queryByText("Texas")).toBeNull();
+    // Texas is not a member, so it has no row and is offered as a state to add.
+    expect(getCellTextsByRow(screen.getByRole("table"))).toEqual([
+      [
+        "State",
+        "Member since",
+        "Live",
+        "Can be a state of qualifying license",
+        "Settings",
+      ],
+      ["Kansas", "Jan 1, 2026", "Live", "Yes", "Edit Kansas"],
+      ["Nebraska", "Mar 1, 2026", "Make Nebraska live", "Yes", "Edit Nebraska"],
+      [
+        "Oklahoma",
+        "Jan 1, 2026",
+        "Not yet",
+        "Not yet: background check not in place",
+        "Edit Oklahoma",
+      ],
+    ]);
     expect(
       within(screen.getByRole("combobox", { name: /Add a member state/ }))
         .getAllByRole("option")
@@ -99,15 +92,15 @@ describe("the Commission's settings", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("saves the Commission's fee", async () => {
-    const spy = routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": successResponse(compactSettings()),
+  it("saves the fee the Commission enters, and says it is saved", async () => {
+    const fetchSpy = routeFetch({
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
       "PUT /api/commission/fee": successResponse(
-        compactSettings({ compact_fee_cents: 0 }),
+        makeCompactSettings({ compact_fee_cents: 0 }),
       ),
     });
-    renderPage();
+    renderSignedIn(<Page />);
     const fee = await screen.findByRole("textbox", {
       name: /^PA Compact fee per Compact/,
     });
@@ -120,18 +113,17 @@ describe("the Commission's settings", () => {
       await screen.findByText("The PA Compact fee is saved."),
     ).toBeVisible();
     expect(fee).toHaveValue("0.00");
-    const [sent] = spy.mock.calls
-      .map(([input]) => input as Request)
-      .filter((r) => r.method === "PUT");
-    expect(await sent.json()).toEqual({ amount_cents: 0 });
+    expect(
+      await requestBodiesSentTo(fetchSpy, "PUT /api/commission/fee"),
+    ).toEqual([{ amount_cents: 0 }]);
   });
 
-  it("asks for a fee in dollars", async () => {
+  it("asks for a fee in dollars when the fee entered is not a number", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": successResponse(compactSettings()),
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
-    renderPage();
+    renderSignedIn(<Page />);
     const fee = await screen.findByRole("textbox", {
       name: /^PA Compact fee per Compact/,
     });
@@ -145,13 +137,13 @@ describe("the Commission's settings", () => {
     ]);
   });
 
-  it("says when the fee couldn't be saved", async () => {
+  it("says the fee couldn't be saved when the API refuses it", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": successResponse(compactSettings()),
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
       "PUT /api/commission/fee": errorResponse("VALIDATION_ERROR", 422),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Save fee" }),
@@ -164,19 +156,25 @@ describe("the Commission's settings", () => {
     ).toBeVisible();
   });
 
-  it("makes a state live once the Commission confirms", async () => {
-    const live = compactSettings();
-    live.states[1] = standing({ code: "NE", name: "Nebraska" });
+  it("says Nebraska is live, and no longer offers to make it live, once the Commission confirms in the dialog", async () => {
+    const settingsWithNebraskaLive = makeCompactSettings({
+      states: [
+        KANSAS_STATUS,
+        { ...NEBRASKA_STATUS, is_live: true },
+        OKLAHOMA_STATUS,
+        TEXAS_STATUS,
+      ],
+    });
     routeFetch({
-      "GET /api/me": COMMISSION,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": [
-        successResponse(compactSettings()),
-        successResponse(live),
+        successResponse(makeCompactSettings()),
+        successResponse(settingsWithNebraskaLive),
       ],
       "POST /api/commission/states/NE/go-live":
-        successResponse(stateSettings()),
+        successResponse(makeStateSettings()),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Make Nebraska live" }),
@@ -195,15 +193,15 @@ describe("the Commission's settings", () => {
 
   it("says a state is live even when the list can't be refreshed after it", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": [
-        successResponse(compactSettings()),
+        successResponse(makeCompactSettings()),
         errorResponse("INTERNAL_ERROR", 500),
       ],
       "POST /api/commission/states/NE/go-live":
-        successResponse(stateSettings()),
+        successResponse(makeStateSettings()),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Make Nebraska live" }),
@@ -226,48 +224,47 @@ describe("the Commission's settings", () => {
     ).toBeNull();
   });
 
-  it("sends the fee once while it saves", async () => {
+  it("sends the fee once when Save fee is pressed twice before the first save ends", async () => {
     let finishSave: (response: Response) => void = () => {};
-    const spy = routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": successResponse(compactSettings()),
-      "PUT /api/commission/fee": () => successResponse(compactSettings()),
+    const fetchSpy = routeFetch({
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
-    const answer = spy.getMockImplementation();
-    spy.mockImplementation(async (input, init) => {
+    // The save is held open until the test ends it; every other call is answered as routed above.
+    const routedFetch = fetchSpy.getMockImplementation();
+    fetchSpy.mockImplementation(async (input, init) => {
       if ((input as Request).method === "PUT") {
         return new Promise<Response>((resolve) => {
           finishSave = resolve;
         });
       }
-      return answer!(input, init);
+      return routedFetch!(input, init);
     });
-    renderPage();
+    renderSignedIn(<Page />);
     const saveFee = await screen.findByRole("button", { name: "Save fee" });
 
     await userEvent.click(saveFee);
     await userEvent.click(saveFee);
 
-    const puts = spy.mock.calls.filter(
-      ([input]) => (input as Request).method === "PUT",
-    );
-    expect(puts).toHaveLength(1);
+    expect(
+      await requestBodiesSentTo(fetchSpy, "PUT /api/commission/fee"),
+    ).toEqual([{ amount_cents: 1000 }]);
     expect(saveFee).toBeDisabled();
-    finishSave(successResponse(compactSettings()));
+    finishSave(successResponse(makeCompactSettings()));
     expect(
       await screen.findByText("The PA Compact fee is saved."),
     ).toBeVisible();
     expect(saveFee).toBeEnabled();
   });
 
-  it("says when a state couldn't be made live", async () => {
+  it("says the change couldn't be saved when the API refuses to make the state live", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": successResponse(compactSettings()),
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
       "POST /api/commission/states/NE/go-live":
         errorResponse("INVALID_TRANSITION"),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Make Nebraska live" }),
@@ -285,32 +282,42 @@ describe("the Commission's settings", () => {
     ).toBeVisible();
   });
 
-  it("opens a state that isn't a member yet to add it", async () => {
+  it("asks for a state, and opens no page, when Add is pressed with no state chosen", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/settings": successResponse(compactSettings()),
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
     });
-    renderPage();
-    const add = await screen.findByRole("button", { name: "Add" });
+    renderSignedIn(<Page />);
 
-    await userEvent.click(add);
-    expect(push).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
+
+    // The message shows twice: in the list of things to fix, and beside the field.
     expect(screen.getAllByText("Choose a state to add.")[0]).toBeVisible();
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: /Add a member state/ }),
-      "TX",
-    );
-    await userEvent.click(add);
-
-    expect(push).toHaveBeenCalledWith("/settings/state?code=TX");
+    expect(routerPush).not.toHaveBeenCalled();
   });
 
-  it("says when the settings couldn't be loaded", async () => {
+  it("opens Texas's settings when Add is pressed with Texas, which isn't a member yet, chosen", async () => {
     routeFetch({
-      "GET /api/me": COMMISSION,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/settings": successResponse(makeCompactSettings()),
+    });
+    renderSignedIn(<Page />);
+
+    await userEvent.selectOptions(
+      await screen.findByRole("combobox", { name: /Add a member state/ }),
+      "TX",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(routerPush).toHaveBeenCalledWith("/settings/state?code=TX");
+  });
+
+  it("says the settings couldn't be loaded when the API fails", async () => {
+    routeFetch({
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/settings": errorResponse("INTERNAL_ERROR", 500),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(
@@ -321,44 +328,50 @@ describe("the Commission's settings", () => {
 });
 
 describe("a state administrator's settings", () => {
-  it("shows and saves the administrator's own state", async () => {
-    const spy = routeFetch({
-      "GET /api/me": KANSAS_ADMIN,
-      "GET /api/states/KS/settings": successResponse(stateSettings()),
-      "PUT /api/states/KS/settings": successResponse(stateSettings()),
+  it("saves only the state's own settings when its administrator presses Save changes", async () => {
+    const fetchSpy = routeFetch({
+      "GET /api/me": KANSAS_ADMIN_RESPONSE,
+      "GET /api/states/KS/settings": successResponse(makeStateSettings()),
+      "PUT /api/states/KS/settings": successResponse(makeStateSettings()),
     });
-    const { container } = renderPage();
+    const { container } = renderSignedIn(<Page />);
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Save changes" }),
     );
 
     expect(await screen.findByText("Your changes are saved.")).toBeVisible();
-    const [sent] = spy.mock.calls
-      .map(([input]) => input as Request)
-      .filter((r) => r.method === "PUT");
-    // Only the state's own settings: nothing about its standing, which only the Commission sets.
-    expect(Object.keys(await sent.json()).sort()).toEqual([
-      "administrator",
-      "applications_emails",
-      "discipline_emails",
-      "jurisprudence_requirement",
-      "other_compliance_requirement",
-      "practice_requirements_url",
-      "prescriptive_authority_requirement",
-      "privilege_fee_cents",
-      "privileges_emails",
-      "supervision_agreement_requirement",
+    // Nothing about whether the state is a member, is live, or can be a state of qualifying
+    // license, which only the Commission sets.
+    expect(
+      await requestBodiesSentTo(fetchSpy, "PUT /api/states/KS/settings"),
+    ).toEqual([
+      {
+        privilege_fee_cents: 10000,
+        jurisprudence_requirement: "attestation",
+        supervision_agreement_requirement: "none",
+        prescriptive_authority_requirement: "none",
+        other_compliance_requirement: "none",
+        practice_requirements_url: "https://ks.example/pa-practice",
+        applications_emails: ["licensing@ks.example"],
+        privileges_emails: ["privileges@ks.example"],
+        discipline_emails: ["enforcement@ks.example"],
+        administrator: {
+          name: "Kai Kansas",
+          email: "kai@ks.example",
+          phone: "555-0100",
+        },
+      },
     ]);
     await expectNoAxeViolations(container);
   });
 
-  it("says when the state's settings couldn't be loaded", async () => {
+  it("says the settings couldn't be loaded when the API refuses the state's administrator", async () => {
     routeFetch({
-      "GET /api/me": KANSAS_ADMIN,
+      "GET /api/me": KANSAS_ADMIN_RESPONSE,
       "GET /api/states/KS/settings": errorResponse("FORBIDDEN", 403),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(
@@ -368,8 +381,10 @@ describe("a state administrator's settings", () => {
   });
 
   it("tells state staff without the admin permission that they can't change settings", async () => {
-    routeFetch({ "GET /api/me": me("state_staff", "KS", ["read_general"]) });
-    renderPage();
+    routeFetch({
+      "GET /api/me": currentUserResponseForStaff("KS", ["read_general"]),
+    });
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(
@@ -378,9 +393,9 @@ describe("a state administrator's settings", () => {
     ).toBeVisible();
   });
 
-  it("shows nothing when it can't tell who is signed in", async () => {
+  it("shows nothing when the API fails to say who is signed in", async () => {
     routeFetch({ "GET /api/me": errorResponse("INTERNAL_ERROR", 500) });
-    const { container } = renderPage();
+    const { container } = renderSignedIn(<Page />);
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });

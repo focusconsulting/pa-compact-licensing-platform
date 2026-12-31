@@ -67,13 +67,13 @@ _SHIPPED_EVENT_TYPES = frozenset(
 _RETIRED_EVENT_TYPES: frozenset[str] = frozenset({'payment.declined'})
 
 
-def _current_event_types() -> set[str]:
+def _get_current_event_types() -> set[str]:
     return {event_type.value for event_type in EventType}
 
 
 def test_every_event_type_is_listed_in_shipped_event_types():
     """Fails when an event type is added without being recorded, so the test below can later notice if it is removed."""
-    assert _current_event_types() - _SHIPPED_EVENT_TYPES == set(), (
+    assert _get_current_event_types() - _SHIPPED_EVENT_TYPES == set(), (
         'Add new event types to _SHIPPED_EVENT_TYPES'
     )
 
@@ -84,13 +84,14 @@ def test_a_shipped_event_type_is_missing_from_the_code_only_if_it_is_listed_as_r
     This fails when a type that was released is no longer in EventType, until it is listed in
     ``_RETIRED_EVENT_TYPES``.
     """
-    assert _SHIPPED_EVENT_TYPES - _current_event_types() == _RETIRED_EVENT_TYPES, (
+    assert _SHIPPED_EVENT_TYPES - _get_current_event_types() == _RETIRED_EVENT_TYPES, (
         'An event type left EventType. Follow "Renaming or removing an event type" in '
         'engineering/docs/platform-contract.md, then add it to _RETIRED_EVENT_TYPES'
     )
 
 
 async def _fetch_kansas(session: AsyncSession) -> State:
+    """Return the state of Kansas, which the migrations insert."""
     state = await session.get(State, 'KS')
     assert state is not None
     return state
@@ -212,11 +213,11 @@ async def _do_nothing(session: AsyncSession, ctx: ChangeContext, event: DomainEv
 
 
 def test_handler_declares_its_name_event_types_and_function():
-    declared = handler('notifications.send_privilege_issued', EventType.PRIVILEGE_ISSUED)(
+    declared_handler = handler('notifications.send_privilege_issued', EventType.PRIVILEGE_ISSUED)(
         _do_nothing
     )
 
-    assert (declared.name, declared.event_types, declared.run) == (
+    assert (declared_handler.name, declared_handler.event_types, declared_handler.run) == (
         'notifications.send_privilege_issued',
         frozenset({EventType.PRIVILEGE_ISSUED}),
         _do_nothing,
