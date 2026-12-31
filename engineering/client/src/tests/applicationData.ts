@@ -22,6 +22,7 @@ export function makeApplication(
     opened_at: null,
     request_note: null,
     response_note: null,
+    response_document: null,
     requested_at: null,
     resubmit_by: null,
     withdrawn_at: null,

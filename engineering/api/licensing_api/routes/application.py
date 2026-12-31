@@ -58,6 +58,9 @@ ApplicationId = Annotated[UUID, Path(description="The application's ID")]
 # The statuses in which the PA may change their answers: the ones in which the state of
 # qualifying license is not reviewing the application.
 _EDITABLE_STATUSES = frozenset({ApplicationStatus.DRAFT, ApplicationStatus.INFO_REQUESTED})
+# The kind the client gives the document a PA uploads in reply to a state's request for
+# information on their application.
+_INFORMATION_RESPONSE_KIND = 'information_response'
 
 _EXAMPLE_ID = UUID('3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36')
 _EXAMPLE_ACCEPTED_AT = datetime.fromisoformat('2026-11-12T15:04:05Z')
@@ -82,7 +85,9 @@ class ApplicationOut(BaseModel):
     and ``response_note`` the PA's reply.
     While the application waits on information, ``requested_at`` says when that state asked,
     ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
-    holds only what the PA accepted since the request reached them.
+    holds only what the PA accepted since the request reached them. ``response_document`` is the
+    document the PA has uploaded to send with their reply, whatever its ``scan_status``, or null
+    when they have uploaded none. ``documents`` holds what earlier submissions sent.
     """
 
     model_config = ConfigDict(
@@ -98,6 +103,7 @@ class ApplicationOut(BaseModel):
             opened_at=None,
             request_note=None,
             response_note=None,
+            response_document=None,
             requested_at=None,
             resubmit_by=None,
             withdrawn_at=None,
@@ -116,6 +122,7 @@ class ApplicationOut(BaseModel):
     opened_at: datetime | None
     request_note: str | None
     response_note: str | None
+    response_document: DocumentOut | None
     requested_at: datetime | None
     resubmit_by: date | None
     withdrawn_at: datetime | None
@@ -167,7 +174,10 @@ class AttestationAccept(BaseModel):
 
 
 class ApplicationSubmit(BaseModel):
-    """The sworn statement, and the PA's unattached uploads to send with the application."""
+    """The sworn statement, and the PA's unattached uploads to send with the application.
+
+    A resubmission takes one document at most: the application's ``response_document``.
+    """
 
     model_config = ConfigDict(
         extra='forbid',
@@ -198,7 +208,7 @@ async def list_my_applications(
         )
     )
     applications = (await session.scalars(statement)).all()
-    return Data(data=[await _application_response(session, a) for a in applications])
+    return Data(data=[await _application_response(session, caller, a) for a in applications])
 
 
 @me.post(
@@ -242,7 +252,7 @@ async def start_my_application(
     )
     session.add(application)
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _application_response(session, caller, application))
 
 
 @me.get('/{application_id}', name='Get my application', description='One of your applications.')
@@ -253,7 +263,7 @@ async def get_my_application(
 ) -> Data[ApplicationOut]:
     """Return one of the caller's applications. The client reads it to open the application form at the first step left to do."""
     application = await _find_own_application(session, caller, application_id)
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _application_response(session, caller, application))
 
 
 @me.patch(
@@ -301,7 +311,7 @@ async def save_my_application(
         setattr(application, name, value)
     application.updated_by = ctx.user_id
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _application_response(session, caller, application))
 
 
 @me.post(
@@ -347,7 +357,7 @@ async def accept_attestation(
         since=await _get_acceptance_cutoff(session, application),
     )
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _application_response(session, caller, application))
 
 
 @me.post(
@@ -359,7 +369,9 @@ async def accept_attestation(
         '`409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each '
         'accepted since the request), `404` for a document that is not your unattached upload, and '
         '`409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file '
-        'names are in `details`).'
+        "names are in `details`). A resubmission takes only the application's `response_document`: "
+        '`404` for any other, `409 DOCUMENT_SCAN_NOT_FINISHED` while its malware scan is running, and '
+        '`409 DOCUMENT_NOT_CLEAN` once the scan has refused it.'
     ),
 )
 async def submit_my_application(
@@ -383,14 +395,15 @@ async def submit_my_application(
             [f'An application that is {application.status} cannot be submitted'],
         )
     await _require_state_accepts_applications(session, application.sql_state_code)
+    request_saved_at = await _get_acceptance_cutoff(session, application)
     stale = await get_out_of_date_attestation_codes(
-        session,
-        _application_id(application),
-        since=await _get_acceptance_cutoff(session, application),
+        session, _application_id(application), since=request_saved_at
     )
     if stale:
         raise AppError(409, ErrorCode.AttestationsOutOfDate, list(stale))
-    documents = await _get_clean_unattached_uploads(session, caller, body.document_ids)
+    documents = await _get_uploads_to_attach(
+        session, caller, body.document_ids, request_saved_at=request_saved_at
+    )
     now = utc_now()
     fields = {'sworn_name': body.sworn_name, 'sworn_at': now}
     if not resubmitting:
@@ -408,7 +421,7 @@ async def submit_my_application(
             owner_id=_application_id(application),
         )
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _application_response(session, caller, application))
 
 
 @me.post(
@@ -439,7 +452,7 @@ async def withdraw_my_application(
     except InvalidTransitionError as error:
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _application_response(session, caller, application))
 
 
 def _application_id(application: ParticipationApplication) -> int:
@@ -495,6 +508,36 @@ async def _get_acceptance_cutoff(
     return request.changed_at if request else None
 
 
+async def _get_uploads_to_attach(
+    session: AsyncSession,
+    caller: User,
+    document_ids: list[UUID],
+    *,
+    request_saved_at: datetime | None,
+) -> list[Document]:
+    """Return the caller's uploads with these IDs, which submit is about to attach to their application.
+
+    ``request_saved_at`` is when the state's request for information was saved, or None when
+    the application is a draft. A draft takes any of the caller's clean uploads that are not
+    attached. A resubmission takes only the document the caller uploaded in reply to the
+    request, so that a file they replaced, or one uploaded for something else, is never sent.
+    Raises ``404 NOT_FOUND`` for any other ID, ``409 DOCUMENT_SCAN_NOT_FINISHED`` while the
+    reply's malware scan is running, and ``409 DOCUMENT_NOT_CLEAN`` when the scan refused it.
+    """
+    if request_saved_at is None:
+        return await _get_clean_unattached_uploads(session, caller, document_ids)
+    if not document_ids:
+        return []
+    reply = await _get_information_response_upload(session, caller, request_saved_at)
+    if reply is None or set(document_ids) != {reply.public_id}:
+        raise AppError(404, ErrorCode.NotFound, ['No such document'])
+    if reply.scan_status == ScanStatus.PENDING:
+        raise AppError(409, ErrorCode.DocumentScanNotFinished, [reply.file_name])
+    if reply.scan_status != ScanStatus.CLEAN:
+        raise AppError(409, ErrorCode.DocumentNotClean, [reply.file_name])
+    return [reply]
+
+
 def _require_application_is_editable(application: ParticipationApplication) -> None:
     if application.status not in _EDITABLE_STATUSES:
         raise AppError(
@@ -538,15 +581,46 @@ async def _get_clean_unattached_uploads(
     return documents
 
 
+async def _get_information_response_upload(
+    session: AsyncSession, caller: User, request_saved_at: datetime
+) -> Document | None:
+    """Return the document the caller uploaded in reply to a state's request for information, or None when they uploaded none.
+
+    ``request_saved_at`` is when the request was saved. The reply takes one document, so this is
+    the newest one of kind ``information_response`` that the caller uploaded since then and
+    that is not attached to a record. An older one is a file the caller replaced. The
+    document's malware scan may be unfinished, or may have refused the file.
+    """
+    statement = (
+        select(Document)
+        .where(
+            col(Document.created_by) == caller.id,
+            col(Document.kind) == _INFORMATION_RESPONSE_KIND,
+            col(Document.created_at) > request_saved_at,
+            col(Document.owner_type).is_(None),
+            col(Document.uploaded_in_state).is_(None),
+        )
+        .order_by(col(Document.created_at).desc(), col(Document.id).desc())
+        .limit(1)
+    )
+    return (await session.scalars(statement)).one_or_none()
+
+
 async def _application_response(
-    session: AsyncSession, application: ParticipationApplication
+    session: AsyncSession, caller: User, application: ParticipationApplication
 ) -> ApplicationOut:
-    """Build the response body for one application: its fields, the attestations the PA accepted, and its documents.
+    """Build the response body for one of the caller's applications: its fields, the attestations the PA accepted, and its documents.
 
     While the application waits on information, only the attestations accepted since the
-    state's request are included.
+    state's request are included, and ``response_document`` is the document the caller has
+    uploaded in reply.
     """
     request = await _get_open_information_request(session, application)
+    response_document = (
+        await _get_information_response_upload(session, caller, request.changed_at)
+        if request
+        else None
+    )
     statement = select(ParticipationApplicationAttestation).where(
         col(ParticipationApplicationAttestation.participation_application_id) == application.id
     )
@@ -579,6 +653,8 @@ async def _application_response(
     return ApplicationOut.model_validate(
         {
             **application.model_dump(),
+            'response_document': response_document
+            and DocumentOut.model_validate(response_document),
             'requested_at': request.took_effect_at if request else None,
             'resubmit_by': get_resubmit_by_date(
                 application.opened_at, await get_reference_time_zone(session)

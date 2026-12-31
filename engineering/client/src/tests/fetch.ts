@@ -21,7 +21,7 @@ export async function requestBodiesSentTo(
   return Promise.all(requests.map((request) => request.clone().json()));
 }
 
-type Answer = Response | (() => Response);
+type Answer = Response | (() => Response | Promise<Response>);
 
 /**
  * Answers each `fetch` by its method and path, such as `"POST /api/me/documents"`. A list
