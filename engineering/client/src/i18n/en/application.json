@@ -56,7 +56,8 @@
     "save": "We couldn't save your answers. Try again.",
     "stateNotLive": "That state isn't taking applications. Choose another state.",
     "statementsChanged": "A statement changed since you read it. Read the statements again and check each one.",
-    "documentNotClean": "We're still checking your upload for viruses. Try again in a minute.",
+    "documentStillScanning": "We're still checking your upload for viruses. Try again in a minute.",
+    "documentNotClean": "We couldn't accept the file you uploaded. Go back and choose another file, or continue without one.",
     "withdraw": "We couldn't withdraw your application. Try again."
   },
   "intro": {
@@ -132,6 +133,7 @@
   "fix": {
     "continue": "Complete these items to continue:",
     "submit": "Complete these items to submit your application:",
+    "document": "Wait until your file has been uploaded and checked for viruses, or choose another file.",
     "residenceLine1": "Enter your street address.",
     "residenceCity": "Enter your city.",
     "residenceRegion": "Select your state.",

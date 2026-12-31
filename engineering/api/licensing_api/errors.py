@@ -16,6 +16,7 @@ class ErrorCode(StrEnum):
     Forbidden = 'FORBIDDEN'
     NotFound = 'NOT_FOUND'
     DocumentNotClean = 'DOCUMENT_NOT_CLEAN'
+    DocumentScanNotFinished = 'DOCUMENT_SCAN_NOT_FINISHED'
     ApplicationOpen = 'APPLICATION_OPEN'
     AlreadyEligible = 'ALREADY_ELIGIBLE'
     VerifiedByState = 'VERIFIED_BY_STATE'

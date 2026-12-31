@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Application } from "src/lib/application";
 import {
   APPLICATION_ID,
   ATTESTATIONS,
@@ -74,16 +75,38 @@ async function checkEveryStatementAndSign() {
   );
 }
 
-const INFORMATION_REQUESTED_WITH_ONE_UPLOAD = {
-  "GET /api/me/applications": successResponse([
-    makeApplication({
-      status: "info_requested",
-      requested_at: "2026-10-19T15:00:00Z",
-      attestations: [],
-    }),
-  ]),
-  "GET /api/me/documents/unattached": successResponse([{ id: "d1" }]),
+const REPLY_UPLOAD = {
+  id: "d1",
+  kind: "information_response",
+  file_name: "nccpa.pdf",
+  content_type: "application/pdf",
+  size_bytes: 10,
+  created_at: "2026-10-20T15:00:00Z",
 };
+
+/**
+ * Answers the request for the PA's applications with one the state asked for information on.
+ * `responseDocument` is the document the PA uploaded in reply, or null when they uploaded none.
+ */
+function informationRequestedWith(
+  responseDocument: Application["response_document"],
+) {
+  return {
+    "GET /api/me/applications": successResponse([
+      makeApplication({
+        status: "info_requested",
+        requested_at: "2026-10-19T15:00:00Z",
+        attestations: [],
+        response_document: responseDocument,
+      }),
+    ]),
+  };
+}
+
+const INFORMATION_REQUESTED_WITH_A_CLEAN_UPLOAD = informationRequestedWith({
+  ...REPLY_UPLOAD,
+  scan_status: "clean",
+});
 
 describe("the application's statements and submit step", () => {
   it("accepts each statement, then submits with the typed name, when every box is checked", async () => {
@@ -122,7 +145,7 @@ describe("the application's statements and submit step", () => {
   });
 
   it("starts a resubmission with every statement unchecked", async () => {
-    routeStatementsPageRequests(INFORMATION_REQUESTED_WITH_ONE_UPLOAD);
+    routeStatementsPageRequests(INFORMATION_REQUESTED_WITH_A_CLEAN_UPLOAD);
     const { container } = render(<Page />);
 
     expect(
@@ -136,9 +159,9 @@ describe("the application's statements and submit step", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("accepts every statement again, and sends the id of the PA's upload, when resubmitting", async () => {
+  it("accepts every statement again, and sends the id of the PA's clean reply upload, when resubmitting", async () => {
     const fetchSpy = routeStatementsPageRequests(
-      INFORMATION_REQUESTED_WITH_ONE_UPLOAD,
+      INFORMATION_REQUESTED_WITH_A_CLEAN_UPLOAD,
     );
     render(<Page />);
     await checkEveryStatementAndSign();
@@ -156,6 +179,55 @@ describe("the application's statements and submit step", () => {
       await requestBodiesSentTo(fetchSpy, SUBMIT_APPLICATION_ROUTE),
     ).toEqual([
       { sworn: true, sworn_name: "Jordan Alex Sample", document_ids: ["d1"] },
+    ]);
+  });
+
+  // The first step shows only a clean upload as uploaded. An upload that failed, or that the
+  // scan refused, stays pending, infected, or error for good, and must not be sent.
+  it.each([
+    ["is still pending", { ...REPLY_UPLOAD, scan_status: "pending" as const }],
+    ["found a virus", { ...REPLY_UPLOAD, scan_status: "infected" as const }],
+    ["failed", { ...REPLY_UPLOAD, scan_status: "error" as const }],
+  ])(
+    "resubmits with no document when the reply upload's scan %s",
+    async (_, responseDocument) => {
+      const fetchSpy = routeStatementsPageRequests(
+        informationRequestedWith(responseDocument),
+      );
+      render(<Page />);
+      await checkEveryStatementAndSign();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Resubmit application" }),
+      );
+
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith("/application/received"),
+      );
+      expect(
+        await requestBodiesSentTo(fetchSpy, SUBMIT_APPLICATION_ROUTE),
+      ).toEqual([
+        { sworn: true, sworn_name: "Jordan Alex Sample", document_ids: [] },
+      ]);
+    },
+  );
+
+  it("resubmits with no document when the PA uploaded none", async () => {
+    const fetchSpy = routeStatementsPageRequests(
+      informationRequestedWith(null),
+    );
+    render(<Page />);
+    await checkEveryStatementAndSign();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Resubmit application" }),
+    );
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/application/received"),
+    );
+    expect(
+      await requestBodiesSentTo(fetchSpy, SUBMIT_APPLICATION_ROUTE),
+    ).toEqual([
+      { sworn: true, sworn_name: "Jordan Alex Sample", document_ids: [] },
     ]);
   });
 
@@ -337,8 +409,12 @@ describe("the application's statements and submit step", () => {
       "That state isn't taking applications. Choose another state.",
     ],
     [
-      "DOCUMENT_NOT_CLEAN",
+      "DOCUMENT_SCAN_NOT_FINISHED",
       "We're still checking your upload for viruses. Try again in a minute.",
+    ],
+    [
+      "DOCUMENT_NOT_CLEAN",
+      "We couldn't accept the file you uploaded. Go back and choose another file, or continue without one.",
     ],
     ["INVALID_TRANSITION", "We couldn't save your answers. Try again."],
   ])("says what went wrong when submit answers %s", async (code, message) => {
