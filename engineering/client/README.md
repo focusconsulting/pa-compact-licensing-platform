@@ -56,11 +56,14 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:4010 pnpm dev   # from this directory
 
 ## Dependency overrides
 
-`pnpm.overrides` in `package.json` lifts two transitive dependencies past
+`pnpm.overrides` in `package.json` lifts transitive dependencies past
 security advisories their parents haven't picked up yet. Remove each when
 its parent's own range includes the fixed version.
 
-| Override                                                      | Why                                                     |
-| ------------------------------------------------------------- | ------------------------------------------------------- |
-| `serve>compression` `^1.8.2`                                  | serve 14.2.7 pins 1.8.1 (high advisory)                 |
-| `@storybook/builder-webpack5>webpack-dev-middleware` `^7.4.6` | Storybook 10.6 asks for `^6.1.2` (high, fixed in 7.4.6) |
+| Override                                                      | Why                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `serve>compression` `^1.8.2`                                  | serve 14.2.7 pins 1.8.1 (high advisory)                                              |
+| `@storybook/builder-webpack5>webpack-dev-middleware` `^7.4.6` | Storybook 10.6 asks for `^6.1.2` (high, fixed in 7.4.6)                              |
+| `parse5@7` `^8.1.1`                                           | pa11y-ci's cheerio asks for `^7.3.0` (high, no 7.x fix)                              |
+| `minimatch@9` and `minimatch@10` `^11.0.8`                    | Development tools such as Storybook ask for 9.x or 10.x, which have known advisories |
+| `css-what@6` `^8.1.0`                                         | css-select and cheerio-select ask for `^6`; 8.1.0 fixes three advisories             |
