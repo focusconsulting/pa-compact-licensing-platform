@@ -195,7 +195,7 @@ For each rejected field:
 ```bash
 cd engineering/api
 just fsmb-openapi                    # refresh tests/fsmb_openapi.json (v1) and fsmb_openapi_search.json (v2)
-just test tests/test_fsmb_openapi.py # fails on each field, constraint, or response that changed
+just test .env tests/test_fsmb_openapi.py   # fails on each field, constraint, or response that changed
 ```
 
 The same test checks that every report and search result the mock serves fits
@@ -234,12 +234,13 @@ Then force a new Worker deployment so its tasks read the new value.
 
 ## Run locally
 
-`just infra` (or `just up`) starts `fsmb-mock` with the other local services.
-Its reports and answers are listed in
-[`engineering/mocks/fsmb/README.md`](../mocks/fsmb/README.md). To call it by
-hand:
+`fsmb-mock` is one of the local services. Its reports and answers are listed
+in [`engineering/mocks/fsmb/README.md`](../mocks/fsmb/README.md). To start the
+services from the repository root and call it by hand:
 
 ```bash
+just services
+
 FSMB_BEARER=$(curl -s -X POST localhost:8083/connect/token \
   -d 'grant_type=client_credentials&client_id=local-fsmb-client&client_secret=local-fsmb-secret&scope=pdc.member_read pdc.search' \
   | jq -r .access_token)
