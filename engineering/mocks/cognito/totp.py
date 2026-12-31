@@ -9,6 +9,7 @@ and the end-to-end tests use it to answer the sign-in page.
 Usage:
     totp.py <email>    print that user's current code
     totp.py --key KEY  print the current code for a secret key, such as one the sign-in page shows
+    totp.py --ready    exit 0 once the startup script has finished (the container's health check)
 """
 
 import base64
@@ -18,11 +19,14 @@ import json
 import struct
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 # Kept in the container's data volume, so it is deleted with the users it belongs to.
 AUTHENTICATOR_KEYS_FILE = Path('/data/local-cognito/authenticator-keys.json')
 
+# Where the Cognito mock says whether its startup scripts have finished.
+_STARTUP_STATUS_URL = 'http://localhost:4566/_floci/init'
 _CODE_PERIOD_SECONDS = 30
 _CODE_DIGITS = 6
 
@@ -46,8 +50,18 @@ def authenticator_code_for_key(secret_key: str, at_unix_time: float | None = Non
     return str(number % 10**_CODE_DIGITS).zfill(_CODE_DIGITS)
 
 
+def _has_startup_script_finished() -> bool:
+    """Return whether every local user is enrolled and the Cognito mock's startup scripts have finished."""
+    if not AUTHENTICATOR_KEYS_FILE.exists():
+        return False
+    with urllib.request.urlopen(_STARTUP_STATUS_URL, timeout=2) as response:
+        return json.load(response)['completed']['ready']
+
+
 def main(arguments: list[str]) -> int:
     """Run the command line described at the top of this file, and return its exit status."""
+    if arguments == ['--ready']:
+        return 0 if _has_startup_script_finished() else 1
     if len(arguments) == 2 and arguments[0] == '--key':
         print(authenticator_code_for_key(arguments[1]))
         return 0
