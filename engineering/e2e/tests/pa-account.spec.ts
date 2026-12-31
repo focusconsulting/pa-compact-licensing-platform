@@ -1,6 +1,6 @@
 import {
   authenticatorCodeOnSetupPage,
-  demoPa,
+  getDemoPa,
   emailCount,
   expect,
   latestEmailedCode,
@@ -83,7 +83,7 @@ test.describe("A PA's account", () => {
     page,
   }) => {
     const newEmail = newPaEmail();
-    const existingEmail = demoPa("avery.active").email;
+    const existingEmail = getDemoPa("avery.active").email;
 
     await createAccountUpToEmailConfirmation(page, newEmail);
     const forNewEmail = await getPageTextWithEmailReplaced(page, newEmail);
@@ -138,7 +138,7 @@ test.describe("A PA's account", () => {
   test("Asking to reset the password of an email with no account looks the same as for one with an account", async ({
     page,
   }) => {
-    const withAccount = demoPa("sam.submitted").email;
+    const withAccount = getDemoPa("sam.submitted").email;
     const withoutAccount = newPaEmail();
 
     // Asks to reset the password of `email`, and returns the text of the page that follows.

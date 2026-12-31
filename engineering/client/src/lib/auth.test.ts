@@ -133,6 +133,17 @@ describe("user pools", () => {
   });
 });
 
+/** Makes Cognito accept the password and answer with `session`. */
+function makeCognitoAcceptThePassword(
+  session: CognitoUserSession = {} as CognitoUserSession,
+) {
+  mockAuthenticateUser.mockImplementation(
+    (_: unknown, callbacks: Record<string, Function>) => {
+      callbacks.onSuccess(session);
+    },
+  );
+}
+
 describe("signIn", () => {
   it("signs in without sending the password to Cognito (USER_SRP_AUTH)", async () => {
     mockAuthenticateUser.mockImplementation(
@@ -166,20 +177,16 @@ describe("signIn", () => {
     });
   });
 
-  it("resolves with success on successful authentication", async () => {
+  it("resolves with the session when Cognito accepts the password", async () => {
     const mockSession = {} as CognitoUserSession;
-    mockAuthenticateUser.mockImplementation(
-      (_: unknown, callbacks: Record<string, Function>) => {
-        callbacks.onSuccess(mockSession);
-      },
-    );
+    makeCognitoAcceptThePassword(mockSession);
 
     const result = await signIn("staff", "test@example.com", "password");
 
     expect(result).toEqual({ type: "success", session: mockSession });
   });
 
-  it("resolves with newPasswordRequired and only the attributes the user may change", async () => {
+  it("asks for a new password, with only the attributes the user may change, when Cognito asks a new user to set one", async () => {
     const attributesFromCognito = {
       phone_number: "+1234567890",
       email_verified: "true",
@@ -601,7 +608,7 @@ describe("completeNewPassword", () => {
     expect(result).toEqual({ type: "totpRequired", user: mockUser });
   });
 
-  it("rejects when Cognito refuses the new password", async () => {
+  it("rejects with Cognito's error when Cognito refuses the new password", async () => {
     const error = new Error("Password does not conform to policy");
     const mockUser = {
       completeNewPasswordChallenge: vi
@@ -747,8 +754,8 @@ describe("signOut", () => {
   });
 });
 
-describe("getCurrentSession", () => {
-  it("returns null when there is no current user", async () => {
+describe("reading the session stored in the browser", () => {
+  it("returns null when no one is signed in", async () => {
     mockGetCurrentUser.mockReturnValue(null);
 
     const result = await getCurrentSession();
@@ -756,12 +763,14 @@ describe("getCurrentSession", () => {
     expect(result).toBeNull();
   });
 
-  it("returns a valid session", async () => {
+  it("returns the session when it is valid", async () => {
     const mockSession = { isValid: () => true } as CognitoUserSession;
     mockGetCurrentUser.mockReturnValue({
       getSession: vi
         .fn()
-        .mockImplementation((cb: Function) => cb(null, mockSession)),
+        .mockImplementation((callback: Function) =>
+          callback(null, mockSession),
+        ),
     });
 
     const result = await getCurrentSession();
@@ -769,12 +778,14 @@ describe("getCurrentSession", () => {
     expect(result).toBe(mockSession);
   });
 
-  it("returns null when the session is invalid", async () => {
+  it("returns null when the session is not valid", async () => {
     const mockSession = { isValid: () => false } as CognitoUserSession;
     mockGetCurrentUser.mockReturnValue({
       getSession: vi
         .fn()
-        .mockImplementation((cb: Function) => cb(null, mockSession)),
+        .mockImplementation((callback: Function) =>
+          callback(null, mockSession),
+        ),
     });
 
     const result = await getCurrentSession();
@@ -782,12 +793,12 @@ describe("getCurrentSession", () => {
     expect(result).toBeNull();
   });
 
-  it("returns null when getSession returns an error", async () => {
+  it("returns null when Cognito can't load the session", async () => {
     mockGetCurrentUser.mockReturnValue({
       getSession: vi
         .fn()
-        .mockImplementation((cb: Function) =>
-          cb(new Error("Session expired"), null),
+        .mockImplementation((callback: Function) =>
+          callback(new Error("Session expired"), null),
         ),
     });
 

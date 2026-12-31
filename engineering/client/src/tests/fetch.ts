@@ -1,13 +1,13 @@
 import { vi } from "vitest";
 
-/** Answers every `fetch` with `body` as JSON; read what was sent from the returned spy's calls. */
+/** Answers every `fetch` with `body` as JSON and the given `status`. Returns the `fetch` spy, whose calls hold what was sent. */
 export function answerFetch(body: unknown, status = 200) {
   return vi
     .mocked(globalThis.fetch)
     .mockImplementation(() => Promise.resolve(Response.json(body, { status })));
 }
 
-/** The JSON body of each request `fetchSpy` saw for `route`, such as `"POST /api/me/documents"`. */
+/** Returns the JSON body of each request `fetchSpy` saw for `route`, a method and path such as `"POST /api/me/documents"`. */
 export async function requestBodiesSentTo(
   fetchSpy: ReturnType<typeof routeFetch>,
   route: string,
@@ -21,14 +21,18 @@ export async function requestBodiesSentTo(
   return Promise.all(requests.map((request) => request.clone().json()));
 }
 
-type Answer = Response | (() => Response);
+/** What a routed `fetch` answers with: a response, or a function that makes one when the call arrives. */
+type RouteAnswer = Response | (() => Response | Promise<Response>);
 
 /**
- * Answers each `fetch` by its method and path, such as `"POST /api/me/documents"`. A list
- * answers in turn and repeats its last; an unrouted call rejects.
+ * Answers each `fetch` with what `routes` gives for its method and path, such as
+ * `"POST /api/me/documents"`. A route given a list answers each call with the next item and
+ * repeats the last one. A call to a route that is not listed rejects. Returns the `fetch` spy.
  */
-export function routeFetch(routes: Record<string, Answer | Answer[]>) {
-  const calls: Record<string, number> = {};
+export function routeFetch(
+  routes: Record<string, RouteAnswer | RouteAnswer[]>,
+) {
+  const callCountByRoute: Record<string, number> = {};
   return vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const route = `${request.method} ${new URL(request.url).pathname}`;
@@ -36,10 +40,11 @@ export function routeFetch(routes: Record<string, Answer | Answer[]>) {
     if (!answers) {
       throw new Error(`fetch not routed: ${route}`);
     }
-    const list = Array.isArray(answers) ? answers : [answers];
-    const turn = calls[route] ?? 0;
-    calls[route] = turn + 1;
-    const answer = list[Math.min(turn, list.length - 1)];
+    const answersInOrder = Array.isArray(answers) ? answers : [answers];
+    const callsSoFar = callCountByRoute[route] ?? 0;
+    callCountByRoute[route] = callsSoFar + 1;
+    const answer =
+      answersInOrder[Math.min(callsSoFar, answersInOrder.length - 1)];
     return typeof answer === "function" ? answer() : answer.clone();
   });
 }

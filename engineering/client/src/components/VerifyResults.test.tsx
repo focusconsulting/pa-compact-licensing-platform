@@ -9,7 +9,7 @@ import VerifyResults from "./VerifyResults";
 const NAME_SEARCH = { first_name: "Jordan", last_name: "Sample" };
 const JORDAN_SAMPLE_JR_ID = "0d1f5c2a-7b3e-4a6d-8c9f-1e2a3b4c5d6e";
 
-describe("VerifyResults", () => {
+describe("the results of a public search for a PA", () => {
   it("lists each PA with their states, linked to their page", async () => {
     const { container } = render(
       <VerifyResults

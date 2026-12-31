@@ -4,30 +4,36 @@ import { render, screen } from "@testing-library/react";
 import { expectNoAxeViolations } from "src/tests/axe";
 import StepIndicator from "./StepIndicator";
 
-const STEPS = ["Your license and details", "Statements and submit", "Review"];
+const APPLICATION_STEPS = [
+  "Your license and details",
+  "Statements and submit",
+  "Review",
+];
 
-const stepListItem = (label: string) =>
+const getStepListItemByLabel = (label: string) =>
   screen.getAllByText(label)[0].closest("li");
 
-describe("StepIndicator", () => {
+describe("the list of steps in a form", () => {
   it("marks steps before the current one complete, and those after it not", async () => {
-    const { container } = render(<StepIndicator steps={STEPS} current={1} />);
+    const { container } = render(
+      <StepIndicator steps={APPLICATION_STEPS} current={1} />,
+    );
 
-    expect(stepListItem(STEPS[0])).toHaveClass(
+    expect(getStepListItemByLabel(APPLICATION_STEPS[0])).toHaveClass(
       "usa-step-indicator__segment--complete",
     );
-    expect(stepListItem(STEPS[1])).toHaveClass(
+    expect(getStepListItemByLabel(APPLICATION_STEPS[1])).toHaveClass(
       "usa-step-indicator__segment--current",
     );
-    expect(stepListItem(STEPS[2])).not.toHaveClass(
+    expect(getStepListItemByLabel(APPLICATION_STEPS[2])).not.toHaveClass(
       "usa-step-indicator__segment--complete",
       "usa-step-indicator__segment--current",
     );
     await expectNoAxeViolations(container);
   });
 
-  it("shows the current step in a level 2 heading by default", () => {
-    render(<StepIndicator steps={STEPS} current={0} />);
+  it("shows the current step in a level 2 heading when given no headingLevel", () => {
+    render(<StepIndicator steps={APPLICATION_STEPS} current={0} />);
 
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
       /Step\s*1\s*of 3\s*Your license and details/,
@@ -35,7 +41,9 @@ describe("StepIndicator", () => {
   });
 
   it("uses a level 3 heading when headingLevel is h3", () => {
-    render(<StepIndicator steps={STEPS} current={0} headingLevel="h3" />);
+    render(
+      <StepIndicator steps={APPLICATION_STEPS} current={0} headingLevel="h3" />,
+    );
 
     expect(screen.getByRole("heading", { level: 3 })).toBeInTheDocument();
   });

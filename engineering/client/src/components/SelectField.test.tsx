@@ -7,13 +7,13 @@ import { SelectField } from "./SelectField";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("SelectField component", () => {
+describe("a field with a list to choose from", () => {
   const options = [
     ["foo", "Foo"],
     ["bar", "Bar"],
   ];
 
-  it("renders with label and id", () => {
+  it("shows its label, and carries the id it is given", () => {
     renderWithForm(<SelectField id="some-id" label="some-name" />);
     const field = screen.getByRole("combobox", { name: /some-name/ });
     expect(field).toBeInstanceOf(HTMLSelectElement);
@@ -28,7 +28,7 @@ describe("SelectField component", () => {
     ).toHaveAccessibleDescription("Choose one");
   });
 
-  it("is optional by default with enabled placeholder", () => {
+  it("is optional, with a placeholder that can be chosen, when not given the required flag", () => {
     renderWithForm(<SelectField id="some-id" label="some-name" />);
     expect(
       screen.getByRole("combobox", { name: /some-name/ }),
@@ -45,7 +45,7 @@ describe("SelectField component", () => {
     expect(placeholder).toBeDisabled();
   });
 
-  it("renders all options", () => {
+  it("offers every option it is given", () => {
     renderWithForm(
       <SelectField id="some-id" label="some-name" options={options} />,
     );
@@ -71,7 +71,7 @@ describe("SelectField component", () => {
     );
   });
 
-  it("submits user-selected value", async () => {
+  it("submits the option the person chooses", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     renderWithForm(
@@ -88,7 +88,7 @@ describe("SelectField component", () => {
     );
   });
 
-  it("renders without an id, a form, or options", () => {
+  it("shows only its placeholder when given no id, form, or options", () => {
     render(<SelectField label="Unbound" />);
 
     const field = screen.getByRole("combobox");
@@ -107,7 +107,7 @@ describe("SelectField component", () => {
     expect(ref.current).toBe(screen.getByRole("combobox", { name: "Pick" }));
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = renderWithForm(
       <SelectField id="pick" label="State" options={[["KS", "Kansas"]]} />,
     );

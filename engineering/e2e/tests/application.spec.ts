@@ -1,4 +1,4 @@
-import { demoPa, expect, signIn, test } from "./fixtures";
+import { getDemoPa, expect, signIn, test } from "./fixtures";
 
 // Submits an application for Ned Bar-Ended, a demo PA who is no longer barred from applying and
 // has no application yet. Run it on a fresh `just seed demo`: once Ned has applied, a second run
@@ -9,7 +9,7 @@ test("A PA applies to join, signs the statements, and sees their application und
   page,
   expectAccessible,
 }) => {
-  await signIn(page, demoPa("ned.bar-ended"));
+  await signIn(page, getDemoPa("ned.bar-ended"));
 
   await test.step("The dashboard sends them to apply, which starts by explaining how", async () => {
     await expect(page).toHaveURL(/\/application$/);
@@ -24,10 +24,10 @@ test("A PA applies to join, signs the statements, and sees their application und
     );
     await page.getByRole("combobox", { name: "State *", exact: true }).selectOption("KS");
     await page.getByRole("textbox", { name: /License number/ }).fill("KS-PA-12345");
-    const expires = page.getByRole("group", { name: "License expiration date" });
-    await expires.getByRole("combobox").selectOption("12");
-    await expires.getByRole("textbox", { name: /Day/ }).fill("31");
-    await expires.getByRole("textbox", { name: /Year/ }).fill("2027");
+    const licenseExpirationGroup = page.getByRole("group", { name: "License expiration date" });
+    await licenseExpirationGroup.getByRole("combobox").selectOption("12");
+    await licenseExpirationGroup.getByRole("textbox", { name: /Day/ }).fill("31");
+    await licenseExpirationGroup.getByRole("textbox", { name: /Year/ }).fill("2027");
     await expectAccessible(page);
     await page.getByRole("button", { name: "Continue" }).click();
   });

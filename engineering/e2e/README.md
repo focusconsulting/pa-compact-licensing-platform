@@ -41,7 +41,7 @@ step must finish in 5 minutes. The `E2E / e2e` check is required to merge into
   `signIn`, which enters the user's current code. Cognito accepts each code
   only once, so two tests that run at the same time and type a code
   themselves sign in as different users.
-  `signIn(page, demoPa("sam.submitted"))` signs in as a PA from
+  `signIn(page, getDemoPa("sam.submitted"))` signs in as a PA from
   `just seed demo` ([`docs/demo.md`](../docs/demo.md) lists them), which CI
   loads. Locally, run `just seed demo` once `just up` is running.
 - A test of a new PA account creates it with `newPaEmail()`, which is
