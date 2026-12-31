@@ -211,7 +211,7 @@ def _run_staff_command_and_print_account(
         with httpx.Client(
             base_url=settings.api_base_url,
             headers={'Authorization': f'Bearer {id_token}'},
-            cookies=_build_site_access_cookie(settings),
+            cookies=_site_access_cookie(settings),
             transport=transport,
             timeout=30,
         ) as http:
@@ -226,7 +226,7 @@ def _run_staff_command_and_print_account(
     return 0
 
 
-def _build_site_access_cookie(settings: Settings) -> dict[str, str]:
+def _site_access_cookie(settings: Settings) -> dict[str, str]:
     """Return the cookie a browser holds once it has the site password, or an empty dict when the environment has no site password.
 
     CloudFront requires the cookie on API calls where the environment has a site password

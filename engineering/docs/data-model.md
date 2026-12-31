@@ -307,7 +307,7 @@ The primary key is `(participation_application_id, attestation_code, attestation
 
 ### `credential_lookups`
 
-What NCCPA or FSMB answered about a PA whose application a state is reviewing, written by the Worker with `record_lookup` (`repo/credential_lookup.py`). Tier: States and Commission.
+What NCCPA or FSMB answered about a PA whose application a state is reviewing, written by the Worker with `record_credential_lookup` (`repo/credential_lookup.py`). Tier: States and Commission.
 
 | Column | Type | Meaning |
 |---|---|---|

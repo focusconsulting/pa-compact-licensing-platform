@@ -20,7 +20,7 @@ from licensing_api.repo.participation_application import (
     ParticipationApplication,
 )
 from licensing_api.repo.practitioner import Practitioner
-from licensing_api.repo.scope import practitioner_is_related_to_state
+from licensing_api.repo.scope import related_to
 from licensing_api.repo.user import SYSTEM_USER_EMAIL, User
 
 
@@ -78,7 +78,7 @@ async def find_practitioner_related_to_state(
     """
     statement = select(Practitioner).where(
         col(Practitioner.public_id) == practitioner_public_id,
-        practitioner_is_related_to_state(state_code, col(Practitioner.id)),
+        related_to(state_code, col(Practitioner.id)),
     )
     return (await session.scalars(statement)).one_or_none()
 

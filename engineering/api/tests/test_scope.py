@@ -15,10 +15,10 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege_request import PrivilegeRequest, PrivilegeRequestStatus
 from licensing_api.repo.qualifying_license import QualifyingLicense
 from licensing_api.repo.scope import (
-    has_applied_through_state,
-    has_submitted_privilege_request_to_state,
-    holds_license_in_state,
-    practitioner_is_related_to_state,
+    has_applied_through,
+    has_submitted_privilege_request_to,
+    holds_license_in,
+    related_to,
 )
 from tests.factories import (
     make_application,
@@ -58,7 +58,7 @@ async def _fetch_ids_of_practitioners_matching(
         ),
     ],
 )
-async def test_has_applied_through_state_matches_a_pa_whose_application_names_the_state_unless_it_is_a_draft(
+async def test_has_applied_through_matches_a_pa_whose_application_names_the_state_unless_it_is_a_draft(
     db_session, status, application_fields, matches
 ):
     practitioner = await make_practitioner(db_session)
@@ -68,17 +68,17 @@ async def test_has_applied_through_state_matches_a_pa_whose_application_names_th
 
     # The state code is given in lower case to show that it matches in either case.
     matched_in_ne = await _fetch_ids_of_practitioners_matching(
-        db_session, has_applied_through_state('ne', _PRACTITIONER_ID_COLUMN), practitioner
+        db_session, has_applied_through('ne', _PRACTITIONER_ID_COLUMN), practitioner
     )
     matched_in_ks = await _fetch_ids_of_practitioners_matching(
-        db_session, has_applied_through_state('KS', _PRACTITIONER_ID_COLUMN), practitioner
+        db_session, has_applied_through('KS', _PRACTITIONER_ID_COLUMN), practitioner
     )
 
     assert matched_in_ne == ({practitioner.id} if matches else set())
     assert matched_in_ks == set()
 
 
-async def test_has_submitted_privilege_request_to_state_matches_only_a_pa_whose_request_was_paid_for(
+async def test_has_submitted_privilege_request_to_matches_only_a_pa_whose_request_was_paid_for(
     db_session,
 ):
     """Payment sends a request to the state. One withdrawn after payment still counts; one never paid for does not."""
@@ -101,12 +101,12 @@ async def test_has_submitted_privilege_request_to_state_matches_only_a_pa_whose_
 
     matched_in_ok = await _fetch_ids_of_practitioners_matching(
         db_session,
-        has_submitted_privilege_request_to_state('ok', _PRACTITIONER_ID_COLUMN),
+        has_submitted_privilege_request_to('ok', _PRACTITIONER_ID_COLUMN),
         *candidates,
     )
     matched_in_mo = await _fetch_ids_of_practitioners_matching(
         db_session,
-        has_submitted_privilege_request_to_state('MO', _PRACTITIONER_ID_COLUMN),
+        has_submitted_privilege_request_to('MO', _PRACTITIONER_ID_COLUMN),
         *candidates,
     )
 
@@ -114,7 +114,7 @@ async def test_has_submitted_privilege_request_to_state_matches_only_a_pa_whose_
     assert matched_in_mo == set()
 
 
-async def test_holds_license_in_state_matches_a_pa_licensed_in_the_state_whatever_the_license_status(
+async def test_holds_license_in_matches_a_pa_licensed_in_the_state_whatever_the_license_status(
     db_session,
 ):
     active_in_mo, expired_in_mo, licensed_in_ne = [
@@ -130,7 +130,7 @@ async def test_holds_license_in_state_matches_a_pa_licensed_in_the_state_whateve
 
     matched = await _fetch_ids_of_practitioners_matching(
         db_session,
-        holds_license_in_state('mo', _PRACTITIONER_ID_COLUMN),
+        holds_license_in('mo', _PRACTITIONER_ID_COLUMN),
         active_in_mo,
         expired_in_mo,
         licensed_in_ne,
@@ -139,7 +139,7 @@ async def test_holds_license_in_state_matches_a_pa_licensed_in_the_state_whateve
     assert matched == {active_in_mo.id, expired_in_mo.id}
 
 
-async def test_practitioner_is_related_to_state_matches_a_pa_with_any_one_of_the_three_relationships(
+async def test_related_to_matches_a_pa_with_any_one_of_the_three_relationships(
     db_session,
 ):
     applied_through_mo, requested_privilege_in_mo, licensed_in_mo, drafted_for_mo = [
@@ -152,7 +152,7 @@ async def test_practitioner_is_related_to_state_matches_a_pa_with_any_one_of_the
 
     matched = await _fetch_ids_of_practitioners_matching(
         db_session,
-        practitioner_is_related_to_state('MO', _PRACTITIONER_ID_COLUMN),
+        related_to('MO', _PRACTITIONER_ID_COLUMN),
         applied_through_mo,
         requested_privilege_in_mo,
         licensed_in_mo,
@@ -162,7 +162,7 @@ async def test_practitioner_is_related_to_state_matches_a_pa_with_any_one_of_the
     assert matched == {applied_through_mo.id, requested_privilege_in_mo.id, licensed_in_mo.id}
 
 
-async def test_practitioner_is_related_to_state_filters_a_query_on_another_table_by_that_tables_practitioner_id_column(
+async def test_related_to_filters_a_query_on_another_table_by_that_tables_practitioner_id_column(
     db_session,
 ):
     """A route gives a condition the column of its own query that holds the PA's ID; here that is ``privilege_requests.practitioner_id``."""
@@ -179,7 +179,7 @@ async def test_practitioner_is_related_to_state_filters_a_query_on_another_table
 
     rows = await db_session.scalars(
         select(PrivilegeRequest.id).where(
-            practitioner_is_related_to_state('MO', col(PrivilegeRequest.practitioner_id)),
+            related_to('MO', col(PrivilegeRequest.practitioner_id)),
             col(PrivilegeRequest.id).in_([request.id for request in requests]),
         )
     )
@@ -212,13 +212,13 @@ async def _make_license_in_mo(session: AsyncSession, practitioner: Practitioner)
 @pytest.mark.parametrize(
     ('condition_for', 'table', 'form_relationship_with_mo'),
     [
-        (has_applied_through_state, ParticipationApplication, _apply_through_mo),
+        (has_applied_through, ParticipationApplication, _apply_through_mo),
         (
-            has_submitted_privilege_request_to_state,
+            has_submitted_privilege_request_to,
             PrivilegeRequest,
             _submit_privilege_request_to_mo,
         ),
-        (holds_license_in_state, QualifyingLicense, _make_license_in_mo),
+        (holds_license_in, QualifyingLicense, _make_license_in_mo),
     ],
 )
 async def test_each_condition_filters_a_query_on_the_same_table_the_condition_reads(

@@ -1,11 +1,11 @@
 import type { components } from "src/api/schema";
 
 /**
- * Answers a story's API calls with fixed data, by method and path, such as
- * `"GET /api/me"`. A call it doesn't list goes on to the Prism mock. Returns a
- * function that restores `fetch`, for a story's `beforeEach`. Prism serves one example per
- * route, so a page that differs by who is signed in, or needs several rows, is
- * shown this way.
+ * Replaces `fetch` in a Storybook story so that the story's API calls get fixed data. `routes`
+ * gives the answer for each method and path, such as `"GET /api/me"`. A call `routes` doesn't
+ * list goes on to the mock API server Storybook uses, which serves one example per route, so a
+ * page that differs by who is signed in, or needs several rows, is shown this way. Returns a
+ * function that restores `fetch`, for a story's `beforeEach`.
  */
 export function stubApi(routes: Record<string, unknown>): () => void {
   const original = window.fetch;

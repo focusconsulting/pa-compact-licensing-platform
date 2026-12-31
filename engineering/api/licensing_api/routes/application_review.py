@@ -484,6 +484,10 @@ async def _build_application_row_fields(
     today: date,
     time_zone: ZoneInfo,
 ) -> dict[str, Any]:
+    """Return the fields of ``ApplicationRowOut`` for one application, which the list and the single application share.
+
+    ``today`` and ``time_zone`` are the compact's, which the ages and deadlines are counted in.
+    """
     opened_at: datetime = application.opened_at  # type: ignore[assignment]  # the database requires a received date on every application that is not a draft
     application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
     requested_at = resubmit_by = None
@@ -634,7 +638,11 @@ async def _build_fsmb_lookup(
 def _compare_claimed_license_with_fsmb_license(
     application: ParticipationApplication, license: dict[str, Any]
 ) -> FsmbLicenseOut:
-    """The number is compared without surrounding spaces and in capitals, as it is with the state's record."""
+    """Return one license FSMB reported, with whether its number and expiry match what the PA gave.
+
+    ``license`` is one entry of a stored FSMB answer. The numbers are compared without
+    surrounding spaces and in capitals, as they are with the state's record.
+    """
     expires_on = license['expiration_date']
     claimed_expires_on = application.claimed_license_expires_on
     license_number = _normalize_license_number(license['license_number'])
@@ -653,12 +661,14 @@ def _compare_claimed_license_with_fsmb_license(
 
 
 def _normalize_license_number(license_number: str | None) -> str | None:
+    """Return the license number without surrounding spaces and in capitals, or None when none is given."""
     return license_number.strip().upper() if license_number else None
 
 
 async def _build_license_on_record(
     session: AsyncSession, license: QualifyingLicense
 ) -> LicenseOnRecordOut:
+    """Build the response for the state's own record of a license, with whether it is in effect today."""
     status = await session.scalar(
         select(QualifyingLicenseStatus.status).where(
             col(QualifyingLicenseStatus.qualifying_license_id) == license.id

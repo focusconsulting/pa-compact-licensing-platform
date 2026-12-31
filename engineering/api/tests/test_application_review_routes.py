@@ -423,7 +423,7 @@ _STATEMENTS_ACCEPTED_AT = datetime(2026, 10, 14, 12, tzinfo=UTC)
 
 
 @pytest.fixture
-def taylor(client, route_db_session) -> str:
+def ks_staff_who_may_review(client, route_db_session) -> str:
     """Return the email of a Kansas staff user who may read private fields and record decisions."""
     return make_state_staff_with_grants(
         client, route_db_session, 'KS', ['read_private', 'write']
@@ -505,17 +505,17 @@ def _read_application_case(
 
 
 def test_reading_an_application_returns_the_whole_case(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(practitioner, application)
 
 
 def test_a_license_in_the_states_records_with_the_same_number_and_date_matches_on_both(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -527,7 +527,7 @@ def test_a_license_in_the_states_records_with_the_same_number_and_date_matches_o
         client, route_db_session, practitioner, 'PA-000123', expires_on=date(2027, 6, 30)
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license'] == _LICENSE_NOT_ON_RECORD | {
         'on_record': on_record,
@@ -537,7 +537,7 @@ def test_a_license_in_the_states_records_with_the_same_number_and_date_matches_o
 
 
 def test_a_license_number_typed_in_small_letters_with_spaces_still_finds_the_states_record(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -549,7 +549,7 @@ def test_a_license_number_typed_in_small_letters_with_spaces_still_finds_the_sta
         client, route_db_session, practitioner, 'PA-000123', expires_on=date(2027, 6, 30)
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license'] == _LICENSE_NOT_ON_RECORD | {
         'claimed_number': ' pa-000123 ',
@@ -560,7 +560,7 @@ def test_a_license_number_typed_in_small_letters_with_spaces_still_finds_the_sta
 
 
 def test_a_license_expiring_on_a_different_date_than_the_pa_gave_matches_on_number_only(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -572,7 +572,7 @@ def test_a_license_expiring_on_a_different_date_than_the_pa_gave_matches_on_numb
         client, route_db_session, practitioner, 'PA-000123', expires_on=date(2028, 6, 30)
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license'] == _LICENSE_NOT_ON_RECORD | {
         'on_record': on_record,
@@ -582,7 +582,7 @@ def test_a_license_expiring_on_a_different_date_than_the_pa_gave_matches_on_numb
 
 
 def test_a_license_in_the_states_records_linked_to_no_pa_matches_the_license_the_pa_gave(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -599,7 +599,7 @@ def test_a_license_in_the_states_records_linked_to_no_pa_matches_the_license_the
         practitioner_id=None,
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license'] == _LICENSE_NOT_ON_RECORD | {
         'on_record': on_record,
@@ -609,7 +609,7 @@ def test_a_license_in_the_states_records_linked_to_no_pa_matches_the_license_the
 
 
 def test_a_license_in_the_states_records_linked_to_another_pa_matches_on_neither_and_is_flagged(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(
         client,
@@ -622,7 +622,7 @@ def test_a_license_in_the_states_records_linked_to_another_pa_matches_on_neither
         client, route_db_session, another_pa, 'PA-000123', expires_on=date(2027, 6, 30)
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license'] == _LICENSE_NOT_ON_RECORD | {
         'on_record': on_record,
@@ -633,19 +633,19 @@ def test_a_license_in_the_states_records_linked_to_another_pa_matches_on_neither
 
 
 def test_an_application_that_gave_no_license_number_shows_no_record(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(
         client, route_db_session, claimed_license_number=None
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license'] == _LICENSE_NOT_ON_RECORD | {'claimed_number': None}
 
 
 def test_reading_an_application_lists_the_pas_other_names_and_leaves_out_one_they_removed(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
 
@@ -668,7 +668,7 @@ def test_reading_an_application_lists_the_pas_other_names_and_leaves_out_one_the
 
     run_on_app_event_loop(client, _insert_one_current_and_one_removed_name)
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
@@ -706,14 +706,14 @@ async def _accept_every_current_statement(
 
 
 def test_reading_an_application_returns_each_statement_the_pa_agreed_to_with_its_words(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     statements = run_on_app_event_loop(
         client, lambda: _accept_every_current_statement(route_db_session, application)
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     # The migrations seed the four statements a PA accepts to apply.
     assert len(statements) == 4
@@ -721,11 +721,11 @@ def test_reading_an_application_returns_each_statement_the_pa_agreed_to_with_its
 
 
 def test_reading_an_application_writes_an_audit_entry_naming_the_reader(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
 
-    _read_application_case(client, auth_header, taylor, application)
+    _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     async def _fetch_application_read_entries() -> list[tuple[str, int | None, str]]:
         statement = (
@@ -737,7 +737,7 @@ def test_reading_an_application_writes_an_audit_entry_naming_the_reader(
         return [(entry.entity_type, entry.entity_id, email) for entry, email in rows]
 
     assert run_on_app_event_loop(client, _fetch_application_read_entries) == [
-        ('participation_applications', application.id, taylor)
+        ('participation_applications', application.id, ks_staff_who_may_review)
     ]
 
 
@@ -775,7 +775,7 @@ def test_staff_without_the_write_permission_reading_an_application_returns_may_r
 
 
 def test_reading_another_states_application_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, oklahoma_application = _make_application_with_full_profile(
         client, route_db_session, sql_state_code='OK'
@@ -783,7 +783,7 @@ def test_reading_another_states_application_returns_404(
 
     response = client.get(
         f'{_KANSAS_APPLICATIONS_ENDPOINT}/{oklahoma_application.public_id}',
-        headers=auth_header(taylor),
+        headers=auth_header(ks_staff_who_may_review),
     )
 
     assert response.status_code == 404
@@ -791,7 +791,7 @@ def test_reading_another_states_application_returns_404(
 
 
 def test_reading_a_draft_the_pa_has_not_submitted_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, draft = _make_application_with_full_profile(
         client, route_db_session, status=ApplicationStatus.DRAFT, opened_at=None
@@ -799,7 +799,7 @@ def test_reading_a_draft_the_pa_has_not_submitted_returns_404(
 
     response = client.get(
         f'{_KANSAS_APPLICATIONS_ENDPOINT}/{draft.public_id}',
-        headers=auth_header(taylor),
+        headers=auth_header(ks_staff_who_may_review),
     )
 
     assert response.status_code == 404
@@ -866,7 +866,7 @@ def _resubmit_with_reply(client, session, application: ParticipationApplication,
 
 
 def test_reading_an_application_lists_its_information_requests_newest_first(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     first_asked_at = _ask_for_information(
@@ -879,7 +879,7 @@ def test_reading_an_application_lists_its_information_requests_newest_first(
         client, route_db_session, application, 'The transcript has no graduation date.'
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['information_requests'] == [
         {
@@ -900,7 +900,7 @@ def test_reading_an_application_lists_its_information_requests_newest_first(
 
 
 def test_reading_an_application_shows_a_reply_with_the_file_the_pa_sent_with_it(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     asked_at = _ask_for_information(
@@ -911,7 +911,7 @@ def test_reading_an_application_shows_a_reply_with_the_file_the_pa_sent_with_it(
         client, route_db_session, application, 'My transcript is attached.'
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['information_requests'] == [
         {
@@ -952,14 +952,14 @@ def _build_expected_case_fields_while_waiting_on_the_pa(
 
 
 def test_reading_an_application_waiting_on_the_pa_returns_may_review_false(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
     requested_at = _ask_for_information(
         client, route_db_session, application, 'Please send your transcript.'
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
@@ -971,7 +971,7 @@ def test_reading_an_application_waiting_on_the_pa_returns_may_review_false(
 
 
 def test_a_first_submission_in_an_applications_history_is_not_shown_as_a_reply(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     """A reply is a submission that follows a request. The first submission follows none."""
     _, draft = _make_application_with_full_profile(
@@ -993,13 +993,13 @@ def test_a_first_submission_in_an_applications_history_is_not_shown_as_a_reply(
 
     run_on_app_event_loop(client, _submit_as_system_user)
 
-    case = _read_application_case(client, auth_header, taylor, draft)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, draft)
 
     assert case['information_requests'] == []
 
 
 def test_a_pa_applying_again_after_being_found_not_eligible_shows_the_earlier_decision(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
     run_on_app_event_loop(
@@ -1016,7 +1016,7 @@ def test_a_pa_applying_again_after_being_found_not_eligible_shows_the_earlier_de
         ),
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['earlier_denial'] == {
         'practitioner_id': str(practitioner.public_id),
@@ -1059,6 +1059,7 @@ def _build_expected_application_as_its_pa_reads_it(
         'response_note': None,
         'requested_at': None,
         'resubmit_by': None,
+        'response_document': None,
         'withdrawn_at': None,
         'sworn_at': format_time_as_json(_require_value(application.sworn_at)),
         'attestations': [],
@@ -1068,7 +1069,7 @@ def _build_expected_application_as_its_pa_reads_it(
 
 
 def test_asking_for_information_returns_201_and_the_application_waiting_on_the_pa(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_submitted_application(client, route_db_session, days_ago=6)
     received_on = _require_value(application.opened_at).date()
@@ -1076,7 +1077,7 @@ def test_asking_for_information_returns_201_and_the_application_waiting_on_the_p
     response = _post_information_request(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         {'note': 'Please send your transcript.'},
     )
@@ -1097,14 +1098,14 @@ def test_asking_for_information_returns_201_and_the_application_waiting_on_the_p
 
 
 def test_asking_for_information_stores_the_note_without_the_spaces_around_it(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
 
     response = _post_information_request(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         {'note': '  Please send your transcript. '},
     )
@@ -1118,14 +1119,14 @@ def test_asking_for_information_stores_the_note_without_the_spaces_around_it(
 
 
 def test_asking_for_information_emits_the_event_that_emails_the_pa(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
 
     response = _post_information_request(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         {'note': 'Please send your transcript.'},
     )
@@ -1137,7 +1138,7 @@ def test_asking_for_information_emits_the_event_that_emails_the_pa(
 
 
 def test_a_pa_reading_their_application_returns_the_states_note_and_the_day_to_answer_by(
-    client, auth_header, pa_auth_header, route_db_session, taylor
+    client, auth_header, pa_auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_submitted_application(client, route_db_session, days_ago=6)
     received_on = _require_value(application.opened_at).date()
@@ -1145,7 +1146,7 @@ def test_a_pa_reading_their_application_returns_the_states_note_and_the_day_to_a
     asked = _post_information_request(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         {'note': 'Please send your transcript.'},
     )
@@ -1167,13 +1168,13 @@ def test_a_pa_reading_their_application_returns_the_states_note_and_the_day_to_a
 
 
 def test_asking_for_information_while_the_application_waits_on_the_pa_returns_409(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
     _ask_for_information(client, route_db_session, application, 'Please send your transcript.')
 
     response = _post_information_request(
-        client, auth_header, taylor, application, {'note': 'One more thing.'}
+        client, auth_header, ks_staff_who_may_review, application, {'note': 'One more thing.'}
     )
 
     assert response.status_code == 409
@@ -1210,7 +1211,7 @@ def test_staff_without_the_write_permission_asking_for_information_returns_403(
 
 
 def test_asking_for_information_on_another_states_application_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, oklahoma_application = _make_submitted_application(
         client, route_db_session, days_ago=6, sql_state_code='OK'
@@ -1219,7 +1220,7 @@ def test_asking_for_information_on_another_states_application_returns_404(
     response = _post_information_request(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         oklahoma_application,
         {'note': 'Please send your transcript.'},
     )
@@ -1235,22 +1236,26 @@ def test_asking_for_information_on_another_states_application_returns_404(
 
 
 def test_asking_for_information_without_a_note_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
 
-    response = _post_information_request(client, auth_header, taylor, application, {})
+    response = _post_information_request(
+        client, auth_header, ks_staff_who_may_review, application, {}
+    )
 
     assert response.status_code == 422
     assert response.json() == {'code': 'VALIDATION_ERROR', 'details': ['body.note: Field required']}
 
 
 def test_asking_for_information_with_a_note_of_spaces_only_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
 
-    response = _post_information_request(client, auth_header, taylor, application, {'note': '   '})
+    response = _post_information_request(
+        client, auth_header, ks_staff_who_may_review, application, {'note': '   '}
+    )
 
     assert response.status_code == 422
     assert response.json() == {
@@ -1260,12 +1265,12 @@ def test_asking_for_information_with_a_note_of_spaces_only_returns_422(
 
 
 def test_asking_for_information_with_a_note_of_4001_characters_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
 
     response = _post_information_request(
-        client, auth_header, taylor, application, {'note': 'x' * 4001}
+        client, auth_header, ks_staff_who_may_review, application, {'note': 'x' * 4001}
     )
 
     assert response.status_code == 422
@@ -1276,14 +1281,14 @@ def test_asking_for_information_with_a_note_of_4001_characters_returns_422(
 
 
 def test_asking_for_information_with_a_field_the_route_does_not_take_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
 
     response = _post_information_request(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         {'note': 'Please send your transcript.', 'resubmit_by': '2027-01-01'},
     )
@@ -1296,25 +1301,25 @@ def test_asking_for_information_with_a_field_the_route_does_not_take_returns_422
 
 
 def test_asking_for_information_with_a_note_of_4000_characters_returns_201(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_submitted_application(client, route_db_session, days_ago=6)
 
     response = _post_information_request(
-        client, auth_header, taylor, application, {'note': 'x' * 4000}
+        client, auth_header, ks_staff_who_may_review, application, {'note': 'x' * 4000}
     )
 
     assert response.status_code == 201, response.text
 
 
 def test_reading_an_application_the_pa_resubmitted_returns_the_request_with_the_pas_reply(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
     asked = _post_information_request(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         {'note': 'Please send your transcript.'},
     )
@@ -1323,7 +1328,7 @@ def test_reading_an_application_the_pa_resubmitted_returns_the_request_with_the_
         client, route_db_session, application, 'My transcript is attached.'
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
@@ -1393,7 +1398,7 @@ def test_reading_an_application_returns_the_answer_from_nccpa_and_whether_its_la
     client,
     auth_header,
     route_db_session,
-    taylor,
+    ks_staff_who_may_review,
     nccpa_last_name,
     last_name_differs,
 ):
@@ -1407,7 +1412,7 @@ def test_reading_an_application_returns_the_answer_from_nccpa_and_whether_its_la
         _build_nccpa_result(nccpa_last_name),
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
@@ -1425,14 +1430,14 @@ def test_reading_an_application_returns_the_answer_from_nccpa_and_whether_its_la
 
 @pytest.mark.parametrize('outcome', [LookupOutcome.NO_MATCH, LookupOutcome.FAILED])
 def test_reading_an_application_nccpa_gave_no_answer_for_returns_the_outcome_alone(
-    client, auth_header, route_db_session, taylor, outcome
+    client, auth_header, route_db_session, ks_staff_who_may_review, outcome
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
     fetched_at = _store_credential_lookup_answer(
         client, route_db_session, application, LookupProvider.NCCPA, outcome
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
@@ -1449,7 +1454,7 @@ def test_reading_an_application_nccpa_gave_no_answer_for_returns_the_outcome_alo
 
 
 def test_reading_an_application_returns_the_newest_answer_from_nccpa(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     _store_credential_lookup_answer(
@@ -1464,7 +1469,7 @@ def test_reading_an_application_returns_the_newest_answer_from_nccpa(
         _build_nccpa_result('Sample'),
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['certification'] == {
         'outcome': 'found',
@@ -1546,7 +1551,7 @@ def test_reading_an_application_compares_the_states_license_in_the_fsmb_report_w
     client,
     auth_header,
     route_db_session,
-    taylor,
+    ks_staff_who_may_review,
     fsmb_number,
     fsmb_expiration_date,
     number_matches,
@@ -1565,7 +1570,7 @@ def test_reading_an_application_compares_the_states_license_in_the_fsmb_report_w
         [_build_fsmb_license('KS', fsmb_number, fsmb_expiration_date)],
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license']['fsmb'] == _build_expected_fsmb_report(
         fetched_at,
@@ -1581,7 +1586,7 @@ def test_reading_an_application_compares_the_states_license_in_the_fsmb_report_w
 
 
 def test_an_fsmb_license_matches_on_neither_when_the_pa_gave_no_number_or_date(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(
         client, route_db_session, claimed_license_number=None, claimed_license_expires_on=None
@@ -1593,7 +1598,7 @@ def test_an_fsmb_license_matches_on_neither_when_the_pa_gave_no_number_or_date(
         [_build_fsmb_license('KS', 'PA-000123', '2027-06-30')],
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license']['fsmb'] == _build_expected_fsmb_report(
         fetched_at,
@@ -1606,7 +1611,7 @@ def test_an_fsmb_license_matches_on_neither_when_the_pa_gave_no_number_or_date(
 
 
 def test_an_fsmb_license_with_no_number_does_not_match_on_number_when_the_pa_gave_none(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     """Two missing numbers are not the same number. The dates are both given and equal, so they match."""
     _, application = _make_application_with_full_profile(
@@ -1622,7 +1627,7 @@ def test_an_fsmb_license_with_no_number_does_not_match_on_number_when_the_pa_gav
         [{**_build_fsmb_license('KS', 'PA-000123', '2027-06-30'), 'license_number': None}],
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license']['fsmb'] == _build_expected_fsmb_report(
         fetched_at,
@@ -1635,7 +1640,7 @@ def test_an_fsmb_license_with_no_number_does_not_match_on_number_when_the_pa_gav
 
 
 def test_reading_an_application_shows_only_the_fsmb_licenses_its_own_state_issued(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     """FSMB names the issuer by the state's code in some reports and by its name in others, and leaves it out of some."""
     _, application = _make_application_with_full_profile(
@@ -1656,7 +1661,7 @@ def test_reading_an_application_shows_only_the_fsmb_licenses_its_own_state_issue
         ],
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case['license']['fsmb'] == _build_expected_fsmb_report(
         fetched_at,
@@ -1681,14 +1686,14 @@ def test_reading_an_application_shows_only_the_fsmb_licenses_its_own_state_issue
     ],
 )
 def test_reading_an_application_fsmb_gave_no_report_for_returns_the_outcome_and_no_licenses(
-    client, auth_header, route_db_session, taylor, outcome
+    client, auth_header, route_db_session, ks_staff_who_may_review, outcome
 ):
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
     fetched_at = _store_credential_lookup_answer(
         client, route_db_session, application, LookupProvider.FSMB, outcome
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
@@ -1776,7 +1781,7 @@ def _fetch_user_id(client, session, email: str) -> int:
 
 
 def test_finding_a_pa_eligible_returns_the_application_as_eligible(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_kansas_license_on_record(
         client, route_db_session
@@ -1785,7 +1790,7 @@ def test_finding_a_pa_eligible_returns_the_application_as_eligible(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -1804,13 +1809,13 @@ def test_finding_a_pa_eligible_returns_the_application_as_eligible(
 
 
 def test_finding_a_pa_eligible_stores_the_decision_on_the_application(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
-    staff_id = _fetch_user_id(client, route_db_session, taylor)
+    staff_id = _fetch_user_id(client, route_db_session, ks_staff_who_may_review)
     decision = _build_decision(client, route_db_session)
 
-    response = _post_decision(client, auth_header, taylor, application, decision)
+    response = _post_decision(client, auth_header, ks_staff_who_may_review, application, decision)
 
     assert response.status_code == 200, response.text
     refresh_from_database(client, route_db_session, application)
@@ -1837,17 +1842,17 @@ def test_finding_a_pa_eligible_stores_the_decision_on_the_application(
 
 
 def test_finding_a_pa_eligible_links_the_states_license_to_the_pa_and_marks_it_verified(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_kansas_license_on_record(
         client, route_db_session
     )
-    staff_id = _fetch_user_id(client, route_db_session, taylor)
+    staff_id = _fetch_user_id(client, route_db_session, ks_staff_who_may_review)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -1866,7 +1871,7 @@ def test_finding_a_pa_eligible_links_the_states_license_to_the_pa_and_marks_it_v
 
 
 def test_finding_a_pa_eligible_marks_each_group_of_their_profile_fields_verified_by_the_state(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     """A PA's profile fields are verified in five groups: identity, residence, contact, education and certification."""
     practitioner, application = _make_application_with_kansas_license_on_record(
@@ -1876,7 +1881,7 @@ def test_finding_a_pa_eligible_marks_each_group_of_their_profile_fields_verified
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -1912,7 +1917,7 @@ def test_finding_a_pa_eligible_marks_each_group_of_their_profile_fields_verified
 
 
 def test_finding_a_pa_eligible_sets_their_state_of_qualifying_license_to_the_deciding_state(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_kansas_license_on_record(
         client, route_db_session
@@ -1922,7 +1927,7 @@ def test_finding_a_pa_eligible_sets_their_state_of_qualifying_license_to_the_dec
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -1933,14 +1938,14 @@ def test_finding_a_pa_eligible_sets_their_state_of_qualifying_license_to_the_dec
 
 
 def test_finding_a_pa_eligible_emits_the_event_that_emails_the_pa_and_the_commission(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -1952,7 +1957,7 @@ def test_finding_a_pa_eligible_emits_the_event_that_emails_the_pa_and_the_commis
 
 
 def test_finding_a_pa_eligible_from_a_license_fsmb_reported_records_it_as_the_states(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -1972,7 +1977,7 @@ def test_finding_a_pa_eligible_from_a_license_fsmb_reported_records_it_as_the_st
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -2014,7 +2019,7 @@ def test_finding_a_pa_eligible_from_a_license_fsmb_reported_records_it_as_the_st
     ],
 )
 def test_finding_a_pa_eligible_with_no_license_on_record_returns_409_and_leaves_the_application_submitted(
-    client, auth_header, route_db_session, taylor, fsmb_licenses
+    client, auth_header, route_db_session, ks_staff_who_may_review, fsmb_licenses
 ):
     _, application = _make_application_with_full_profile(
         client,
@@ -2028,7 +2033,7 @@ def test_finding_a_pa_eligible_with_no_license_on_record_returns_409_and_leaves_
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -2042,7 +2047,7 @@ def test_finding_a_pa_eligible_with_no_license_on_record_returns_409_and_leaves_
 
 
 def test_finding_a_pa_who_gave_no_license_number_eligible_returns_409(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(
         client, route_db_session, claimed_license_number=None
@@ -2057,7 +2062,7 @@ def test_finding_a_pa_who_gave_no_license_number_eligible_returns_409(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -2070,7 +2075,7 @@ def test_finding_a_pa_who_gave_no_license_number_eligible_returns_409(
 
 
 def test_finding_a_pa_eligible_with_a_license_linked_to_another_pa_returns_409_and_leaves_the_application_submitted(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(
         client, route_db_session, claimed_license_number='PA-000123'
@@ -2087,7 +2092,7 @@ def test_finding_a_pa_eligible_with_a_license_linked_to_another_pa_returns_409_a
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -2101,15 +2106,15 @@ def test_finding_a_pa_eligible_with_a_license_linked_to_another_pa_returns_409_a
 
 
 def test_finding_a_pa_not_eligible_stores_the_reason_on_the_application(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
-    staff_id = _fetch_user_id(client, route_db_session, taylor)
+    staff_id = _fetch_user_id(client, route_db_session, ks_staff_who_may_review)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(
             client, route_db_session, 'not_eligible', denial_reason_code='nccpa_not_current'
@@ -2129,7 +2134,7 @@ def test_finding_a_pa_not_eligible_stores_the_reason_on_the_application(
 
 
 def test_finding_a_pa_not_eligible_changes_nothing_on_the_pas_profile(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     """Only an eligible decision marks the profile verified and sets the PA's state of qualifying license."""
     practitioner, application = _make_application_with_full_profile(client, route_db_session)
@@ -2138,7 +2143,7 @@ def test_finding_a_pa_not_eligible_changes_nothing_on_the_pas_profile(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session, 'not_eligible'),
     )
@@ -2149,14 +2154,14 @@ def test_finding_a_pa_not_eligible_changes_nothing_on_the_pas_profile(
 
 
 def test_finding_a_pa_not_eligible_emits_the_application_denied_event(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session, 'not_eligible'),
     )
@@ -2168,14 +2173,14 @@ def test_finding_a_pa_not_eligible_emits_the_application_denied_event(
 
 
 def test_a_decision_without_the_check_of_license_and_requirements_ticked_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session, checked_license_and_requirements=False),
     )
@@ -2188,14 +2193,14 @@ def test_a_decision_without_the_check_of_license_and_requirements_ticked_returns
 
 
 def test_a_not_eligible_decision_without_a_reason_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         {**_build_decision(client, route_db_session, 'eligible'), 'decision': 'not_eligible'},
     )
@@ -2210,14 +2215,14 @@ def test_a_not_eligible_decision_without_a_reason_returns_422(
 
 
 def test_an_eligible_decision_with_a_reason_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(
             client, route_db_session, 'eligible', denial_reason_code='nccpa_not_current'
@@ -2241,7 +2246,7 @@ def test_an_eligible_decision_with_a_reason_returns_422(
     ],
 )
 def test_a_not_eligible_decision_with_a_reason_staff_cannot_choose_returns_422(
-    client, auth_header, route_db_session, taylor, denial_reason_code
+    client, auth_header, route_db_session, ks_staff_who_may_review, denial_reason_code
 ):
     """Staff choose from ``_DENIAL_REASONS_TO_CHOOSE_FROM``, the list the case returns."""
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
@@ -2249,7 +2254,7 @@ def test_a_not_eligible_decision_with_a_reason_staff_cannot_choose_returns_422(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(
             client, route_db_session, 'not_eligible', denial_reason_code=denial_reason_code
@@ -2264,14 +2269,14 @@ def test_a_not_eligible_decision_with_a_reason_staff_cannot_choose_returns_422(
 
 
 def test_a_decision_with_a_field_the_route_does_not_take_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
 
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session, background_check_results='clear'),
     )
@@ -2284,7 +2289,7 @@ def test_a_decision_with_a_field_the_route_does_not_take_returns_422(
 
 
 def test_a_decision_with_a_background_check_completed_today_returns_200(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
     today = _get_compact_today(client, route_db_session)
@@ -2292,7 +2297,7 @@ def test_a_decision_with_a_background_check_completed_today_returns_200(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session, background_check_completed_on=today.isoformat()),
     )
@@ -2301,7 +2306,7 @@ def test_a_decision_with_a_background_check_completed_today_returns_200(
 
 
 def test_a_decision_with_a_background_check_completed_tomorrow_returns_422(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_kansas_license_on_record(client, route_db_session)
     tomorrow = _get_compact_today(client, route_db_session) + timedelta(days=1)
@@ -2309,7 +2314,7 @@ def test_a_decision_with_a_background_check_completed_tomorrow_returns_422(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(
             client, route_db_session, background_check_completed_on=tomorrow.isoformat()
@@ -2324,7 +2329,7 @@ def test_a_decision_with_a_background_check_completed_tomorrow_returns_422(
 
 
 def test_deciding_an_application_that_waits_on_the_pa_returns_409(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     _ask_for_information(client, route_db_session, application)
@@ -2332,7 +2337,7 @@ def test_deciding_an_application_that_waits_on_the_pa_returns_409(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         application,
         _build_decision(client, route_db_session),
     )
@@ -2345,14 +2350,14 @@ def test_deciding_an_application_that_waits_on_the_pa_returns_409(
 
 
 def test_deciding_an_application_a_second_time_returns_409(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     not_eligible = _build_decision(client, route_db_session, 'not_eligible')
-    first = _post_decision(client, auth_header, taylor, application, not_eligible)
+    first = _post_decision(client, auth_header, ks_staff_who_may_review, application, not_eligible)
     assert first.status_code == 200, first.text
 
-    second = _post_decision(client, auth_header, taylor, application, not_eligible)
+    second = _post_decision(client, auth_header, ks_staff_who_may_review, application, not_eligible)
 
     assert second.status_code == 409
     assert second.json() == {
@@ -2382,7 +2387,7 @@ def test_staff_without_the_write_permission_recording_a_decision_returns_403(
 
 
 def test_recording_a_decision_on_another_states_application_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, oklahoma_application = _make_application_with_full_profile(
         client, route_db_session, sql_state_code='OK'
@@ -2391,7 +2396,7 @@ def test_recording_a_decision_on_another_states_application_returns_404(
     response = _post_decision(
         client,
         auth_header,
-        taylor,
+        ks_staff_who_may_review,
         oklahoma_application,
         _build_decision(client, route_db_session, 'not_eligible'),
     )
@@ -2414,13 +2419,13 @@ def _post_decision_with_document(
 
 
 def test_a_decision_attaches_the_states_document_to_the_application(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
-    document = insert_unattached_state_document(client, route_db_session, taylor)
+    document = insert_unattached_state_document(client, route_db_session, ks_staff_who_may_review)
 
     response = _post_decision_with_document(
-        client, auth_header, route_db_session, taylor, application, document
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
     )
 
     assert response.status_code == 200, response.text
@@ -2449,13 +2454,15 @@ def _decide_with_a_document_attached(
 
 
 def test_a_document_attached_to_a_decision_is_returned_to_staff_of_the_deciding_state(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    _, _, document = _decide_with_a_document_attached(client, auth_header, route_db_session, taylor)
+    _, _, document = _decide_with_a_document_attached(
+        client, auth_header, route_db_session, ks_staff_who_may_review
+    )
 
     response = client.get(
         f'/api/states/KS/documents/{document.public_id}',
-        headers=auth_header(taylor),
+        headers=auth_header(ks_staff_who_may_review),
     )
 
     assert response.status_code == 200, response.text
@@ -2463,9 +2470,11 @@ def test_a_document_attached_to_a_decision_is_returned_to_staff_of_the_deciding_
 
 
 def test_staff_of_another_state_reading_a_document_attached_to_a_decision_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    _, _, document = _decide_with_a_document_attached(client, auth_header, route_db_session, taylor)
+    _, _, document = _decide_with_a_document_attached(
+        client, auth_header, route_db_session, ks_staff_who_may_review
+    )
     ok_state_staff = make_state_staff_with_grants(
         client, route_db_session, 'OK', ['read_private']
     ).email
@@ -2479,10 +2488,10 @@ def test_staff_of_another_state_reading_a_document_attached_to_a_decision_return
 
 
 def test_the_pa_reading_a_document_attached_to_the_decision_on_their_application_returns_404(
-    client, auth_header, pa_auth_header, route_db_session, taylor
+    client, auth_header, pa_auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, _, document = _decide_with_a_document_attached(
-        client, auth_header, route_db_session, taylor
+        client, auth_header, route_db_session, ks_staff_who_may_review
     )
     pa = run_on_app_event_loop(client, lambda: route_db_session.get_one(User, practitioner.user_id))
 
@@ -2495,10 +2504,10 @@ def test_the_pa_reading_a_document_attached_to_the_decision_on_their_application
 
 
 def test_a_document_attached_to_a_decision_is_not_listed_on_the_pas_application(
-    client, auth_header, pa_auth_header, route_db_session, taylor
+    client, auth_header, pa_auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application, _ = _decide_with_a_document_attached(
-        client, auth_header, route_db_session, taylor
+        client, auth_header, route_db_session, ks_staff_who_may_review
     )
     pa = run_on_app_event_loop(client, lambda: route_db_session.get_one(User, practitioner.user_id))
 
@@ -2515,7 +2524,7 @@ def test_a_document_attached_to_a_decision_is_not_listed_on_the_pas_application(
 
 
 def test_a_decision_with_a_document_another_user_uploaded_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     another_ks_staff = make_state_staff_with_grants(client, route_db_session, 'KS', ['write']).email
@@ -2527,7 +2536,7 @@ def test_a_decision_with_a_document_another_user_uploaded_returns_404(
         client,
         auth_header,
         route_db_session,
-        taylor,
+        ks_staff_who_may_review,
         application,
         document_another_user_uploaded,
     )
@@ -2537,18 +2546,18 @@ def test_a_decision_with_a_document_another_user_uploaded_returns_404(
 
 
 def test_a_decision_with_a_document_the_caller_uploaded_for_another_state_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     document_uploaded_for_oklahoma = insert_unattached_state_document(
-        client, route_db_session, taylor, 'OK'
+        client, route_db_session, ks_staff_who_may_review, 'OK'
     )
 
     response = _post_decision_with_document(
         client,
         auth_header,
         route_db_session,
-        taylor,
+        ks_staff_who_may_review,
         application,
         document_uploaded_for_oklahoma,
     )
@@ -2558,22 +2567,22 @@ def test_a_decision_with_a_document_the_caller_uploaded_for_another_state_return
 
 
 def test_a_decision_with_a_document_already_attached_to_an_application_returns_404(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, decided_application = _make_application_with_full_profile(client, route_db_session)
-    document = insert_unattached_state_document(client, route_db_session, taylor)
+    document = insert_unattached_state_document(client, route_db_session, ks_staff_who_may_review)
     _post_decision_with_document(
         client,
         auth_header,
         route_db_session,
-        taylor,
+        ks_staff_who_may_review,
         decided_application,
         document,
     )
     _, application = _make_submitted_application(client, route_db_session, days_ago=1)
 
     response = _post_decision_with_document(
-        client, auth_header, route_db_session, taylor, application, document
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
     )
 
     assert response.status_code == 404
@@ -2581,15 +2590,15 @@ def test_a_decision_with_a_document_already_attached_to_an_application_returns_4
 
 
 def test_a_decision_with_a_document_whose_malware_scan_is_not_finished_returns_409(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     _, application = _make_application_with_full_profile(client, route_db_session)
     document = insert_unattached_state_document(
-        client, route_db_session, taylor, scan_status='pending'
+        client, route_db_session, ks_staff_who_may_review, scan_status='pending'
     )
 
     response = _post_decision_with_document(
-        client, auth_header, route_db_session, taylor, application, document
+        client, auth_header, route_db_session, ks_staff_who_may_review, application, document
     )
 
     assert response.status_code == 409
@@ -2597,7 +2606,7 @@ def test_a_decision_with_a_document_whose_malware_scan_is_not_finished_returns_4
 
 
 def test_reading_an_application_with_the_license_in_the_states_records_returns_may_find_eligible_true(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -2614,7 +2623,7 @@ def test_reading_an_application_with_the_license_in_the_states_records_returns_m
         practitioner_id=None,
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
@@ -2626,7 +2635,7 @@ def test_reading_an_application_with_the_license_in_the_states_records_returns_m
 
 
 def test_reading_an_application_with_the_license_in_the_fsmb_report_alone_returns_may_find_eligible_true(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -2641,7 +2650,7 @@ def test_reading_an_application_with_the_license_in_the_fsmb_report_alone_return
         [_build_fsmb_license('KS', 'PA-000123', '2027-06-30')],
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     fsmb_report = _build_expected_fsmb_report(
         fetched_at,
@@ -2660,7 +2669,7 @@ def test_reading_an_application_with_the_license_in_the_fsmb_report_alone_return
 
 
 def test_reading_an_application_waiting_on_the_pa_returns_may_find_eligible_false_though_its_license_is_on_record(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
     practitioner, application = _make_application_with_full_profile(
         client,
@@ -2680,7 +2689,7 @@ def test_reading_an_application_waiting_on_the_pa_returns_may_find_eligible_fals
         client, route_db_session, application, 'Please send your transcript.'
     )
 
-    case = _read_application_case(client, auth_header, taylor, application)
+    case = _read_application_case(client, auth_header, ks_staff_who_may_review, application)
 
     assert case == _build_expected_case(
         practitioner,
