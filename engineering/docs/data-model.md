@@ -303,7 +303,7 @@ What a PA accepted on an application, written with `accept_participation_attesta
 | `attestation_code`, `attestation_version` | FK `attestations` | |
 | `accepted_at` | TIMESTAMPTZ | |
 
-The primary key is `(participation_application_id, attestation_code, attestation_version, accepted_at)`. A trigger refuses any update or delete outside an expungement (ADR-0008): accepting a newer version adds a row, and so does accepting the same version again after the SQL asks for information, since a resubmission accepts every statement again. The latest per code counts. That keeps the submitted record (Rule 5 §5.3) without a history table.
+The primary key is `(participation_application_id, attestation_code, attestation_version, accepted_at)`. A trigger refuses any update or delete except when a record is expunged (permanently erased on legal order; ADR-0008): accepting a newer version adds a row, and so does accepting the same version again after the SQL asks for information, since a resubmission accepts every statement again. The latest per code counts. That keeps the submitted record (Rule 5 §5.3) without a history table.
 
 ### `credential_lookups`
 

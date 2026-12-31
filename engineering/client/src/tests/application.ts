@@ -17,7 +17,7 @@ export function errorResponse(
   return Response.json({ code, details }, { status });
 }
 
-/** The text of each link in the error summary, once the summary shows under `heading`. */
+/** Waits for the error summary, checks that its heading is `heading`, and returns the text of each of its links. */
 export async function errorSummaryLinks(heading: string) {
   const summary = await screen.findByRole("alert");
   expect(within(summary).getByRole("heading")).toHaveTextContent(heading);

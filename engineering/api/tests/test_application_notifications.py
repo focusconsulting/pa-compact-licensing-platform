@@ -42,8 +42,9 @@ async def state_contacts(db_session):
 
 
 _OPENED_AT = datetime(2026, 7, 1, tzinfo=timezone.utc)
-# Midnight UTC on July 1 is June 30 in the compact's time zone, and the PA has 60 days from the
-# day the application was opened (Rule 3 §3.7(a)(1)).
+# Midnight UTC on July 1 is June 30 in the reference time zone (America/New_York, stored in
+# ``compact_settings``), and the PA has 60 days from the day the application was opened
+# (Rule 3 §3.7(a)(1)).
 _RESUBMIT_BY = '2026-08-29'
 _OPENED_ON = '2026-06-30'
 # Midnight UTC on July 10 is July 9 in the compact's time zone.

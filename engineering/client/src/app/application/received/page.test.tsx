@@ -91,7 +91,7 @@ describe("the application received page", () => {
 
   it("says when the PA resubmitted, and that the state reviews it again", async () => {
     routeReceivedPageRequests({
-      "GET /api/me/applications": successResponse([
+      [APPLICATIONS_ROUTE]: successResponse([
         {
           ...SUBMITTED_APPLICATION,
           request_note: "Upload your NCCPA certificate.",
