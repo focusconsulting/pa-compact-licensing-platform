@@ -53,8 +53,7 @@
     "setupIntro": "Each time you sign in, you'll enter a code from an authenticator app, such as Google Authenticator or Microsoft Authenticator.",
     "scan": "Scan this QR code with the app.",
     "qrCodeTitle": "QR code for your authenticator app",
-    "openPrompt": "On this device, you can also ",
-    "openLink": "open it in your authenticator app",
+    "openInApp": "On this device, you can also <appLink>open it in your authenticator app</appLink>.",
     "setupKeyPrompt": "Or enter this key in the app:",
     "enterSetupCode": "Enter the 6-digit code the app shows.",
     "enterCode": "Enter the 6-digit code from your authenticator app.",
@@ -78,7 +77,7 @@
     "heading": "If you can't get a sign-in code",
     "whereFrom": "Your sign-in code comes from the authenticator app you set up, such as Google Authenticator or Microsoft Authenticator.",
     "whoToContactHeading": "If you've lost the app or the device it's on",
-    "whoToContact": "Contact {contact}. They'll check who you are before they reset your sign-in code.",
+    "whoToContact": "If you are state or Commission staff, ask the administrator who created your account. If you are a PA, contact the PA Compact Commission. They'll check who you are before they reset your sign-in code.",
     "whatNextHeading": "What happens next",
     "whatNext": "Once your sign-in code is reset, sign in with your email address and password. You'll then set up a sign-in code again, with the app on your new device.",
     "backToSignIn": "Back to sign in"
@@ -101,8 +100,7 @@
     "confirm": {
       "heading": "Confirm your email address",
       "text": "Enter the code we emailed to {{email}}. It works for 24 hours.",
-      "alreadyHaveAccount": "If you already have an account, ",
-      "signInInstead": "sign in instead",
+      "noCode": "No code? You may already have an account. <signInLink>Sign in</signInLink>, or <resetLink>reset your password</resetLink>.",
       "code": "Code",
       "submit": "Confirm",
       "submitting": "Confirming…",

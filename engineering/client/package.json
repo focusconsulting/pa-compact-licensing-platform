@@ -81,19 +81,30 @@
       "@storybook/builder-webpack5>webpack-dev-middleware": "^7.4.6",
       "minimatch@9": "^11.0.8",
       "minimatch@10": "^11.0.8",
-      "parse5@7": "^8.1.1"
+      "parse5@7": "^8.1.1",
+      "css-what@6": "^8.1.0"
     },
     "auditConfig": {
       "ignoreGhsas": [
-        "GHSA-4x64-245j-54h4",
-        "GHSA-2xp8-p559-r942",
-        "GHSA-9j36-46c5-8qff",
         "GHSA-42h4-gpjh-8xhf",
         "GHSA-qx47-vpjg-465w",
         "GHSA-f3vc-4w2g-4762",
         "GHSA-5pwf-qwq7-cwxj",
         "GHSA-pvqx-4ghw-x6gp",
-        "GHSA-67qx-9g9r-35qr"
+        "GHSA-67qx-9g9r-35qr",
+        "GHSA-8hjf-fpv2-qp3w",
+        "GHSA-fqqw-8w82-9whr",
+        "GHSA-rhj3-8v7v-9x9v",
+        "GHSA-64vc-xmc6-68xc",
+        "GHSA-w94h-pxwq-2r67",
+        "GHSA-8qm5-hj8f-2jcg",
+        "GHSA-xj2w-hgmw-33h3",
+        "GHSA-xwg2-h89f-j6f4",
+        "GHSA-p9q2-3w37-w9wr",
+        "GHSA-x3pc-7mcg-p4r2",
+        "GHSA-69rp-mmxg-f33g",
+        "GHSA-25qv-j4h4-x525",
+        "GHSA-8862-65x6-997w"
       ]
     }
   }

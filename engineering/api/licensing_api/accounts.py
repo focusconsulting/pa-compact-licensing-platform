@@ -17,7 +17,7 @@ from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.user import Role, User
 
 
-def account_handlers(
+def build_account_handlers(
     staff_identity: IdentityProvider, pa_identity: IdentityProvider
 ) -> tuple[Handler, ...]:
     """Build the account handlers, which make their changes in the staff user pool or the PA user pool.

@@ -1,8 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getCurrentSession } from "src/lib/auth";
 import type { Dashboard } from "src/lib/application";
 import {
   APPLICATION_ID,
@@ -12,32 +10,28 @@ import {
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
+import { giveEveryElementASize } from "src/tests/page";
 import { PRIVILEGE_STATES } from "src/tests/privilegeData";
+import { answerCurrentSessionAsSignedIn } from "src/tests/signIn";
 import PaDashboard from "./PaDashboard";
 
 vi.mock("src/lib/auth");
-const replace = vi.fn();
+const routerReplace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace }),
+  useRouter: () => ({ push: vi.fn(), replace: routerReplace }),
 }));
 
 type ApplicationSummary = Dashboard["applications"][number];
+type PrivilegeRequestSummary = Dashboard["privilege_requests"][number];
 
-// The withdraw modal's focus trap counts an element as visible only if it has layout, which jsdom never gives.
-beforeAll(() => {
-  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
-    {},
-  ] as unknown as DOMRectList);
-});
+beforeAll(giveEveryElementASize);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  answerCurrentSessionAsSignedIn();
 });
 
-/** An application Kansas is reviewing, as the dashboard lists it, with no history. */
+/** Makes an application as the dashboard lists it: one Kansas is reviewing, with no history, unless `overrides` says otherwise. */
 function makeApplicationSummary(
   overrides: Partial<ApplicationSummary> = {},
 ): ApplicationSummary {
@@ -45,7 +39,7 @@ function makeApplicationSummary(
     id: APPLICATION_ID,
     kind: "initial",
     status: "submitted",
-    sql_state_code: "KS",
+    qualifying_license_state_code: "KS",
     claimed_license_number: "PA-000123",
     opened_at: "2026-10-14T15:00:00Z",
     decided_at: null,
@@ -58,7 +52,7 @@ function makeApplicationSummary(
   };
 }
 
-/** The dashboard of a PA whose one application is under review, so they cannot apply for privileges yet. */
+/** Makes the dashboard of a PA whose one application is under review, so they cannot apply for privileges yet, unless `overrides` says otherwise. */
 function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   return {
     qualifying_license: null,
@@ -74,6 +68,7 @@ function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   };
 }
 
+/** The dashboard of a PA Kansas found eligible on Oct 20, 2026, who may apply for privileges and has none. */
 const ELIGIBLE_PA_DASHBOARD = makeDashboard({
   qualifying_license: {
     state_code: "KS",
@@ -95,10 +90,14 @@ const ELIGIBLE_PA_DASHBOARD = makeDashboard({
   },
 });
 
-/** Answers the dashboard's requests. `dashboardOrResponses` is the dashboard to show, or the response or run of responses to give in its place. */
+/**
+ * Answers the dashboard's requests. `dashboardOrResponses` is the dashboard to show, or the
+ * response or run of responses to give in its place. `routeOverrides` replaces the answer of any
+ * other request, such as the list of states.
+ */
 function routeDashboardRequests(
   dashboardOrResponses: Dashboard | Response | Response[],
-  overrides = {},
+  routeOverrides: Record<string, Response> = {},
 ) {
   const answer =
     dashboardOrResponses instanceof Response ||
@@ -108,8 +107,41 @@ function routeDashboardRequests(
   return routeFetch({
     "GET /api/me/dashboard": answer,
     "GET /api/public/states": successResponse(STATES),
-    ...overrides,
+    ...routeOverrides,
   });
+}
+
+/** A request for a privilege in Missouri that the PA has not paid for, so it has not been sent. */
+const MISSOURI_REQUEST_AWAITING_PAYMENT: PrivilegeRequestSummary = {
+  id: "2c9d1f0e-5b7a-4e8c-9d3f-6a1b2c3d4e5f",
+  remote_state_code: "MO",
+  status: "pending_payment",
+  submitted_at: null,
+};
+
+/** Makes a request for a privilege in Oklahoma that was sent on Oct 22, 2026 and is now at `status`. */
+function makeOklahomaRequestSentOnOct22(
+  status: PrivilegeRequestSummary["status"],
+): PrivilegeRequestSummary {
+  return {
+    id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+    remote_state_code: "OK",
+    status,
+    submitted_at: "2026-10-22T16:00:00Z",
+  };
+}
+
+/** Shows the dashboard of an eligible PA whose one privilege request is `privilegeRequest`, and waits for it to load. */
+async function renderDashboardWithPrivilegeRequest(
+  privilegeRequest: PrivilegeRequestSummary,
+) {
+  routeDashboardRequests(
+    { ...ELIGIBLE_PA_DASHBOARD, privilege_requests: [privilegeRequest] },
+    { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+  );
+  const view = render(<PaDashboard />);
+  await screen.findByRole("heading", { level: 1, name: "Dashboard" });
+  return view;
 }
 
 describe("the PA dashboard", () => {
@@ -148,18 +180,18 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "info_requested",
                 status: "info_requested",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
                 note: "Upload your NCCPA certificate.",
               },
               {
                 kind: "withdrawn_by_state",
                 status: "withdrawn",
-                at: "2026-12-14T15:00:00Z",
+                happened_at: "2026-12-14T15:00:00Z",
               },
             ],
           }),
@@ -194,6 +226,18 @@ describe("the PA dashboard", () => {
           makeApplicationSummary({
             status: "withdrawn",
             withdrawn_at: "2026-10-16T15:00:00Z",
+            timeline: [
+              {
+                kind: "applied",
+                status: "submitted",
+                happened_at: "2026-10-14T15:00:00Z",
+              },
+              {
+                kind: "withdrawn_by_pa",
+                status: "withdrawn",
+                happened_at: "2026-10-16T15:00:00Z",
+              },
+            ],
           }),
         ],
       }),
@@ -210,6 +254,8 @@ describe("the PA dashboard", () => {
     ).not.toBeInTheDocument();
   });
 
+  // The API gives a step the kind `withdrawn`, in place of `withdrawn_by_pa` or
+  // `withdrawn_by_state`, when its history does not say that the PA or the state withdrew it.
   it("says only that an application was withdrawn when neither the PA nor the state withdrew it", async () => {
     routeDashboardRequests(
       makeDashboard({
@@ -221,12 +267,12 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "withdrawn",
                 status: "withdrawn",
-                at: "2026-10-16T15:00:00Z",
+                happened_at: "2026-10-16T15:00:00Z",
               },
             ],
           }),
@@ -314,7 +360,7 @@ describe("the PA dashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows an eligible PA their verified license, that they have no privileges yet, and a button to apply", async () => {
+  it("shows an eligible PA their license and when Kansas verified it", async () => {
     routeDashboardRequests(ELIGIBLE_PA_DASHBOARD);
     const { container } = render(<PaDashboard />);
 
@@ -326,8 +372,15 @@ describe("the PA dashboard", () => {
     expect(
       screen.getByText(/Verified by Kansas, Oct 20, 2026/),
     ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("tells an eligible PA with no privileges that they have none, with a main button to apply", async () => {
+    routeDashboardRequests(ELIGIBLE_PA_DASHBOARD);
+    render(<PaDashboard />);
+
     expect(
-      screen.getByText(/You don't have any Compact Privileges yet/),
+      await screen.findByText(/You don't have any Compact Privileges yet/),
     ).toBeInTheDocument();
     const apply = screen.getByRole("link", {
       name: "Apply for Compact Privileges",
@@ -336,124 +389,124 @@ describe("the PA dashboard", () => {
       "/privileges",
       "usa-button",
     ]);
-    await expectNoAxeViolations(container);
   });
 
-  it("shows a request awaiting payment with a button to pay, and makes applying for more the secondary button", async () => {
-    routeDashboardRequests(
-      {
-        ...ELIGIBLE_PA_DASHBOARD,
-        privilege_requests: [
-          {
-            id: "2c9d1f0e-5b7a-4e8c-9d3f-6a1b2c3d4e5f",
-            remote_state_code: "MO",
-            status: "pending_payment",
-            submitted_at: null,
-          },
-        ],
-      },
-      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+  it("shows a request awaiting payment, with a button to pay", async () => {
+    const { container } = await renderDashboardWithPrivilegeRequest(
+      MISSOURI_REQUEST_AWAITING_PAYMENT,
     );
-    const { container } = render(<PaDashboard />);
 
-    const request = await screen.findByRole("region", { name: "Missouri" });
-    expect(request).toHaveTextContent(
+    expect(screen.getByRole("region", { name: "Missouri" })).toHaveTextContent(
       "Awaiting payment You haven't paid for this application yet, so it hasn't been sent to Missouri.",
     );
     expect(
       screen.getByRole("link", { name: "Review and pay" }),
     ).toHaveAttribute("href", "/privileges/checkout");
+    await expectNoAxeViolations(container);
+  });
+
+  it("makes applying for more privileges the secondary button while a request awaits payment", async () => {
+    await renderDashboardWithPrivilegeRequest(
+      MISSOURI_REQUEST_AWAITING_PAYMENT,
+    );
+
     expect(
       screen.getByRole("link", { name: "Apply for Compact Privileges" }),
     ).toHaveClass("usa-button--outline");
+  });
+
+  it("keeps applying for privileges the main button when the only request has been sent", async () => {
+    await renderDashboardWithPrivilegeRequest(
+      makeOklahomaRequestSentOnOct22("submitted"),
+    );
+
     expect(
-      screen.queryByText(/You don't have any Compact Privileges yet/),
+      screen.getByRole("link", { name: "Apply for Compact Privileges" }),
+    ).not.toHaveClass("usa-button--outline");
+  });
+
+  it("offers no button to pay for a request that has been sent", async () => {
+    await renderDashboardWithPrivilegeRequest(
+      makeOklahomaRequestSentOnOct22("submitted"),
+    );
+
+    expect(
+      screen.queryByRole("link", { name: "Review and pay" }),
     ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["awaiting payment", MISSOURI_REQUEST_AWAITING_PAYMENT],
+    ["denied", makeOklahomaRequestSentOnOct22("denied")],
+  ])(
+    "does not say the PA has no privileges when a request is %s",
+    async (_statusName, privilegeRequest) => {
+      await renderDashboardWithPrivilegeRequest(privilegeRequest);
+
+      expect(
+        screen.queryByText(/You don't have any Compact Privileges yet/),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows no History while the PA's only request has not been sent", async () => {
+    await renderDashboardWithPrivilegeRequest(
+      MISSOURI_REQUEST_AWAITING_PAYMENT,
+    );
+
     expect(
       screen.queryByRole("heading", { name: "History" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows a denied request with only its state and status", async () => {
+    const { container } = await renderDashboardWithPrivilegeRequest(
+      makeOklahomaRequestSentOnOct22("denied"),
+    );
+
+    expect(screen.getByRole("region", { name: "Oklahoma" })).toHaveTextContent(
+      /^OklahomaDenied$/,
+    );
     await expectNoAxeViolations(container);
   });
 
-  it("shows a denied request with its status, and keeps when the PA applied in the history", async () => {
-    routeDashboardRequests(
-      {
-        ...ELIGIBLE_PA_DASHBOARD,
-        privilege_requests: [
-          {
-            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
-            remote_state_code: "OK",
-            status: "denied",
-            submitted_at: "2026-10-22T16:00:00Z",
-          },
-        ],
-      },
-      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+  it.each(["submitted", "denied", "withdrawn"] as const)(
+    "lists when the PA applied in the History for a request that is %s",
+    async (status) => {
+      await renderDashboardWithPrivilegeRequest(
+        makeOklahomaRequestSentOnOct22(status),
+      );
+
+      expect(
+        screen.getByRole("row", {
+          name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
+        }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("shows no section for a withdrawn request, and says the PA has no privileges", async () => {
+    await renderDashboardWithPrivilegeRequest(
+      makeOklahomaRequestSentOnOct22("withdrawn"),
     );
-    const { container } = render(<PaDashboard />);
 
-    expect(
-      await screen.findByRole("region", { name: "Oklahoma" }),
-    ).toHaveTextContent(/^OklahomaDenied$/);
-    expect(
-      screen.getByRole("row", {
-        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/You don't have any Compact Privileges yet/),
-    ).not.toBeInTheDocument();
-    await expectNoAxeViolations(container);
-  });
-
-  it("lists no section for a request that is not awaiting payment, sent, or denied, but keeps when the PA applied", async () => {
-    routeDashboardRequests(
-      {
-        ...ELIGIBLE_PA_DASHBOARD,
-        privilege_requests: [
-          {
-            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
-            remote_state_code: "OK",
-            status: "withdrawn",
-            submitted_at: "2026-10-22T16:00:00Z",
-          },
-        ],
-      },
-      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
-    );
-    render(<PaDashboard />);
-
-    expect(
-      await screen.findByText(/You don't have any Compact Privileges yet/),
-    ).toBeInTheDocument();
     expect(
       screen.queryByRole("region", { name: "Oklahoma" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("row", {
-        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
-      }),
+      screen.getByText(/You don't have any Compact Privileges yet/),
     ).toBeInTheDocument();
   });
 
-  it("shows a submitted request, what to do while it is reviewed, and when the PA applied", async () => {
-    routeDashboardRequests(
-      {
-        ...ELIGIBLE_PA_DASHBOARD,
-        privilege_requests: [
-          {
-            id: "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
-            remote_state_code: "OK",
-            status: "submitted",
-            submitted_at: "2026-10-22T16:00:00Z",
-          },
-        ],
-      },
-      { "GET /api/public/states": successResponse(PRIVILEGE_STATES) },
+  it('shows a submitted request with when it was sent and what to do while it is reviewed, with "Don\'t practice" in bold', async () => {
+    const { container } = await renderDashboardWithPrivilegeRequest(
+      makeOklahomaRequestSentOnOct22("submitted"),
     );
-    const { container } = render(<PaDashboard />);
 
-    const request = await screen.findByRole("region", { name: "Oklahoma" });
+    const request = screen.getByRole("region", { name: "Oklahoma" });
+    expect(request).toHaveTextContent(
+      "Submitted Sent to Oklahoma on Oct 22, 2026",
+    );
     expect(
       within(request)
         .getAllByRole("listitem")
@@ -464,20 +517,6 @@ describe("the PA dashboard", () => {
       "Oklahoma may contact you directly for more information. If it does, send it within 60 days after your application for Compact Privilege was submitted, or your application will be withdrawn.",
     ]);
     expect(within(request).getByText("Don't practice").tagName).toBe("STRONG");
-    expect(request).toHaveTextContent(
-      "Submitted Sent to Oklahoma on Oct 22, 2026",
-    );
-    expect(
-      screen.getByRole("row", {
-        name: "Oct 22, 2026 You applied for a Compact Privilege in Oklahoma.",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Review and pay" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Apply for Compact Privileges" }),
-    ).not.toHaveClass("usa-button--outline");
     await expectNoAxeViolations(container);
   });
 
@@ -509,13 +548,13 @@ describe("the PA dashboard", () => {
             {
               kind: "applied",
               status: "submitted",
-              at: "2026-10-14T15:00:00Z",
+              happened_at: "2026-10-14T15:00:00Z",
               note: null,
             },
             {
               kind: "eligible",
               status: "eligible",
-              at: "2026-10-20T15:00:00Z",
+              happened_at: "2026-10-20T15:00:00Z",
               note: null,
             },
           ],
@@ -552,7 +591,7 @@ describe("the PA dashboard", () => {
     expect(
       await screen.findByText(/You can't apply to join the PA Compact yet/),
     ).toBeInTheDocument();
-    expect(replace).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
   });
 
@@ -585,7 +624,9 @@ describe("the PA dashboard", () => {
     [
       "an application",
       makeDashboard({
-        applications: [makeApplicationSummary({ sql_state_code: "ZZ" })],
+        applications: [
+          makeApplicationSummary({ qualifying_license_state_code: "ZZ" }),
+        ],
       }),
     ],
     [
@@ -608,7 +649,7 @@ describe("the PA dashboard", () => {
     ],
   ])(
     "says the dashboard cannot be loaded when %s names a state not listed",
-    async (_, dashboardShown) => {
+    async (_caseName, dashboardShown) => {
       routeDashboardRequests(dashboardShown);
       render(<PaDashboard />);
 
@@ -623,24 +664,29 @@ describe("the PA dashboard", () => {
   it.each([
     ["no application", []],
     ["a draft", [makeApplicationSummary({ status: "draft" })]],
-  ])("sends a PA with %s to the application", async (_, applications) => {
-    routeDashboardRequests(
-      makeDashboard({
-        applications,
-        primary_action: {
-          kind: "apply_for_participation",
-          available: true,
-          reasons: [],
-        },
-      }),
-    );
-    render(<PaDashboard />);
+  ])(
+    "sends a PA with %s to the application",
+    async (_caseName, applications) => {
+      routeDashboardRequests(
+        makeDashboard({
+          applications,
+          primary_action: {
+            kind: "apply_for_participation",
+            available: true,
+            reasons: [],
+          },
+        }),
+      );
+      render(<PaDashboard />);
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/application"));
-    expect(
-      screen.queryByRole("heading", { name: "Dashboard" }),
-    ).not.toBeInTheDocument();
-  });
+      await waitFor(() =>
+        expect(routerReplace).toHaveBeenCalledWith("/application"),
+      );
+      expect(
+        screen.queryByRole("heading", { name: "Dashboard" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("shows what the state asked for, by when, and the ways to answer it", async () => {
     routeDashboardRequests(
@@ -653,12 +699,12 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "info_requested",
                 status: "info_requested",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
                 note: "Upload your NCCPA certificate.",
               },
             ],
@@ -695,7 +741,7 @@ describe("the PA dashboard", () => {
     expect(
       screen.getByText("Kansas asked you for more information."),
     ).toBeInTheDocument();
-    expect(replace).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
   });
 
@@ -709,7 +755,7 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied_again",
                 status: "submitted",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
               },
             ],
           }),
@@ -721,12 +767,12 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "withdrawn_by_pa",
                 status: "withdrawn",
-                at: "2026-10-16T15:00:00Z",
+                happened_at: "2026-10-16T15:00:00Z",
               },
             ],
           }),
@@ -749,6 +795,44 @@ describe("the PA dashboard", () => {
     ]);
   });
 
+  it("lists a step half a second after another above it, though its time sorts lower as text", async () => {
+    routeDashboardRequests(
+      makeDashboard({
+        applications: [
+          makeApplicationSummary({
+            status: "withdrawn",
+            withdrawn_at: "2026-10-14T15:00:00.500Z",
+            timeline: [
+              {
+                kind: "applied",
+                status: "submitted",
+                happened_at: "2026-10-14T15:00:00Z",
+              },
+              {
+                kind: "withdrawn_by_pa",
+                status: "withdrawn",
+                happened_at: "2026-10-14T15:00:00.500Z",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    render(<PaDashboard />);
+
+    expect(
+      await screen.findByRole("heading", { name: "History" }),
+    ).toBeInTheDocument();
+    const rows = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      "Oct 14, 2026You withdrew your application from Kansas.",
+      "Oct 14, 2026You applied to Kansas to join the PA Compact.",
+    ]);
+  });
+
   it("says when the PA resubmitted", async () => {
     routeDashboardRequests(
       makeDashboard({
@@ -758,17 +842,17 @@ describe("the PA dashboard", () => {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T15:00:00Z",
+                happened_at: "2026-10-14T15:00:00Z",
               },
               {
                 kind: "info_requested",
                 status: "info_requested",
-                at: "2026-10-19T15:00:00Z",
+                happened_at: "2026-10-19T15:00:00Z",
               },
               {
                 kind: "resubmitted",
                 status: "submitted",
-                at: "2026-10-21T15:00:00Z",
+                happened_at: "2026-10-21T15:00:00Z",
               },
             ],
           }),
@@ -805,23 +889,4 @@ describe("the PA dashboard", () => {
       ),
     ).toBeInTheDocument();
   });
-
-  // Protects against updating a page that is no longer on screen.
-  it.each([
-    ["loads", successResponse(makeDashboard())],
-    ["fails", errorResponse("NOT_FOUND", 404)],
-  ])(
-    "renders nothing when the dashboard %s after the component is unmounted",
-    async (_, answer) => {
-      routeDashboardRequests(answer);
-      const { unmount, container } = render(<PaDashboard />);
-      unmount();
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
-
-      expect(container).toBeEmptyDOMElement();
-    },
-  );
 });

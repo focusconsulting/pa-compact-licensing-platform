@@ -23,18 +23,20 @@ import { type Profile, loadProfile } from "src/lib/profile";
 /** The details a change page saved, which it names in `?saved=` on its way back here. */
 const SAVED_DETAILS = ["address", "phone", "email", "password"] as const;
 
+/** A banner that says which detail was just saved, when the address names one in `?saved=`. */
 function SavedAlert() {
   const { t } = useTranslation("profile");
   const savedParameter = useSearchParams().get("saved");
-  const saved = SAVED_DETAILS.find((detail) => detail === savedParameter);
-  if (!saved) return null;
+  const savedDetail = SAVED_DETAILS.find((detail) => detail === savedParameter);
+  if (!savedDetail) return null;
   return (
     <AlertBanner type="success" slim>
-      {t(`saved.${saved}`)}
+      {t(`saved.${savedDetail}`)}
     </AlertBanner>
   );
 }
 
+/** A banner that says the profile could not be loaded. */
 function LoadFailed() {
   const { t } = useTranslation("profile");
   return (
@@ -72,20 +74,21 @@ function PaProfileLoader() {
   );
 }
 
+/** The profile of the signed-in user: a PA's or a staff member's, or a banner when the user could not be loaded. */
 function ProfilePage() {
   const { t } = useTranslation("profile");
   const { user, error } = useCurrentUser();
-  let details = null;
-  if (error) details = <LoadFailed />;
+  let profileDetails = null;
+  if (error) profileDetails = <LoadFailed />;
   else if (user && portalFor(user.permissions) === "pa")
-    details = <PaProfileLoader />;
-  else if (user) details = <StaffProfile user={user} />;
+    profileDetails = <PaProfileLoader />;
+  else if (user) profileDetails = <StaffProfile user={user} />;
 
   return (
     <ProfilePageFrame>
       <PageHeading title={t("title")} />
       <SavedAlert />
-      {details}
+      {profileDetails}
     </ProfilePageFrame>
   );
 }

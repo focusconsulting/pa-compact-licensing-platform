@@ -5,15 +5,15 @@ import { TextField } from "./TextField";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("TextField component", () => {
-  it("renders with label and id", () => {
+describe("a text field", () => {
+  it("shows its label, and carries the id it is given", () => {
     renderWithForm(<TextField id="some-id" label="some-name" />);
     const field = screen.getByRole("textbox", { name: /some-name/ });
     expect(field).toBeInstanceOf(HTMLInputElement);
     expect(field).toHaveAttribute("id", "some-id");
   });
 
-  it("is required by default", () => {
+  it("is required when not given the optional flag", () => {
     renderWithForm(<TextField id="some-id" label="some-name" />);
     expect(screen.getByRole("textbox", { name: /some-name/ })).toBeRequired();
   });
@@ -35,7 +35,7 @@ describe("TextField component", () => {
     expect(screen.queryByText("(optional)")).not.toBeInTheDocument();
   });
 
-  it("renders with hint", () => {
+  it("shows the hint when given one", () => {
     renderWithForm(
       <TextField id="some-id" label="some-name" hint="some-hint" />,
     );
@@ -62,7 +62,7 @@ describe("TextField component", () => {
     expect(screen.getByRole("textbox", { name: /some-name/ })).toBeDisabled();
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = renderWithForm(
       <TextField id="first" label="First name" hint="As on your licence" />,
     );

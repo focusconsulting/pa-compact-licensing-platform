@@ -2,23 +2,29 @@ import { describe, expect, it } from "vitest";
 
 import { navItemsFor, portalFor, type Permission } from "./navigation";
 
-const navItemKeysFor = (permissions: Permission[]) =>
-  navItemsFor(permissions).map((item) => item.key);
+/** The key of each navigation item a user with `permissions` is shown, in order. */
+function getNavItemKeysFor(permissions: Permission[]): string[] {
+  return navItemsFor(permissions).map((item) => item.key);
+}
 
-describe("portalFor", () => {
+// A portal is the set of pages one kind of user sees: PAs, state staff, or the Commission.
+describe("the portal a user's permissions give them", () => {
   it.each<[Permission[], string | null]>([
     [["manage_own_record"], "pa"],
     [["read_general", "read_private", "compact_admin"], "commission"],
     [["read_general", "write"], "state"],
     [[], null],
-  ])("permissions %j give the %s portal", (permissions, portal) => {
-    expect(portalFor(permissions)).toBe(portal);
-  });
+  ])(
+    "gives a user with permissions %j the %s portal",
+    (permissions, portal) => {
+      expect(portalFor(permissions)).toBe(portal);
+    },
+  );
 });
 
-describe("navItemsFor", () => {
+describe("the navigation items a user's permissions give them", () => {
   it("gives a PA the dashboard, the application, and their profile", () => {
-    expect(navItemKeysFor(["manage_own_record"])).toEqual([
+    expect(getNavItemKeysFor(["manage_own_record"])).toEqual([
       "dashboard",
       "application",
       "profile",
@@ -26,7 +32,7 @@ describe("navItemsFor", () => {
   });
 
   it("gives state staff who can write every state item, and their profile", () => {
-    expect(navItemKeysFor(["read_general", "write"])).toEqual([
+    expect(getNavItemKeysFor(["read_general", "write"])).toEqual([
       "home",
       "applications",
       "upload",
@@ -38,7 +44,7 @@ describe("navItemsFor", () => {
   });
 
   it("gives a state's administrator its settings", () => {
-    expect(navItemKeysFor(["read_general", "admin"])).toEqual([
+    expect(getNavItemKeysFor(["read_general", "admin"])).toEqual([
       "home",
       "practitioners",
       "settings",
@@ -48,7 +54,7 @@ describe("navItemsFor", () => {
   });
 
   it("hides the items that need write from read-only state staff", () => {
-    expect(navItemKeysFor(["read_general", "read_private"])).toEqual([
+    expect(getNavItemKeysFor(["read_general", "read_private"])).toEqual([
       "home",
       "practitioners",
       "contacts",
@@ -58,11 +64,11 @@ describe("navItemsFor", () => {
 
   it("gives the Commission its items", () => {
     expect(
-      navItemKeysFor(["read_general", "read_private", "compact_admin"]),
+      getNavItemKeysFor(["read_general", "read_private", "compact_admin"]),
     ).toEqual(["home", "practitioners", "settings", "contacts", "profile"]);
   });
 
   it("gives a user with no permissions no items", () => {
-    expect(navItemKeysFor([])).toEqual([]);
+    expect(getNavItemKeysFor([])).toEqual([]);
   });
 });

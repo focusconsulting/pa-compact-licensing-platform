@@ -18,7 +18,7 @@ class ContactPurpose(StrEnum):
     PRIVILEGES = 'privileges'
     # Adverse actions and SII.
     DISCIPLINE = 'discipline'
-    # The state's contact for other member states and the Commission. No notifications are sent to it.
+    # The state's contact for other member states and the Commission, shown in the list of member contacts.
     ADMINISTRATOR = 'administrator'
 
 

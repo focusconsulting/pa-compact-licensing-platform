@@ -10,14 +10,14 @@ from sqlalchemy import ColumnElement, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from licensing_api.information_request import get_request_note_after
+from licensing_api.information_request import get_request_note_after_history_row
 from licensing_api.repo.document import Document, DocumentOwnerType
 from licensing_api.repo.history import ParticipationApplicationHistory
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
 )
-from licensing_api.repo.qualifying_license import QualifyingLicense
+from licensing_api.repo.qualifying_license import QualifyingLicense, normalize_license_number
 
 
 def is_received_by_state(state_code: str) -> ColumnElement[bool]:
@@ -26,7 +26,7 @@ def is_received_by_state(state_code: str) -> ColumnElement[bool]:
     A draft is the PA's working copy, so the state never sees one.
     """
     return and_(
-        col(ParticipationApplication.sql_state_code) == state_code.upper(),
+        col(ParticipationApplication.qualifying_license_state_code) == state_code.upper(),
         col(ParticipationApplication.status) != ApplicationStatus.DRAFT,
     )
 
@@ -50,13 +50,14 @@ async def find_license_on_record(
 ) -> QualifyingLicense | None:
     """Return the state's license with the number the PA gave, or None when the state has no such record.
 
-    The number is compared without surrounding spaces and in capitals, as ``record_license`` stores it.
+    ``claimed_license_number`` is None when the PA gave no number, which also returns None.
+    The number is compared as ``normalize_license_number`` returns it, which is how it is stored.
     """
     if not claimed_license_number:
         return None
     statement = select(QualifyingLicense).where(
         col(QualifyingLicense.state_code) == state_code.upper(),
-        col(QualifyingLicense.license_number) == claimed_license_number.strip().upper(),
+        col(QualifyingLicense.license_number) == normalize_license_number(claimed_license_number),
     )
     return (await session.scalars(statement)).one_or_none()
 
@@ -85,7 +86,9 @@ async def list_information_requests(
     for row in history:
         status = (row.updated or {}).get('status')
         if status == ApplicationStatus.INFO_REQUESTED:
-            requests.append(InformationRequest(row.took_effect_at, get_request_note_after(row)))
+            requests.append(
+                InformationRequest(row.took_effect_at, get_request_note_after_history_row(row))
+            )
             asked_at = row.changed_at
         elif status == ApplicationStatus.SUBMITTED and asked_at is not None:
             request = requests[-1]
@@ -99,6 +102,7 @@ async def list_information_requests(
 async def _get_documents_the_pa_attached(
     session: AsyncSession, application_id: int
 ) -> Sequence[Document]:
+    """Return the documents attached to the application that the PA uploaded, oldest first."""
     statement = (
         select(Document)
         .where(
@@ -120,7 +124,8 @@ async def find_earlier_denial(
         select(ParticipationApplication)
         .where(
             col(ParticipationApplication.practitioner_id) == application.practitioner_id,
-            col(ParticipationApplication.sql_state_code) == application.sql_state_code,
+            col(ParticipationApplication.qualifying_license_state_code)
+            == application.qualifying_license_state_code,
             col(ParticipationApplication.status) == ApplicationStatus.DENIED,
             col(ParticipationApplication.id) != application.id,
             col(ParticipationApplication.decided_at) < application.opened_at,

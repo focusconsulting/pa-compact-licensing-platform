@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { expectNoAxeViolations } from "src/tests/axe";
 import HistoryTimeline from "./HistoryTimeline";
 
-const EVENTS = [
+const THREE_EVENTS_OUT_OF_ORDER = [
   {
     id: "1",
     on: "2026-10-14",
@@ -25,9 +25,11 @@ const EVENTS = [
   },
 ];
 
-describe("HistoryTimeline", () => {
+describe("the table of what happened to a record", () => {
   it("lists what happened, newest first, with the date and who did it", async () => {
-    const { container } = render(<HistoryTimeline events={EVENTS} />);
+    const { container } = render(
+      <HistoryTimeline events={THREE_EVENTS_OUT_OF_ORDER} />,
+    );
 
     expect(screen.getByRole("table", { name: "History" })).toBeInTheDocument();
     expect(
@@ -43,7 +45,12 @@ describe("HistoryTimeline", () => {
   });
 
   it("names the table with the caption it is given", () => {
-    render(<HistoryTimeline events={EVENTS} caption="Privilege history" />);
+    render(
+      <HistoryTimeline
+        events={THREE_EVENTS_OUT_OF_ORDER}
+        caption="Privilege history"
+      />,
+    );
 
     expect(
       screen.getByRole("table", { name: "Privilege history" }),

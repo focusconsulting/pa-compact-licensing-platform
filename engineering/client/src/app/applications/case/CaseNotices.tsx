@@ -5,19 +5,23 @@ import AlertBanner from "src/components/AlertBanner";
 import {
   type ApplicationCase,
   fsmbReportLacksClaimedNumber,
-  recordHref,
-  requestHref,
+  practitionerRecordHref,
+  informationRequestHref,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 
 /** The link to the page where staff ask the PA for more, shown only to staff who may ask now. */
-function AskForMore({ application }: { application: ApplicationCase }) {
+function AskForMoreInformationLink({
+  application,
+}: {
+  application: ApplicationCase;
+}) {
   const { t } = useTranslation("review");
   if (!application.may_review) return null;
   return (
     // A span, not a paragraph: the alert already puts its text in one, and a paragraph cannot hold another.
     <span className="display-block">
-      <Link className="usa-link" href={requestHref(application.id)}>
+      <Link className="usa-link" href={informationRequestHref(application.id)}>
         {t("case.askForMore", { name: application.name })}
       </Link>
     </span>
@@ -33,8 +37,8 @@ export default function CaseNotices({
   stateName: string;
 }) {
   const { t } = useTranslation("review");
-  const { license, earlier_denial: earlier, name } = application;
-  const number = license.claimed_number;
+  const { license, earlier_denial: earlierDenial, name } = application;
+  const claimedLicenseNumber = license.claimed_number;
   return (
     <>
       {!license.on_record && (
@@ -42,16 +46,24 @@ export default function CaseNotices({
           type="warning"
           heading={t("case.notOnRecord.heading", { state: stateName })}
         >
-          {number
-            ? t("case.notOnRecord.text", { number, state: stateName, name })
+          {claimedLicenseNumber
+            ? t("case.notOnRecord.text", {
+                number: claimedLicenseNumber,
+                state: stateName,
+                name,
+              })
             : t("case.notOnRecord.noNumber", { name })}
-          <AskForMore application={application} />
+          <AskForMoreInformationLink application={application} />
         </AlertBanner>
       )}
       {license.on_record_belongs_to_another_pa && (
         <AlertBanner type="warning" heading={t("case.anotherPa.heading")}>
-          {t("case.anotherPa.text", { number, state: stateName, name })}
-          <AskForMore application={application} />
+          {t("case.anotherPa.text", {
+            number: claimedLicenseNumber,
+            state: stateName,
+            name,
+          })}
+          <AskForMoreInformationLink application={application} />
         </AlertBanner>
       )}
       {license.on_record &&
@@ -59,27 +71,31 @@ export default function CaseNotices({
         !license.expiry_matches && (
           <AlertBanner type="warning" heading={t("case.expiryDiffers.heading")}>
             {t("case.expiryDiffers.text")}
-            <AskForMore application={application} />
+            <AskForMoreInformationLink application={application} />
           </AlertBanner>
         )}
       {license.number_matches && fsmbReportLacksClaimedNumber(license) && (
         <AlertBanner type="warning" heading={t("case.notWithFsmb.heading")}>
-          {t("case.notWithFsmb.text", { number, state: stateName, name })}
-          <AskForMore application={application} />
+          {t("case.notWithFsmb.text", {
+            number: claimedLicenseNumber,
+            state: stateName,
+            name,
+          })}
+          <AskForMoreInformationLink application={application} />
         </AlertBanner>
       )}
-      {earlier && (
+      {earlierDenial && (
         <AlertBanner type="info">
           {t("case.earlierDenial.text", {
             name,
             state: stateName,
-            applied: formatDate(earlier.opened_at),
-            decided: formatDate(earlier.decided_at),
+            applied: formatDate(earlierDenial.opened_at),
+            decided: formatDate(earlierDenial.decided_at),
           })}
           <span className="display-block">
             <Link
               className="usa-link"
-              href={recordHref(earlier.practitioner_id)}
+              href={practitionerRecordHref(earlierDenial.practitioner_id)}
             >
               {t("case.earlierDenial.link", { name })}
             </Link>

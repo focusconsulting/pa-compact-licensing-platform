@@ -25,21 +25,25 @@ import {
 } from "src/lib/privileges";
 
 // The payment provider tells the API about a payment a moment after it sends the PA back
-// here, so the page asks a few times before saying the payment is still being confirmed.
-const PAYMENT_CHECKS = 5;
+// here, so the page asks the API up to five times, two seconds apart, before saying the payment
+// is still being confirmed.
+const MAX_PAYMENT_CHECKS = 5;
 const PAYMENT_CHECK_DELAY_MS = 2000;
 
-const wait = (milliseconds: number) =>
+/** Returns a promise that resolves after `milliseconds`. */
+const waitMilliseconds = (milliseconds: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, milliseconds);
   });
 
-/** Resolves true once the PA has no request awaiting payment, or false after the last check. */
-function confirmPayment(check = 1): Promise<boolean> {
-  return loadAwaitingPayment().then((awaiting) => {
-    if (awaiting.requests.length === 0) return true;
-    if (check >= PAYMENT_CHECKS) return false;
-    return wait(PAYMENT_CHECK_DELAY_MS).then(() => confirmPayment(check + 1));
+/** Asks the API whether the PA still has a request awaiting payment, up to `MAX_PAYMENT_CHECKS` times. Resolves true once there is none, or false after the last check. `checkNumber` counts the checks, from 1. */
+function waitForPaymentConfirmation(checkNumber = 1): Promise<boolean> {
+  return loadAwaitingPayment().then((awaitingPayment) => {
+    if (awaitingPayment.requests.length === 0) return true;
+    if (checkNumber >= MAX_PAYMENT_CHECKS) return false;
+    return waitMilliseconds(PAYMENT_CHECK_DELAY_MS).then(() =>
+      waitForPaymentConfirmation(checkNumber + 1),
+    );
   });
 }
 
@@ -50,21 +54,22 @@ interface ConfirmedPayment {
 }
 
 interface PaymentReceiptProps {
-  confirmed: ConfirmedPayment;
+  confirmedPayment: ConfirmedPayment;
 }
 
-function PaymentReceipt({ confirmed }: PaymentReceiptProps) {
+/** What the PA paid: the states, the total and each fee, then what happens next. */
+function PaymentReceipt({ confirmedPayment }: PaymentReceiptProps) {
   const { t } = useTranslation("privileges");
   const { user } = useCurrentUser();
-  const { payment, stateNames } = confirmed;
-  const states = listStateNames(stateNames);
-  const steps = ["next1", "next2", "next3", "next4"] as const;
+  const { payment, stateNames } = confirmedPayment;
+  const stateNamesAsList = listStateNames(stateNames);
+  const nextStepMessageKeys = ["next1", "next2", "next3", "next4"] as const;
   return (
     <>
       <AlertBanner type="success" heading={t("paid.heading")} headingLevel="h1">
         <p className="margin-top-0">
           {t("paid.applied", {
-            states,
+            states: stateNamesAsList,
             total: formatCents(payment.amount_cents),
             date: formatDate(payment.paid_at),
           })}
@@ -83,10 +88,13 @@ function PaymentReceipt({ confirmed }: PaymentReceiptProps) {
       {user && <p>{t("paid.receipt", { email: user.email })}</p>}
       <h2>{t("paid.nextHeading")}</h2>
       <ProcessList>
-        {steps.map((step) => (
+        {nextStepMessageKeys.map((step) => (
           <ProcessListItem key={step}>
             <ProcessListHeading type="p" className="font-sans-md text-normal">
-              {t(`paid.${step}`, { states, count: stateNames.length })}
+              {t(`paid.${step}`, {
+                states: stateNamesAsList,
+                count: stateNames.length,
+              })}
             </ProcessListHeading>
           </ProcessListItem>
         ))}
@@ -99,13 +107,14 @@ function PaymentReceipt({ confirmed }: PaymentReceiptProps) {
 function PaidPage() {
   const { t } = useTranslation("privileges");
   const router = useRouter();
-  const [confirmed, setConfirmed] = useState<ConfirmedPayment | null>(null);
+  const [confirmedPayment, setConfirmedPayment] =
+    useState<ConfirmedPayment | null>(null);
   const [isStillConfirming, setIsStillConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let isLatestRequest = true;
-    confirmPayment()
+    waitForPaymentConfirmation()
       .then(async (isConfirmed) => {
         if (!isConfirmed) {
           if (isLatestRequest) setIsStillConfirming(true);
@@ -115,17 +124,18 @@ function PaidPage() {
           loadPayments(),
           loadStates(),
         ]);
-        const [newest] = payments;
+        const [newestPayment] = payments;
         // A PA who opens this page without having paid has no payment to show.
-        if (!newest) {
+        if (!newestPayment) {
           router.replace("/dashboard");
           return;
         }
         // Each state has two fees; the Set keeps one name per state.
         const stateNames = [
-          ...new Set(newest.fees.map((fee) => fee.remote_state_code)),
+          ...new Set(newestPayment.fees.map((fee) => fee.remote_state_code)),
         ].map((code) => nameOfState(allStates, code));
-        if (isLatestRequest) setConfirmed({ payment: newest, stateNames });
+        if (isLatestRequest)
+          setConfirmedPayment({ payment: newestPayment, stateNames });
       })
       .catch(() => {
         if (isLatestRequest) setFailed(true);
@@ -137,13 +147,15 @@ function PaidPage() {
 
   return (
     <PrivilegePage failed={failed}>
-      {confirmed && <PaymentReceipt confirmed={confirmed} />}
+      {confirmedPayment && (
+        <PaymentReceipt confirmedPayment={confirmedPayment} />
+      )}
       {isStillConfirming && (
         <AlertBanner type="info" slim>
           {t("paid.confirming")}
         </AlertBanner>
       )}
-      {(confirmed || isStillConfirming) && (
+      {(confirmedPayment || isStillConfirming) && (
         <p className="margin-top-4">
           <Link href="/dashboard" className="usa-link">
             {t("paid.dashboard")}

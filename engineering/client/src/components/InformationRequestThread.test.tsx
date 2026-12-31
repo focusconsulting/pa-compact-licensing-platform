@@ -7,33 +7,44 @@ import InformationRequestThread from "./InformationRequestThread";
 
 const TRANSCRIPT = { id: "doc-1", label: "transcript.pdf (PDF, 180 KB)" };
 
-describe("InformationRequestThread", () => {
-  it("shows a request with its reply, and opens the file the PA sent when it is chosen", async () => {
-    const onOpenFile = vi.fn();
+const ANSWERED_REQUEST = {
+  key: "first",
+  askedLine: "You asked on Oct 19, 2026",
+  note: "Please send your transcript.",
+  repliedLine: "Jordan Sample replied on Oct 21, 2026",
+  reply: "My transcript is attached.",
+  files: [TRANSCRIPT],
+};
+
+describe("a state's requests for information and the PA's replies", () => {
+  it("shows a request with the PA's reply and the file they sent", async () => {
     const { container } = render(
       <InformationRequestThread
-        onOpenFile={onOpenFile}
-        entries={[
-          {
-            key: "first",
-            askedLine: "You asked on Oct 19, 2026",
-            note: "Please send your transcript.",
-            repliedLine: "Jordan Sample replied on Oct 21, 2026",
-            reply: "My transcript is attached.",
-            files: [TRANSCRIPT],
-          },
-        ]}
+        onOpenFile={vi.fn()}
+        entries={[ANSWERED_REQUEST]}
       />,
     );
 
     expect(screen.getByRole("listitem")).toHaveTextContent(
       "You asked on Oct 19, 2026Please send your transcript.Jordan Sample replied on Oct 21, 2026My transcript is attached.transcript.pdf (PDF, 180 KB)",
     );
+    await expectNoAxeViolations(container);
+  });
+
+  it("calls onOpenFile with the file the PA sent when the file is chosen", async () => {
+    const onOpenFile = vi.fn();
+    render(
+      <InformationRequestThread
+        onOpenFile={onOpenFile}
+        entries={[ANSWERED_REQUEST]}
+      />,
+    );
+
     await userEvent.click(
       screen.getByRole("button", { name: "transcript.pdf (PDF, 180 KB)" }),
     );
+
     expect(onOpenFile).toHaveBeenCalledWith(TRANSCRIPT);
-    await expectNoAxeViolations(container);
   });
 
   it("shows a request the PA has not answered with no reply and no files", () => {

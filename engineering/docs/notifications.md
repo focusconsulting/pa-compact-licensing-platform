@@ -26,16 +26,16 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 |---|---|---|---|---|
 | `practitioner.registered` | `send_welcome` | `welcome` | | |
 | `practitioner.email_change_requested` | `send_email_change_code` | `email_change_code` to the new address; `email_change_requested_notice` to the current one. When another account has the new address, only `email_change_address_in_use`, to that address | | |
-| `application.submitted` | `send_application_submitted` | `application_submitted` | SQL `applications`: `application_submitted_state` (names the PA and links to the application) | |
+| `application.submitted` | `send_application_submitted` | `application_submitted` | State of qualifying license `applications`: `application_submitted_state` (names the PA and links to the application) | |
 | `application.info_requested` | `send_application_info_requested` | `application_info_requested` (a link, never the note) | | |
-| `application.resubmitted` | `send_application_resubmitted` | | SQL `applications`: `application_resubmitted_state` | |
+| `application.resubmitted` | `send_application_resubmitted` | | State of qualifying license `applications`: `application_resubmitted_state` | |
 | `application.eligible` / `.denied` | `send_application_decided` | `application_eligible` (how applying for privileges works) / `application_denied` (reason and appeal route) | | `application_decided_commission` |
-| `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` | SQL `applications`: `application_withdrawn_state` | |
+| `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` | State of qualifying license `applications`: `application_withdrawn_state` | |
 | `application.eligibility_withdrawn` | `send_eligibility_withdrawn` | `application_eligibility_withdrawn` | `privileges` of each remote state where the PA's privilege is active or was deactivated for this: `application_eligibility_withdrawn_state` | |
 | `payment.paid` | `send_payment_receipt` | `payment_paid` (one receipt per payment: each fee, the total, the payment reference) | | |
 | `privilege.requested` | `send_privilege_requested` | | RS `privileges`: `privilege_requested_state` | |
-| `privilege.issued` | `send_privilege_issued` | `privilege_issued` (number and expiry) | SQL `applications`: `privilege_issued_staff` | `privilege_issued_staff` |
-| `privilege.denied` | `send_privilege_denied` | `privilege_denied` (reason) | SQL `applications`: `privilege_denied_staff` | `privilege_denied_staff` |
+| `privilege.issued` | `send_privilege_issued` | `privilege_issued` (number and expiry) | State of qualifying license `applications`: `privilege_issued_staff` | `privilege_issued_staff` |
+| `privilege.denied` | `send_privilege_denied` | `privilege_denied` (reason) | State of qualifying license `applications`: `privilege_denied_staff` | `privilege_denied_staff` |
 | `privilege.deactivated` | `send_privilege_deactivated` | `privilege_deactivated` (with the state's note) | RS `privileges`: `privilege_deactivated_state` | |
 | `privilege.expiring` / `.expired` | `send_privilege_expiry` | `privilege_expiring` / `privilege_expired` | | |
 | `qualifying_license.status_changed` | `send_license_status_changed` | `license_status_changed` | `privileges` of each remote state whose privilege on this license is active or was deactivated by the license cascade: `license_status_changed_state` | |
@@ -49,5 +49,5 @@ Each handler's handler name is `notifications.<handler>`, which keys its deliver
 ## Adding a notification
 
 1. Add `<name>.txt` (blocks `subject` and `message`) and `<name>.html` (block `message`), extending `pa` or `staff`.
-2. Add a sample context to `SAMPLE_CONTEXTS` in `licensing_api/notifications/preview.py` and run `UPDATE_SNAPSHOTS=1 just test tests/test_email_render.py`; review the new snapshot files.
+2. Add a sample context to `SAMPLE_CONTEXTS` in `licensing_api/notifications/preview.py` and run `UPDATE_SNAPSHOTS=1 just test tests/test_email_render.py` in `engineering/api`; review the new snapshot files.
 3. Queue it from a handler with `recipients.queue_email_to_recipients`, register the handler in `licensing_api/handlers.py`, and add a row to the table above.

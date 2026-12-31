@@ -13,52 +13,56 @@ import { ApiError } from "src/lib/apiError";
 import { formatPhone, loadProfile, saveProfile } from "src/lib/profile";
 
 /** What is wrong with the phone number: left empty, or not one the API takes as a US number. */
-type PhoneFix = "phone" | "phoneInvalid";
+type PhoneProblem = "phone" | "phoneInvalid";
 
+/** The form where the PA types their phone number, starting with the one saved. */
 function PhoneChange() {
   const { t } = useTranslation("profile");
   const router = useRouter();
   const form = useForm<{ phone: string }>();
-  const [loaded, setLoaded] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
   const [failure, setFailure] = useState<ChangeFailure | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [fix, setFix] = useState<PhoneFix | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [problem, setProblem] = useState<PhoneProblem | null>(null);
 
   useEffect(() => {
     loadProfile()
       .then((profile) => {
         form.reset({ phone: profile.phone ? formatPhone(profile.phone) : "" });
-        setLoaded(true);
+        setIsLoaded(true);
       })
       .catch(() => setFailure("load"));
   }, [form]);
 
-  const save = () => {
+  /** Saves the number typed, unless it is empty, then goes back to the profile. Shows a problem for a number the API does not take. */
+  const validateThenSavePhone = () => {
     const phone = form.getValues("phone").trim();
-    setFix(phone ? null : "phone");
+    setProblem(phone ? null : "phone");
     setFailure(null);
     if (!phone) return;
-    setSaving(true);
+    setIsSaving(true);
     saveProfile({ phone })
       .then(() => router.push("/profile?saved=phone"))
       .catch((error: unknown) => {
-        // The API decides what is a US phone number, and answers 422 for one it doesn't take.
+        // The API decides what is a US phone number, and gives a validation error for one it doesn't take.
         if (error instanceof ApiError && error.code === "VALIDATION_ERROR")
-          setFix("phoneInvalid");
+          setProblem("phoneInvalid");
         else setFailure("save");
-        setSaving(false);
+        setIsSaving(false);
       });
   };
 
-  if (!loaded && failure !== "load") return null;
+  if (!isLoaded && failure !== "load") return null;
   return (
     <ChangeForm
       form={form}
       title={t("phoneTitle")}
-      fixes={fix ? [{ id: "phone", message: t(`fix.${fix}`) }] : []}
+      problemsToFix={
+        problem ? [{ id: "phone", message: t(`fix.${problem}`) }] : []
+      }
       failure={failure}
-      saving={saving}
-      onSave={save}
+      isSaving={isSaving}
+      onSave={validateThenSavePhone}
     >
       <TextField
         id="phone"
@@ -66,7 +70,7 @@ function PhoneChange() {
         autoComplete="tel"
         label={t("phone.label")}
         hint={t("phone.hint")}
-        error={fix ? t(`fix.${fix}`) : undefined}
+        error={problem ? t(`fix.${problem}`) : undefined}
       />
     </ChangeForm>
   );

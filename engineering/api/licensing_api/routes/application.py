@@ -36,7 +36,7 @@ from licensing_api.repo.attestation import (
     get_out_of_date_attestation_codes,
 )
 from licensing_api.repo.base import utc_now
-from licensing_api.repo.document import Document, DocumentOwnerType
+from licensing_api.repo.document import Document, DocumentOwnerType, ScanStatus
 from licensing_api.repo.document_owner import attach_document_to_owner
 from licensing_api.repo.domain_event import EventType
 from licensing_api.repo.history import ParticipationApplicationHistory
@@ -45,12 +45,13 @@ from licensing_api.repo.participation_application import (
     ApplicationKind,
     ApplicationStatus,
     ParticipationApplication,
+    get_application_id,
 )
 from licensing_api.repo.state import State
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
 from licensing_api.routes.document import DocumentOut
-from licensing_api.uploads import get_clean_unattached_uploads
+from licensing_api.uploads import get_clean_unattached_uploads, get_information_response_upload
 
 me = APIRouter(prefix='/applications')
 
@@ -83,7 +84,9 @@ class ApplicationOut(BaseModel):
     and ``response_note`` the PA's reply.
     While the application waits on information, ``requested_at`` says when that state asked,
     ``resubmit_by`` the last day it must have the answer (Rule 3 §3.7(a)(1)), and ``attestations``
-    holds only what the PA accepted since the request reached them.
+    holds only what the PA accepted since the request reached them. ``response_document`` is the
+    document the PA has uploaded to send with their reply, whatever its ``scan_status``, or null
+    when they have uploaded none. ``documents`` holds what earlier submissions sent.
     """
 
     model_config = ConfigDict(
@@ -93,12 +96,13 @@ class ApplicationOut(BaseModel):
             id=_EXAMPLE_ID,
             kind=ApplicationKind.INITIAL,
             status=ApplicationStatus.DRAFT,
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
             claimed_license_number='PA-12345',
             claimed_license_expires_on=date(2027, 12, 31),
             opened_at=None,
             request_note=None,
             response_note=None,
+            response_document=None,
             requested_at=None,
             resubmit_by=None,
             withdrawn_at=None,
@@ -111,12 +115,13 @@ class ApplicationOut(BaseModel):
     id: UUID = Field(validation_alias='public_id')
     kind: ApplicationKind
     status: ApplicationStatus
-    sql_state_code: str
+    qualifying_license_state_code: str
     claimed_license_number: str | None
     claimed_license_expires_on: date | None
     opened_at: datetime | None
     request_note: str | None
     response_note: str | None
+    response_document: DocumentOut | None
     requested_at: datetime | None
     resubmit_by: date | None
     withdrawn_at: datetime | None
@@ -128,15 +133,17 @@ class ApplicationOut(BaseModel):
 class ApplicationCreate(BaseModel):
     """The state the PA designates as their state of qualifying license (Rule 3 §3.4(a)(2))."""
 
-    model_config = ConfigDict(extra='forbid', json_schema_extra=example(sql_state_code='KS'))
+    model_config = ConfigDict(
+        extra='forbid', json_schema_extra=example(qualifying_license_state_code='KS')
+    )
 
-    sql_state_code: StateCode
+    qualifying_license_state_code: StateCode
 
 
 class ApplicationUpdate(BaseModel):
     """The fields a wizard step saves. Omitted fields keep their value.
 
-    ``sql_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.
+    ``qualifying_license_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.
     """
 
     model_config = ConfigDict(
@@ -146,7 +153,7 @@ class ApplicationUpdate(BaseModel):
         ),
     )
 
-    sql_state_code: StateCode | None = None
+    qualifying_license_state_code: StateCode | None = None
     claimed_license_number: (
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)] | None
     ) = None
@@ -168,7 +175,10 @@ class AttestationAccept(BaseModel):
 
 
 class ApplicationSubmit(BaseModel):
-    """The sworn statement, and the PA's unattached uploads to send with the application."""
+    """The sworn statement, and the PA's unattached uploads to send with the application.
+
+    A resubmission takes one document at most: the application's ``response_document``.
+    """
 
     model_config = ConfigDict(
         extra='forbid',
@@ -199,7 +209,7 @@ async def list_my_applications(
         )
     )
     applications = (await session.scalars(statement)).all()
-    return Data(data=[await _application_response(session, a) for a in applications])
+    return Data(data=[await _build_application_response(session, caller, a) for a in applications])
 
 
 @me.post(
@@ -234,16 +244,16 @@ async def start_my_application(
         # Changing the state of qualifying license is not offered: the rules for it are
         # incomplete, and approving a new state ends the PA's privileges (Rule 3 §3.6(d)).
         raise AppError(409, ErrorCode.AlreadyEligible, ['Contact PA Compact to change your state'])
-    await _require_state_accepts_applications(session, body.sql_state_code)
+    await _require_state_accepts_applications(session, body.qualifying_license_state_code)
     application = ParticipationApplication(
         practitioner_id=practitioner_id,
         kind=ApplicationKind.INITIAL,
-        sql_state_code=body.sql_state_code,
+        qualifying_license_state_code=body.qualifying_license_state_code,
         created_by=ctx.user_id,
     )
     session.add(application)
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _build_application_response(session, caller, application))
 
 
 @me.get('/{application_id}', name='Get my application', description='One of your applications.')
@@ -254,7 +264,7 @@ async def get_my_application(
 ) -> Data[ApplicationOut]:
     """Return one of the caller's applications. The client reads it to open the application form at the first step left to do."""
     application = await _find_own_application(session, caller, application_id)
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _build_application_response(session, caller, application))
 
 
 @me.patch(
@@ -281,7 +291,7 @@ async def save_my_application(
     application = await _find_own_application(session, caller, application_id, for_update=True)
     _require_application_is_editable(application)
     changes = body.model_dump(exclude_unset=True)
-    if 'sql_state_code' in changes:
+    if 'qualifying_license_state_code' in changes:
         if application.status != ApplicationStatus.DRAFT:
             raise AppError(
                 409,
@@ -291,7 +301,7 @@ async def save_my_application(
                     'application'
                 ],
             )
-        await _require_state_accepts_applications(session, changes['sql_state_code'])
+        await _require_state_accepts_applications(session, changes['qualifying_license_state_code'])
     if 'response_note' in changes:
         if application.status != ApplicationStatus.INFO_REQUESTED:
             raise AppError(
@@ -302,7 +312,7 @@ async def save_my_application(
         setattr(application, name, value)
     application.updated_by = ctx.user_id
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _build_application_response(session, caller, application))
 
 
 @me.post(
@@ -343,12 +353,12 @@ async def accept_attestation(
     await accept_participation_attestation(
         session,
         ctx,
-        _application_id(application),
+        get_application_id(application),
         attestation,
         since=await _get_acceptance_cutoff(session, application),
     )
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _build_application_response(session, caller, application))
 
 
 @me.post(
@@ -360,7 +370,9 @@ async def accept_attestation(
         '`409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each '
         'accepted since the request), `404` for a document that is not your unattached upload, and '
         '`409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file '
-        'names are in `details`).'
+        "names are in `details`). A resubmission takes only the application's `response_document`: "
+        '`404` for any other, `409 DOCUMENT_SCAN_NOT_FINISHED` while its malware scan is running, and '
+        '`409 DOCUMENT_NOT_CLEAN` once the scan has refused it.'
     ),
 )
 async def submit_my_application(
@@ -383,15 +395,16 @@ async def submit_my_application(
             ErrorCode.InvalidTransition,
             [f'An application that is {application.status} cannot be submitted'],
         )
-    await _require_state_accepts_applications(session, application.sql_state_code)
+    await _require_state_accepts_applications(session, application.qualifying_license_state_code)
+    request_saved_at = await _get_acceptance_cutoff(session, application)
     stale = await get_out_of_date_attestation_codes(
-        session,
-        _application_id(application),
-        since=await _get_acceptance_cutoff(session, application),
+        session, get_application_id(application), since=request_saved_at
     )
     if stale:
         raise AppError(409, ErrorCode.AttestationsOutOfDate, list(stale))
-    documents = await get_clean_unattached_uploads(session, caller, body.document_ids)
+    documents = await _get_uploads_to_attach(
+        session, caller, body.document_ids, request_saved_at=request_saved_at
+    )
     now = utc_now()
     fields = {'sworn_name': body.sworn_name, 'sworn_at': now}
     if not resubmitting:
@@ -406,10 +419,10 @@ async def submit_my_application(
             ctx,
             document,
             owner_type=DocumentOwnerType.PARTICIPATION_APPLICATION,
-            owner_id=_application_id(application),
+            owner_id=get_application_id(application),
         )
     await session.commit()
-    return Data(data=await _application_response(session, application))
+    return Data(data=await _build_application_response(session, caller, application))
 
 
 @me.post(
@@ -440,16 +453,13 @@ async def withdraw_my_application(
     except InvalidTransitionError as error:
         raise AppError(409, ErrorCode.InvalidTransition, [str(error)]) from error
     await session.commit()
-    return Data(data=await _application_response(session, application))
-
-
-def _application_id(application: ParticipationApplication) -> int:
-    return application.id  # type: ignore[return-value]  # every application here was loaded or flushed
+    return Data(data=await _build_application_response(session, caller, application))
 
 
 async def _get_applications_of_practitioner(
     session: AsyncSession, practitioner_id: int
 ) -> list[ParticipationApplication]:
+    """Return every application the PA has made, drafts included."""
     statement = select(ParticipationApplication).where(
         col(ParticipationApplication.practitioner_id) == practitioner_id
     )
@@ -479,7 +489,7 @@ async def _get_open_information_request(
     """Return the history row for the state's latest request for information, or None when the application is not waiting on one."""
     if application.status != ApplicationStatus.INFO_REQUESTED:
         return None
-    return await get_latest_information_request(session, _application_id(application))
+    return await get_latest_information_request(session, get_application_id(application))
 
 
 async def _get_acceptance_cutoff(
@@ -496,7 +506,38 @@ async def _get_acceptance_cutoff(
     return request.changed_at if request else None
 
 
+async def _get_uploads_to_attach(
+    session: AsyncSession,
+    caller: User,
+    document_ids: list[UUID],
+    *,
+    request_saved_at: datetime | None,
+) -> list[Document]:
+    """Return the caller's uploads with these IDs, which submit is about to attach to their application.
+
+    ``request_saved_at`` is when the state's request for information was saved, or None when
+    the application is a draft. A draft takes any of the caller's clean uploads that are not
+    attached. A resubmission takes only the document the caller uploaded in reply to the
+    request, so that a file they replaced, or one uploaded for something else, is never sent.
+    Raises ``404 NOT_FOUND`` for any other ID, ``409 DOCUMENT_SCAN_NOT_FINISHED`` while the
+    reply's malware scan is running, and ``409 DOCUMENT_NOT_CLEAN`` when the scan refused it.
+    """
+    if request_saved_at is None:
+        return await get_clean_unattached_uploads(session, caller, document_ids)
+    if not document_ids:
+        return []
+    reply = await get_information_response_upload(session, caller, request_saved_at)
+    if reply is None or set(document_ids) != {reply.public_id}:
+        raise AppError(404, ErrorCode.NotFound, ['No such document'])
+    if reply.scan_status == ScanStatus.PENDING:
+        raise AppError(409, ErrorCode.DocumentScanNotFinished, [reply.file_name])
+    if reply.scan_status != ScanStatus.CLEAN:
+        raise AppError(409, ErrorCode.DocumentNotClean, [reply.file_name])
+    return [reply]
+
+
 def _require_application_is_editable(application: ParticipationApplication) -> None:
+    """Raise ``409`` unless the application is one the PA can still change: a draft, or one the state sent back."""
     if application.status not in _EDITABLE_STATUSES:
         raise AppError(
             409,
@@ -513,15 +554,21 @@ async def _require_state_accepts_applications(session: AsyncSession, state_code:
         raise AppError(409, ErrorCode.StateNotLive, [f'{state_code} is not accepting applications'])
 
 
-async def _application_response(
-    session: AsyncSession, application: ParticipationApplication
+async def _build_application_response(
+    session: AsyncSession, caller: User, application: ParticipationApplication
 ) -> ApplicationOut:
-    """Build the response body for one application: its fields, the attestations the PA accepted, and its documents.
+    """Build the response body for one of the caller's applications: its fields, the attestations the PA accepted, and its documents.
 
     While the application waits on information, only the attestations accepted since the
-    state's request are included.
+    state's request are included, and ``response_document`` is the document the caller has
+    uploaded in reply.
     """
     request = await _get_open_information_request(session, application)
+    response_document = (
+        await get_information_response_upload(session, caller, request.changed_at)
+        if request
+        else None
+    )
     statement = select(ParticipationApplicationAttestation).where(
         col(ParticipationApplicationAttestation.participation_application_id) == application.id
     )
@@ -534,6 +581,8 @@ async def _application_response(
             statement.order_by(
                 col(ParticipationApplicationAttestation.attestation_code),
                 col(ParticipationApplicationAttestation.attestation_version),
+                # A resubmission accepts the same version again, and the later acceptance is shown.
+                col(ParticipationApplicationAttestation.accepted_at),
             )
         )
     ).all()
@@ -554,6 +603,8 @@ async def _application_response(
     return ApplicationOut.model_validate(
         {
             **application.model_dump(),
+            'response_document': response_document
+            and DocumentOut.model_validate(response_document),
             'requested_at': request.took_effect_at if request else None,
             'resubmit_by': get_resubmit_by_date(
                 application.opened_at, await get_reference_time_zone(session)

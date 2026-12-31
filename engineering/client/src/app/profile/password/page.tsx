@@ -6,40 +6,45 @@ import { useTranslation } from "react-i18next";
 
 import ChangeForm from "src/app/profile/ChangeForm";
 import ProfilePageFrame from "src/app/profile/ProfilePageFrame";
-import { useChange } from "src/app/profile/useChange";
+import { useChangeFormState } from "src/app/profile/useChangeFormState";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import { TextField } from "src/components/TextField";
 import { changePassword, cognitoErrorCode } from "src/lib/auth";
 
-type PasswordValues = {
+/** What the person typed in each field of the form. */
+type PasswordFormValues = {
   currentPassword: string;
   newPassword: string;
   confirmPassword: string;
 };
 
-/** What to fix before the password changes, each shown at the field it names. */
-const FIELD_OF_FIX = {
+/** The ID of the input each problem is shown at. A problem is something to fix before the password changes. */
+const INPUT_ID_FOR_PROBLEM = {
   currentPassword: "currentPassword",
   currentPasswordIncorrect: "currentPassword",
   tooManyAttempts: "currentPassword",
   newPassword: "newPassword",
   newPasswordRejected: "newPassword",
   passwordsDoNotMatch: "confirmPassword",
-} as const satisfies Record<string, keyof PasswordValues>;
+} as const satisfies Record<string, keyof PasswordFormValues>;
 
-type PasswordFix = keyof typeof FIELD_OF_FIX;
+type PasswordProblem = keyof typeof INPUT_ID_FOR_PROBLEM;
 
-const FIX_OF_COGNITO_ERROR: Partial<Record<string, PasswordFix>> = {
+/** The problem shown for each error code Cognito gives when it refuses to change the password. */
+const PROBLEM_FOR_COGNITO_ERROR: Partial<Record<string, PasswordProblem>> = {
   NotAuthorizedException: "currentPasswordIncorrect",
   InvalidPasswordException: "newPasswordRejected",
   LimitExceededException: "tooManyAttempts",
 };
 
-const cognitoFixFor = (error: unknown) =>
-  FIX_OF_COGNITO_ERROR[cognitoErrorCode(error) ?? ""];
+/** Returns the problem to show for `error`, which Cognito raised, or undefined for an error with no problem of its own. */
+const passwordProblemFromCognitoError = (error: unknown) =>
+  PROBLEM_FOR_COGNITO_ERROR[cognitoErrorCode(error) ?? ""];
 
-/** The first thing to fix in the form as filled in, before asking Cognito. */
-function fixBeforeSending(values: PasswordValues): PasswordFix | null {
+/** Returns the first problem with the form's `values` that can be found without asking Cognito, or null when there is none. */
+function findPasswordProblemBeforeSending(
+  values: PasswordFormValues,
+): PasswordProblem | null {
   if (!values.currentPassword) return "currentPassword";
   if (!values.newPassword) return "newPassword";
   if (values.newPassword !== values.confirmPassword)
@@ -47,52 +52,60 @@ function fixBeforeSending(values: PasswordValues): PasswordFix | null {
   return null;
 }
 
+/** The form where the signed-in person types their current password and a new one twice. */
 function PasswordChange() {
   const { t } = useTranslation("profile");
   const router = useRouter();
-  const form = useForm<PasswordValues>();
-  const change = useChange<PasswordFix>();
+  const form = useForm<PasswordFormValues>();
+  const changeState = useChangeFormState<PasswordProblem>();
 
-  const save = () => {
+  /** Shows the first problem with what was typed, or asks Cognito to change the password and then goes back to the profile. */
+  const validateThenChangePassword = () => {
     const values = form.getValues();
-    const fix = fixBeforeSending(values);
-    if (fix) {
-      change.setFix(fix);
+    const problem = findPasswordProblemBeforeSending(values);
+    if (problem) {
+      changeState.setProblem(problem);
       return;
     }
-    change.send(
+    changeState.sendChange(
       () =>
         changePassword(values.currentPassword, values.newPassword).then(() =>
           router.push("/profile?saved=password"),
         ),
-      cognitoFixFor,
+      passwordProblemFromCognitoError,
     );
   };
 
-  const errorAt = (field: keyof PasswordValues) =>
-    change.fix && FIELD_OF_FIX[change.fix] === field
-      ? t(`fix.${change.fix}`)
+  /** Returns the message to show at `field`, or undefined when the problem found is not shown there. */
+  const errorMessageForField = (field: keyof PasswordFormValues) =>
+    changeState.problem && INPUT_ID_FOR_PROBLEM[changeState.problem] === field
+      ? t(`fix.${changeState.problem}`)
       : undefined;
 
   return (
     <ChangeForm
       form={form}
       title={t("passwordTitle")}
-      fixes={
-        change.fix
-          ? [{ id: FIELD_OF_FIX[change.fix], message: t(`fix.${change.fix}`) }]
+      problemsToFix={
+        changeState.problem
+          ? [
+              {
+                id: INPUT_ID_FOR_PROBLEM[changeState.problem],
+                message: t(`fix.${changeState.problem}`),
+              },
+            ]
           : []
       }
-      failure={change.failure}
-      saving={change.saving}
-      onSave={save}
+      failure={changeState.failure}
+      isSaving={changeState.isSaving}
+      onSave={validateThenChangePassword}
     >
       <TextField
         id="currentPassword"
         type="password"
         autoComplete="current-password"
         label={t("password.current")}
-        error={errorAt("currentPassword")}
+        error={errorMessageForField("currentPassword")}
       />
       <TextField
         id="newPassword"
@@ -100,14 +113,14 @@ function PasswordChange() {
         autoComplete="new-password"
         label={t("password.new")}
         hint={t("password.hint")}
-        error={errorAt("newPassword")}
+        error={errorMessageForField("newPassword")}
       />
       <TextField
         id="confirmPassword"
         type="password"
         autoComplete="new-password"
         label={t("password.confirm")}
-        error={errorAt("confirmPassword")}
+        error={errorMessageForField("confirmPassword")}
       />
     </ChangeForm>
   );

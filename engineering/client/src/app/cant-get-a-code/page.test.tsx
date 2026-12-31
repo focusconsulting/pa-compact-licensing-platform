@@ -7,7 +7,7 @@ import CantGetACodePage from "./page";
 afterEach(() => localStorage.clear());
 
 describe("the page for someone who can't get a sign-in code", () => {
-  it("says where the code comes from, whom to contact, and what happens next, with the contact kept as a placeholder", async () => {
+  it("says where the code comes from, whom staff and PAs each contact, and what happens next", async () => {
     const { container } = render(<CantGetACodePage />);
 
     expect(
@@ -16,7 +16,11 @@ describe("the page for someone who can't get a sign-in code", () => {
         name: "If you can't get a sign-in code",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/^Contact \{contact\}\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "If you are state or Commission staff, ask the administrator who created your account. If you are a PA, contact the PA Compact Commission. They'll check who you are before they reset your sign-in code.",
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "What happens next" }),
     ).toBeInTheDocument();

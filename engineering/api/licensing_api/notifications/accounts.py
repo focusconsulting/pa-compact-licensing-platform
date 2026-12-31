@@ -26,7 +26,7 @@ from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.user import User
 
 
-def account_email_handlers(pa_identity: IdentityProvider) -> tuple[Handler, ...]:
+def build_account_email_handlers(pa_identity: IdentityProvider) -> tuple[Handler, ...]:
     """Build the account email handlers, which look up addresses in the PA user pool, ``pa_identity``."""
 
     @handler('notifications.send_email_change_code', EventType.PRACTITIONER_EMAIL_CHANGE_REQUESTED)
@@ -56,9 +56,9 @@ def account_email_handlers(pa_identity: IdentityProvider) -> tuple[Handler, ...]
                 {'first_name': None},
             )
             return
-        code = email_change.generate_code()
-        request.code_hash = email_change.hash_code(code, request.public_id)
-        request.code_expires_at = utc_now() + email_change.CODE_LIFETIME
+        code = email_change.generate_confirmation_code()
+        request.code_hash = email_change.hash_confirmation_code(code, request.public_id)
+        request.code_expires_at = utc_now() + email_change.CONFIRMATION_CODE_LIFETIME
         request.updated_by = ctx.user_id
         practitioner_id = (
             await session.scalars(
@@ -89,13 +89,13 @@ def account_email_handlers(pa_identity: IdentityProvider) -> tuple[Handler, ...]
 async def _another_account_has_new_email(
     session: AsyncSession, pa_identity: IdentityProvider, request: EmailChangeRequest
 ) -> bool:
-    """Whether another user has the request's new email, in the database or confirmed in the PA user pool.
+    """Return whether another user has the request's new email, in the database or confirmed in the PA user pool.
 
     The user pool is asked as well because a PA's user row is made at their first sign-in, so a
     PA who has registered but never signed in has an account there and no row yet. An account
     that never confirmed the address does not count: it is deleted when the PA confirms it.
     """
-    if await users.email_taken(session, request.new_email, except_user_id=request.user_id):
+    if await users.is_email_taken(session, request.new_email, except_user_id=request.user_id):
         return True
     account = await pa_identity.find_account(request.new_email)
     if account is None or not account.email_confirmed:

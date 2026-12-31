@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 
-import { MEMBERS } from "src/tests/settings";
+import { MEMBER_CONTACTS } from "src/tests/settings";
 import MemberContactsTable from "./MemberContactsTable";
 
 const meta: Meta<typeof MemberContactsTable> = {
   title: "Components/MemberContactsTable",
   component: MemberContactsTable,
-  args: { members: MEMBERS },
+  args: { members: MEMBER_CONTACTS },
 };
 
 export default meta;

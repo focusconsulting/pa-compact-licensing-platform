@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import httpx
@@ -28,7 +28,7 @@ class AuthClaims(BaseModel):
 
 
 @lru_cache
-def _get_jwks(jwks_url: str) -> dict:
+def _get_jwks(jwks_url: str) -> dict[str, Any]:
     """Fetch the public keys Cognito signs tokens with (its JWKS document), once for each process."""
     with httpx.Client(timeout=10) as client:
         response = client.get(jwks_url)
@@ -36,7 +36,7 @@ def _get_jwks(jwks_url: str) -> dict:
     return response.json()
 
 
-def _issuing_pool(token: str, settings: Settings) -> CognitoPool:
+def _get_issuing_pool(token: str, settings: Settings) -> CognitoPool:
     """Return the pool the token says issued it, before its signature is checked against that pool's keys.
 
     Raises a 401 ``AppError`` when the token cannot be read or names neither pool.
@@ -52,7 +52,7 @@ def _issuing_pool(token: str, settings: Settings) -> CognitoPool:
     return pool
 
 
-def _find_signing_key(token: str, pool: CognitoPool) -> dict:
+def _find_signing_key(token: str, pool: CognitoPool) -> dict[str, Any]:
     """Return the pool's public key that the token's header names, for checking the token's signature.
 
     Raises a 401 ``AppError`` when the token names a key the pool does not have.
@@ -70,7 +70,7 @@ def _verify_token(token: str, settings: Settings) -> AuthClaims:
     The token is checked against the pool that issued it, with that pool's keys and web client.
     Raises a 401 ``AppError`` when any check fails.
     """
-    pool = _issuing_pool(token, settings)
+    pool = _get_issuing_pool(token, settings)
     try:
         claims = jwt.decode(
             token,
@@ -82,20 +82,27 @@ def _verify_token(token: str, settings: Settings) -> AuthClaims:
     except jwt.PyJWTError as e:
         raise AppError(401, ErrorCode.InvalidToken, ['Token validation failed']) from e
 
-    _check_sign_in(claims, settings)
+    _require_id_token_for_verified_email_with_second_factor(claims, settings)
     return AuthClaims.model_validate({**claims, 'pool': pool.kind})
 
 
-def _check_sign_in(claims: dict, settings: Settings) -> None:
-    """Refuse a validly signed token unless it is an ID token for a verified email, signed in with TOTP when required."""
+def _require_id_token_for_verified_email_with_second_factor(
+    claims: dict[str, Any], settings: Settings
+) -> None:
+    """Raise a 401 ``AppError`` unless ``claims`` are those of an ID token for a verified email.
+
+    ``claims`` are the contents of a token whose signature has been checked. When the settings
+    require a second factor, the sign-in must also have used an authenticator app code.
+    """
     if claims.get('token_use') != 'id':
         raise AppError(401, ErrorCode.InvalidToken, ['Expected Cognito ID token'])
     # A user row is linked to a Cognito account by email on first sign-in (context.py), so the
     # email must be one Cognito has verified. Cognito sends the claim as a JSON boolean.
     if claims.get('email_verified') is not True:
         raise AppError(401, ErrorCode.InvalidToken, ['Email is not verified'])
-    # Cognito lists how the user signed in: ["pwd", "otp", "mfa"] after a password and a TOTP code.
-    # The pool requires TOTP too; checking here means a pool set up without it is still refused.
+    # Cognito lists how the user signed in: ["pwd", "otp", "mfa"] after a password and an
+    # authenticator app code. The pool requires the code too; checking here means a pool set up
+    # without that requirement is still refused.
     if settings.cognito_require_amr_mfa and 'mfa' not in claims.get('amr', []):
         raise AppError(401, ErrorCode.MfaRequired, ['Sign-in did not use a second factor'])
 

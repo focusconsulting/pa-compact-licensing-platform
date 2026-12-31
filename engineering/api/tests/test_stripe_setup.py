@@ -10,50 +10,57 @@ from scripts.stripe_setup import WEBHOOK_EVENTS, read_stripe_key, set_up_stripe_
 
 _SITE_URL = 'https://site.example.org'
 _WEBHOOK_URL = 'https://site.example.org/api/webhooks/stripe'
-_SECRET_ID = 'staging-stripe-credentials'
+_STRIPE_CREDENTIALS_SECRET_ID = 'staging-stripe-credentials'
 
 
 class _FakeWebhookEndpoints:
-    def __init__(self, endpoints: list[SimpleNamespace]):
+    """Stands in for the webhook endpoints of a Stripe account, with the methods of the Stripe client that the script calls. It keeps what the script created, updated and deleted."""
+
+    def __init__(self, endpoints: list[SimpleNamespace]) -> None:
         self.endpoints = endpoints
         self.created: list[dict] = []
         self.updated: list[tuple[str, dict]] = []
         self.deleted: list[str] = []
 
-    def list(self):
+    def list(self) -> SimpleNamespace:
         return SimpleNamespace(auto_paging_iter=lambda: iter(self.endpoints))
 
-    def create(self, params: dict):
+    def create(self, params: dict) -> SimpleNamespace:
+        """Add an endpoint and return it with its signing secret, which Stripe gives only when it creates one."""
         self.created.append(params)
-        endpoint = _make_endpoint(id=f'we_{len(self.created)}', secret='whsec_new')
+        endpoint = _make_webhook_endpoint(id=f'we_{len(self.created)}', secret='whsec_new')
         self.endpoints.append(endpoint)
         return endpoint
 
-    def update(self, endpoint_id: str, params: dict):
+    def update(self, endpoint_id: str, params: dict) -> None:
         self.updated.append((endpoint_id, params))
 
-    def delete(self, endpoint_id: str):
+    def delete(self, endpoint_id: str) -> None:
         self.deleted.append(endpoint_id)
         self.endpoints = [endpoint for endpoint in self.endpoints if endpoint.id != endpoint_id]
 
 
 class _FakeSecretsManager:
-    def __init__(self, value: dict, fail_put: bool = False):
-        self.value = value
-        self.fail_put = fail_put
+    """Stands in for the AWS Secrets Manager client, holding the one secret with the Stripe credentials. With ``put_fails``, storing a new value raises."""
 
-    def get_secret_value(self, SecretId: str):
-        assert SecretId == _SECRET_ID
-        return {'SecretString': json.dumps(self.value)}
+    def __init__(self, stored_credentials: dict, put_fails: bool = False) -> None:
+        self.stored_credentials = stored_credentials
+        self.put_fails = put_fails
 
-    def put_secret_value(self, SecretId: str, SecretString: str):
-        assert SecretId == _SECRET_ID
-        if self.fail_put:
+    # The argument names are those of the AWS client's methods.
+    def get_secret_value(self, SecretId: str) -> dict[str, str]:
+        assert SecretId == _STRIPE_CREDENTIALS_SECRET_ID
+        return {'SecretString': json.dumps(self.stored_credentials)}
+
+    def put_secret_value(self, SecretId: str, SecretString: str) -> None:
+        assert SecretId == _STRIPE_CREDENTIALS_SECRET_ID
+        if self.put_fails:
             raise RuntimeError('AccessDenied')
-        self.value = json.loads(SecretString)
+        self.stored_credentials = json.loads(SecretString)
 
 
-def _make_endpoint(**fields) -> SimpleNamespace:
+def _make_webhook_endpoint(**field_overrides: object) -> SimpleNamespace:
+    """Return an endpoint as Stripe lists it: by default an enabled one at the API's webhook URL, with the API's events and this Stripe library's API version. Stripe lists no signing secret."""
     return SimpleNamespace(
         **{
             'id': 'we_existing',
@@ -62,7 +69,7 @@ def _make_endpoint(**fields) -> SimpleNamespace:
             'status': 'enabled',
             'api_version': stripe.api_version,
             'secret': None,
-            **fields,
+            **field_overrides,
         }
     )
 
@@ -71,17 +78,27 @@ def _make_stripe_client(endpoints: _FakeWebhookEndpoints) -> SimpleNamespace:
     return SimpleNamespace(v1=SimpleNamespace(webhook_endpoints=endpoints))
 
 
-def _run_setup(endpoints: _FakeWebhookEndpoints, secrets: _FakeSecretsManager) -> int:
-    return set_up_stripe_account(_make_stripe_client(endpoints), secrets, 'staging', _SITE_URL)  # type: ignore[arg-type]
-
-
-def test_an_account_with_no_endpoint_gets_one_with_only_the_api_events_and_its_secret_stored():
-    endpoints = _FakeWebhookEndpoints(
-        [_make_endpoint(id='we_other', url='https://elsewhere.example.org/hook')]
+def _run_stripe_setup_for_staging(
+    endpoints: _FakeWebhookEndpoints, secrets_manager: _FakeSecretsManager
+) -> int:
+    """Run the setup against the fakes for the staging environment, and return its exit code."""
+    # The fake stands in for the Stripe client, whose type it does not share.
+    return set_up_stripe_account(
+        _make_stripe_client(endpoints),  # type: ignore[arg-type]
+        secrets_manager,
+        'staging',
+        _SITE_URL,
     )
-    secrets = _FakeSecretsManager({'secret_key': 'rk_test_kept', 'webhook_secret': ''})
 
-    assert _run_setup(endpoints, secrets) == 0
+
+def test_an_account_with_no_endpoint_for_the_site_gets_one_with_the_api_events_and_its_secret_is_stored():
+    # The account's one endpoint belongs to another site.
+    endpoints = _FakeWebhookEndpoints(
+        [_make_webhook_endpoint(id='we_other', url='https://elsewhere.example.org/hook')]
+    )
+    secrets_manager = _FakeSecretsManager({'secret_key': 'rk_test_kept', 'webhook_secret': ''})
+
+    assert _run_stripe_setup_for_staging(endpoints, secrets_manager) == 0
 
     assert endpoints.created == [
         {
@@ -92,47 +109,52 @@ def test_an_account_with_no_endpoint_gets_one_with_only_the_api_events_and_its_s
             'metadata': {'environment': 'staging'},
         }
     ]
-    assert secrets.value == {'secret_key': 'rk_test_kept', 'webhook_secret': 'whsec_new'}
+    assert secrets_manager.stored_credentials == {
+        'secret_key': 'rk_test_kept',
+        'webhook_secret': 'whsec_new',
+    }
 
 
 def test_a_second_run_creates_and_changes_nothing():
     endpoints = _FakeWebhookEndpoints([])
-    secrets = _FakeSecretsManager({'secret_key': '', 'webhook_secret': ''})
-    _run_setup(endpoints, secrets)
-    stored_after_first_run = dict(secrets.value)
+    secrets_manager = _FakeSecretsManager({'secret_key': '', 'webhook_secret': ''})
+    _run_stripe_setup_for_staging(endpoints, secrets_manager)
+    credentials_after_first_run = dict(secrets_manager.stored_credentials)
 
-    assert _run_setup(endpoints, secrets) == 0
+    assert _run_stripe_setup_for_staging(endpoints, secrets_manager) == 0
 
-    assert (len(endpoints.created), endpoints.updated, secrets.value) == (
+    assert (len(endpoints.created), endpoints.updated, secrets_manager.stored_credentials) == (
         1,
         [],
-        stored_after_first_run,
+        credentials_after_first_run,
     )
 
 
 def test_an_endpoint_is_deleted_when_its_secret_cannot_be_stored():
     endpoints = _FakeWebhookEndpoints([])
-    secrets = _FakeSecretsManager({'secret_key': '', 'webhook_secret': ''}, fail_put=True)
+    secrets_manager = _FakeSecretsManager({'secret_key': '', 'webhook_secret': ''}, put_fails=True)
 
     with pytest.raises(RuntimeError):
-        _run_setup(endpoints, secrets)
+        _run_stripe_setup_for_staging(endpoints, secrets_manager)
 
     assert (endpoints.deleted, endpoints.endpoints) == (['we_1'], [])
 
 
 @pytest.mark.parametrize(
-    'drift',
+    'changed_endpoint_fields',
     [
         {'enabled_events': ['checkout.session.completed', 'charge.refunded']},
         {'status': 'disabled'},
     ],
-    ids=['other events', 'disabled'],
+    ids=['other_events', 'disabled'],
 )
-def test_an_endpoint_with_other_events_or_turned_off_is_corrected_in_place(drift):
-    endpoints = _FakeWebhookEndpoints([_make_endpoint(**drift)])
-    secrets = _FakeSecretsManager({'secret_key': '', 'webhook_secret': 'whsec_stored'})
+def test_an_endpoint_with_other_events_or_turned_off_is_corrected_in_place(
+    changed_endpoint_fields,
+):
+    endpoints = _FakeWebhookEndpoints([_make_webhook_endpoint(**changed_endpoint_fields)])
+    secrets_manager = _FakeSecretsManager({'secret_key': '', 'webhook_secret': 'whsec_stored'})
 
-    assert _run_setup(endpoints, secrets) == 0
+    assert _run_stripe_setup_for_staging(endpoints, secrets_manager) == 0
 
     assert (endpoints.created, endpoints.updated) == (
         [],
@@ -140,30 +162,33 @@ def test_an_endpoint_with_other_events_or_turned_off_is_corrected_in_place(drift
     )
 
 
-@pytest.mark.parametrize(
-    ('endpoint_fields', 'stored_secret'),
-    [
-        ({'api_version': '2024-06-20'}, 'whsec_stored'),
-        ({}, ''),
-    ],
-    ids=['older api version', 'secret missing from secrets manager'],
-)
-def test_an_endpoint_only_a_person_can_fix_exits_1_and_is_left_alone(
-    endpoint_fields, stored_secret
-):
-    endpoints = _FakeWebhookEndpoints([_make_endpoint(**endpoint_fields)])
-    secrets = _FakeSecretsManager({'secret_key': '', 'webhook_secret': stored_secret})
+def test_an_endpoint_on_an_older_stripe_api_version_exits_1_and_is_left_alone():
+    # The script reports an endpoint that sends events in another API version and changes nothing.
+    endpoints = _FakeWebhookEndpoints([_make_webhook_endpoint(api_version='2024-06-20')])
+    secrets_manager = _FakeSecretsManager({'secret_key': '', 'webhook_secret': 'whsec_stored'})
 
-    assert _run_setup(endpoints, secrets) == 1
+    assert _run_stripe_setup_for_staging(endpoints, secrets_manager) == 1
+
+    assert (endpoints.created, endpoints.updated, endpoints.deleted) == ([], [], [])
+
+
+def test_an_endpoint_whose_signing_secret_is_not_stored_exits_1_and_is_left_alone():
+    # Stripe gives a signing secret only when it creates the endpoint, so it cannot be read again.
+    endpoints = _FakeWebhookEndpoints([_make_webhook_endpoint()])
+    secrets_manager = _FakeSecretsManager({'secret_key': '', 'webhook_secret': ''})
+
+    assert _run_stripe_setup_for_staging(endpoints, secrets_manager) == 1
 
     assert (endpoints.created, endpoints.updated, endpoints.deleted) == ([], [], [])
 
 
 def test_two_endpoints_for_the_same_url_exit_1_and_nothing_changes():
-    endpoints = _FakeWebhookEndpoints([_make_endpoint(id='we_a'), _make_endpoint(id='we_b')])
-    secrets = _FakeSecretsManager({'secret_key': '', 'webhook_secret': 'whsec_stored'})
+    endpoints = _FakeWebhookEndpoints(
+        [_make_webhook_endpoint(id='we_a'), _make_webhook_endpoint(id='we_b')]
+    )
+    secrets_manager = _FakeSecretsManager({'secret_key': '', 'webhook_secret': 'whsec_stored'})
 
-    assert _run_setup(endpoints, secrets) == 1
+    assert _run_stripe_setup_for_staging(endpoints, secrets_manager) == 1
 
     assert (endpoints.created, endpoints.updated, endpoints.deleted) == ([], [], [])
 
@@ -185,7 +210,7 @@ def test_a_sandbox_key_is_refused_in_prod(monkeypatch):
 @pytest.mark.parametrize(
     ('environment', 'key'),
     [('prod', 'rk_live_abc'), ('staging', 'rk_test_abc')],
-    ids=['live key in prod', 'sandbox key in staging'],
+    ids=['live_key_in_prod', 'sandbox_key_in_staging'],
 )
 def test_a_live_key_in_prod_or_a_sandbox_key_elsewhere_is_returned(monkeypatch, environment, key):
     monkeypatch.setenv('STRIPE_API_KEY', key)

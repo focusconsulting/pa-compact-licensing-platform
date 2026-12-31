@@ -21,7 +21,7 @@ patterns and utilities rather than adding new ones.
 
 First-time setup is in the root [`README.md`](README.md#getting-started):
 copy each component's `.env.example`, start Docker, and run
-`just infra` before the API or its tests.
+`just infra` in `engineering/api/` before the API or its tests.
 
 When iterating on the API, use these commands from `engineering/api/`:
 

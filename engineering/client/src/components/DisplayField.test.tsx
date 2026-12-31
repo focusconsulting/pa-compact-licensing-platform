@@ -5,14 +5,14 @@ import DisplayField from "./DisplayField";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("DisplayField component", () => {
-  it("renders label and value", () => {
+describe("a field that shows a value and can't be edited", () => {
+  it("shows its label and the value from the form", () => {
     renderWithForm(<DisplayField id="field1" label="Name" value="John Doe" />);
     expect(screen.getByText("Name")).toBeInTheDocument();
     expect(screen.getByText("John Doe")).toBeInTheDocument();
   });
 
-  it("renders hint when provided", () => {
+  it("shows the hint when given one", () => {
     renderWithForm(
       <DisplayField
         id="field1"
@@ -25,7 +25,7 @@ describe("DisplayField component", () => {
     expect(hint).toHaveClass("usa-hint");
   });
 
-  it("does not render hint when not provided", () => {
+  it("shows no hint when given none", () => {
     renderWithForm(<DisplayField id="field1" label="Name" value="John" />);
     expect(screen.queryByText("Enter your name")).not.toBeInTheDocument();
     expect(screen.getByText("John")).toBeInTheDocument();
@@ -52,7 +52,7 @@ describe("DisplayField component", () => {
     expect(screen.getByText("03/15/2025")).toBeInTheDocument();
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = renderWithForm(
       <DisplayField id="shown" label="Licence number" value="PA-123" />,
     );

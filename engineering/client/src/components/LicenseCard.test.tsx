@@ -13,7 +13,7 @@ const ACTIVE_LICENSE: LicenseCardProps = {
   expires: "2027-06-30",
 };
 
-function renderCard(props: Partial<LicenseCardProps> = {}) {
+function renderLicenseCard(props: Partial<LicenseCardProps> = {}) {
   return render(
     <CardGroup>
       <LicenseCard
@@ -30,9 +30,9 @@ function renderCard(props: Partial<LicenseCardProps> = {}) {
   );
 }
 
-describe("LicenseCard", () => {
+describe("the card for a state license", () => {
   it("names the state and shows the license's number and expiry", async () => {
-    const { container } = renderCard();
+    const { container } = renderLicenseCard();
 
     expect(
       screen.getByRole("heading", { level: 3, name: "Sample State" }),
@@ -44,15 +44,15 @@ describe("LicenseCard", () => {
   });
 
   it("shows an encumbered license as Inactive to the public and as Encumbered to staff", () => {
-    renderCard({ status: "encumbered" });
+    renderLicenseCard({ status: "encumbered" });
     expect(screen.getByText("Inactive")).toBeInTheDocument();
 
-    renderCard({ status: "encumbered", view: "staff" });
+    renderLicenseCard({ status: "encumbered", view: "staff" });
     expect(screen.getByText("Encumbered")).toBeInTheDocument();
   });
 
   it("shows the discipline status, the note, and the actions menu when given them", () => {
-    renderCard({
+    renderLicenseCard({
       discipline: "Probation",
       note: "Under review by the board.",
       actions: (

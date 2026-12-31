@@ -45,7 +45,7 @@ function IntroPage() {
     };
   }, [router]);
 
-  const steps = ["step1", "step2", "step3", "step4"] as const;
+  const stepMessageKeys = ["step1", "step2", "step3", "step4"] as const;
   return (
     <PrivilegePage failed={failed}>
       {options && (
@@ -56,7 +56,7 @@ function IntroPage() {
             {t("intro.eligible", { date: formatDate(options.eligible_since) })}
           </p>
           <ProcessList>
-            {steps.map((step) => (
+            {stepMessageKeys.map((step) => (
               <ProcessListItem key={step}>
                 <ProcessListHeading
                   type="p"
