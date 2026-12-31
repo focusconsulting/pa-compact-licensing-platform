@@ -23,7 +23,7 @@ pool's JWKS ([`auth.py`](../api/licensing_api/auth.py)). It did so with
 `python-jose` 3.5.0 carries a critical advisory (PYSEC-2026-4298,
 algorithm confusion) and its `ecdsa` dependency a high one
 (PYSEC-2026-1325); neither had a fixed release as of this ADR's date, and
-SCRUM-75's scanners fail a PR on either. The API's call pins
+the security scans in CI fail a PR on either. The API's call pins
 `algorithms=['RS256']` and passes an RSA JWK, and an HS256 token keyed
 with the public key is rejected by both libraries, so the advisory was not
 exploitable through this call, but it still fails the gate.
@@ -69,4 +69,3 @@ only accepted algorithm, `aud` checked against the client ID, then
 - [ADR-0004](0004-jwt-auth-claims-as-user-identity.md): the claims the
   verified token provides.
 - Constitution Principle I (dependency changes need an ADR).
-- SCRUM-157, SCRUM-75.

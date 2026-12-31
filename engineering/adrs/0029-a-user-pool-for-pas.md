@@ -19,10 +19,8 @@ Proposed. Amends [ADR-0009](0009-route-authorization-and-change-context.md), poi
 Staff accounts are created by an administrator in one Cognito user pool, and
 the API links each to a `users` row by email on its first sign-in
 ([ADR-0009](0009-route-authorization-and-change-context.md)). PAs must create
-their own accounts, confirm their email, and set up an authenticator app, as
-U-01 in `product/backlog/mvp-ticket-breakdown.md` sets out. FLOW-01
-(`product/context/flows/01-end-to-end-privilege-issuance.md`, "How the PA gets
-an account") makes the compact's eligibility rules the only check on who may
+their own accounts, confirm their email, and set up an authenticator app.
+The compact's eligibility rules are the only check on who may
 apply, so anyone may register. Creating an account and resetting a password
 must not say whether an email already has an account.
 
@@ -108,6 +106,3 @@ up, so PAs and staff cannot share a pool.
   for both pools.
 - [ADR-0028](0028-floci-as-the-local-cognito.md): the local Cognito, which
   now has both pools.
-- U-01 in `product/backlog/mvp-ticket-breakdown.md`; FLOW-01 Phase 0 and the
-  `practitioner.registered` event in FLOW-07
-  (`product/context/flows/07-domain-event-catalogue.md`).

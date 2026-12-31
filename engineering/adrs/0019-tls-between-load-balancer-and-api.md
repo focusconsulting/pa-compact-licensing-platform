@@ -18,8 +18,7 @@ Proposed
 
 The constitution requires TLS on every hop, including the load balancer
 to the API ([Principle VII](../engineering-constitution.md#vii-zero-trust)),
-and SCRUM-84's acceptance criteria say no connection between components
-uses plain HTTP. The API container served plain HTTP on port 8000.
+and no connection between components may use plain HTTP. The API container served plain HTTP on port 8000.
 
 An Application Load Balancer encrypts its connection to an HTTPS target
 but does not validate the target's certificate: a self-signed or expired
@@ -47,8 +46,7 @@ balancer present cannot be loaded into the container as it stands.
    declared in `pyproject.toml`.
 3. **Local development is unchanged.** `just dev` runs uvicorn over HTTP;
    only the deployed image's command adds TLS, so no setting switches it.
-4. **Production moves to one CA-issued certificate on every hop**
-   ([SCRUM-192](https://focusdigital.atlassian.net/browse/SCRUM-192)).
+4. **Production moves to one CA-issued certificate on every hop.**
    This decision stands until then.
 
 ## Pros and cons
@@ -89,7 +87,7 @@ balancer present cannot be loaded into the container as it stands.
 
 ### Plain HTTP with an exception
 
-- Con: fails the acceptance criterion and the constitution without need.
+- Con: fails the constitution's requirement without need.
 
 ## Consequences
 
@@ -99,6 +97,6 @@ balancer present cannot be loaded into the container as it stands.
   the load balancer connects to each target separately, and no other
   client reaches the container.
 - Anything that later calls the API directly inside the VPC, or mutual
-  TLS, would need a certificate it can verify; that is SCRUM-192's
-  ground.
-- The ASVS mapping (SCRUM-84, Phase 6) cites this ADR for the hop.
+  TLS, would need a certificate it can verify; the move to a CA-issued
+  certificate (point 4) covers that.
+- The ASVS mapping cites this ADR for the hop.

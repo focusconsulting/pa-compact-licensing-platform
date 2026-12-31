@@ -16,7 +16,7 @@ Proposed
 
 ## Context
 
-SCRUM-104 requires TOTP at every sign-in (F-04, D4). A user without an
+TOTP is required at every sign-in. A user without an
 authenticator app enrols at their first sign-in: Cognito returns a
 secret, and the user adds it to an app on their phone. Staff sign in on
 desktop machines, so the secret has to cross from the screen to the
@@ -73,4 +73,3 @@ third-party service.
   dependencies-and-licenses rule (SOW §7.5).
 - [ADR-0010](0010-local-sign-in-uses-password-auth.md): the local sign-in
   path these steps share.
-- SCRUM-104.

@@ -16,8 +16,8 @@ Proposed
 
 ## Context
 
-SCRUM-105 adds a command-line tool that state and Commission
-administrators use to create staff accounts, change their grants,
+State and Commission administrators use a command-line tool
+to create staff accounts, change their grants,
 deactivate them, and reset their authenticator app. The tool calls the
 staff routes, so the API decides what the operator may do and the audit
 log names them. It needs the operator's own ID token, signed in with
@@ -92,4 +92,3 @@ the API image installs neither it nor the tool.
   against the local mock.
 - [ADR-0026](0026-totp-required-at-every-sign-in.md): TOTP at every
   sign-in.
-- SCRUM-105.

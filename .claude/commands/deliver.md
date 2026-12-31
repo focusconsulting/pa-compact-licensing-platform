@@ -97,7 +97,7 @@ for what only makes sense inside Focus:
 - A value that is ours: an account ID, ARN, host name, email address, Slack
   channel, or a URL of an environment we run.
 - A link the client cannot open, or a path that is not delivered (`product/`
-  other than the two flows, `engineering/adrs/`, `engineering/thoughts/`, `.claude/`).
+  other than the two flows, `engineering/thoughts/`, `.claude/`).
 - A reference to our process: a ticket, a backlog decision or question number,
   a teammate, our laptops or tools.
 - A workflow that needs our secrets, variables, or environments to pass.

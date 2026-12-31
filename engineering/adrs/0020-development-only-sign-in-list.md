@@ -45,7 +45,7 @@ environment. An exception needs an ADR.
    `null`, and the bundler drops the module
    ([`DevSignIns.tsx`](../client/src/components/DevSignIns.tsx)) with
    it. `just deploy` sets it empty explicitly, as it does every other
-   `NEXT_PUBLIC_*` value, so a laptop's settings cannot turn it on.
+   `NEXT_PUBLIC_*` value, so a developer's local settings cannot turn it on.
 
 3. **No user and no password is written in the client.** The list is
    read from the mock when the page loads, with Cognito's own

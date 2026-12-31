@@ -92,8 +92,8 @@ Comments:
 - **A comment is understood from what is delivered.** It may point to a
   file in the client's repository, such as a doc under `engineering/docs/`
   or another source file, and leave the detail there. It may not depend on
-  what the client does not have: the ADRs, the backlog, the specs and most
-  flows under `product/`, or `engineering/thoughts/`. What such a document
+  what the client does not have: the backlog, the specs and most flows
+  under `product/`, or `engineering/thoughts/`. What such a document
   would have explained, the comment says.
 - **Each sentence stands on its own.** Name its subject. "An environment
   that is torn down keeps neither" and "The API's policy also forbids
@@ -109,9 +109,11 @@ Comments:
   the API's image. Leave out why an alternative nobody would think of was
   not used.
 - **Cite nothing the client cannot open.** No ticket keys, backlog decision
-  or question numbers, ADR numbers, or links into `product/` or
+  or question numbers, or links into `product/` or
   `engineering/thoughts/`. Compact rule citations stay
   ([Principle IX](engineering/engineering-constitution.md#ix-plans-link-to-specs-code-links-to-rules)).
+  The ADRs are delivered, so a comment may cite one by number or link to
+  it, and still says in a clause what the reader needs to know.
 - **Name nothing of ours.** No Focus account, domain, bucket, laptop, or
   teammate; write for whichever AWS account and team runs the code.
 

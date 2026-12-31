@@ -26,7 +26,7 @@ stands for a kind of problem, to be found wherever it occurs in the change.
 
 ## 2. Read every changed line as he does
 
-He is a developer new to the project, without our backlog, ADRs, or history,
+He is a developer new to the project, without our backlog or history,
 who intends to deploy the code in his own AWS account. For each comment,
 docstring, and paragraph of documentation, ask:
 
@@ -36,8 +36,9 @@ docstring, and paragraph of documentation, ask:
   when it only makes sense to someone who knows what was there before.
 - **"Do I have what I need to understand this?"** A comment may point to a
   file that is delivered and leave the detail there. It fails when it only
-  makes sense with a document the client does not have: an ADR, the backlog, a
-  spec, or anything under `engineering/thoughts/`.
+  makes sense with a document the client does not have: the backlog, a
+  spec, or anything under `engineering/thoughts/`. The ADRs are delivered:
+  a comment may cite one, and still says in a clause what the reader needs.
 - **"Does this help me?"** He asks for a sentence or section to be dropped when
   it gives mechanics a README does not need, restates the code, or explains
   why something he never wondered about was not done.
@@ -49,8 +50,8 @@ docstring, and paragraph of documentation, ask:
 - **"Is this ours or theirs?"** Nothing names Focus, our accounts, or our
   tracker. Licence, security policy, and anything else that speaks for the
   Commission or CSG is theirs to word.
-- **"Does this belong in a public repo?"** Editor settings, decision records,
-  and product working documents do not.
+- **"Does this belong in a public repo?"** Editor settings and product
+  working documents do not.
 
 For code, apply his guide's list. Most of his comments on code are on names
 and tests, not on logic. Each example below is one he raised, with the form he

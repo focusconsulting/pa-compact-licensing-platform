@@ -22,7 +22,7 @@ Engineering constitution Principle VI makes the record the audit trail: every ch
 
 1. History tables and `audit_log` are **append-only**. The `prevent_mutation()` trigger rejects `UPDATE` and `DELETE` on them.
 2. The one exception is a transaction that has run `SET LOCAL app.expunge = 'on'`. Only the expungement command does this.
-3. The **expungement command** (a later ticket) takes the contributing state, the records and fields to expunge, and the legal basis. In one transaction it replaces the expunged values with `{"redacted": true}` in the base rows and every history row that holds them, and writes one `audit_log` row naming the fields, the requesting state, and the basis. It never records the expunged values.
+3. The **expungement command** (built later) takes the contributing state, the records and fields to expunge, and the legal basis. In one transaction it replaces the expunged values with `{"redacted": true}` in the base rows and every history row that holds them, and writes one `audit_log` row naming the fields, the requesting state, and the basis. It never records the expunged values.
 4. Expungement redacts; it does not delete rows. Keys and timestamps remain, so the record shows that something was removed and when.
 
 ## Consequences
