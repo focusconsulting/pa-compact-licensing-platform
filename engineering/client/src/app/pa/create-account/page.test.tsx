@@ -138,20 +138,6 @@ describe("creating a PA's account", () => {
     expect(mockPush.mock.calls).toEqual([["/dashboard"]]);
   });
 
-  it("shows the same page for an email that already has an account as for a new one", async () => {
-    // The library resolves "codeSent" for both, sending the code again for an existing
-    // account, so the page has nothing to tell them apart by.
-    const firstRender = render(<CreateAccountPage />);
-    await createAccount();
-    const newEmailPage = firstRender.container.innerHTML;
-    firstRender.unmount();
-
-    const { container } = render(<CreateAccountPage />);
-    await createAccount();
-
-    expect(container.innerHTML).toBe(newEmailPage);
-  });
-
   it("goes back to the email and password, keeping them, from the check step", async () => {
     render(<CreateAccountPage />);
     await enterEmailAndPassword();

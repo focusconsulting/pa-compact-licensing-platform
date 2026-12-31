@@ -250,11 +250,17 @@ export function buildAuthenticatorEnrolmentUri(
 
 /**
  * Returns whether answering a challenge failed because the user took too long.
- * Cognito allows three minutes by default between starting a sign-in and
- * answering its challenges; after that the user must sign in again.
+ * The user pools allow 15 minutes between starting a sign-in and answering its
+ * challenges; after that the user must sign in again. Cognito reports this as
+ * `NotAuthorizedException` with a message that starts "Invalid session for the
+ * user". It uses the same code with other messages for other refusals, such as
+ * "Incorrect username or password.", so the message is checked too.
  */
 export function isSessionExpired(error: unknown): boolean {
-  return cognitoErrorCode(error) === "NotAuthorizedException";
+  return (
+    cognitoErrorCode(error) === "NotAuthorizedException" &&
+    (error as Error).message.startsWith("Invalid session for the user")
+  );
 }
 
 /**

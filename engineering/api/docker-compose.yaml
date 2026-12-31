@@ -86,7 +86,7 @@ services:
     environment:
       S3_ENDPOINT_URL: http://rustfs:9000
 
-  # Sign-in: Floci with the local pool and users (engineering/mocks/cognito)
+  # Sign-in: Floci with the two local user pools and their users (engineering/mocks/cognito)
   cognito:
     build: ../mocks/cognito
     ports:

@@ -2,8 +2,8 @@
 
 The token is saved in a file only the operator can read, one file per Cognito user pool, so a local
 sign-in and a staging one are kept apart. Cognito also issues a refresh token, which is not saved:
-it would let anyone who copied the file act as the operator for 30 days, where the ID token stops
-working an hour after sign-in.
+it would let anyone who copied the file act as the operator for 12 hours, where the ID token stops
+working 10 minutes after sign-in. Both lifetimes are set on the staff user pool's app client.
 """
 
 from __future__ import annotations

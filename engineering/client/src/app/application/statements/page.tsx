@@ -21,7 +21,6 @@ import {
   loadApplications,
   loadAttestations,
   loadStates,
-  loadUnattachedDocuments,
   findEditableApplication,
   nameOfState,
   submitApplication,
@@ -35,7 +34,11 @@ const SWORN_STATEMENT_CODE = "truthfulness";
 /** Whether each attestation's checkbox is ticked, by attestation code, and the name typed in `swornName`. */
 type StatementsFormValues = Record<string, boolean | string>;
 type ErrorKey =
-  "save" | "stateNotLive" | "statementsChanged" | "documentNotClean";
+  | "save"
+  | "stateNotLive"
+  | "statementsChanged"
+  | "documentStillScanning"
+  | "documentNotClean";
 /** An answer the PA must give before submitting. `statements` stands for every checkbox in the first group. */
 type MissingAnswer = "statements" | "backgroundCheck" | "sworn" | "swornName";
 
@@ -163,11 +166,14 @@ function StatementsForm({
             ),
           ),
       );
-      const uploads = resubmitting ? await loadUnattachedDocuments() : [];
+      // The first step shows the PA's reply document as uploaded only when its scan found it
+      // clean, so that is the only one sent. One that failed to upload, or that the scan
+      // refused, must not stop the PA resubmitting.
+      const reply = application.response_document;
       await submitApplication(
         application.id,
         String(values.swornName),
-        uploads.map((document) => document.id),
+        reply?.scan_status === "clean" ? [reply.id] : [],
       );
       router.push("/application/received");
     } catch (error) {
@@ -178,6 +184,7 @@ function StatementsForm({
       } else {
         const errorKeyByCode: Record<string, ErrorKey> = {
           STATE_NOT_LIVE: "stateNotLive",
+          DOCUMENT_SCAN_NOT_FINISHED: "documentStillScanning",
           DOCUMENT_NOT_CLEAN: "documentNotClean",
         };
         setErrorKey(errorKeyByCode[String(code)] ?? "save");

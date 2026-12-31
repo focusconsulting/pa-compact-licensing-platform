@@ -1046,6 +1046,7 @@ def _build_expected_application_as_its_pa_reads_it(
         'response_note': None,
         'requested_at': None,
         'resubmit_by': None,
+        'response_document': None,
         'withdrawn_at': None,
         'sworn_at': format_time_as_json(_require_value(application.sworn_at)),
         'attestations': [],

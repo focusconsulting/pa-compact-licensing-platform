@@ -248,7 +248,7 @@ class _NccpaStub:
     ) -> None:
         self.token_responses = list(token_responses)
         self.accepted = accepted
-        self.body = body or _CERTIFIED_STATUS_BODY
+        self.body = _CERTIFIED_STATUS_BODY if body is None else body
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -427,6 +427,59 @@ async def test_a_certification_status_nccpas_api_document_does_not_list_raises_n
         'NCCPA sent a NccpaCertificationStatusResponse the client rejects: '
         'certificationStatus (enum).'
     )
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        pytest.param({}, id='an_empty_object'),
+        pytest.param(
+            {k: v for k, v in _CERTIFIED_STATUS_BODY.items() if k != 'certificationStatus'},
+            id='every_field_but_the_status',
+        ),
+    ],
+)
+async def test_an_answer_that_leaves_the_certification_status_out_raises_nccpa_error(body):
+    """NCCPA's API document lets ``certificationStatus`` be absent; the client does not."""
+    nccpa_stub = _NccpaStub(_build_token_response('first'), accepted={'first'}, body=body)
+
+    with pytest.raises(NccpaError) as raised:
+        await _create_client_answered_by(nccpa_stub).get_certification_status(_CERTIFIED_PA_ID)
+
+    assert str(raised.value) == (
+        'NCCPA sent a NccpaCertificationStatusResponse the client rejects: '
+        'certificationStatus (missing).'
+    )
+
+
+async def test_an_answer_with_null_for_the_certification_status_raises_nccpa_error():
+    """NCCPA's API document lets ``certificationStatus`` be null; the client does not."""
+    body = {**_CERTIFIED_STATUS_BODY, 'certificationStatus': None}
+    nccpa_stub = _NccpaStub(_build_token_response('first'), accepted={'first'}, body=body)
+
+    with pytest.raises(NccpaError) as raised:
+        await _create_client_answered_by(nccpa_stub).get_certification_status(_CERTIFIED_PA_ID)
+
+    assert str(raised.value) == (
+        'NCCPA sent a NccpaCertificationStatusResponse the client rejects: '
+        'certificationStatus (enum).'
+    )
+
+
+async def test_an_answer_with_a_certification_status_and_no_other_field_is_returned():
+    body: dict[str, object] = {'certificationStatus': 'Not Certified'}
+    nccpa_stub = _NccpaStub(_build_token_response('first'), accepted={'first'}, body=body)
+
+    status = await _create_client_answered_by(nccpa_stub).get_certification_status(_CERTIFIED_PA_ID)
+
+    assert status is not None and status.model_dump() == {
+        'pa_id': None,
+        'first_name': None,
+        'last_name': None,
+        'certification_status': CertificationStatus.NOT_CERTIFIED,
+        'expiration_date': None,
+        'certification_date': None,
+    }
 
 
 async def test_a_connection_failure_raises_nccpa_error():

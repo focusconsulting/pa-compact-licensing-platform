@@ -1,9 +1,10 @@
 """The Worker's lookups of a PA's NCCPA certification and FSMB licenses, against the local NCCPA and FSMB mocks."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -12,7 +13,7 @@ from licensing_api.context import get_system_context
 from licensing_api.credential_checks import build_credential_check_handlers
 from licensing_api.events import Handler
 from licensing_api.fsmb import create_fsmb_client
-from licensing_api.nccpa import create_nccpa_client
+from licensing_api.nccpa import TOKEN_PATH, NccpaClient, create_nccpa_client
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.credential_lookup import CredentialLookup
 from licensing_api.repo.domain_event import DomainEvent, EventType
@@ -260,6 +261,88 @@ async def test_an_error_from_nccpa_is_stored_as_failed_and_not_raised(
     )
 
 
+@pytest.fixture
+async def get_nccpa_lookup_answered_with() -> AsyncGenerator[Callable[[dict[str, Any]], Handler]]:
+    """A function that returns the NCCPA lookup handler, with a stand-in for NCCPA that answers every certification request with the body given."""
+    fsmb = create_fsmb_client(TEST_SETTINGS)
+
+    def get_handler(answer: dict[str, Any]) -> Handler:
+        def answer_request(request: httpx.Request) -> httpx.Response:
+            if request.url.path == TOKEN_PATH:
+                return httpx.Response(
+                    200, json={'access_token': 'bearer', 'token_type': 'bearer', 'expires_in': 3599}
+                )
+            return httpx.Response(200, json=answer)
+
+        http = httpx.AsyncClient(
+            transport=httpx.MockTransport(answer_request), base_url='https://nccpa.test'
+        )
+        nccpa = NccpaClient(http, client_id='id', client_secret='secret')
+        look_up_nccpa_certification, _ = build_credential_check_handlers(nccpa, fsmb)
+        return look_up_nccpa_certification
+
+    yield get_handler
+    await fsmb.aclose()
+
+
+async def test_an_answer_from_nccpa_with_no_certification_status_is_stored_as_failed(
+    db_session, get_nccpa_lookup_answered_with
+):
+    """NCCPA's API document allows an answer of ``{}``. It says nothing about the PA, so it is not stored as found."""
+    application = await _make_kansas_application_for_pa_with_certification_number(
+        db_session, _CERTIFIED_PA_ID
+    )
+    look_up_nccpa_certification = get_nccpa_lookup_answered_with({})
+
+    event = await emit_event_and_run_handler(
+        db_session, look_up_nccpa_certification, EventType.APPLICATION_SUBMITTED, application
+    )
+
+    (lookup,) = await _fetch_credential_lookups(db_session)
+    assert _pick_stored_answer(lookup) == _build_expected_lookup_with_no_answer(
+        application, event, 'nccpa', 'failed'
+    )
+
+
+async def test_an_answer_from_nccpa_with_only_a_certification_status_is_stored_as_found(
+    db_session, get_nccpa_lookup_answered_with
+):
+    application = await _make_kansas_application_for_pa_with_certification_number(
+        db_session, _CERTIFIED_PA_ID
+    )
+    look_up_nccpa_certification = get_nccpa_lookup_answered_with(
+        {'certificationStatus': 'Not Certified'}
+    )
+
+    event = await emit_event_and_run_handler(
+        db_session, look_up_nccpa_certification, EventType.APPLICATION_SUBMITTED, application
+    )
+
+    (lookup,) = await _fetch_credential_lookups(db_session)
+    assert _pick_stored_answer(lookup) == {
+        'practitioner_id': application.practitioner_id,
+        'application_id': application.id,
+        'event_id': event.event_id,
+        'provider': 'nccpa',
+        'outcome': 'found',
+        'result': {
+            'certification_status': 'Not Certified',
+            'certification_date': None,
+            'expiration_date': None,
+            'first_name': None,
+            'last_name': None,
+        },
+        'raw_response': {
+            'paId': None,
+            'firstName': None,
+            'lastName': None,
+            'certificationStatus': 'Not Certified',
+            'certificationDate': None,
+            'expirationDate': None,
+        },
+    }
+
+
 async def test_running_the_handler_twice_for_one_event_stores_one_lookup(
     db_session, look_up_nccpa_certification
 ):
@@ -326,6 +409,92 @@ _FSMB_ID_WHOSE_REPORT_IS_NOT_READY = '999999931'
 _FSMB_ID_NOT_ON_THE_ROSTER = '123456789'
 _FSMB_ID_FSMB_IS_UNAVAILABLE_FOR = '999999949'
 
+# The whole report the local FSMB mock gives for Alexa Checkey
+# (engineering/mocks/fsmb/mappings/report-999999907-cleared.json).
+_ALEXA_CHECKEY_FSMB_REPORT = {
+    'fid': '999999907',
+    'reportId': 2447718,
+    'asOfDateTimeUtc': '2023-01-18T19:23:07Z',
+    'generatedByUser': 'apiuser',
+    'boardActionStatus': 'Cleared',
+    'boardOrders': [],
+    'names': {
+        'legal': {
+            'firstName': 'Alexa',
+            'middleName': 'Wood',
+            'lastName': 'Checkey',
+            'suffix': '',
+            'reportDate': '2020-05-04T00:00:00',
+        },
+        'other': [],
+    },
+    'birthDate': {
+        'month': '09',
+        'day': '02',
+        'year': '1988',
+        'date': '1988-09-02T00:00:00',
+        'reportDate': '2020-05-04T00:00:00',
+    },
+    'medicalEducation': {
+        'school': {
+            'name': 'Ohio University Heritage College of Osteopathic Medicine',
+            'alternateNames': ['Ohio University College of Osteopathic Medicine'],
+            'cibisCode': '039120',
+            'schoolTypeCode': 'DO',
+            'schoolTypeDescription': 'Doctor of Osteopathy',
+            'city': 'Athens',
+            'stateCode': 'OH',
+            'stateDescription': 'Ohio',
+            'countryCode': 'US',
+            'countryDescription': 'UNITED STATES',
+            'isVerified': True,
+            'reportDate': '2020-05-04T00:00:00',
+        },
+        'graduationDate': {'year': '2014', 'isVerified': True, 'reportDate': '2020-05-04T00:00:00'},
+        'degree': {
+            'code': 'DO',
+            'description': 'Doctor of Osteopathy',
+            'isVerified': True,
+            'reportDate': '2020-05-04T00:00:00',
+        },
+    },
+    'licenses': [
+        {
+            'reportDate': '2020-05-04T00:00:00',
+            'licenseType': 'Full',
+            'issuerName': 'OH',
+            'issuerDescription': 'State Medical Board of Ohio',
+            'status': 'Active',
+            'licenseNumber': 'TEST4444',
+            'issueDate': '2017-07-01T00:00:00',
+            'expirationDate': '2027-01-31T00:00:00',
+        }
+    ],
+    'npi': [
+        {'npiNumber': '1588667638', 'entityType': 'Individual', 'reportDate': '2020-05-04T00:00:00'}
+    ],
+    'abms': {'certifications': []},
+    'aoa': {
+        'certifications': [
+            {
+                'aoaId': '123456',
+                'reportDate': '2022-02-28T00:00:00',
+                'boardName': 'American Osteopathic Board of Family Physicians',
+                'certificationName': 'Family Medicine/OMT',
+                'certificationStatus': 'Active',
+                'certificationType': 'Primary',
+                'isOccParticipating': True,
+                'isOccRequired': True,
+                'certificationIssueDate': '2018-01-01T00:00:00',
+                'certificationEndDate': None,
+                'recertificationIssueDate': None,
+                'recertificationExpireDate': '2026-12-31T00:00:00',
+            }
+        ]
+    },
+    'dea': {'certifications': []},
+}
+
 
 async def _make_ohio_application_for_pa_with_profile(
     session: AsyncSession, **profile: Any
@@ -360,7 +529,6 @@ async def test_a_pa_fsmb_finds_once_has_their_licenses_and_the_whole_fsmb_report
     )
 
     (lookup,) = await _fetch_credential_lookups(db_session)
-    whole_report = lookup.raw_response
     assert _pick_stored_answer(lookup) == {
         'practitioner_id': application.practitioner_id,
         'application_id': application.id,
@@ -381,12 +549,8 @@ async def test_a_pa_fsmb_finds_once_has_their_licenses_and_the_whole_fsmb_report
                 }
             ],
         },
-        'raw_response': whole_report,
+        'raw_response': _ALEXA_CHECKEY_FSMB_REPORT,
     }
-    assert (whole_report['fid'], whole_report['licenses'][0]['issuerName']) == (
-        _FSMB_ID_OF_THE_PA_FOUND_ONCE,
-        'OH',
-    )
 
 
 async def test_the_id_fsmb_gives_a_pa_it_finds_once_is_saved_on_the_pa(

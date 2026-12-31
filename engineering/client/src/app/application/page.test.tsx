@@ -1,10 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAuth } from "src/contexts/AuthContext";
-import { getCurrentSession } from "src/lib/auth";
 import {
   APPLICATION_ID,
   STATES,
@@ -17,6 +14,7 @@ import {
 } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
+import { signInWithEmail } from "src/tests/signIn";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
@@ -35,19 +33,7 @@ const QUALIFYING_LICENSE_STATE = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "pa@example.com",
-    signOut: vi.fn(),
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-    verifyTotpSetup: vi.fn(),
-    answerTotp: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  signInWithEmail("pa@example.com");
 });
 
 /** Answers the page's requests for a PA with no application yet, unless `overrides` says otherwise. */
@@ -171,7 +157,72 @@ const KANSAS_ASKED_FOR_INFORMATION = {
       claimed_license_expires_on: "2027-01-31",
     }),
   ]),
-  "GET /api/me/documents/unattached": successResponse([]),
+  "GET /api/me/profile": successResponse(makeProfile(COMPLETE_PROFILE)),
+};
+
+const REPLY_UPLOAD = {
+  id: "d1",
+  kind: "information_response",
+  file_name: "nccpa.pdf",
+  content_type: "application/pdf",
+  size_bytes: 10,
+  created_at: "2026-10-20T15:00:00Z",
+};
+
+/** Answers as `KANSAS_ASKED_FOR_INFORMATION` does, for a PA whose reply upload, nccpa.pdf, has this scan status. */
+function kansasAskedForInformationWithReplyUpload(
+  scanStatus: "pending" | "clean" | "infected" | "error",
+) {
+  return {
+    ...KANSAS_ASKED_FOR_INFORMATION,
+    "GET /api/me/applications": successResponse([
+      makeApplication({
+        status: "info_requested",
+        opened_at: "2026-10-14T15:00:00Z",
+        request_note: "Upload your NCCPA certificate.",
+        requested_at: "2026-10-19T15:00:00Z",
+        resubmit_by: "2026-12-13",
+        claimed_license_number: "PA-9",
+        claimed_license_expires_on: "2027-01-31",
+        response_document: { ...REPLY_UPLOAD, scan_status: scanStatus },
+      }),
+    ]),
+  };
+}
+
+const REPLACEMENT_FILE_ID = "d2";
+/** Answers the three requests of uploading certificate.pdf: creating the document, posting the file to storage, and reading the document, which the scan found clean. */
+const UPLOAD_OF_A_REPLACEMENT_FILE_FOUND_CLEAN = {
+  "POST /api/me/documents": successResponse(
+    {
+      document: {
+        ...REPLY_UPLOAD,
+        id: REPLACEMENT_FILE_ID,
+        file_name: "certificate.pdf",
+        scan_status: "pending",
+      },
+      upload: {
+        url: "http://storage.test/documents",
+        fields: { key: `documents/${REPLACEMENT_FILE_ID}` },
+        expires_at: "2026-11-05T15:09:05Z",
+      },
+    },
+    201,
+  ),
+  "POST /documents": new Response(null, { status: 204 }),
+  [`GET /api/me/documents/${REPLACEMENT_FILE_ID}`]: successResponse({
+    ...REPLY_UPLOAD,
+    id: REPLACEMENT_FILE_ID,
+    file_name: "certificate.pdf",
+    scan_status: "clean",
+  }),
+};
+
+/** Answers the page's requests for a PA with a Kansas draft that lacks only its license's expiration date. */
+const DRAFT_WITHOUT_A_LICENSE_EXPIRATION_DATE = {
+  "GET /api/me/applications": successResponse([
+    makeApplication({ claimed_license_number: "PA-9" }),
+  ]),
   "GET /api/me/profile": successResponse(makeProfile(COMPLETE_PROFILE)),
 };
 
@@ -363,7 +414,7 @@ describe("the application's first step", () => {
     ]);
   });
 
-  it("shows the upload and the reply the PA already saved for the state's request", async () => {
+  it("shows the clean upload and the reply the PA already saved for the state's request", async () => {
     routeApplicationPageRequests({
       "GET /api/me/applications": successResponse([
         makeApplication({
@@ -373,18 +424,8 @@ describe("the application's first step", () => {
           resubmit_by: "2026-12-13",
           sql_state_code: "OK",
           response_note: "Here it is.",
+          response_document: { ...REPLY_UPLOAD, scan_status: "clean" },
         }),
-      ]),
-      "GET /api/me/documents/unattached": successResponse([
-        {
-          id: "d1",
-          kind: "information_response",
-          file_name: "nccpa.pdf",
-          content_type: "application/pdf",
-          size_bytes: 10,
-          scan_status: "clean",
-          created_at: "2026-10-20T15:00:00Z",
-        },
       ]),
     });
     render(<Page />);
@@ -394,6 +435,78 @@ describe("the application's first step", () => {
     expect(
       screen.getByRole("textbox", { name: /^Your reply to Oklahoma/ }),
     ).toHaveValue("Here it is.");
+  });
+
+  it.each(["infected", "error"] as const)(
+    "does not show a reply upload as uploaded when its scan status is %s",
+    async (scanStatus) => {
+      routeApplicationPageRequests(
+        kansasAskedForInformationWithReplyUpload(scanStatus),
+      );
+      render(<Page />);
+
+      await screen.findByRole("button", { name: "Continue" });
+      expect(screen.queryByText(/nccpa\.pdf/)).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows another file as uploaded when the PA chooses it in place of an infected upload, then continues", async () => {
+    routeApplicationPageRequests({
+      ...kansasAskedForInformationWithReplyUpload("infected"),
+      ...UPLOAD_OF_A_REPLACEMENT_FILE_FOUND_CLEAN,
+    });
+    render(<Page />);
+    await screen.findByRole("button", { name: "Continue" });
+
+    await userEvent.upload(
+      document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(["%"], "certificate.pdf"),
+    );
+
+    expect(
+      await screen.findByText("certificate.pdf uploaded."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/application/statements"),
+    );
+  });
+
+  it("shows a reply upload as uploaded once the scan that was running when the page loaded finds it clean", async () => {
+    routeApplicationPageRequests({
+      ...kansasAskedForInformationWithReplyUpload("pending"),
+      [`GET /api/me/documents/${REPLY_UPLOAD.id}`]: successResponse({
+        ...REPLY_UPLOAD,
+        scan_status: "clean",
+      }),
+    });
+    render(<Page />);
+
+    expect(await screen.findByText("nccpa.pdf uploaded.")).toBeInTheDocument();
+  });
+
+  it("does not continue, and says to wait, while the reply upload is being scanned", async () => {
+    const fetchSpy = routeApplicationPageRequests({
+      ...kansasAskedForInformationWithReplyUpload("pending"),
+      [`GET /api/me/documents/${REPLY_UPLOAD.id}`]: successResponse({
+        ...REPLY_UPLOAD,
+        scan_status: "pending",
+      }),
+    });
+    render(<Page />);
+    await screen.findByText("Checking nccpa.pdf for viruses…");
+
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(
+      await errorSummaryLinks("Complete these items to continue:"),
+    ).toEqual([
+      "Wait until your file has been uploaded and checked for viruses, or choose another file.",
+    ]);
+    expect(push).not.toHaveBeenCalled();
+    expect(
+      await requestBodiesSentTo(fetchSpy, "PATCH /api/me/profile"),
+    ).toEqual([]);
   });
 
   it("redirects a PA whose application is submitted to the application received page", async () => {
@@ -602,6 +715,84 @@ describe("the application's first step", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("keeps a partly entered date, and links its inputs to the message, when the PA continues without the year", async () => {
+    routeApplicationPageRequests(DRAFT_WITHOUT_A_LICENSE_EXPIRATION_DATE);
+    render(<Page />);
+    const dateInputs = () =>
+      within(screen.getByRole("group", { name: "License expiration date" }));
+    await screen.findByRole("button", { name: "Continue" });
+    await userEvent.selectOptions(dateInputs().getByRole("combobox"), "12");
+    await userEvent.type(dateInputs().getAllByRole("textbox")[0], "31");
+
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(
+      await errorSummaryLinks("Complete these items to continue:"),
+    ).toEqual(["Enter your license expiration date."]);
+    expect(
+      screen.getByRole("group", { name: "License expiration date" }),
+    ).toHaveAccessibleDescription("Enter your license expiration date.");
+    const [dayInput, yearInput] = dateInputs().getAllByRole("textbox");
+    expect([
+      dateInputs().getByRole<HTMLSelectElement>("combobox").value,
+      (dayInput as HTMLInputElement).value,
+      (yearInput as HTMLInputElement).value,
+    ]).toEqual(["12", "31", ""]);
+  });
+
+  it("asks for a real license expiration date, and saves nothing, when its day is 99", async () => {
+    const fetchSpy = routeApplicationPageRequests(
+      DRAFT_WITHOUT_A_LICENSE_EXPIRATION_DATE,
+    );
+    render(<Page />);
+    await screen.findByRole("button", { name: "Continue" });
+    await fillDateGroup("License expiration date", "12", "99", "2027");
+
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(
+      await errorSummaryLinks("Complete these items to continue:"),
+    ).toEqual([
+      "Enter a real license expiration date, with a four-digit year.",
+    ]);
+    expect(
+      screen.getByRole("group", { name: "License expiration date" }),
+    ).toHaveAccessibleDescription(
+      "Enter a real license expiration date, with a four-digit year.",
+    );
+    expect(
+      await requestBodiesSentTo(fetchSpy, "PATCH /api/me/profile"),
+    ).toEqual([]);
+  });
+
+  it("asks for a real date of birth when it is February 31", async () => {
+    routeApplicationPageRequests({
+      "GET /api/me/applications": successResponse([
+        makeApplication({
+          claimed_license_number: "PA-9",
+          claimed_license_expires_on: "2027-01-31",
+        }),
+      ]),
+      "GET /api/me/profile": successResponse(
+        makeProfile({ ...COMPLETE_PROFILE, date_of_birth: null }),
+      ),
+    });
+    render(<Page />);
+    await screen.findByRole("button", { name: "Continue" });
+    await fillDateGroup("Date of birth", "02", "31", "1988");
+
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(
+      await errorSummaryLinks("Complete these items to continue:"),
+    ).toEqual(["Enter a real date of birth, with a four-digit year."]);
+    expect(
+      screen.getByRole("group", { name: "Date of birth" }),
+    ).toHaveAccessibleDescription(
+      "Enter a real date of birth, with a four-digit year.",
+    );
+  });
+
   it("asks for every required answer on a blank first step", async () => {
     routeApplicationPageRequests();
     render(<Page />);
@@ -638,7 +829,6 @@ describe("the application's first step", () => {
           claimed_license_expires_on: "2027-01-31",
         }),
       ]),
-      "GET /api/me/documents/unattached": successResponse([]),
       "GET /api/me/profile": successResponse(
         makeProfile({
           residence: {

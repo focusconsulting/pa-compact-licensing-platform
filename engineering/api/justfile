@@ -12,6 +12,10 @@ open_cmd := if os() == "macos" { "open" } else { "xdg-open" }
 env := "local"
 staff_env := if env == "local" { "" } else { 'exports=$(cd ../infrastructure && just cognito-env ' + env + ') && eval "$exports" && ' }
 
+# The file the recipes below read the API's settings from. To use another, name it before the
+# recipe: `just env-file=.env.dev dev`.
+env-file := ".env"
+
 # Install dependencies
 install:
     uv sync
@@ -26,11 +30,11 @@ infra-down:
     docker compose -p pa-compact --profile scanner down -v
 
 # Apply database migrations without starting the API
-migrate env-file=".env":
+migrate:
     uv run --env-file {{ env-file }} python -c 'from licensing_api.migrations import run_migrations; run_migrations()'
 
 # Load local seed data from seed/<name>.py, or else seed/<name>.sql, into the running Postgres (local only)
-seed name="users" env-file=".env":
+seed name="users":
     if [ -f seed/{{ name }}.py ]; then \
         uv run --env-file {{ env-file }} python -m seed.{{ name }}; \
     else \
@@ -45,31 +49,31 @@ totp email:
 openapi:
     uv run python -m scripts.export_openapi
 
-# Run the API with hot reload. Override env file with: just dev env-file=.env.dev
-dev env-file=".env":
+# Run the API with hot reload
+dev:
     uv run uvicorn licensing_api.__main__:app --reload --env-file {{ env-file }}
 
-# Run the Worker, restarting it when the code changes. Override env file with: just worker env-file=.env.dev
-worker env-file=".env":
+# Run the Worker, restarting it when the code changes
+worker:
     uv run --env-file {{ env-file }} watchfiles --filter python 'python -m licensing_api.worker' licensing_api
 
 # Run one scheduled job once, as EventBridge does in AWS (`just job heartbeat`)
-job name env-file=".env":
+job name:
     uv run --env-file {{ env-file }} python -m licensing_api.jobs run {{ name }}
 
 # Send every email template, or those named, with sample data to maildev (`just email-preview welcome --to me@example.com`)
 email-preview *args:
-    uv run --env-file .env python -m licensing_api.notifications.preview {{ args }}
+    uv run --env-file {{ env-file }} python -m licensing_api.notifications.preview {{ args }}
 
 # Sign in (`just staff login`), then create, reinvite, change the grants of, or deactivate a staff account as yourself (`just staff create jo@ks.example.gov --state KS ...`; docs/staff-accounts.md)
 [positional-arguments]
 staff *args:
-    {{ staff_env }}uv run --env-file .env python -m staff_cli staff "$@"
+    {{ staff_env }}uv run --env-file {{ env-file }} python -m staff_cli staff "$@"
 
 # Make a staff member set up a new authenticator app at their next sign-in (`just user reset-mfa jo@ks.example.gov`; docs/staff-accounts.md)
 [positional-arguments]
 user *args:
-    {{ staff_env }}uv run --env-file .env python -m staff_cli user "$@"
+    {{ staff_env }}uv run --env-file {{ env-file }} python -m staff_cli user "$@"
 
 # Refresh FSMB's OpenAPI documents that tests/test_fsmb_openapi.py holds the FSMB models to: v1 (reports) and v2 (search) (docs/fsmb.md)
 fsmb-openapi:
@@ -81,7 +85,7 @@ fsmb-openapi:
         > tests/fsmb_openapi_search.json
 
 # Fetch one FSMB report and say whether it fits the models, showing no report data (`just fsmb-check 999999915`)
-fsmb-check fid env-file=".env":
+fsmb-check fid:
     uv run --env-file {{ env-file }} python -m scripts.fsmb_check {{ fid }}
 
 # Refresh NCCPA's OpenAPI document that tests/test_nccpa_openapi.py holds the NCCPA model to (docs/nccpa.md)
@@ -91,7 +95,7 @@ nccpa-openapi:
         > tests/nccpa_openapi.json
 
 # Look up one PA's NCCPA certification and say whether it fits the model, showing no PA data (`just nccpa-check 1234560`)
-nccpa-check pa-id env-file=".env":
+nccpa-check pa-id:
     uv run --env-file {{ env-file }} python -m scripts.nccpa_check {{ pa-id }}
 
 # Set up an environment's Stripe account: its webhook endpoint, and the signing secret in Secrets Manager (docs/stripe.md)
@@ -103,13 +107,15 @@ stripe-setup env:
     dns_name=$(sed -n 's/^dns_name *= *"\(.*\)"/\1/p' "$tfvars")
     uv run python -m scripts.stripe_setup {{ env }} "https://$dns_name"
 
-# Run tests (pass additional args with: just test -k test_name)
-test env-file=".env" *args:
-    uv run --env-file {{ env-file }} pytest {{ args }}
+# Run the tests; arguments go to pytest (`just test tests/test_health.py`, `just test -k test_live_returns_200`)
+[positional-arguments]
+test *args:
+    uv run --env-file {{ env-file }} pytest "$@"
 
-# Run tests with coverage report
-test-coverage env-file=".env" *args:
-    uv run --env-file {{ env-file }} coverage run -m pytest {{ args }}
+# Run the tests with a coverage report; arguments go to pytest
+[positional-arguments]
+test-coverage *args:
+    uv run --env-file {{ env-file }} coverage run -m pytest "$@"
     uv run coverage report
 
 # Open HTML coverage report in browser

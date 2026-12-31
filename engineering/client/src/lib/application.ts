@@ -83,7 +83,8 @@ export const acceptAttestation = (
 
 /**
  * Submits the application, or resubmits it. `swornName` is the name the PA typed under the sworn
- * statement, and `documentIds` are the uploads a resubmission sends with it.
+ * statement. `documentIds` are the uploads to send with it. A resubmission takes only the
+ * application's `response_document`, and the API refuses it unless its scan found it clean.
  */
 export const submitApplication = (
   applicationId: string,
@@ -96,10 +97,6 @@ export const submitApplication = (
       body: { sworn: true, sworn_name: swornName, document_ids: documentIds },
     }),
   );
-
-/** Loads the PA's uploaded documents that are not yet part of an application. A resubmission sends them. */
-export const loadUnattachedDocuments = () =>
-  responseDataOrThrow(api.GET("/api/me/documents/unattached"));
 
 /**
  * Returns whether the PA accepted this attestation, at its current version, on this application.

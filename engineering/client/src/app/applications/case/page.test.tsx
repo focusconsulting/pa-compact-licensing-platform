@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
 import type { ApplicationCase } from "src/lib/applicationReview";
 import {
   APPLICATION_ID,
@@ -32,6 +33,7 @@ import {
 import Page from "./page";
 
 const APPLICATION_ROUTE = `GET /api/states/KS/applications/${APPLICATION_ID}`;
+const LATER_APPLICATION_ID = "9b2f4c6e-1a3d-4e5f-8a7b-0c1d2e3f4a5b";
 const searchParams = vi.hoisted(() => ({ id: null as string | null }));
 
 vi.mock("src/lib/auth");
@@ -1002,31 +1004,62 @@ describe("loading the application page", () => {
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
 
-  it("keeps nothing from a load that ends, or fails, after the page is left", async () => {
-    const answers: ((response: Response) => void)[] = [];
-    const answerLater = () =>
-      new Promise<Response>((resolve) => {
-        answers.push(resolve);
-      });
+  /**
+   * Opens the page on one application and, before it has loaded, moves the address to a second
+   * application, which loads as "Jordan Later". Returns the function that ends the first load.
+   */
+  async function openLaterApplicationBeforeTheEarlierOneLoads() {
+    let endEarlierLoad: ((response: Response) => void) | undefined;
     vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
       const path = new URL((input as Request).url).pathname;
       if (path === "/api/me") return currentUserResponseForStaff("KS");
       if (path === "/api/public/states") return successResponse(STATES);
-      return answerLater();
+      if (path.endsWith(LATER_APPLICATION_ID))
+        return successResponse(makeApplicationCase({ name: "Jordan Later" }));
+      return new Promise<Response>((resolve) => {
+        endEarlierLoad = resolve;
+      });
     });
-    const first = renderSignedIn(<Page />);
-    await waitFor(() => expect(answers).toHaveLength(1));
-    first.unmount();
-    const second = renderSignedIn(<Page />);
-    await waitFor(() => expect(answers).toHaveLength(2));
-    second.unmount();
+    const { rerender } = renderSignedIn(<Page />);
+    await waitFor(() => expect(endEarlierLoad).toBeDefined());
+    searchParams.id = LATER_APPLICATION_ID;
+    rerender(
+      <CurrentUserProvider>
+        <Page />
+      </CurrentUserProvider>,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Jordan Later" });
+    return endEarlierLoad!;
+  }
 
-    answers[0](successResponse(makeApplicationCase()));
-    answers[1](errorResponse("FORBIDDEN", 403));
-    await new Promise((resolve) => {
+  /** Lets every callback already waiting on a settled promise run. */
+  const letSettledPromisesRun = () =>
+    new Promise((resolve) => {
       setTimeout(resolve);
     });
 
-    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  const getMainHeadingTexts = () =>
+    screen
+      .getAllByRole("heading", { level: 1 })
+      .map((heading) => heading.textContent);
+
+  it("keeps showing the application in the address when an earlier application finishes loading after it", async () => {
+    const endEarlierLoad = await openLaterApplicationBeforeTheEarlierOneLoads();
+
+    endEarlierLoad(
+      successResponse(makeApplicationCase({ name: "Erin Earlier" })),
+    );
+    await letSettledPromisesRun();
+
+    expect(getMainHeadingTexts()).toEqual(["Jordan Later"]);
+  });
+
+  it("keeps showing the application in the address when an earlier application fails to load after it", async () => {
+    const endEarlierLoad = await openLaterApplicationBeforeTheEarlierOneLoads();
+
+    endEarlierLoad(errorResponse("FORBIDDEN", 403));
+    await letSettledPromisesRun();
+
+    expect(getMainHeadingTexts()).toEqual(["Jordan Later"]);
   });
 });

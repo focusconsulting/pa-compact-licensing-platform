@@ -735,11 +735,19 @@ describe("the address an authenticator app reads from the setup QR code", () => 
 });
 
 describe("isSessionExpired", () => {
-  it("is true for Cognito's NotAuthorizedException", () => {
-    const err = Object.assign(new Error("Invalid session for the user."), {
+  it("is true for a NotAuthorizedException whose message says the session is invalid", () => {
+    const err = Object.assign(
+      new Error("Invalid session for the user, session is expired."),
+      { code: "NotAuthorizedException" },
+    );
+    expect(isSessionExpired(err)).toBe(true);
+  });
+
+  it("is false for the NotAuthorizedException Cognito gives a wrong password", () => {
+    const err = Object.assign(new Error("Incorrect username or password."), {
       code: "NotAuthorizedException",
     });
-    expect(isSessionExpired(err)).toBe(true);
+    expect(isSessionExpired(err)).toBe(false);
   });
 
   it("is false for another Cognito error and for a value that is not an Error", () => {

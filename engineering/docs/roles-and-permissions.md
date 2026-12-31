@@ -76,10 +76,10 @@ Staff accounts are created and changed through the API; there is no screen for i
 |---|---|---|
 | `/states/{st}/staff` | A holder of the `admin` grant in `st` | `state_staff` and `state_admin` whose `state_code` is `st` |
 | `/commission/states/{st}/staff` | `compact_admin`, `admin` | The same, in any state |
-| `/commission/users/reset-mfa` | `compact_admin`, `admin` | Any `licensee`, `state_staff`, `state_admin`, or `compact_admin` |
+| `/commission/users` | `compact_admin`, `admin` | Any `licensee`, `state_staff`, `state_admin`, or `compact_admin` |
 | `/admin/staff` | `admin` | `compact_admin`, with grants under `*` |
 
-Under each prefix, `POST ''` creates an account, `PUT /permissions` replaces its grants there, `POST /deactivate` refuses its requests from then on, `POST /resend-invite` emails a new invitation to someone who has not yet signed in, for example because their temporary password expired, and `POST /reset-mfa` (not under `/admin/staff`) makes the person set up a new authenticator app at their next sign-in. A new account's grants, and any change to them, must be ones its role may hold (`GRANTABLE_PERMISSIONS`).
+Under each prefix, `POST ''` creates an account, `PUT /permissions` replaces its grants there, `POST /deactivate` refuses its requests from then on, `POST /resend-invite` emails a new invitation to someone who has not yet signed in, for example because their temporary password expired, and `POST /reset-mfa` (not under `/admin/staff`) makes the person set up a new authenticator app at their next sign-in. `/commission/users` has only `POST /reset-mfa`. A new account's grants, and any change to them, must be ones its role may hold (`GRANTABLE_PERMISSIONS`).
 
 Creating an account sends the person an invitation with a temporary password. Each change is written to `audit_log`, naming the caller, as `user.created`, `user.permissions_changed` (with the grants before and after), `user.deactivated`, `user.invite_resent`, or `user.mfa_reset`. A deactivated user can still sign in to Cognito, but every API request they make returns `403 USER_INACTIVE`.
 

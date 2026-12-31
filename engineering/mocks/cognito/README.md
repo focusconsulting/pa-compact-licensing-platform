@@ -6,9 +6,14 @@ services, with the two user pools that
 [`cognito.tf`](../../infrastructure/iac/components/app/opentofu/cognito.tf)
 sets up in Cognito: `local_licensing` for staff and `local_pa` for
 PAs. It is the one emulator that signs in as Cognito does,
-authenticator codes included. `just infra` and `just up` start it on
+authenticator codes included. It starts with the other local services, on
 <http://localhost:9229>; when it first starts,
-[`create_local_pool.py`](create_local_pool.py) creates the users.
+[`create_local_pool.py`](create_local_pool.py) creates the users. From the
+repository root:
+
+```bash
+just up
+```
 
 ## Users
 
@@ -17,7 +22,13 @@ seed in [`engineering/api/seed/`](../../api/seed/) loads. The demo PAs, marked
 `"pool": "pa"`, are in the PA pool, and everyone else in the staff pool. The API
 refuses a staff-pool user with no row in the database (`403`). A PA with no
 row, such as one who creates an account, gets one at their first request.
-After adding a user to both, run `just infra`.
+After adding a user to both, start the local services again. This deletes all
+local data. From the repository root:
+
+```bash
+cd engineering/api
+just infra
+```
 
 Every user's password is `Local-Passw0rd!`. At the code prompt, enter the
 code their authenticator app would show:
@@ -55,7 +66,8 @@ curl -s localhost:9229/_aws/ses
   one. The client treats both answers the same.
 - **A pool closed to new accounts still accepts them.** The mock accepts a
   sign-up even on a pool where only an administrator may create accounts.
-- **An authenticator cannot be removed**, so `just user reset-mfa` fails
-  locally.
+- **`just totp` knows only the authenticators created at startup.** After
+  `just user reset-mfa`, it prints codes for the authenticator that was
+  removed, so set up the new one in a real authenticator app.
 - **`just infra` creates the users again**, with new IDs and new signing keys,
   so restart a running API afterwards.
