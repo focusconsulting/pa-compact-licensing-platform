@@ -34,7 +34,8 @@ resource "aws_iam_role_policy" "cognito_user_import_logs" {
 }
 
 # Staff and PAs sign in on separate pools; the API gives a PA-pool account only the PA role.
-# Both pools send email the same way and ask for the same passwords.
+# Both pools send email the same way and ask for the same passwords, and their app clients have
+# the same sign-in rules and token lifetimes.
 locals {
   cognito_email_configuration = {
     email_sending_account = "DEVELOPER"
@@ -49,6 +50,31 @@ locals {
     require_numbers                  = true
     require_symbols                  = false
     temporary_password_validity_days = 7
+  }
+
+  cognito_app_client_settings = {
+    # Minutes a sign-in may take between steps, the longest Cognito allows (its default is 3), so
+    # a new user has time to install an authenticator app and scan the code.
+    auth_session_validity = 15
+
+    explicit_auth_flows = [
+      "ALLOW_USER_SRP_AUTH", # used by amazon-cognito-identity-js in the browser
+      "ALLOW_REFRESH_TOKEN_AUTH",
+    ]
+
+    # Signing in, resetting a password, and confirming a code answer an unknown email the way
+    # they answer a wrong password or code, so they do not tell anyone which emails have an
+    # account.
+    prevent_user_existence_errors = "ENABLED"
+
+    # The client signs a person out after 10 minutes without input. It renews their tokens only
+    # while they are active, so a token stolen from an idle session stops working within 10
+    # minutes, and signing out revokes the token that renews them. An active session lasts at
+    # most a working day before the person signs in again.
+    enable_token_revocation       = true
+    id_token_validity_minutes     = 10
+    access_token_validity_minutes = 10
+    refresh_token_validity_hours  = 12
   }
 }
 
@@ -118,27 +144,14 @@ resource "aws_cognito_user_pool_client" "web" {
 
   supported_identity_providers = ["COGNITO"]
 
-  # Minutes a sign-in may take between steps, the longest Cognito allows (its default is 3), so a
-  # new user has time to install an authenticator app and scan the code.
-  auth_session_validity = 15
+  auth_session_validity         = local.cognito_app_client_settings.auth_session_validity
+  explicit_auth_flows           = local.cognito_app_client_settings.explicit_auth_flows
+  prevent_user_existence_errors = local.cognito_app_client_settings.prevent_user_existence_errors
 
-  explicit_auth_flows = [
-    "ALLOW_USER_SRP_AUTH", # used by amazon-cognito-identity-js in the browser
-    "ALLOW_REFRESH_TOKEN_AUTH",
-  ]
-
-  # Signing in, resetting a password, and confirming a code answer an unknown email the way they
-  # answer a wrong password or code, so they do not tell anyone which emails have an account.
-  prevent_user_existence_errors = "ENABLED"
-
-  # The client signs a person out after 10 minutes without input. It renews their tokens only
-  # while they are active, so a token stolen from an idle session stops working within 10
-  # minutes, and signing out revokes the token that renews them. An active session lasts at most
-  # a working day before the person signs in again.
-  enable_token_revocation = true
-  id_token_validity       = 10
-  access_token_validity   = 10
-  refresh_token_validity  = 12
+  enable_token_revocation = local.cognito_app_client_settings.enable_token_revocation
+  id_token_validity       = local.cognito_app_client_settings.id_token_validity_minutes
+  access_token_validity   = local.cognito_app_client_settings.access_token_validity_minutes
+  refresh_token_validity  = local.cognito_app_client_settings.refresh_token_validity_hours
   token_validity_units {
     id_token      = "minutes"
     access_token  = "minutes"
@@ -161,7 +174,8 @@ resource "aws_cognito_user_pool" "pa" {
     case_sensitive = false
   }
 
-  # Off, Cognito refuses a sign-up, and only an administrator can create an account.
+  # When `pa_self_signup_enabled` is false, Cognito refuses a sign-up, and only an administrator
+  # can create a PA's account.
   admin_create_user_config {
     allow_admin_create_user_only = !var.pa_self_signup_enabled
   }
@@ -206,20 +220,16 @@ resource "aws_cognito_user_pool_client" "pa_web" {
   name         = "${var.environment_name}-licensing-pa-web"
   user_pool_id = aws_cognito_user_pool.pa.id
 
-  generate_secret       = false
-  auth_session_validity = 15
+  generate_secret = false
 
-  explicit_auth_flows = [
-    "ALLOW_USER_SRP_AUTH",
-    "ALLOW_REFRESH_TOKEN_AUTH",
-  ]
+  auth_session_validity         = local.cognito_app_client_settings.auth_session_validity
+  explicit_auth_flows           = local.cognito_app_client_settings.explicit_auth_flows
+  prevent_user_existence_errors = local.cognito_app_client_settings.prevent_user_existence_errors
 
-  prevent_user_existence_errors = "ENABLED"
-
-  enable_token_revocation = true
-  id_token_validity       = 10
-  access_token_validity   = 10
-  refresh_token_validity  = 12
+  enable_token_revocation = local.cognito_app_client_settings.enable_token_revocation
+  id_token_validity       = local.cognito_app_client_settings.id_token_validity_minutes
+  access_token_validity   = local.cognito_app_client_settings.access_token_validity_minutes
+  refresh_token_validity  = local.cognito_app_client_settings.refresh_token_validity_hours
   token_validity_units {
     id_token      = "minutes"
     access_token  = "minutes"

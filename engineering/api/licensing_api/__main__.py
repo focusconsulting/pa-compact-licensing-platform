@@ -30,6 +30,7 @@ from licensing_api.routes import api
 from licensing_api.storage import create_storage
 
 
+# Not covered by tests: it needs a collector to send to, and tests run with OpenTelemetry off.
 def _configure_otel(app: FastAPI) -> None:  # pragma: no cover
     """Send traces of every request and database query, and metrics, to the OpenTelemetry collector.
 
@@ -125,6 +126,8 @@ app.add_middleware(UnhandledExceptionMiddleware)
 # every response, including a 500.
 app.add_middleware(RequestIdMiddleware)
 
+# Starlette types a handler as taking any Exception, so the type checker rejects these three,
+# which each take the one exception they are registered for.
 app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
 # Registered for Starlette's HTTPException, the parent of FastAPI's: the framework raises the
 # parent itself when no route matches a request, and a handler for FastAPI's class would miss it.

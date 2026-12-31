@@ -5,8 +5,8 @@ import NameFields from "./NameFields";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("NameFields component", () => {
-  it("renders first, middle, and last name fields", () => {
+describe("the fields for a person's name", () => {
+  it("shows fields for the first, middle, and last name", () => {
     renderWithForm(<NameFields label="Legal Name" />);
     expect(
       screen.getByRole("textbox", { name: /First name/ }),
@@ -19,7 +19,7 @@ describe("NameFields component", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders fieldset legend", () => {
+  it("names the group of fields with the legend it is given", () => {
     renderWithForm(<NameFields label="Legal Name" />);
     expect(
       screen.getByRole("group", { name: "Legal Name" }),
@@ -35,7 +35,7 @@ describe("NameFields component", () => {
     ).not.toBeRequired();
   });
 
-  it("uses id prefix for field ids when provided", () => {
+  it("starts each field's id with the id prefix when given one", () => {
     renderWithForm(<NameFields id="applicant" label="Legal Name" />);
     expect(screen.getByRole("textbox", { name: /First name/ })).toHaveAttribute(
       "id",
@@ -47,7 +47,7 @@ describe("NameFields component", () => {
     );
   });
 
-  it("uses default ids when no id prefix is provided", () => {
+  it("gives the fields their default ids when given no id prefix", () => {
     renderWithForm(<NameFields label="Legal Name" />);
     expect(screen.getByRole("textbox", { name: /First name/ })).toHaveAttribute(
       "id",
@@ -59,14 +59,14 @@ describe("NameFields component", () => {
     );
   });
 
-  it("renders three text inputs within the fieldset", () => {
+  it("shows three text inputs inside the group", () => {
     renderWithForm(<NameFields label="Legal Name" />);
     const fieldset = screen.getByRole("group", { name: "Legal Name" });
     const inputs = fieldset.querySelectorAll("input");
     expect(inputs).toHaveLength(3);
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = renderWithForm(
       <NameFields id="name" label="Legal name" />,
     );

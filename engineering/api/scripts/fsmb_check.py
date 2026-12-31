@@ -13,11 +13,15 @@ from licensing_api.fsmb import REPORT_NOT_READY, FsmbError, create_fsmb_client
 
 
 async def check_fsmb_report(fid: str) -> int:
-    """Return the exit code: 1 when FSMB failed or the report doesn't fit, otherwise 0."""
+    """Return the exit code: 1 when ``fid`` is not an FID, FSMB failed, or the report doesn't fit, otherwise 0."""
     settings = Settings()
     fsmb = create_fsmb_client(settings)
     try:
         report = await fsmb.get_current_report(fid)
+    except ValueError as error:
+        # The client refuses an FID that is not nine digits before it calls FSMB.
+        print(f'{fid!r} is not an FID. {error}')
+        return 1
     except FsmbError as error:
         print(f'{settings.fsmb_api_url}: {error}')
         return 1

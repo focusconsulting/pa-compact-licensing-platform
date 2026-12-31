@@ -37,7 +37,7 @@ _EVERY_STATUS_BY_KIND = {
 }
 
 
-def _eligibility_outcome(is_barred: bool, eligible_again_on: date | None) -> str:
+def _get_eligibility_outcome_name(is_barred: bool, eligible_again_on: date | None) -> str:
     """Return the name the seed gives to this combination of the two compact eligibility columns."""
     if is_barred:
         return 'barred' if eligible_again_on is None else 'barred_until'
@@ -55,7 +55,7 @@ async def _fetch_actual_status(session: AsyncSession, item: ExpectedStatus) -> s
     if item.kind == 'license':
         return (await session.get_one(QualifyingLicenseStatus, item.id)).status
     row = await session.get_one(CompactEligibility, item.id)
-    return _eligibility_outcome(row.is_barred, row.eligible_again_on)
+    return _get_eligibility_outcome_name(row.is_barred, row.eligible_again_on)
 
 
 @pytest.fixture
@@ -64,8 +64,10 @@ async def seeded_statuses(db_session) -> list[ExpectedStatus]:
 
     The seed refuses to run twice, so these tests are skipped on a database that already holds it.
     """
-    already = await db_session.scalar(select(User.id).where(col(User.email) == STAFF_USERS[0][0]))
-    if already is not None:
+    seeded_staff_user_id = await db_session.scalar(
+        select(User.id).where(col(User.email) == STAFF_USERS[0][0])
+    )
+    if seeded_staff_user_id is not None:
         pytest.skip('this database already holds the demo seed; `just infra` resets it')
     return await seed_demo_data(db_session)
 
@@ -80,13 +82,13 @@ async def test_the_seed_covers_every_status_of_every_kind_of_record(seeded_statu
 
 
 async def test_the_database_shows_each_seeded_status(db_session, seeded_statuses):
-    wrong = [
-        (item, actual)
+    seeded_and_actual_statuses_that_differ = [
+        (item, actual_status)
         for item in seeded_statuses
-        if (actual := await _fetch_actual_status(db_session, item)) != item.status
+        if (actual_status := await _fetch_actual_status(db_session, item)) != item.status
     ]
 
-    assert wrong == []
+    assert seeded_and_actual_statuses_that_differ == []
 
 
 async def test_seeding_a_second_time_raises_already_seeded(db_session, seeded_statuses):
@@ -96,9 +98,12 @@ async def test_seeding_a_second_time_raises_already_seeded(db_session, seeded_st
 
 # The seeded PA whose application the state has sent back for more information twice.
 _PA_ASKED_TWICE_EMAIL = 'ari.asked-again@demo.example'
+# The seeded PA whom Kansas found eligible.
+_PA_KANSAS_FOUND_ELIGIBLE_EMAIL = 'avery.active@demo.example'
 
 
 async def _fetch_user_by_email(db_session: AsyncSession, email: str) -> User:
+    """Return the user with ``email``. Fails when there is not exactly one."""
     return (await db_session.scalars(select(User).where(col(User.email) == email))).one()
 
 
@@ -109,7 +114,7 @@ async def test_the_dashboard_of_the_pa_asked_twice_lists_every_step_with_both_re
 
     [summary] = (await get_my_dashboard(user, db_session)).data.applications
 
-    assert [(e.kind, e.note) for e in summary.timeline] == [
+    assert [(step.kind, step.note) for step in summary.timeline] == [
         ('applied', None),
         ('info_requested', 'Upload your NCCPA certificate.'),
         ('resubmitted', None),

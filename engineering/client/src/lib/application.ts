@@ -1,6 +1,5 @@
 import type { components } from "src/api/schema";
 import { api, responseDataOrThrow } from "src/lib/api";
-import { ApiError } from "src/lib/apiError";
 
 export type Application = components["schemas"]["ApplicationOut"];
 export type Attestation = components["schemas"]["AttestationOut"];
@@ -9,9 +8,6 @@ export type ProfileUpdate = components["schemas"]["ProfileUpdate"];
 export type ApplicationUpdate = components["schemas"]["ApplicationUpdate"];
 export type State = components["schemas"]["StateOut"];
 export type Dashboard = components["schemas"]["Dashboard"];
-
-/** A failed application call; the same as any API call's error. */
-export const ApplicationError = ApiError;
 
 /** The statuses in which the PA can still change their answers. */
 const EDITABLE_STATUSES = new Set<Application["status"]>([
@@ -60,11 +56,11 @@ export const loadAttestations = () =>
     }),
   );
 
-/** Starts a draft application. `sqlStateCode` is the PA's state of qualifying license, which must be taking applications. */
-export const startApplication = (sqlStateCode: string) =>
+/** Starts a draft application. `qualifyingLicenseStateCode` is the PA's state of qualifying license, which must be taking applications. */
+export const startApplication = (qualifyingLicenseStateCode: string) =>
   responseDataOrThrow(
     api.POST("/api/me/applications", {
-      body: { sql_state_code: sqlStateCode },
+      body: { qualifying_license_state_code: qualifyingLicenseStateCode },
     }),
   );
 

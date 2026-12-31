@@ -29,15 +29,15 @@ const EVERY_STATUS = (Object.keys(STATUS_TONES) as StatusKind[]).flatMap(
     })),
 );
 
-function renderTag(kind: StatusKind, status: string, view?: StatusView) {
+function renderStatusTag(kind: StatusKind, status: string, view?: StatusView) {
   render(<AnyStatusTag kind={kind} status={status} view={view} />);
 }
 
-describe("StatusTag", () => {
+describe("the tag that shows a status", () => {
   it.each(EVERY_STATUS)(
     "shows staff the $kind status $status in its tone",
     ({ kind, status, tone }) => {
-      renderTag(kind, status, "staff");
+      renderStatusTag(kind, status, "staff");
 
       const tag = screen.getByText(
         (labels[kind] as Record<string, string>)[status],
@@ -53,7 +53,7 @@ describe("StatusTag", () => {
   )(
     "shows the public Active or Inactive for the $kind status $status",
     ({ kind, status }) => {
-      renderTag(kind, status, "public");
+      renderStatusTag(kind, status, "public");
 
       const activeOrInactive = (
         PUBLIC_PILL_BY_STATUS[
@@ -73,7 +73,7 @@ describe("StatusTag", () => {
   )(
     "shows the public the $kind status $status itself",
     ({ kind, status, tone }) => {
-      renderTag(kind, status, "public");
+      renderStatusTag(kind, status, "public");
 
       expect(
         screen.getByText((labels[kind] as Record<string, string>)[status]),
@@ -88,7 +88,7 @@ describe("StatusTag", () => {
     expect(screen.queryByText("Encumbered")).toBeNull();
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = render(
       <StatusTag kind="application" status="eligible" />,
     );

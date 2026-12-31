@@ -25,7 +25,10 @@ from licensing_api.days import (
     get_reference_time_zone,
 )
 from licensing_api.dependencies import get_db_session
-from licensing_api.information_request import get_request_note_after, get_resubmit_by_date
+from licensing_api.information_request import (
+    get_request_note_after_history_row,
+    get_resubmit_by_date,
+)
 from licensing_api.permissions import Permission, Role, require
 from licensing_api.practitioners import get_own_practitioner_id
 from licensing_api.repo.adverse_action import AdverseAction
@@ -100,7 +103,7 @@ class ApplicationEvent(BaseModel):
 
     kind: EventKind
     status: ApplicationStatus
-    at: datetime
+    happened_at: datetime
     note: str | None = None
 
 
@@ -110,7 +113,7 @@ class ApplicationSummary(BaseModel):
     id: UUID
     kind: ApplicationKind
     status: ApplicationStatus
-    sql_state_code: str
+    qualifying_license_state_code: str
     claimed_license_number: str | None
     opened_at: datetime | None
     decided_at: datetime | None
@@ -164,7 +167,7 @@ _EXAMPLE_APPLICATION = ApplicationSummary(
     id=UUID('3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36'),
     kind=ApplicationKind.INITIAL,
     status=ApplicationStatus.SUBMITTED,
-    sql_state_code='KS',
+    qualifying_license_state_code='KS',
     claimed_license_number='PA-000123',
     opened_at=_EXAMPLE_OPENED_AT,
     decided_at=None,
@@ -174,7 +177,9 @@ _EXAMPLE_APPLICATION = ApplicationSummary(
     resubmit_by=None,
     timeline=[
         ApplicationEvent(
-            kind=EventKind.APPLIED, status=ApplicationStatus.SUBMITTED, at=_EXAMPLE_OPENED_AT
+            kind=EventKind.APPLIED,
+            status=ApplicationStatus.SUBMITTED,
+            happened_at=_EXAMPLE_OPENED_AT,
         )
     ],
 )
@@ -365,8 +370,8 @@ async def _build_application_summary(
                     by_state=row.changed_by in state_staff,
                 ),
                 status=status,
-                at=row.took_effect_at,
-                note=get_request_note_after(row)
+                happened_at=row.took_effect_at,
+                note=get_request_note_after_history_row(row)
                 if status == ApplicationStatus.INFO_REQUESTED
                 else None,
             )
@@ -380,7 +385,7 @@ async def _build_application_summary(
         id=application.public_id,
         kind=ApplicationKind(application.kind),
         status=ApplicationStatus(application.status),
-        sql_state_code=application.sql_state_code,
+        qualifying_license_state_code=application.qualifying_license_state_code,
         claimed_license_number=application.claimed_license_number,
         opened_at=application.opened_at,
         decided_at=application.decided_at,

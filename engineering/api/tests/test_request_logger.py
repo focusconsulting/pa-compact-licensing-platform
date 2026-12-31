@@ -1,3 +1,5 @@
+"""The middleware that answers an unhandled exception with a 500 and logs it."""
+
 import logging
 
 import httpx
@@ -7,18 +9,30 @@ from licensing_api.request_logger import UnhandledExceptionMiddleware
 
 
 async def _app_that_raises(scope: Scope, receive: Receive, send: Send) -> None:
+    """Stand in for the app: raise on every request."""
     raise RuntimeError('boom')
 
 
-async def test_an_unhandled_exception_returns_500_and_is_logged(caplog):
+async def _get_any_path_from_the_app_that_raises() -> httpx.Response:
+    """Send one request through the middleware to ``_app_that_raises``, and return the response."""
     transport = httpx.ASGITransport(app=UnhandledExceptionMiddleware(_app_that_raises))
+    async with httpx.AsyncClient(transport=transport, base_url='http://test') as client:
+        return await client.get('/anything')
 
+
+async def test_an_unhandled_exception_returns_500_internal_error():
+    response = await _get_any_path_from_the_app_that_raises()
+
+    assert (response.status_code, response.json()) == (
+        500,
+        {'code': 'INTERNAL_ERROR', 'details': ['Internal server error']},
+    )
+
+
+async def test_an_unhandled_exception_is_logged_with_the_exception(caplog):
     with caplog.at_level(logging.ERROR, logger='licensing_api.request_logger'):
-        async with httpx.AsyncClient(transport=transport, base_url='http://test') as client:
-            response = await client.get('/anything')
+        await _get_any_path_from_the_app_that_raises()
 
-    assert response.status_code == 500
-    assert response.json() == {'code': 'INTERNAL_ERROR', 'details': ['Internal server error']}
     (record,) = [r for r in caplog.records if r.name == 'licensing_api.request_logger']
     assert record.message == 'Unhandled exception'
     assert isinstance(record.exc_info[1], RuntimeError)

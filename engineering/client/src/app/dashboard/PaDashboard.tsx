@@ -27,24 +27,29 @@ type QualifyingLicense = NonNullable<Dashboard["qualifying_license"]>;
 
 interface ApplicationHistoryProps {
   applications: ApplicationSummary[];
-  stateName: (code: string) => string;
+  stateNameForCode: (code: string) => string;
 }
 
 /** A table of everything that has happened to each of the PA's applications, newest first. */
 function ApplicationHistory({
   applications,
-  stateName,
+  stateNameForCode,
 }: ApplicationHistoryProps) {
   const { t } = useTranslation("application");
   const rows = applications
     .flatMap((application) =>
       application.timeline.map((step, index) => ({
         step,
-        state: stateName(application.sql_state_code),
+        state: stateNameForCode(application.qualifying_license_state_code),
         key: `${application.id}-${index}`,
       })),
     )
-    .sort((earlier, later) => later.step.at.localeCompare(earlier.step.at));
+    .sort(
+      // Compared as times, not as text: a time with a fraction of a second sorts differently as text.
+      (earlier, later) =>
+        Date.parse(later.step.happened_at) -
+        Date.parse(earlier.step.happened_at),
+    );
   if (rows.length === 0) return null;
   return (
     <>
@@ -57,7 +62,7 @@ function ApplicationHistory({
           {
             key: "date",
             header: t("dashboard.historyDate"),
-            cell: (row) => formatDate(row.step.at),
+            cell: (row) => formatDate(row.step.happened_at),
           },
           {
             key: "what",
@@ -89,7 +94,7 @@ function InfoRequested({ application, state }: ApplicationProps) {
         <StatusTag kind="application" status="info_requested" />{" "}
         {t("dashboard.askedOn", {
           state,
-          date: formatDate(informationRequest.at),
+          date: formatDate(informationRequest.happened_at),
         })}
       </p>
       <ul className="usa-list">
@@ -115,19 +120,19 @@ function InfoRequested({ application, state }: ApplicationProps) {
 }
 
 /** Shown when the application was withdrawn: why, and how to apply again. The API gives `resubmit_by` only when the state withdrew an application whose request for information went unanswered. */
-function Withdrawn({ application, state }: ApplicationProps) {
+function WithdrawnExplanation({ application, state }: ApplicationProps) {
   const { t } = useTranslation("application");
-  const asked = application.timeline.findLast(
+  const informationRequest = application.timeline.findLast(
     (step) => step.kind === "info_requested",
   );
   return (
     <ul className="usa-list">
-      {application.resubmit_by && asked && (
+      {application.resubmit_by && informationRequest && (
         <>
           <li>
             {t("dashboard.withdrawnAsked", {
               state,
-              date: formatDate(asked.at),
+              date: formatDate(informationRequest.happened_at),
             })}
           </li>
           <li>
@@ -171,7 +176,7 @@ function ApplicationSection({ application, state }: ApplicationProps) {
   let statusDate: string;
   if (latestStep?.kind === "resubmitted") {
     statusDate = t("dashboard.resubmittedOn", {
-      date: formatNullableDate(latestStep.at),
+      date: formatNullableDate(latestStep.happened_at),
     });
   } else if (application.status === "submitted") {
     statusDate = t("dashboard.sent", {
@@ -203,7 +208,7 @@ function ApplicationSection({ application, state }: ApplicationProps) {
         </>
       )}
       {application.status === "withdrawn" && (
-        <Withdrawn application={application} state={state} />
+        <WithdrawnExplanation application={application} state={state} />
       )}
       {application.status === "denied" && (
         <>
@@ -217,14 +222,14 @@ function ApplicationSection({ application, state }: ApplicationProps) {
 
 interface EligibleProps {
   dashboard: Dashboard;
-  stateName: (code: string) => string;
+  stateNameForCode: (code: string) => string;
 }
 
 /** Shown to a PA a state has found eligible: their qualifying license and a card for each privilege. */
-function EligibleSection({ dashboard, stateName }: EligibleProps) {
+function EligibleSection({ dashboard, stateNameForCode }: EligibleProps) {
   const { t } = useTranslation(["application", "status"]);
   const license = dashboard.qualifying_license as QualifyingLicense;
-  const state = stateName(license.state_code);
+  const state = stateNameForCode(license.state_code);
 
   return (
     <>
@@ -254,7 +259,7 @@ function EligibleSection({ dashboard, stateName }: EligibleProps) {
           {dashboard.privileges.map((privilege) => (
             <PrivilegeCard
               key={privilege.id}
-              state={stateName(privilege.remote_state_code)}
+              state={stateNameForCode(privilege.remote_state_code)}
               number={privilege.privilege_number}
               status={privilege.status as "active"}
               activeFrom={privilege.issued_at}
@@ -278,29 +283,26 @@ export default function PaDashboard() {
   } | null>(null);
   const [failed, setFailed] = useState(false);
 
+  // Loaded once, when the dashboard is first shown, so no later load can be answered out of turn.
   useEffect(() => {
-    let isLatestRequest = true;
     Promise.all([loadDashboard(), loadStates()])
       .then(([dashboard, states]) => {
         // `nameOfState` throws for a state code that is not listed. Calling it here fails the
         // load, so that showing the dashboard later cannot throw.
         [
           ...dashboard.applications.map(
-            (application) => application.sql_state_code,
+            (application) => application.qualifying_license_state_code,
           ),
           ...dashboard.privileges.map(
             (privilege) => privilege.remote_state_code,
           ),
           dashboard.qualifying_license?.state_code,
         ].forEach((stateCode) => stateCode && nameOfState(states, stateCode));
-        if (isLatestRequest) setLoaded({ dashboard, states });
+        setLoaded({ dashboard, states });
       })
       .catch(() => {
-        if (isLatestRequest) setFailed(true);
+        setFailed(true);
       });
-    return () => {
-      isLatestRequest = false;
-    };
   }, []);
 
   const applications = loaded?.dashboard.applications ?? [];
@@ -320,7 +322,7 @@ export default function PaDashboard() {
   }, [redirectToApplicationForm, router]);
 
   // Called only after loading, which already checked that every state the dashboard shows is listed.
-  const stateName = (code: string) =>
+  const stateNameForCode = (code: string) =>
     nameOfState((loaded as { states: State[] }).states, code);
 
   return (
@@ -345,17 +347,19 @@ export default function PaDashboard() {
                 {eligibleApplication ? (
                   <EligibleSection
                     dashboard={loaded.dashboard}
-                    stateName={stateName}
+                    stateNameForCode={stateNameForCode}
                   />
                 ) : (
                   <ApplicationSection
                     application={shownApplication}
-                    state={stateName(shownApplication.sql_state_code)}
+                    state={stateNameForCode(
+                      shownApplication.qualifying_license_state_code,
+                    )}
                   />
                 )}
                 <ApplicationHistory
                   applications={applications}
-                  stateName={stateName}
+                  stateNameForCode={stateNameForCode}
                 />
               </>
             )}

@@ -84,7 +84,7 @@ def documents_visible_to_state(state_code: str) -> ColumnElement[bool]:
         _owner_record_matches(
             DocumentOwnerType.PARTICIPATION_APPLICATION,
             ParticipationApplication,
-            col(ParticipationApplication.sql_state_code) == state_code,
+            col(ParticipationApplication.qualifying_license_state_code) == state_code,
         ),
         _owner_record_matches(
             DocumentOwnerType.PRIVILEGE_REQUEST,

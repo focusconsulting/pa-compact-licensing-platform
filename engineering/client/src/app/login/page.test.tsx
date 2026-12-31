@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 import { useAuth } from "src/contexts/AuthContext";
 import { expectNoAxeViolations } from "src/tests/axe";
+import { typeEmailAndPasswordAndPressSignIn } from "src/tests/signIn";
 import LoginPage from "./page";
 
 vi.mock("next/navigation", () => ({
@@ -11,22 +12,46 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("src/contexts/AuthContext");
 
-describe("the staff sign-in page", () => {
-  it("signs in on the staff pool, and links to resetting a staff password", async () => {
-    const signIn = vi.fn();
-    vi.mocked(useAuth).mockReturnValue({ signIn } as unknown as ReturnType<
-      typeof useAuth
-    >);
+/** Renders the page with `signIn` as the sign-in call the form makes. */
+function renderStaffSignInPage(signIn = vi.fn()) {
+  vi.mocked(useAuth).mockReturnValue({ signIn } as unknown as ReturnType<
+    typeof useAuth
+  >);
+  return render(<LoginPage />);
+}
 
-    const { container } = render(<LoginPage />);
+describe("the staff sign-in page", () => {
+  it("signs in as staff, not as a PA, with the email and password typed", async () => {
+    const signIn = vi.fn().mockResolvedValue({ type: "success", session: {} });
+    renderStaffSignInPage(signIn);
+
+    await typeEmailAndPasswordAndPressSignIn("jo@ks.example", "Passw0rd!");
+
+    expect(signIn.mock.calls).toEqual([
+      ["staff", "jo@ks.example", "Passw0rd!"],
+    ]);
+  });
+
+  it("does not say it is for PAs, as the PA sign-in page does", () => {
+    renderStaffSignInPage();
 
     expect(
       screen.getByRole("heading", { name: "Sign in" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("PAs")).not.toBeInTheDocument();
+  });
+
+  it("links to resetting a staff password", () => {
+    renderStaffSignInPage();
+
     expect(
       screen.getByRole("link", { name: "Forgot password?" }),
     ).toHaveAttribute("href", "/forgot-password?entry=staff");
+  });
+
+  it("has no accessibility errors", async () => {
+    const { container } = renderStaffSignInPage();
+
     await expectNoAxeViolations(container);
   });
 });

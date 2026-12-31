@@ -16,9 +16,10 @@ import {
   searchToQueryString,
 } from "./verification";
 
-const queryParams = (query: string) => new URLSearchParams(query);
+/** Parses the query string `query`, as the page reads it from its address. */
+const parseQueryString = (query: string) => new URLSearchParams(query);
 
-describe("searchHolders", () => {
+describe("searching for PAs who hold a Compact Privilege", () => {
   it("requests one page of a search, with no Authorization header", async () => {
     const fetchSpy = answerFetch({
       data: [makeHolderSummary()],
@@ -41,7 +42,7 @@ describe("searchHolders", () => {
     });
   });
 
-  it("throws a VerificationError with the response's status", async () => {
+  it("throws a VerificationError with status 429 when the API answers 429", async () => {
     answerFetch({ code: "RATE_LIMITED", details: [] }, 429);
 
     await expect(
@@ -50,8 +51,8 @@ describe("searchHolders", () => {
   });
 });
 
-describe("loadHolder", () => {
-  it("returns the PA's public record", async () => {
+describe("loading one PA's public record", () => {
+  it("requests the PA by ID and returns their public record", async () => {
     const fetchSpy = answerFetch({ data: makeHolder() });
 
     const loaded = await loadHolder(HOLDER_ID);
@@ -63,7 +64,7 @@ describe("loadHolder", () => {
     expect(loaded).toEqual(makeHolder());
   });
 
-  it("throws a VerificationError with the response's status", async () => {
+  it("throws a VerificationError with status 404 when the API answers 404", async () => {
     answerFetch({ code: "NOT_FOUND", details: [] }, 404);
 
     await expect(loadHolder(HOLDER_ID)).rejects.toEqual(
@@ -72,7 +73,7 @@ describe("loadHolder", () => {
   });
 });
 
-describe("searchFromQueryParams", () => {
+describe("reading a search from the address", () => {
   it.each([
     [
       "first_name=Jordan&last_name=Sample",
@@ -83,11 +84,11 @@ describe("searchFromQueryParams", () => {
     ["last_name=Sample", null],
     ["", null],
   ])("reads %j as %j", (query, search) => {
-    expect(searchFromQueryParams(queryParams(query))).toEqual(search);
+    expect(searchFromQueryParams(parseQueryString(query))).toEqual(search);
   });
 });
 
-describe("pageNumberFromQueryParams", () => {
+describe("reading the page number from the address", () => {
   it.each([
     ["page=3", 3],
     ["", 1],
@@ -95,11 +96,11 @@ describe("pageNumberFromQueryParams", () => {
     ["page=1.5", 1],
     ["page=two", 1],
   ])("reads %j as page %i", (query, page) => {
-    expect(pageNumberFromQueryParams(queryParams(query))).toBe(page);
+    expect(pageNumberFromQueryParams(parseQueryString(query))).toBe(page);
   });
 });
 
-describe("searchToQueryString", () => {
+describe("writing a search to the address", () => {
   it("leaves the page out of the query string for the first page", () => {
     expect(
       searchToQueryString({ first_name: "Jordan", last_name: "Sample" }),
@@ -113,7 +114,7 @@ describe("searchToQueryString", () => {
   });
 });
 
-describe("fullName", () => {
+describe("a PA's full name", () => {
   it("ends with the suffix when the PA has one", () => {
     expect(fullName(makeHolderSummary({ name_suffix: "Jr." }))).toBe(
       "Jordan Sample Jr.",

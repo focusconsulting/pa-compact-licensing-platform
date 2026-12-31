@@ -83,17 +83,20 @@ nccpa-docs port="8085":
         -v "$PWD/engineering/api/tests:/spec:ro" \
         swaggerapi/swagger-ui:v5.36.0
 
-# Call fsmb-mock from Swagger UI on localhost:8086: Authorize, then "Try it out" (engineering/docs/fsmb.md)
-fsmb-try port="8086": (_try "fsmb" port "8083" "pdc.member_read")
+# Call fsmb-mock from Swagger UI on localhost:8086: Authorize, then "Try it out" (engineering/docs/fsmb.md). If engineering/api/.env moves the mock off port 8083, give both ports: `just fsmb-try 8086 18083`
+fsmb-try port="8086" mock-port="8083": (_try "fsmb" port mock-port "pdc.member_read")
 
-# Call nccpa-mock from Swagger UI on localhost:8087: Authorize, then "Try it out" (engineering/docs/nccpa.md)
-nccpa-try port="8087": (_try "nccpa" port "8082")
+# Call nccpa-mock from Swagger UI on localhost:8087: Authorize, then "Try it out" (engineering/docs/nccpa.md). If engineering/api/.env moves the mock off port 8082, give both ports: `just nccpa-try 8087 18082`
+nccpa-try port="8087" mock-port="8082": (_try "nccpa" port mock-port)
 
 _try name port mock-port scopes="":
     #!/usr/bin/env bash
     set -euo pipefail
     spec=$(mktemp -d)
     trap 'rm -rf "$spec"' EXIT
+    # mktemp makes a folder only its owner can open. On Linux the Swagger UI container runs as
+    # another user, which must be able to read the document.
+    chmod 755 "$spec"
     python3 engineering/mocks/try_document.py {{ name }} http://localhost:{{ mock-port }} > "$spec/openapi.json"
     docker run --rm --init -p {{ port }}:8080 -v "$spec:/spec:ro" \
         -e SWAGGER_JSON=/spec/openapi.json -e TRY_IT_OUT_ENABLED=true -e DOC_EXPANSION=full \

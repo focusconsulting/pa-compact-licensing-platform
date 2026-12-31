@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Create the local user pools, app clients, and users in Floci, set up as cognito.tf sets up Cognito.
+"""Create the local user pools, app clients, and users in the Cognito mock.
 
-Floci runs this once it is ready to answer requests. There are two pools, as deployed: one for
-staff, which only an administrator can add to, and one for PAs, who create their own accounts.
+The Cognito mock is Floci, an emulator of AWS services, standing in for Cognito locally. Floci
+runs this script once it is ready to answer requests. The pools' settings are copied by hand from
+engineering/infrastructure/iac/components/app/opentofu/cognito.tf, so a change to a setting there
+is made here too. There are two pools, as deployed: one for staff, which only an administrator
+can add to, and one for PAs, who create their own accounts.
 Every user in users.json is created, in the PA pool when marked `"pool": "pa"` and in the staff
 pool otherwise. Each one not marked `invited` is given the shared password and enrolled in an
 authenticator, with the same calls the browser makes when a user scans the QR code. An invited
 user keeps a temporary password and has no authenticator, as a staff member has after an
 administrator invites them.
 
-The secret keys are saved last, so the container reports healthy only once every user is enrolled.
-When the data volume already holds both pools, from an earlier start, this does nothing. A volume
-with only one, from before there was a PA pool, is emptied and filled again.
+The authenticators' secret keys are saved last, in the file the container's health check waits
+for, so the container reports healthy only once every user is enrolled. When the data volume
+already holds both pools, from an earlier start, this script does nothing. When the volume holds
+only one of the two pools, both are created again.
 """
 
 import json
@@ -26,7 +30,11 @@ from totp import AUTHENTICATOR_KEYS_FILE, authenticator_code_for_key
 
 @dataclass(frozen=True)
 class LocalPool:
-    """A local pool. Its app client's name is also the client's ID: the pool's tags tell Floci so."""
+    """One local user pool and its app client.
+
+    A tag on the pool tells Floci to use the app client's name as the client's ID, so the ID is
+    the same on every machine.
+    """
 
     pool_id: str
     app_client_name: str
@@ -35,13 +43,19 @@ class LocalPool:
 
 
 STAFF_POOL = LocalPool(
-    'local_licensing', 'licensing-local-client', self_signup=False, usernames_case_sensitive=True
+    pool_id='local_licensing',
+    app_client_name='licensing-local-client',
+    self_signup=False,
+    usernames_case_sensitive=True,
 )
-# One underscore, as in a Cognito pool ID. The browser's sign-in library proves the password with
-# the text between the first underscore and any second one, so Floci refuses a sign-in to a pool
-# whose ID has two.
+# The pool ID has exactly one underscore, like a real Cognito pool ID (`us-east-1_AbC123`). The
+# browser's sign-in library uses only the part after the first underscore, up to any second one,
+# so a sign-in to a pool named `local_pa_pool` would fail.
 PA_POOL = LocalPool(
-    'local_pa', 'licensing-local-pa-client', self_signup=True, usernames_case_sensitive=False
+    pool_id='local_pa',
+    app_client_name='licensing-local-pa-client',
+    self_signup=True,
+    usernames_case_sensitive=False,
 )
 POOLS = (STAFF_POOL, PA_POOL)
 
@@ -63,7 +77,8 @@ def _pool_exists(pool: LocalPool) -> bool:
 
 
 def _create_pool(pool: LocalPool) -> None:
-    # PAs confirm their email with a code before they can sign in, in the wording cognito.tf gives.
+    # A PA confirms their email with a code before they can sign in. The email's wording is
+    # copied from cognito.tf.
     signup_settings = (
         {
             'VerificationMessageTemplate': {
@@ -86,6 +101,7 @@ def _create_pool(pool: LocalPool) -> None:
         UsernameConfiguration={'CaseSensitive': pool.usernames_case_sensitive},
         AutoVerifiedAttributes=['email'],
         AdminCreateUserConfig={'AllowAdminCreateUserOnly': not pool.self_signup},
+        # Copied from cognito_password_policy in cognito.tf.
         Policies={
             'PasswordPolicy': {
                 'MinimumLength': 12,
@@ -96,8 +112,8 @@ def _create_pool(pool: LocalPool) -> None:
                 'TemporaryPasswordValidityDays': 7,
             }
         },
-        # Floci reads these tags to give the pool, and the client created in it, fixed IDs, so the
-        # API's and the client's .env.example files can name them.
+        # Floci reads these tags and gives the pool, and the app client created in it, fixed IDs,
+        # so the .env.example files of the API and of the web client can name them.
         UserPoolTags={
             'floci:override-id': pool.pool_id,
             'floci:override-cognito-client-id': 'use-name',
@@ -116,11 +132,12 @@ def _create_app_client(pool: LocalPool) -> None:
         UserPoolId=pool.pool_id,
         ClientName=pool.app_client_name,
         GenerateSecret=False,
+        # The minutes a sign-in may take, and the token lifetimes below, are copied from the app
+        # clients in cognito.tf.
         AuthSessionValidity=15,
-        # The browser signs in with SRP, as deployed. Password sign-in is also allowed, unlike in
-        # cognito.tf, for this script, which enrols each user, and for the staff command-line
-        # tool: its SRP library does not send the sign-in session with its password proof, which
-        # Floci requires. The browser has no setting that picks password sign-in.
+        # The browser proves it knows the password without sending it, the only sign-in a
+        # deployed environment allows. Sending the password is also allowed here, for this script
+        # and for `just staff`, whose sign-in library Floci does not accept.
         ExplicitAuthFlows=[
             'ALLOW_USER_SRP_AUTH',
             'ALLOW_USER_PASSWORD_AUTH',
@@ -197,12 +214,12 @@ def _save_authenticator_keys(secret_keys_by_email: dict[str, str]) -> None:
 
 def main() -> int:
     """Create the pools, clients, and users, unless an earlier start already did."""
-    existing = [pool for pool in POOLS if _pool_exists(pool)]
-    if len(existing) == len(POOLS):
+    existing_pools = [pool for pool in POOLS if _pool_exists(pool)]
+    if len(existing_pools) == len(POOLS):
         print('The local pools already exist; keeping their users.')
         return 0
     AUTHENTICATOR_KEYS_FILE.unlink(missing_ok=True)
-    for pool in existing:
+    for pool in existing_pools:
         cognito.delete_user_pool(UserPoolId=pool.pool_id)
     for pool in POOLS:
         _create_pool(pool)

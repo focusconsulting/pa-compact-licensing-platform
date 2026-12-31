@@ -10,22 +10,22 @@ interface ApplicationRow {
   received: string;
 }
 
-const COLUMNS: Column<ApplicationRow>[] = [
+const NAME_AND_RECEIVED_COLUMNS: Column<ApplicationRow>[] = [
   { key: "name", header: "Name", cell: (row) => row.name },
   { key: "received", header: "Received", cell: (row) => row.received },
 ];
 
-const ROWS: ApplicationRow[] = [
+const TWO_APPLICATION_ROWS: ApplicationRow[] = [
   { id: "1", name: "Riley Sample", received: "Oct 15, 2026" },
   { id: "2", name: "Jordan Sample", received: "Oct 14, 2026" },
 ];
 
-describe("DataTable", () => {
-  it("renders a captioned table whose first column heads each row", async () => {
+describe("a table of rows", () => {
+  it("shows a table with its caption, whose first column heads each row", async () => {
     const { container } = render(
       <DataTable
-        columns={COLUMNS}
-        rows={ROWS}
+        columns={NAME_AND_RECEIVED_COLUMNS}
+        rows={TWO_APPLICATION_ROWS}
         rowKey={(row) => row.id}
         caption="Needs work"
       />,

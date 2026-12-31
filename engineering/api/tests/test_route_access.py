@@ -1,4 +1,8 @@
-"""Every /api route declares who may call it (ADR-0009) and sits in a persona namespace whose rule it meets."""
+"""Every /api route declares who may call it (ADR-0009) and sits in a namespace whose rule it meets.
+
+A namespace is a path prefix for one kind of caller, such as ``/api/me`` for whoever is signed in
+or ``/api/states/{state_code}`` for a state's staff.
+"""
 
 from collections.abc import Callable, Sequence
 from typing import Annotated, Any
@@ -48,6 +52,7 @@ def _get_api_routes(routes: Sequence[BaseRoute]) -> list[tuple[str, RouteContext
 
 
 def _get_namespace_of_path(path: str) -> str | None:
+    """Return the namespace prefix that ``path`` is under, or None when it is under none."""
     for prefix in NAMESPACES:
         full = f'/api{prefix}'
         if path == full or path.startswith(f'{full}/'):
@@ -75,7 +80,7 @@ def _find_access_violations(routes: Sequence[BaseRoute]) -> list[str]:
     return found
 
 
-def test_the_app_s_api_routes_are_found():
+def test_the_apps_api_routes_are_found():
     """Guards the tests below, which would pass if the search for routes found none."""
     assert _get_api_routes(app.routes) != []
 
@@ -88,7 +93,7 @@ def test_every_api_route_meets_its_namespace_rule():
     assert _find_access_violations(app.routes) == []
 
 
-def test_every_declared_state_param_is_a_parameter_of_its_route_s_path():
+def test_every_declared_state_param_is_a_parameter_of_its_routes_path():
     """The namespace rules check ``state_param`` only under /states/{state_code}.
 
     A route anywhere else that named a path parameter it does not have would have its

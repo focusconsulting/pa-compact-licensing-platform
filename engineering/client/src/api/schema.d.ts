@@ -213,7 +213,7 @@ export interface paths {
     };
     /**
      * Get The Compact Settings
-     * @description The Commission's fee per privilege in force today, and every state's standing in the compact, by name.
+     * @description The Commission's fee per privilege in force today, and every state's membership of the compact, by name.
      */
     get: operations["Get_the_compact_settings_api_commission_settings_get"];
     put?: never;
@@ -233,7 +233,7 @@ export interface paths {
     };
     /**
      * Get Any State Settings
-     * @description Any state's settings and its standing in the compact.
+     * @description Any state's settings and its membership of the compact.
      */
     get: operations["Get_any_state_settings_api_commission_states__state_code__get"];
     /**
@@ -1348,15 +1348,15 @@ export interface components {
      * ApplicationCreate
      * @description The state the PA designates as their state of qualifying license (Rule 3 §3.4(a)(2)).
      * @example {
-     *       "sql_state_code": "KS"
+     *       "qualifying_license_state_code": "KS"
      *     }
      */
     ApplicationCreate: {
       /**
-       * Sql State Code
+       * Qualifying License State Code
        * @description Two-letter state code
        */
-      sql_state_code: string;
+      qualifying_license_state_code: string;
     };
     /**
      * ApplicationEvent
@@ -1364,10 +1364,10 @@ export interface components {
      */
     ApplicationEvent: {
       /**
-       * At
+       * Happened At
        * Format: date-time
        */
-      at: string;
+      happened_at: string;
       kind: components["schemas"]["EventKind"];
       /** Note */
       note?: string | null;
@@ -1378,7 +1378,7 @@ export interface components {
      * @description Why a participation application was made: a first application, or a change of state of qualifying license.
      * @enum {string}
      */
-    ApplicationKind: "initial" | "change_sql";
+    ApplicationKind: "initial" | "change_qualifying_license_state";
     /**
      * ApplicationOut
      * @description A participation application as its PA sees it.
@@ -1398,12 +1398,12 @@ export interface components {
      *       "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
      *       "kind": "initial",
      *       "opened_at": null,
+     *       "qualifying_license_state_code": "KS",
      *       "request_note": null,
      *       "requested_at": null,
      *       "response_document": null,
      *       "response_note": null,
      *       "resubmit_by": null,
-     *       "sql_state_code": "KS",
      *       "status": "draft",
      *       "sworn_at": null,
      *       "withdrawn_at": null
@@ -1426,6 +1426,8 @@ export interface components {
       kind: components["schemas"]["ApplicationKind"];
       /** Opened At */
       opened_at: string | null;
+      /** Qualifying License State Code */
+      qualifying_license_state_code: string;
       /** Request Note */
       request_note: string | null;
       /** Requested At */
@@ -1435,8 +1437,6 @@ export interface components {
       response_note: string | null;
       /** Resubmit By */
       resubmit_by: string | null;
-      /** Sql State Code */
-      sql_state_code: string;
       status: components["schemas"]["ApplicationStatus"];
       /** Sworn At */
       sworn_at: string | null;
@@ -1550,13 +1550,13 @@ export interface components {
       kind: components["schemas"]["ApplicationKind"];
       /** Opened At */
       opened_at: string | null;
+      /** Qualifying License State Code */
+      qualifying_license_state_code: string;
       /**
        * Resubmit By
        * @description The last day the state must have the information it asked for: while the request is open, or after the state withdrew the application because the request went unanswered
        */
       resubmit_by: string | null;
-      /** Sql State Code */
-      sql_state_code: string;
       status: components["schemas"]["ApplicationStatus"];
       /** Timeline */
       timeline: components["schemas"]["ApplicationEvent"][];
@@ -1567,7 +1567,7 @@ export interface components {
      * ApplicationUpdate
      * @description The fields a wizard step saves. Omitted fields keep their value.
      *
-     *     ``sql_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.
+     *     ``qualifying_license_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.
      * @example {
      *       "claimed_license_expires_on": "2027-12-31",
      *       "claimed_license_number": "PA-12345"
@@ -1578,10 +1578,10 @@ export interface components {
       claimed_license_expires_on?: string | null;
       /** Claimed License Number */
       claimed_license_number?: string | null;
+      /** Qualifying License State Code */
+      qualifying_license_state_code?: string | null;
       /** Response Note */
       response_note?: string | null;
-      /** Sql State Code */
-      sql_state_code?: string | null;
     };
     /**
      * AttestationAccept
@@ -1709,10 +1709,10 @@ export interface components {
       administrator: components["schemas"]["AdministratorIn"] | null;
       /** Applications Emails */
       applications_emails: string[];
-      /** Can Be Sql */
-      can_be_sql: boolean;
-      /** Can Be Sql Note */
-      can_be_sql_note: string | null;
+      /** Can Be Qualifying License State */
+      can_be_qualifying_license_state: boolean;
+      /** Can Be Qualifying License State Note */
+      can_be_qualifying_license_state_note: string | null;
       /** Discipline Emails */
       discipline_emails: string[];
       jurisprudence_requirement: components["schemas"]["ProofRequirement"];
@@ -1741,12 +1741,12 @@ export interface components {
     };
     /**
      * CompactSettingsOut
-     * @description The Commission's fee per privilege in force today, and every state's standing, by name.
+     * @description The Commission's fee per privilege in force today, and every state's membership, by name.
      * @example {
      *       "compact_fee_cents": 1000,
      *       "states": [
      *         {
-     *           "can_be_sql": true,
+     *           "can_be_qualifying_license_state": true,
      *           "code": "KS",
      *           "is_live": true,
      *           "is_member": true,
@@ -1810,11 +1810,11 @@ export interface components {
      *           "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
      *           "kind": "initial",
      *           "opened_at": "2026-10-14T15:00:00Z",
-     *           "sql_state_code": "KS",
+     *           "qualifying_license_state_code": "KS",
      *           "status": "submitted",
      *           "timeline": [
      *             {
-     *               "at": "2026-10-14T15:00:00Z",
+     *               "happened_at": "2026-10-14T15:00:00Z",
      *               "kind": "applied",
      *               "status": "submitted"
      *             }
@@ -2705,14 +2705,14 @@ export interface components {
      *       },
      *       "history": [
      *         {
-     *           "at": "2026-10-20T16:00:00Z",
-     *           "by": "Taylor Sample",
-     *           "what": "decided_eligible"
+     *           "done_by": "Taylor Sample",
+     *           "happened_at": "2026-10-20T16:00:00Z",
+     *           "kind": "decided_eligible"
      *         },
      *         {
-     *           "at": "2026-10-14T15:04:05Z",
-     *           "by": "Jordan Sample",
-     *           "what": "application_submitted"
+     *           "done_by": "Jordan Sample",
+     *           "happened_at": "2026-10-14T15:04:05Z",
+     *           "kind": "application_submitted"
      *         }
      *       ],
      *       "id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
@@ -3035,9 +3035,11 @@ export interface components {
      * RecordApplicationOut
      * @description The application a PA sent most recently, and the decision on it.
      *
-     *     The decision fields are null until the state decides. ``license_number`` and
-     *     ``license_expires_on`` are the license the state linked to the PA when it found them
-     *     eligible, and ``denial_reason`` the reason it gave for finding them not eligible.
+     *     The decision fields are null until the state decides. ``decided_by`` is the name of the
+     *     staff member who recorded the decision, and is null for every state but the one that
+     *     decided. ``license_number`` and ``license_expires_on`` are the license the state linked to
+     *     the PA when it found them eligible, and ``denial_reason`` the reason it gave for finding
+     *     them not eligible.
      *     ``documents`` are the files the state attached to its decision, which only that state sees.
      */
     RecordApplicationOut: {
@@ -3094,16 +3096,19 @@ export interface components {
     /**
      * RecordEventOut
      * @description One row of a PA's history: when, what happened, and the name of who did it.
+     *
+     *     A state reading the history of an application another state decided sees that state's
+     *     staff as, for example, "Kansas staff".
      */
     RecordEventOut: {
+      /** Done By */
+      done_by: string;
       /**
-       * At
+       * Happened At
        * Format: date-time
        */
-      at: string;
-      /** By */
-      by: string;
-      what: components["schemas"]["RecordEventKind"];
+      happened_at: string;
+      kind: components["schemas"]["RecordEventKind"];
     };
     /**
      * RecordedLicenseOut
@@ -3285,7 +3290,7 @@ export interface components {
      *         "privileges@ks.example"
      *       ],
      *       "status": {
-     *         "can_be_sql": true,
+     *         "can_be_qualifying_license_state": true,
      *         "code": "KS",
      *         "is_live": true,
      *         "is_member": true,
@@ -3315,10 +3320,10 @@ export interface components {
     };
     /**
      * StateStatusOut
-     * @description A state's standing in the compact, which only the Commission changes.
+     * @description A state's membership of the compact, which only the Commission changes.
      * @example {
-     *       "can_be_sql": true,
-     *       "can_be_sql_note": null,
+     *       "can_be_qualifying_license_state": true,
+     *       "can_be_qualifying_license_state_note": null,
      *       "code": "KS",
      *       "is_live": true,
      *       "is_member": true,
@@ -3327,10 +3332,10 @@ export interface components {
      *     }
      */
     StateStatusOut: {
-      /** Can Be Sql */
-      can_be_sql: boolean;
-      /** Can Be Sql Note */
-      can_be_sql_note: string | null;
+      /** Can Be Qualifying License State */
+      can_be_qualifying_license_state: boolean;
+      /** Can Be Qualifying License State Note */
+      can_be_qualifying_license_state_note: string | null;
       /** Code */
       code: string;
       /** Is Live */
@@ -3864,7 +3869,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description A change the state's standing does not allow */
+      /** @description A change the state's membership does not allow */
       409: {
         headers: {
           [name: string]: unknown;
@@ -3914,7 +3919,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description A change the state's standing does not allow */
+      /** @description A change the state's membership does not allow */
       409: {
         headers: {
           [name: string]: unknown;

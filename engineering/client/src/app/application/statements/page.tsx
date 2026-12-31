@@ -15,7 +15,6 @@ import StepIndicator from "src/components/StepIndicator";
 import { TextField } from "src/components/TextField";
 import {
   Application,
-  ApplicationError,
   Attestation,
   acceptAttestation,
   hasAcceptedAttestation,
@@ -26,6 +25,7 @@ import {
   nameOfState,
   submitApplication,
 } from "src/lib/application";
+import { ApiError } from "src/lib/apiError";
 
 // The codes of the two attestations the page shows apart from the others, each under its own heading.
 const BACKGROUND_CHECK_CODE = "background_check";
@@ -177,7 +177,7 @@ function StatementsForm({
       );
       router.push("/application/received");
     } catch (error) {
-      const code = error instanceof ApplicationError ? error.code : null;
+      const code = error instanceof ApiError ? error.code : null;
       if (code === "ATTESTATIONS_OUT_OF_DATE") {
         setErrorKey("statementsChanged");
         onAttestationsChanged();
@@ -318,7 +318,10 @@ function StatementsPage() {
           router.replace("/application");
           return;
         }
-        const stateName = nameOfState(states, application.sql_state_code);
+        const stateName = nameOfState(
+          states,
+          application.qualifying_license_state_code,
+        );
         if (isLatestRequest)
           setLoaded({ application, attestations, stateName });
       })

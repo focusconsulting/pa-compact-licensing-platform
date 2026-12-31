@@ -153,18 +153,21 @@ Each read is written to the audit log as `practitioner.read`.
 - **The application.** The one the PA sent most recently, with the decision on
   it: who decided and when, the day the background check was completed, the
   license linked to the PA, or the reason they were found not eligible. It
-  also carries the statements the PA agreed to.
+  also carries the statements the PA agreed to. Only the state that decided
+  sees the name of who decided.
 - **The state's documents.** The files the state attached to its decision.
   Only the state that decided sees them; a state the PA asked for a privilege
   sees none.
 - **Personal information.** As on the application.
 - **History.** What happened to the application, newest first, each row with
-  the name of who did it:
+  the name of who did it. A
+  state that did not decide the application sees the deciding state's staff
+  as, for example, "Kansas staff":
 
-  | `what` | When |
+  | `kind` | When |
   |---|---|
   | `application_submitted`, `application_resubmitted` | The PA sent the application, or answered a request for information |
   | `information_requested` | The state asked the PA for more |
   | `requirements_and_license_checked`, `background_check_recorded`, `decided_eligible` or `decided_not_eligible` | The state recorded its decision. The three are recorded together, so they share a time |
   | `application_withdrawn`, `eligibility_withdrawn` | The application, or the PA's eligibility, was withdrawn |
-  | `email_sent` | An email about the application was sent to the PA. Its `by` is "PA Compact" |
+  | `email_sent` | An email about the application was sent to the PA. Its `done_by` is "PA Compact" |

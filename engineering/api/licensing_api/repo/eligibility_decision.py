@@ -30,9 +30,15 @@ from licensing_api.repo.license_record import LicenseFields, record_license
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
+    get_application_id,
 )
 from licensing_api.repo.practitioner import Practitioner
-from licensing_api.repo.qualifying_license import LicenseSource, LicenseStatus, QualifyingLicense
+from licensing_api.repo.qualifying_license import (
+    LicenseSource,
+    LicenseStatus,
+    QualifyingLicense,
+    normalize_license_number,
+)
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.state import State
 
@@ -92,7 +98,9 @@ async def record_eligibility_decision(
     }
     if decision.is_eligible:
         license = await _link_and_verify_license(session, ctx, application, now)
-        await _mark_profile_verified(session, ctx, application, now)
+        await _mark_profile_verified_and_set_state_of_qualifying_license(
+            session, ctx, application, now
+        )
         fields['qualifying_license_id'] = license.id
         status, event = ApplicationStatus.ELIGIBLE, EventType.APPLICATION_ELIGIBLE
     else:
@@ -101,7 +109,11 @@ async def record_eligibility_decision(
     await move_application_to_status(session, ctx, application, status, event, **fields)
     for document in decision.documents:
         await attach_document_to_owner(
-            session, ctx, document, owner_type=_APPLICATION_OWNER, owner_id=application.id
+            session,
+            ctx,
+            document,
+            owner_type=DocumentOwnerType.PARTICIPATION_APPLICATION,
+            owner_id=application.id,
         )
 
 
@@ -139,16 +151,16 @@ async def find_fsmb_license_with_claimed_number(
 ) -> dict[str, Any] | None:
     """Return the license FSMB last reported from the application's state under the number the PA gave, or None.
 
-    The number is compared without surrounding spaces and in capitals, as it is with the state's record.
+    None also when FSMB has not been asked, or the PA gave no number. The numbers are compared
+    as ``normalize_license_number`` returns them, as they are with the state's record.
     """
-    claimed_number = (application.claimed_license_number or '').strip().upper()
-    application_id: int = application.id  # type: ignore[assignment]  # a loaded application has its id
-    lookup = await find_latest_lookup(session, application_id, LookupProvider.FSMB)
+    claimed_number = normalize_license_number(application.claimed_license_number)
+    lookup = await find_latest_lookup(session, get_application_id(application), LookupProvider.FSMB)
     if lookup is None or not claimed_number:
         return None
-    state = await session.get_one(State, application.sql_state_code)
+    state = await session.get_one(State, application.qualifying_license_state_code)
     for license in pick_licenses_issued_by_state(lookup, state):
-        if (license['license_number'] or '').strip().upper() == claimed_number:
+        if normalize_license_number(license['license_number']) == claimed_number:
             return license
     return None
 
@@ -169,7 +181,7 @@ async def _link_and_verify_license(
     recorded = await record_license(
         session,
         ctx,
-        state_code=application.sql_state_code,
+        state_code=application.qualifying_license_state_code,
         fields=fields,
         source=source,
         practitioner_id=application.practitioner_id,
@@ -187,7 +199,7 @@ async def _get_license_to_record(
 ) -> tuple[LicenseFields, LicenseSource]:
     """Return the license to link to the PA, and where it came from. Raises ``LicenseNotOnRecordError`` when neither the state nor FSMB has it."""
     on_record = await find_license_on_record(
-        session, application.sql_state_code, application.claimed_license_number
+        session, application.qualifying_license_state_code, application.claimed_license_number
     )
     if on_record is not None:
         return _copy_license_fields(on_record), LicenseSource(on_record.source)
@@ -220,10 +232,11 @@ def _copy_license_fields(license: QualifyingLicense) -> LicenseFields:
 
 
 def _parse_iso_date(value: str | None) -> date | None:
+    """Return the date in a ``YYYY-MM-DD`` string, or None for a date FSMB did not give."""
     return date.fromisoformat(value) if value else None
 
 
-async def _mark_profile_verified(
+async def _mark_profile_verified_and_set_state_of_qualifying_license(
     session: AsyncSession,
     ctx: ChangeContext,
     application: ParticipationApplication,
@@ -234,7 +247,7 @@ async def _mark_profile_verified(
     Each group is its own change in the PA's history, so the history shows who verified each one.
     """
     practitioner = await session.get_one(Practitioner, application.practitioner_id)
-    state_code = application.sql_state_code
+    state_code = application.qualifying_license_state_code
     for group in PROFILE_FIELD_GROUPS:
         await set_fields_with_history(
             session,
@@ -243,5 +256,5 @@ async def _mark_profile_verified(
             {f'{group}_verified_by_state': state_code, f'{group}_verified_at': verified_at},
         )
     await set_fields_with_history(
-        session, ctx, practitioner, {'current_sql_state_code': state_code}
+        session, ctx, practitioner, {'current_qualifying_license_state_code': state_code}
     )

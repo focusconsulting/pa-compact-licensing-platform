@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 
 import PageHeading from "src/components/PageHeading";
-import { type Entry, lastSignInEntry, SIGN_IN_PATHS } from "src/lib/auth";
+import { type SignInEntry, lastSignInEntry, SIGN_IN_PATHS } from "src/lib/auth";
 
 /**
  * Help for someone whose authenticator app is lost: where the sign-in code
@@ -16,7 +16,7 @@ export default function CantGetACodePage() {
   const { t } = useTranslation("login");
   // Read once the page is in the browser: the page is built ahead of time, where there is no
   // last sign-in to read.
-  const [entry, setEntry] = useState<Entry>("staff");
+  const [entry, setEntry] = useState<SignInEntry>("staff");
   useEffect(() => setEntry(lastSignInEntry()), []);
   return (
     <div className="usa-section">

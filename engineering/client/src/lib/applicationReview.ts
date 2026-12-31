@@ -10,10 +10,16 @@ export interface ApplicationList {
   total: number;
 }
 
-// The most the API returns at once. A state with more is told so on the page.
+// The most applications the API returns at once. A state with more is told so on the page. It must
+// match `MAX_PAGE_SIZE` in `engineering/api/licensing_api/responses.py`; nothing checks that it does.
 const PAGE_SIZE = 100;
 
-async function loadList(
+/**
+ * Loads up to `PAGE_SIZE` of the applications of the state with code `stateCode` from the list at
+ * `path`. Returns the rows and how many the state has in all. Throws an `ApiError` with the API's
+ * code when the call is refused.
+ */
+async function loadApplicationList(
   path:
     | "/api/states/{state_code}/applications"
     | "/api/states/{state_code}/applications/decided",
@@ -31,18 +37,22 @@ async function loadList(
   return { rows: data.data, total: data.page.total };
 }
 
-/** The applications a state has not decided, oldest first: submitted, or waiting on the PA. */
+/** Loads the applications a state has not decided, oldest first: submitted, or waiting on the PA. */
 export const loadApplicationsToReview = (stateCode: string) =>
-  loadList("/api/states/{state_code}/applications", stateCode);
+  loadApplicationList("/api/states/{state_code}/applications", stateCode);
 
-/** The applications a state has decided, newest decision first. */
+/** Loads the applications a state has decided, newest decision first. */
 export const loadDecidedApplications = (stateCode: string) =>
-  loadList("/api/states/{state_code}/applications/decided", stateCode);
+  loadApplicationList(
+    "/api/states/{state_code}/applications/decided",
+    stateCode,
+  );
 
-/** The address of the page where staff review one application. */
-export const caseHref = (applicationId: string) =>
+/** Returns the address of the page where staff review the application with this ID. */
+export const applicationCaseHref = (applicationId: string) =>
   `/applications/case?id=${applicationId}`;
 
+/** One application as the staff reviewing it see it: the PA's answers, the state's license record, and what FSMB and NCCPA report. */
 export type ApplicationCase = components["schemas"]["ApplicationCaseOut"];
 export type LicenseComparison = components["schemas"]["LicenseComparisonOut"];
 export type FsmbLookup = components["schemas"]["FsmbLookupOut"];
@@ -55,7 +65,7 @@ export type CertificationLookup =
   components["schemas"]["CertificationLookupOut"];
 export type InformationRequest = components["schemas"]["InformationRequestOut"];
 
-/** One application as the staff reviewing it see it. Throws an `ApiError` whose code is `NOT_FOUND` for an application the state does not have. */
+/** Loads one application as the staff reviewing it see it. Throws an `ApiError` whose code is `NOT_FOUND` for an application the state does not have. */
 export const loadApplicationCase = (stateCode: string, applicationId: string) =>
   responseDataOrThrow(
     api.GET("/api/states/{state_code}/applications/{application_id}", {
@@ -65,8 +75,8 @@ export const loadApplicationCase = (stateCode: string, applicationId: string) =>
     }),
   );
 
-/** A link the browser can open to download one of a state's documents. It works for a few minutes. */
-const loadDocumentLink = async (stateCode: string, documentId: string) =>
+/** Asks the API for a link the browser can open to download one of a state's documents, and returns its URL. The link works for a few minutes. */
+const loadDocumentDownloadUrl = async (stateCode: string, documentId: string) =>
   (
     await responseDataOrThrow(
       api.GET("/api/states/{state_code}/documents/{document_id}/download", {
@@ -85,16 +95,16 @@ export const downloadDocument = async (
   documentId: string,
 ) => {
   const link = document.createElement("a");
-  link.href = await loadDocumentLink(stateCode, documentId);
+  link.href = await loadDocumentDownloadUrl(stateCode, documentId);
   link.click();
 };
 
-/** The address of a PA's record. */
-export const recordHref = (practitionerId: string) =>
+/** Returns the address of the record of the PA with this ID. */
+export const practitionerRecordHref = (practitionerId: string) =>
   `/practitioners/record?id=${practitionerId}`;
 
-/** The address of the page where staff ask the PA for more information on one application. */
-export const requestHref = (applicationId: string) =>
+/** Returns the address of the page where staff ask the PA for more information on the application with this ID. */
+export const informationRequestHref = (applicationId: string) =>
   `/applications/case/request?id=${applicationId}`;
 
 /** Sends the application back to its PA with a note saying what the state needs. Returns the application as the lists now show it. */

@@ -1,18 +1,22 @@
 import { act, render, screen } from "@testing-library/react";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAuth } from "src/contexts/AuthContext";
 import {
   type CurrentUser,
   CurrentUserContext,
-  CurrentUserProvider,
 } from "src/contexts/CurrentUserContext";
-import { getCurrentSession } from "src/lib/auth";
 import { errorResponse, successResponse } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
-import { MEMBERS } from "src/tests/settings";
+import { getCellTextsByRow } from "src/tests/page";
+import { MEMBER_CONTACTS } from "src/tests/settings";
+import {
+  currentUserResponseForStaff,
+  makeStaffUser,
+  renderSignedIn,
+  signInAsStaff,
+} from "src/tests/staff";
+import { makeCurrentUser } from "src/tests/stubApi";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
@@ -23,78 +27,51 @@ vi.mock("next/navigation", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "staff@example.org",
-    signOut: vi.fn(),
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-    verifyTotpSetup: vi.fn(),
-    answerTotp: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  signInAsStaff();
 });
 
-function staff(state: string | null): CurrentUser {
-  return {
-    user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
-    email: "staff@example.org",
-    given_name: "Taylor",
-    family_name: "Sample",
-    role: state ? "state_staff" : "compact_admin",
-    state_code: state,
-    is_active: true,
-    permissions: state ? ["read_general"] : ["read_general", "compact_admin"],
-  };
-}
-
-function me(state: string | null) {
-  return successResponse(staff(state));
-}
-
-function renderPage() {
-  return render(
-    <CurrentUserProvider>
-      <Page />
-    </CurrentUserProvider>,
-  );
-}
+/** The rows `MEMBER_CONTACTS` shows as: Kansas with its contact, and Oklahoma with none. */
+const MEMBER_CONTACT_ROWS = [
+  ["State", "Contact", "Email", "Phone"],
+  ["Kansas", "Kai Kansas", "kai@ks.example", "555-0100"],
+  ["Oklahoma", "No contact added yet", "", ""],
+];
 
 describe("the state contacts page", () => {
   it("shows a state's staff every member state's contact", async () => {
     routeFetch({
-      "GET /api/me": me("OK"),
-      "GET /api/states/OK/member-contacts": successResponse(MEMBERS),
+      "GET /api/me": currentUserResponseForStaff("OK"),
+      "GET /api/states/OK/member-contacts": successResponse(MEMBER_CONTACTS),
     });
-    const { container } = renderPage();
+    const { container } = renderSignedIn(<Page />);
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "State contacts" }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Kai Kansas")).toBeInTheDocument();
+    expect(getCellTextsByRow(await screen.findByRole("table"))).toEqual(
+      MEMBER_CONTACT_ROWS,
+    );
     await expectNoAxeViolations(container);
   });
 
   it("shows the Commission every member state's contact", async () => {
     routeFetch({
-      "GET /api/me": me(null),
-      "GET /api/commission/member-contacts": successResponse(MEMBERS),
+      "GET /api/me": currentUserResponseForStaff(null),
+      "GET /api/commission/member-contacts": successResponse(MEMBER_CONTACTS),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
-    expect(await screen.findByText("Kai Kansas")).toBeInTheDocument();
-    expect(screen.getByText("No contact added yet")).toBeInTheDocument();
+    expect(getCellTextsByRow(await screen.findByRole("table"))).toEqual(
+      MEMBER_CONTACT_ROWS,
+    );
   });
 
   it("tells staff in a state that is not a member that the page opens once it joins", async () => {
     routeFetch({
-      "GET /api/me": me("NE"),
+      "GET /api/me": currentUserResponseForStaff("NE"),
       "GET /api/states/NE/member-contacts": errorResponse("NOT_FOUND", 404),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText("Not available for your state yet"),
@@ -104,18 +81,9 @@ describe("the state contacts page", () => {
 
   it("tells a PA the page is only for staff, without asking the API", async () => {
     routeFetch({
-      "GET /api/me": successResponse({
-        user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
-        email: "pa@example.org",
-        given_name: "Pat",
-        family_name: "Sample",
-        role: "licensee",
-        state_code: null,
-        is_active: true,
-        permissions: ["manage_own_record"],
-      }),
+      "GET /api/me": successResponse(makeCurrentUser({ role: "licensee" })),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText("Only for state and Commission staff"),
@@ -124,15 +92,15 @@ describe("the state contacts page", () => {
     expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(1);
   });
 
-  it("says when the contacts couldn't be loaded", async () => {
+  it("says the contacts couldn't be loaded when the API fails", async () => {
     routeFetch({
-      "GET /api/me": me("OK"),
+      "GET /api/me": currentUserResponseForStaff("OK"),
       "GET /api/states/OK/member-contacts": errorResponse(
         "INTERNAL_ERROR",
         500,
       ),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(
@@ -142,27 +110,29 @@ describe("the state contacts page", () => {
   });
 
   it("shows only the latest load when the signed-in user changes", async () => {
-    let finishFirstLoad: (response: Response) => void = () => {};
+    // The user changes from Nebraska staff to Oklahoma staff. Nebraska's answer arrives after
+    // Oklahoma's, and must not replace Oklahoma's contacts on the page.
+    let finishNebraskaLoad: (response: Response) => void = () => {};
     vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
       const path = new URL((input as Request).url).pathname;
       if (path === "/api/states/NE/member-contacts") {
         return new Promise<Response>((resolve) => {
-          finishFirstLoad = resolve;
+          finishNebraskaLoad = resolve;
         });
       }
-      return Response.json({ data: MEMBERS });
+      return Response.json({ data: MEMBER_CONTACTS });
     });
-    const as = (user: CurrentUser) => (
+    const contactsPageForUser = (user: CurrentUser) => (
       <CurrentUserContext.Provider value={{ user, error: null }}>
         <Page />
       </CurrentUserContext.Provider>
     );
-    const { rerender } = render(as(staff("NE")));
+    const { rerender } = render(contactsPageForUser(makeStaffUser("NE")));
 
-    rerender(as(staff("OK")));
+    rerender(contactsPageForUser(makeStaffUser("OK")));
     expect(await screen.findByText("Kai Kansas")).toBeInTheDocument();
     await act(async () => {
-      finishFirstLoad(
+      finishNebraskaLoad(
         Response.json({ code: "NOT_FOUND", details: [] }, { status: 404 }),
       );
     });

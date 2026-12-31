@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { confirmPasswordReset, startPasswordReset } from "src/lib/auth";
 import { expectNoAxeViolations } from "src/tests/axe";
+import { makeCognitoError } from "src/tests/cognito";
 import ForgotPasswordPage from "./page";
 
 const mockPush = vi.hoisted(() => vi.fn());
@@ -19,10 +20,6 @@ vi.mock("src/lib/auth", async (importOriginal) => ({
   confirmPasswordReset: vi.fn(),
 }));
 
-function cognitoError(code: string): Error {
-  return Object.assign(new Error(code), { code });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   mockSearchParams.current = new URLSearchParams();
@@ -30,7 +27,8 @@ beforeEach(() => {
   vi.mocked(confirmPasswordReset).mockResolvedValue(undefined);
 });
 
-async function sendCode(email = "pat@example.com") {
+/** Types `email` into the first step, presses Send code, and waits for the step that sets the new password. */
+async function requestCodeForEmail(email: string) {
   await userEvent.type(
     screen.getByRole("textbox", { name: /Email address/ }),
     email,
@@ -39,24 +37,38 @@ async function sendCode(email = "pat@example.com") {
   await screen.findByRole("heading", { name: "Set a new password" });
 }
 
-async function setPassword(code: string, password: string, confirm = password) {
+/** Types the emailed `code`, and `newPassword` in both password fields unless `confirmation` differs, then presses Set password. */
+async function enterCodeAndNewPassword(
+  code: string,
+  newPassword: string,
+  confirmation = newPassword,
+) {
   await userEvent.type(screen.getByRole("textbox", { name: /Code/ }), code);
-  await userEvent.type(screen.getByLabelText(/^New password/), password);
-  await userEvent.type(screen.getByLabelText(/Confirm new password/), confirm);
+  await userEvent.type(screen.getByLabelText(/^New password/), newPassword);
+  await userEvent.type(
+    screen.getByLabelText(/Confirm new password/),
+    confirmation,
+  );
   await userEvent.click(screen.getByRole("button", { name: "Set password" }));
 }
 
 describe("the password reset page", () => {
-  it("sends a staff member a code, says so without saying whether the email has an account, and sets the new password", async () => {
+  it("asks Cognito to send a staff member a code when the address names no sign-in page", async () => {
     const { container } = render(<ForgotPasswordPage />);
     await expectNoAxeViolations(container);
 
-    await sendCode("jo@ks.example.gov");
+    await requestCodeForEmail("jo@ks.example.gov");
 
-    expect(startPasswordReset).toHaveBeenCalledWith(
-      "staff",
-      "jo@ks.example.gov",
-    );
+    expect(vi.mocked(startPasswordReset).mock.calls).toEqual([
+      ["staff", "jo@ks.example.gov"],
+    ]);
+  });
+
+  it("says a code was sent if the email has an account, without saying whether it has one", async () => {
+    const { container } = render(<ForgotPasswordPage />);
+
+    await requestCodeForEmail("jo@ks.example.gov");
+
     expect(
       screen.getByText(
         "If jo@ks.example.gov has an account, we've sent a code to it.",
@@ -66,30 +78,45 @@ describe("the password reset page", () => {
       screen.getByText("The code works for one hour."),
     ).toBeInTheDocument();
     await expectNoAxeViolations(container);
-
-    await setPassword("123456", "NewPassw0rd!");
-
-    expect(confirmPasswordReset).toHaveBeenCalledWith(
-      "staff",
-      "jo@ks.example.gov",
-      "123456",
-      "NewPassw0rd!",
-    );
-    expect(mockPush).toHaveBeenCalledWith("/login?passwordChanged=1");
   });
 
-  it("resets a PA's password on the PA pool and returns to the PA sign-in page", async () => {
+  it("sets a staff member's new password with the code typed, and goes to the staff sign-in page saying the password was changed", async () => {
+    render(<ForgotPasswordPage />);
+    await requestCodeForEmail("jo@ks.example.gov");
+
+    await enterCodeAndNewPassword("123456", "NewPassw0rd!");
+
+    expect(vi.mocked(confirmPasswordReset).mock.calls).toEqual([
+      ["staff", "jo@ks.example.gov", "123456", "NewPassw0rd!"],
+    ]);
+    expect(mockPush.mock.calls).toEqual([["/login?passwordChanged=1"]]);
+  });
+
+  it("links back to the PA sign-in page when the address says entry=pa", () => {
     mockSearchParams.current = new URLSearchParams("entry=pa");
     render(<ForgotPasswordPage />);
 
     expect(
       screen.getByRole("link", { name: "Back to sign in" }),
     ).toHaveAttribute("href", "/pa/login");
-    await sendCode();
-    await setPassword("123456", "NewPassw0rd!");
+  });
 
-    expect(startPasswordReset).toHaveBeenCalledWith("pa", "pat@example.com");
-    expect(mockPush).toHaveBeenCalledWith("/pa/login?passwordChanged=1");
+  // PAs and staff are kept in separate lists of accounts in Cognito, so the page tells Cognito
+  // which of the two the email belongs to.
+  it("resets a PA's password, not a staff member's, and goes to the PA sign-in page, when the address says entry=pa", async () => {
+    mockSearchParams.current = new URLSearchParams("entry=pa");
+    render(<ForgotPasswordPage />);
+
+    await requestCodeForEmail("pat@example.com");
+    await enterCodeAndNewPassword("123456", "NewPassw0rd!");
+
+    expect(vi.mocked(startPasswordReset).mock.calls).toEqual([
+      ["pa", "pat@example.com"],
+    ]);
+    expect(vi.mocked(confirmPasswordReset).mock.calls).toEqual([
+      ["pa", "pat@example.com", "123456", "NewPassw0rd!"],
+    ]);
+    expect(mockPush.mock.calls).toEqual([["/pa/login?passwordChanged=1"]]);
   });
 
   it.each([
@@ -101,7 +128,7 @@ describe("the password reset page", () => {
   ])(
     "shows beside the email address why no code was sent when Cognito answers %s",
     async (code, message) => {
-      vi.mocked(startPasswordReset).mockRejectedValue(cognitoError(code));
+      vi.mocked(startPasswordReset).mockRejectedValue(makeCognitoError(code));
       render(<ForgotPasswordPage />);
 
       await userEvent.type(
@@ -118,12 +145,12 @@ describe("the password reset page", () => {
 
   it("says beside the code that it is incorrect, and stays on the page, when Cognito refuses it", async () => {
     vi.mocked(confirmPasswordReset).mockRejectedValue(
-      cognitoError("CodeMismatchException"),
+      makeCognitoError("CodeMismatchException"),
     );
     render(<ForgotPasswordPage />);
-    await sendCode();
+    await requestCodeForEmail("pat@example.com");
 
-    await setPassword("000000", "NewPassw0rd!");
+    await enterCodeAndNewPassword("000000", "NewPassw0rd!");
 
     expect(
       await screen.findByRole("textbox", { name: /Code/ }),
@@ -135,12 +162,12 @@ describe("the password reset page", () => {
 
   it("says beside the new password that it does not meet the requirements when Cognito refuses it", async () => {
     vi.mocked(confirmPasswordReset).mockRejectedValue(
-      cognitoError("InvalidPasswordException"),
+      makeCognitoError("InvalidPasswordException"),
     );
     render(<ForgotPasswordPage />);
-    await sendCode();
+    await requestCodeForEmail("pat@example.com");
 
-    await setPassword("123456", "short");
+    await enterCodeAndNewPassword("123456", "short");
 
     expect(
       await screen.findByLabelText(/^New password/),
@@ -151,9 +178,9 @@ describe("the password reset page", () => {
 
   it("says the passwords do not match, without asking Cognito, when the two differ", async () => {
     render(<ForgotPasswordPage />);
-    await sendCode();
+    await requestCodeForEmail("pat@example.com");
 
-    await setPassword("123456", "NewPassw0rd!", "OtherPassw0rd!");
+    await enterCodeAndNewPassword("123456", "NewPassw0rd!", "OtherPassw0rd!");
 
     expect(screen.getByLabelText(/^New password/)).toHaveAccessibleDescription(
       expect.stringContaining("The passwords do not match."),

@@ -25,16 +25,16 @@ Handlers live in `licensing_api/notifications/` and are registered in `licensing
 | Event | Handler | PA | State | Commission |
 |---|---|---|---|---|
 | `practitioner.registered` | `send_welcome` | `welcome` | | |
-| `application.submitted` | `send_application_submitted` | `application_submitted` | SQL `applications`: `application_submitted_state` (names the PA and links to the application) | |
+| `application.submitted` | `send_application_submitted` | `application_submitted` | State of qualifying license `applications`: `application_submitted_state` (names the PA and links to the application) | |
 | `application.info_requested` | `send_application_info_requested` | `application_info_requested` (a link, never the note) | | |
-| `application.resubmitted` | `send_application_resubmitted` | | SQL `applications`: `application_resubmitted_state` | |
+| `application.resubmitted` | `send_application_resubmitted` | | State of qualifying license `applications`: `application_resubmitted_state` | |
 | `application.eligible` / `.denied` | `send_application_decided` | `application_eligible` (how applying for privileges works) / `application_denied` (reason and appeal route) | | `application_decided_commission` |
-| `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` | SQL `applications`: `application_withdrawn_state` | |
+| `application.withdrawn` | `send_application_withdrawn` | `application_withdrawn` | State of qualifying license `applications`: `application_withdrawn_state` | |
 | `application.eligibility_withdrawn` | `send_eligibility_withdrawn` | `application_eligibility_withdrawn` | `privileges` of each remote state where the PA's privilege is active or was deactivated for this: `application_eligibility_withdrawn_state` | |
 | `privilege.requested` | `send_privilege_requested` | `privilege_requested` (receipt) | RS `privileges`: `privilege_requested_state` | |
 | `payment.declined` | `send_payment_declined` | `payment_declined` | | |
-| `privilege.issued` | `send_privilege_issued` | `privilege_issued` (number and expiry) | SQL `applications`: `privilege_issued_staff` | `privilege_issued_staff` |
-| `privilege.denied` | `send_privilege_denied` | `privilege_denied` (reason) | SQL `applications`: `privilege_denied_staff` | `privilege_denied_staff` |
+| `privilege.issued` | `send_privilege_issued` | `privilege_issued` (number and expiry) | State of qualifying license `applications`: `privilege_issued_staff` | `privilege_issued_staff` |
+| `privilege.denied` | `send_privilege_denied` | `privilege_denied` (reason) | State of qualifying license `applications`: `privilege_denied_staff` | `privilege_denied_staff` |
 | `privilege.deactivated` | `send_privilege_deactivated` | `privilege_deactivated` (with the state's note) | RS `privileges`: `privilege_deactivated_state` | |
 | `privilege.expiring` / `.expired` | `send_privilege_expiry` | `privilege_expiring` / `privilege_expired` | | |
 | `qualifying_license.status_changed` | `send_license_status_changed` | `license_status_changed` | `privileges` of each remote state whose privilege on this license is active or was deactivated by the license cascade: `license_status_changed_state` | |

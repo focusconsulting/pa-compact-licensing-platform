@@ -31,7 +31,7 @@ _POSTGRES_TYPES_BY_PYTHON_TYPE = {
 _TABLES_WITHOUT_MODELS = {'_yoyo_log', '_yoyo_migration', '_yoyo_version', 'yoyo_lock'}
 
 
-def _python_type_of(column: Column) -> type:
+def _get_python_type_of_column(column: Column) -> type:
     # SQLModel's AutoString does not implement python_type.
     if isinstance(column.type, AutoString):
         return str
@@ -61,42 +61,44 @@ async def _fetch_database_columns(
 
 
 async def test_every_model_has_the_columns_types_and_nullability_of_its_table(db_session):
-    database = await _fetch_database_columns(db_session)
+    database_columns_by_table = await _fetch_database_columns(db_session)
     mismatches = []
     for table in SQLModel.metadata.sorted_tables:
-        db_columns = database.get(table.name)
-        if db_columns is None:
+        table_columns = database_columns_by_table.get(table.name)
+        if table_columns is None:
             mismatches.append(f'{table.name}: no such table')
             continue
         model_names = {column.name for column in table.columns}
-        if model_names != set(db_columns):
+        if model_names != set(table_columns):
             mismatches.append(
-                f'{table.name}: only in model {sorted(model_names - set(db_columns))}, '
-                f'only in table {sorted(set(db_columns) - model_names)}'
+                f'{table.name}: only in model {sorted(model_names - set(table_columns))}, '
+                f'only in table {sorted(set(table_columns) - model_names)}'
             )
             continue
         for column in table.columns:
-            data_type, db_nullable = db_columns[column.name]
-            if db_nullable is not None and column.nullable != db_nullable:
+            data_type, table_nullable = table_columns[column.name]
+            if table_nullable is not None and column.nullable != table_nullable:
                 mismatches.append(
-                    f'{table.name}.{column.name}: model nullable={column.nullable}, table nullable={db_nullable}'
+                    f'{table.name}.{column.name}: model nullable={column.nullable}, table nullable={table_nullable}'
                 )
             # The ORM must also send instants as timestamptz, or asyncpg rejects aware datetimes.
-            if _python_type_of(column) is datetime and not getattr(column.type, 'timezone', False):
+            if _get_python_type_of_column(column) is datetime and not getattr(
+                column.type, 'timezone', False
+            ):
                 mismatches.append(
                     f'{table.name}.{column.name}: model datetime is not timezone-aware'
                 )
-            if data_type not in _POSTGRES_TYPES_BY_PYTHON_TYPE[_python_type_of(column)]:
+            if data_type not in _POSTGRES_TYPES_BY_PYTHON_TYPE[_get_python_type_of_column(column)]:
                 mismatches.append(
-                    f'{table.name}.{column.name}: model {_python_type_of(column).__name__}, table {data_type}'
+                    f'{table.name}.{column.name}: model {_get_python_type_of_column(column).__name__}, table {data_type}'
                 )
     assert mismatches == []
 
 
 async def test_every_table_has_a_model(db_session):
-    database = await _fetch_database_columns(db_session)
-    modelled = {table.name for table in SQLModel.metadata.sorted_tables}
-    assert set(database) - modelled - _TABLES_WITHOUT_MODELS == set()
+    database_columns_by_table = await _fetch_database_columns(db_session)
+    tables_with_models = {table.name for table in SQLModel.metadata.sorted_tables}
+    assert set(database_columns_by_table) - tables_with_models - _TABLES_WITHOUT_MODELS == set()
 
 
 _STATUS_ENUM_BY_CHECK_CONSTRAINT = {
@@ -116,11 +118,11 @@ async def test_every_status_enum_lists_the_values_its_check_constraint_allows(db
         {'names': list(_STATUS_ENUM_BY_CHECK_CONSTRAINT)},
     )
     # Postgres renders IN (...) as = ANY (ARRAY['draft'::text, ...]).
-    allowed = {
+    allowed_values_by_constraint = {
         name: set(re.findall(r"'([a-z_]+)'::text", definition)) for name, definition in result
     }
 
-    assert allowed == {
+    assert allowed_values_by_constraint == {
         name: {member.value for member in enum}
         for name, enum in _STATUS_ENUM_BY_CHECK_CONSTRAINT.items()
     }

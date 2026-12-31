@@ -72,7 +72,7 @@ class _HasId(Protocol):
         ...
 
 
-def _row_id(row: _HasId) -> int:
+def _get_row_id(row: _HasId) -> int:
     """Return the primary key of a row that has been written to the database."""
     assert row.id is not None
     return row.id
@@ -115,9 +115,11 @@ class _DemoBuilder:
         return datetime.combine(self.day_from_today(offset), time(15), tzinfo=timezone.utc)
 
     def expect_status(self, kind: str, row: _HasId, status: str) -> None:
-        self.expected.append(ExpectedStatus(kind, _row_id(row), status))
+        """Record that ``row``, a row of the given ``kind``, should show ``status``, for the seed's test to check."""
+        self.expected.append(ExpectedStatus(kind, _get_row_id(row), status))
 
     async def add_with_history[T: SQLModel](self, row: T) -> T:
+        """Add ``row`` to the database with the history row that records its creation, and return it."""
         self.session.add(row)
         await history.write_history(self.session, self.ctx, row, before=None)
         return row
@@ -149,16 +151,16 @@ class _DemoBuilder:
         return row
 
     async def add_practitioner(
-        self, given: str, family: str, sql_state: str | None = None
+        self, given: str, family: str, state_of_qualifying_license: str | None = None
     ) -> Practitioner:
-        """Add a PA named ``given`` ``family``, with their user, whose state of qualifying license is ``sql_state``."""
+        """Add a PA named ``given`` ``family``, with their user, whose state of qualifying license is ``state_of_qualifying_license``."""
         user = await self.add_user(
             f'{given}.{family}@demo.example'.lower(), given, family, 'licensee'
         )
         return await self.add_with_history(
             Practitioner(
-                user_id=_row_id(user),
-                current_sql_state_code=sql_state,
+                user_id=_get_row_id(user),
+                current_qualifying_license_state_code=state_of_qualifying_license,
                 legal_first_name=given,
                 legal_last_name=family,
                 date_of_birth=date(1988, 4, 12),
@@ -167,7 +169,7 @@ class _DemoBuilder:
                 residence_region='KS',
                 residence_postal_code='66601',
                 residence_country_code='US',
-                nccpa_certification_number=f'{1000000 + _row_id(user)}',
+                nccpa_certification_number=f'{1000000 + _get_row_id(user)}',
                 correspondence_email=user.email,
                 created_by=self.ctx.user_id,
             )
@@ -185,7 +187,7 @@ class _DemoBuilder:
         terminated = status == LicenseComputedStatus.TERMINATED
         row = await self.add_with_history(
             QualifyingLicense(
-                practitioner_id=_row_id(practitioner),
+                practitioner_id=_get_row_id(practitioner),
                 state_code=state,
                 license_number=f'{state}-PA-{self._licenses:05d}',
                 state_reported_status=reported,
@@ -223,10 +225,10 @@ class _DemoBuilder:
         reply, a resubmit, and a second request to an ``info_requested`` one.
         """
         row = ParticipationApplication(
-            practitioner_id=_row_id(practitioner),
+            practitioner_id=_get_row_id(practitioner),
             kind=kind,
-            sql_state_code=license.state_code if license else 'KS',
-            qualifying_license_id=_row_id(license) if license else None,
+            qualifying_license_state_code=license.state_code if license else 'KS',
+            qualifying_license_id=_get_row_id(license) if license else None,
             claimed_license_number=license.license_number if license else None,
             claimed_license_expires_on=license.expires_on if license else None,
             created_by=self.ctx.user_id,
@@ -239,7 +241,9 @@ class _DemoBuilder:
                 setattr(row, name, value)
             # The state withdraws an incomplete application; the system user records every other step.
             ctx = (
-                ChangeContext(self.state_staff[row.sql_state_code], self.ctx.request_id)
+                ChangeContext(
+                    self.state_staff[row.qualifying_license_state_code], self.ctx.request_id
+                )
                 if step == ApplicationStatus.WITHDRAWN
                 else self.ctx
             )
@@ -255,7 +259,7 @@ class _DemoBuilder:
                 select_current_attestations(AttestationAppliesTo.PARTICIPATION)
             ):
                 await accept_participation_attestation(
-                    self.session, self.ctx, _row_id(row), attestation
+                    self.session, self.ctx, _get_row_id(row), attestation
                 )
         self.expect_status('application', row, status)
         return row
@@ -389,10 +393,10 @@ class _DemoBuilder:
             fields['withdrawn_at'] = self.datetime_from_today(-38)
         row = await self.add_with_history(
             PrivilegeRequest(
-                participation_application_id=_row_id(application),
+                participation_application_id=_get_row_id(application),
                 practitioner_id=application.practitioner_id,
                 remote_state_code=remote,
-                qualifying_license_id=_row_id(license),
+                qualifying_license_id=_get_row_id(license),
                 status=status,
                 created_by=self.ctx.user_id,
                 **fields,
@@ -419,7 +423,7 @@ class _DemoBuilder:
         inactive = status == PrivilegeComputedStatus.INACTIVE
         row = await self.add_with_history(
             Privilege(
-                privilege_request_id=_row_id(request),
+                privilege_request_id=_get_row_id(request),
                 practitioner_id=request.practitioner_id,
                 remote_state_code=request.remote_state_code,
                 qualifying_license_id=request.qualifying_license_id,
@@ -454,13 +458,13 @@ class _DemoBuilder:
         """
         return await self.add_with_history(
             AdverseAction(
-                practitioner_id=_row_id(practitioner),
+                practitioner_id=_get_row_id(practitioner),
                 reporting_state_code=reporting,
                 against=AdverseActionTarget.PRIVILEGE
                 if privilege
                 else AdverseActionTarget.QUALIFYING_LICENSE,
-                qualifying_license_id=_row_id(license) if license else None,
-                privilege_id=_row_id(privilege) if privilege else None,
+                qualifying_license_id=_get_row_id(license) if license else None,
+                privilege_id=_get_row_id(privilege) if privilege else None,
                 action_type_code='suspension',
                 summary='Suspended by board order pending review.',
                 ordered_on=self.day_from_today(started),
@@ -476,7 +480,7 @@ class _DemoBuilder:
         """Add a report by the state ``reporting`` that it holds significant investigative information about ``practitioner``."""
         return await self.add_with_history(
             SiiReport(
-                practitioner_id=_row_id(practitioner),
+                practitioner_id=_get_row_id(practitioner),
                 reporting_state_code=reporting,
                 description='Complaint under investigation by the board.',
                 contact_name='Board investigator',
@@ -517,7 +521,7 @@ async def _seed_compact_configuration(demo: _DemoBuilder) -> None:
             demo.day_from_today(-365),
             True,
         )
-        state.can_be_sql = True
+        state.can_be_qualifying_license_state = True
         state.updated_by = demo.ctx.user_id
         await history.write_history(demo.session, demo.ctx, state, before=before)
         await _seed_fee_and_contacts(demo, state)
@@ -605,12 +609,14 @@ async def _seed_applications(demo: _DemoBuilder) -> None:
         await demo.add_license(wren, LicenseComputedStatus.LAPSED),
     )
 
-    sol = await demo.add_practitioner('Sol', 'Superseded', sql_state='MO')
+    sol = await demo.add_practitioner('Sol', 'Superseded', state_of_qualifying_license='MO')
     await demo.add_application(
         sol, ApplicationStatus.SUPERSEDED, await demo.add_license(sol, active)
     )
     moved = await demo.add_license(sol, active, 'MO')
-    await demo.add_application(sol, ApplicationStatus.ELIGIBLE, moved, ApplicationKind.CHANGE_SQL)
+    await demo.add_application(
+        sol, ApplicationStatus.ELIGIBLE, moved, ApplicationKind.CHANGE_QUALIFYING_LICENSE_STATE
+    )
 
 
 async def _seed_privileges(demo: _DemoBuilder) -> None:
@@ -692,7 +698,7 @@ async def _add_eligible_practitioner(
     license_status: LicenseComputedStatus = LicenseComputedStatus.ACTIVE,
 ) -> tuple[Practitioner, QualifyingLicense, ParticipationApplication]:
     """Add a practitioner with a Kansas license in ``license_status`` and an application that Kansas decided eligible."""
-    practitioner = await demo.add_practitioner(given, family, sql_state='KS')
+    practitioner = await demo.add_practitioner(given, family, state_of_qualifying_license='KS')
     license = await demo.add_license(practitioner, license_status)
     application = await demo.add_application(practitioner, ApplicationStatus.ELIGIBLE, license)
     return practitioner, license, application

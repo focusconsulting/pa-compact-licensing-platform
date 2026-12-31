@@ -4,7 +4,7 @@ import type { TFunction } from "i18next";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 
-import ListPage from "src/app/applications/ListPage";
+import ApplicationListPage from "src/app/applications/ApplicationListPage";
 import { useStateApplications } from "src/app/applications/useStateApplications";
 import type { Column } from "src/components/DataTable";
 import ProtectedRoute from "src/components/ProtectedRoute";
@@ -13,17 +13,23 @@ import StatusTag from "src/components/StatusTag";
 import {
   type ApplicationRow,
   loadDecidedApplications,
-  recordHref,
+  practitionerRecordHref,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
 
-function columnsFor(t: TFunction<"review">): Column<ApplicationRow>[] {
+/** Returns the columns of the list of decided applications: the PA's name linked to their record, the dates, and the decision. */
+function decidedApplicationsColumns(
+  t: TFunction<"review">,
+): Column<ApplicationRow>[] {
   return [
     {
       key: "name",
       header: t("columns.name"),
       cell: (row) => (
-        <Link className="usa-link" href={recordHref(row.practitioner_id)}>
+        <Link
+          className="usa-link"
+          href={practitionerRecordHref(row.practitioner_id)}
+        >
           {row.name}
         </Link>
       ),
@@ -52,9 +58,9 @@ function columnsFor(t: TFunction<"review">): Column<ApplicationRow>[] {
 function DecidedApplications() {
   const { t } = useTranslation("review");
   const applications = useStateApplications(loadDecidedApplications);
-  const columns = columnsFor(t);
+  const columns = decidedApplicationsColumns(t);
   return (
-    <ListPage title={t("decided.title")} applications={applications}>
+    <ApplicationListPage title={t("decided.title")} applications={applications}>
       {({ rows, total }, stateName) => (
         <>
           <QueueList
@@ -74,7 +80,7 @@ function DecidedApplications() {
           </p>
         </>
       )}
-    </ListPage>
+    </ApplicationListPage>
   );
 }
 

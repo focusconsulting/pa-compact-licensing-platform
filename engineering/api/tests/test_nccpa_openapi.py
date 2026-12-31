@@ -135,9 +135,19 @@ def test_the_documented_responses_are_the_ones_the_client_expects():
     assert set(_CERTIFICATION_STATUS_OPERATION['responses']) == {'200', '429', '503'}
 
 
-_MOCK_STATUS_MAPPING_FILES = sorted(
-    (Path(__file__).parents[2] / 'mocks' / 'nccpa' / 'mappings').glob('status-*.json')
-)
+# Each file holds one response of the local NCCPA mock to a certification status request.
+_MOCK_STATUS_RESPONSES_BY_FILE_NAME: dict[str, dict[str, Any]] = {
+    path.stem: json.loads(path.read_text())['response']
+    for path in sorted(
+        (Path(__file__).parents[2] / 'mocks' / 'nccpa' / 'mappings').glob('status-*.json')
+    )
+}
+# The mock's other responses are errors, whose bodies the client does not read.
+_MOCK_200_RESPONSES_BY_FILE_NAME = {
+    file_name: response
+    for file_name, response in _MOCK_STATUS_RESPONSES_BY_FILE_NAME.items()
+    if response['status'] == 200
+}
 
 
 def _get_body_the_mock_would_send(response: dict[str, Any]) -> dict[str, Any]:
@@ -149,11 +159,10 @@ def _get_body_the_mock_would_send(response: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    'mapping_file', _MOCK_STATUS_MAPPING_FILES, ids=[p.stem for p in _MOCK_STATUS_MAPPING_FILES]
+    'response',
+    _MOCK_200_RESPONSES_BY_FILE_NAME.values(),
+    ids=_MOCK_200_RESPONSES_BY_FILE_NAME.keys(),
 )
-def test_every_status_the_mock_serves_follows_the_document(mapping_file):
+def test_every_200_response_the_mock_serves_is_one_the_model_accepts(response):
     """The local NCCPA mock must not serve a response the client would reject; ``model_validate`` raises for one."""
-    response = json.loads(mapping_file.read_text())['response']
-
-    if response['status'] == 200:
-        _RESPONSE_MODEL.model_validate(_get_body_the_mock_would_send(response))
+    _RESPONSE_MODEL.model_validate(_get_body_the_mock_would_send(response))

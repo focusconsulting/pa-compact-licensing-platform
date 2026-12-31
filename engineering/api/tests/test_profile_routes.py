@@ -1,6 +1,5 @@
 """The PA's own profile: what the application's first step reads and saves."""
 
-from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timezone
 
 import pytest
@@ -8,11 +7,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from licensing_api.repo.domain_event import DomainEvent, EventType
+from licensing_api.repo.domain_event import EventType
 from licensing_api.repo.history import PractitionerHistory, PractitionerOtherNameHistory
 from licensing_api.repo.practitioner import Practitioner, PractitionerOtherName
-from licensing_api.repo.user import User
-from tests.factories import make_practitioner, make_user
+from tests.factories import make_user
+from tests.route_helpers import (
+    fetch_event_types_about_records_on_app_event_loop,
+    make_pa_with_sign_in_email_on_app_event_loop,
+    run_on_app_event_loop,
+)
 
 _PROFILE_ENDPOINT = '/api/me/profile'
 _KANSAS_RESIDENCE = {
@@ -23,40 +26,45 @@ _KANSAS_RESIDENCE = {
     'country_code': 'US',
 }
 _VERIFIED_AT = datetime(2026, 10, 20, tzinfo=timezone.utc)
+_EMPTY_PROFILE_FIELDS = {
+    'legal_first_name': None,
+    'legal_last_name': None,
+    'date_of_birth': None,
+    'residence': None,
+    'nccpa_certification_number': None,
+    'other_names': [],
+    'verified': {},
+}
+# The profile fields of the PA that make_practitioner inserts when given no other values.
+_PAT_ASSISTANT_PROFILE_FIELDS = {
+    **_EMPTY_PROFILE_FIELDS,
+    'legal_first_name': 'Pat',
+    'legal_last_name': 'Assistant',
+    'date_of_birth': '1990-01-01',
+}
+_SMITH_OTHER_NAME = {
+    'first_name': None,
+    'middle_name': None,
+    'last_name': 'Smith',
+    'name_suffix': None,
+}
 
 
-def _run_on_app_event_loop[T](
-    client: TestClient, coroutine_function: Callable[[], Awaitable[T]]
-) -> T:
-    """Run ``coroutine_function`` on the event loop the app runs on, where ``route_db_session`` lives, and return its result."""
-    assert client.portal is not None
-    return client.portal.call(coroutine_function)
-
-
-def _insert_pa(
-    client: TestClient, session: AsyncSession, **practitioner_overrides: object
-) -> tuple[str, Practitioner]:
-    """Insert a PA, with ``practitioner_overrides`` replacing fields of their practitioner record. Return their sign-in email and the record."""
-
-    async def _insert() -> tuple[str, Practitioner]:
-        practitioner = await make_practitioner(session, **practitioner_overrides)
-        user = await session.get(User, practitioner.user_id)
-        assert user is not None
-        return user.email, practitioner
-
-    return _run_on_app_event_loop(client, _insert)
+def _profile_response_body(**fields: object) -> dict:
+    """Return the profile response for Pat Assistant; ``fields`` replace the values of ``_PAT_ASSISTANT_PROFILE_FIELDS``."""
+    return {'data': {**_PAT_ASSISTANT_PROFILE_FIELDS, **fields}}
 
 
 @pytest.fixture
-def pa(client, route_db_session):
-    """Insert a PA no state has verified anything about. Return their sign-in email and practitioner record."""
-    return _insert_pa(client, route_db_session)
+def pa(client: TestClient, route_db_session: AsyncSession) -> tuple[str, Practitioner]:
+    """Insert Pat Assistant, a PA no state has verified anything about. Return their sign-in email and practitioner record."""
+    return make_pa_with_sign_in_email_on_app_event_loop(client, route_db_session)
 
 
 @pytest.fixture
-def verified_pa(client, route_db_session):
+def verified_pa(client: TestClient, route_db_session: AsyncSession) -> tuple[str, Practitioner]:
     """Insert a PA whose date of birth, other name (Smith), and NCCPA number Kansas verified at ``_VERIFIED_AT``. Return their sign-in email and practitioner record."""
-    email, practitioner = _insert_pa(
+    email, practitioner = make_pa_with_sign_in_email_on_app_event_loop(
         client,
         route_db_session,
         date_of_birth=date(1988, 3, 14),
@@ -78,7 +86,7 @@ def verified_pa(client, route_db_session):
         )
         await route_db_session.flush()
 
-    client.portal.call(_insert_other_name)
+    run_on_app_event_loop(client, _insert_other_name)
     return email, practitioner
 
 
@@ -87,33 +95,19 @@ def _fetch_practitioner(
 ) -> Practitioner:
     """Read the practitioner's row again from the database, discarding what the session had loaded."""
 
-    async def _fetch() -> Practitioner:
+    async def _fetch_practitioner_ignoring_loaded_objects() -> Practitioner:
         session.expunge_all()
         practitioner = await session.get(Practitioner, practitioner_id)
         assert practitioner is not None
         return practitioner
 
-    return _run_on_app_event_loop(client, _fetch)
-
-
-def _fetch_practitioner_event_types(
-    client: TestClient, session: AsyncSession, practitioner_id: int | None
-) -> list[str]:
-
-    async def _fetch() -> list[str]:
-        statement = select(DomainEvent.type).where(
-            col(DomainEvent.aggregate_type) == 'practitioners',
-            col(DomainEvent.aggregate_id) == practitioner_id,
-        )
-        return list((await session.scalars(statement)).all())
-
-    return _run_on_app_event_loop(client, _fetch)
+    return run_on_app_event_loop(client, _fetch_practitioner_ignoring_loaded_objects)
 
 
 def test_a_new_pa_s_profile_has_only_their_registered_name_and_date_of_birth(
     client, pa_auth_header, route_db_session
 ):
-    email, _ = _insert_pa(
+    email, _ = make_pa_with_sign_in_email_on_app_event_loop(
         client,
         route_db_session,
         legal_first_name='Jordan',
@@ -137,7 +131,7 @@ def test_a_new_pa_s_profile_has_only_their_registered_name_and_date_of_birth(
 def test_saving_the_profile_returns_and_stores_the_fields_sent(
     client, pa_auth_header, route_db_session
 ):
-    email, practitioner = _insert_pa(
+    email, practitioner = make_pa_with_sign_in_email_on_app_event_loop(
         client, route_db_session, legal_first_name='Jordan', legal_last_name='Sample'
     )
 
@@ -178,7 +172,10 @@ def test_saving_an_nccpa_number_removes_the_spaces_around_it(client, pa_auth_hea
         headers=pa_auth_header(email),
     )
 
-    assert response.json()['data']['nccpa_certification_number'] == '1234567'
+    assert (response.status_code, response.json()) == (
+        200,
+        _profile_response_body(nccpa_certification_number='1234567'),
+    )
 
 
 def test_saving_every_group_of_fields_records_the_pa_as_who_entered_each(
@@ -228,7 +225,7 @@ def test_changing_an_address_a_state_verified_succeeds_and_keeps_the_verificatio
     client, pa_auth_header, route_db_session
 ):
     """The address stays the PA's to change after a state verifies it, because the PA reports address changes (Rule 4 §4.3(e))."""
-    email, practitioner = _insert_pa(
+    email, practitioner = make_pa_with_sign_in_email_on_app_event_loop(
         client,
         route_db_session,
         residence_verified_by_state='KS',
@@ -239,9 +236,9 @@ def test_changing_an_address_a_state_verified_succeeds_and_keeps_the_verificatio
         _PROFILE_ENDPOINT, json={'residence': _KANSAS_RESIDENCE}, headers=pa_auth_header(email)
     )
 
-    assert (response.status_code, response.json()['data']['residence']) == (
+    assert (response.status_code, response.json()) == (
         200,
-        {**_KANSAS_RESIDENCE, 'line2': None},
+        _profile_response_body(residence={**_KANSAS_RESIDENCE, 'line2': None}),
     )
     stored = _fetch_practitioner(client, route_db_session, practitioner.id)
     assert stored.residence_verified_by_state == 'KS'
@@ -258,9 +255,9 @@ def test_saving_a_change_emits_one_profile_changed_event(
         headers=pa_auth_header(email),
     )
 
-    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == [
-        EventType.PRACTITIONER_PROFILE_CHANGED
-    ]
+    assert fetch_event_types_about_records_on_app_event_loop(
+        client, route_db_session, practitioner
+    ) == [EventType.PRACTITIONER_PROFILE_CHANGED]
 
 
 def test_saving_the_same_values_a_second_time_emits_no_second_event(
@@ -273,9 +270,9 @@ def test_saving_the_same_values_a_second_time_emits_no_second_event(
     client.patch(_PROFILE_ENDPOINT, json=body, headers=pa_auth_header(email))
 
     # One event, from the first save.
-    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == [
-        EventType.PRACTITIONER_PROFILE_CHANGED
-    ]
+    assert fetch_event_types_about_records_on_app_event_loop(
+        client, route_db_session, practitioner
+    ) == [EventType.PRACTITIONER_PROFILE_CHANGED]
 
 
 def test_saving_other_names_replaces_the_whole_list(client, pa_auth_header, pa):
@@ -292,9 +289,10 @@ def test_saving_other_names_replaces_the_whole_list(client, pa_auth_header, pa):
         headers=pa_auth_header(email),
     )
 
-    assert response.json()['data']['other_names'] == [
-        {'first_name': None, 'middle_name': None, 'last_name': 'Jones', 'name_suffix': None}
-    ]
+    assert (response.status_code, response.json()) == (
+        200,
+        _profile_response_body(other_names=[{**_SMITH_OTHER_NAME, 'last_name': 'Jones'}]),
+    )
 
 
 def test_an_other_name_no_longer_listed_is_marked_removed_and_its_history_kept(
@@ -332,7 +330,7 @@ def test_an_other_name_no_longer_listed_is_marked_removed_and_its_history_kept(
         ).all()
         return list(names), list(history_rows)
 
-    names, history_rows = _run_on_app_event_loop(client, _fetch_other_names_and_their_history)
+    names, history_rows = run_on_app_event_loop(client, _fetch_other_names_and_their_history)
     assert {(name.last_name, name.removed_at is not None) for name in names} == {
         ('Smith', True),
         ('Jones', False),
@@ -359,33 +357,40 @@ def test_changing_only_other_names_writes_practitioner_history_and_a_profile_cha
         )
         return list((await route_db_session.scalars(statement)).all())
 
-    [history_row] = _run_on_app_event_loop(client, _fetch_practitioner_history)
+    [history_row] = run_on_app_event_loop(client, _fetch_practitioner_history)
     # The only column of the practitioner's own row that changed is who entered their identity.
     assert set(history_row.updated or {}) == {'identity_entered_by'}
-    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == [
-        EventType.PRACTITIONER_PROFILE_CHANGED
-    ]
+    assert fetch_event_types_about_records_on_app_event_loop(
+        client, route_db_session, practitioner
+    ) == [EventType.PRACTITIONER_PROFILE_CHANGED]
 
 
 def test_reading_a_profile_whose_address_has_only_its_first_line_returns_the_rest_empty(
     client, pa_auth_header, route_db_session
 ):
     """Staff or an import may have entered part of an address, which the route must show and not reject."""
-    email, _ = _insert_pa(client, route_db_session, residence_line1='1 Main Street')
+    email, _ = make_pa_with_sign_in_email_on_app_event_loop(
+        client, route_db_session, residence_line1='1 Main Street'
+    )
 
     response = client.get(_PROFILE_ENDPOINT, headers=pa_auth_header(email))
 
-    assert response.json()['data']['residence'] == {
-        'line1': '1 Main Street',
-        'line2': None,
-        'city': None,
-        'region': None,
-        'postal_code': None,
-        'country_code': None,
-    }
+    assert (response.status_code, response.json()) == (
+        200,
+        _profile_response_body(
+            residence={
+                'line1': '1 Main Street',
+                'line2': None,
+                'city': None,
+                'region': None,
+                'postal_code': None,
+                'country_code': None,
+            },
+        ),
+    )
 
 
-@pytest.mark.parametrize('country_code', ['usa', 'CA'])
+@pytest.mark.parametrize('country_code', ['usa', 'CA'], ids=['us_written_as_usa', 'canada'])
 def test_saving_a_residence_whose_country_code_is_not_us_returns_422(
     client, pa_auth_header, pa, country_code
 ):
@@ -459,7 +464,7 @@ def test_saving_a_legal_name_returns_422(client, pa_auth_header, pa):
 def test_reading_the_profile_without_a_practitioner_record_returns_404(
     client, pa_auth_header, route_db_session
 ):
-    user_without_practitioner = _run_on_app_event_loop(
+    user_without_practitioner = run_on_app_event_loop(
         client, lambda: make_user(route_db_session, role='licensee')
     )
 
@@ -503,7 +508,10 @@ def test_changing_an_nccpa_number_a_state_verified_returns_409_and_emits_no_even
         409,
         {'code': 'VERIFIED_BY_STATE', 'details': ['nccpa_certification_number']},
     )
-    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == []
+    assert (
+        fetch_event_types_about_records_on_app_event_loop(client, route_db_session, practitioner)
+        == []
+    )
 
 
 def test_changing_a_date_of_birth_and_other_names_a_state_verified_returns_409_and_emits_no_event(
@@ -521,14 +529,17 @@ def test_changing_a_date_of_birth_and_other_names_a_state_verified_returns_409_a
         409,
         {'code': 'VERIFIED_BY_STATE', 'details': ['date_of_birth', 'other_names']},
     )
-    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == []
+    assert (
+        fetch_event_types_about_records_on_app_event_loop(client, route_db_session, practitioner)
+        == []
+    )
 
 
 def test_filling_in_an_empty_date_of_birth_in_an_identity_a_state_verified_succeeds(
     client, pa_auth_header, route_db_session
 ):
     """A state's import can mark a PA's identity verified before it knows their date of birth, so the PA may fill it in once."""
-    email, _ = _insert_pa(
+    email, _ = make_pa_with_sign_in_email_on_app_event_loop(
         client,
         route_db_session,
         date_of_birth=None,
@@ -540,7 +551,14 @@ def test_filling_in_an_empty_date_of_birth_in_an_identity_a_state_verified_succe
         _PROFILE_ENDPOINT, json={'date_of_birth': '1988-03-14'}, headers=pa_auth_header(email)
     )
 
-    assert (response.status_code, response.json()['data']['date_of_birth']) == (200, '1988-03-14')
+    verified_by_kansas = {'state_code': 'KS', 'verified_at': '2026-10-20T00:00:00Z'}
+    assert (response.status_code, response.json()) == (
+        200,
+        _profile_response_body(
+            date_of_birth='1988-03-14',
+            verified={'date_of_birth': verified_by_kansas, 'other_names': verified_by_kansas},
+        ),
+    )
 
 
 def test_saving_verified_fields_with_the_values_they_already_have_succeeds(
@@ -560,8 +578,11 @@ def test_saving_verified_fields_with_the_values_they_already_have_succeeds(
         headers=pa_auth_header(email),
     )
 
-    assert response.status_code == 200
+    assert (response.status_code, response.json()['data']['residence']) == (
+        200,
+        {**_KANSAS_RESIDENCE, 'line2': None},
+    )
     # The event is for the address, the one field that changed.
-    assert _fetch_practitioner_event_types(client, route_db_session, practitioner.id) == [
-        EventType.PRACTITIONER_PROFILE_CHANGED
-    ]
+    assert fetch_event_types_about_records_on_app_event_loop(
+        client, route_db_session, practitioner
+    ) == [EventType.PRACTITIONER_PROFILE_CHANGED]

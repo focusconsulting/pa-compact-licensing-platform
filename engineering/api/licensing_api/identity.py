@@ -43,7 +43,7 @@ class IdentityProvider:
         try:
             await self._call_cognito('admin_create_user', lambda: self._create_user(email))
         except ClientError as error:
-            if _error_code(error) != 'UsernameExistsException':
+            if _get_cognito_error_code(error) != 'UsernameExistsException':
                 raise
             existing = await self._call_cognito(
                 'admin_get_user',
@@ -51,7 +51,7 @@ class IdentityProvider:
             )
             if existing.get('UserStatus') == _NEVER_SIGNED_IN_STATUS:
                 await self._call_cognito(
-                    'admin_create_user', lambda: self._create_user(email, resend=True)
+                    'admin_create_user', lambda: self._resend_invitation(email)
                 )
 
     async def remove_authenticator(self, email: str) -> None:
@@ -67,19 +67,22 @@ class IdentityProvider:
                 ),
             )
         except ClientError as error:
-            if _error_code(error) != 'ResourceNotFoundException':
+            if _get_cognito_error_code(error) != 'ResourceNotFoundException':
                 raise
 
-    def _create_user(self, email: str, *, resend: bool = False) -> object:
-        """Create the user in Cognito, or with ``resend`` email an existing user a new temporary password."""
-        if resend:
-            return self._client.admin_create_user(
-                UserPoolId=self._user_pool_id,
-                Username=email,
-                MessageAction='RESEND',
-                DesiredDeliveryMediums=['EMAIL'],
-            )
-        return self._client.admin_create_user(
+    def _resend_invitation(self, email: str) -> None:
+        """Have Cognito email the existing user with ``email`` a new temporary password."""
+        # Cognito sends an invitation again through the call that creates a user, with this action.
+        self._client.admin_create_user(
+            UserPoolId=self._user_pool_id,
+            Username=email,
+            MessageAction='RESEND',
+            DesiredDeliveryMediums=['EMAIL'],
+        )
+
+    def _create_user(self, email: str) -> None:
+        """Create the user with ``email`` in Cognito, which emails them a temporary password."""
+        self._client.admin_create_user(
             UserPoolId=self._user_pool_id,
             Username=email,
             UserAttributes=[
@@ -90,6 +93,11 @@ class IdentityProvider:
         )
 
     async def _call_cognito[T](self, operation: str, call: Callable[[], T]) -> T:
+        """Run ``call``, a blocking boto3 call, in a thread, log how long it took, and return its result.
+
+        ``operation`` is the name of the Cognito operation, for the log. A ``ClientError`` is
+        logged with its error code and raised again.
+        """
         started = time.monotonic()
         try:
             result = await asyncio.to_thread(call)
@@ -98,9 +106,9 @@ class IdentityProvider:
                 'Cognito call',
                 extra={
                     'operation': operation,
-                    'duration_ms': _milliseconds_since(started),
+                    'duration_ms': _get_milliseconds_since(started),
                     'outcome': 'error',
-                    'error_code': _error_code(error),
+                    'error_code': _get_cognito_error_code(error),
                 },
             )
             raise
@@ -108,18 +116,20 @@ class IdentityProvider:
             'Cognito call',
             extra={
                 'operation': operation,
-                'duration_ms': _milliseconds_since(started),
+                'duration_ms': _get_milliseconds_since(started),
                 'outcome': 'ok',
             },
         )
         return result
 
 
-def _error_code(error: ClientError) -> str:
+def _get_cognito_error_code(error: ClientError) -> str:
+    """Return the code Cognito gave for ``error``, such as ``UserNotFoundException``, or '' when it gave none."""
     return error.response.get('Error', {}).get('Code', '')
 
 
-def _milliseconds_since(started: float) -> int:
+def _get_milliseconds_since(started: float) -> int:
+    """Return the whole milliseconds from ``started``, a ``time.monotonic()`` reading, to now."""
     return round((time.monotonic() - started) * 1000)
 
 
@@ -135,4 +145,4 @@ def create_identity_provider(settings: Settings, pool: UserPool) -> IdentityProv
         region_name=settings.cognito_region,
         config=Config(connect_timeout=5, read_timeout=10, retries={'mode': 'standard'}),
     )
-    return IdentityProvider(client, settings.cognito_pool(pool).pool_id)
+    return IdentityProvider(client, settings.get_cognito_pool(pool).pool_id)

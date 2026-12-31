@@ -166,12 +166,15 @@
     "attestations": {
       "heading": "Attestations, attested to on {{date}}",
       "headingUndated": "Attestations",
+      "quoted": "“{{text}}”",
       "signed": "Signed by typing their full legal name: {{name}}, {{date}}."
     }
   },
   "request": {
+    "title": "Ask for more information",
     "heading": "Your review",
     "requiredNote": "A red asterisk (*) indicates a required field.",
+    "requiredMarkTitle": "required",
     "label": "What do you need from {{name}}?",
     "hint": "The PA Compact Commission emails {{name}} a link to the application. {{name}} sees your note there, not in the email. If {{name}} doesn’t resubmit by {{date}}, the application is withdrawn. Don’t include background check results.",
     "send": "Send request",
@@ -197,6 +200,7 @@
     "viewRecord": "View {{name, possessive}} record"
   },
   "record": {
+    "title": "PA record",
     "breadcrumb": "PA records",
     "notFound": "We couldn’t find this PA’s record. Your state may have no record of them.",
     "loadFailed": "We couldn’t load this record. Try again.",

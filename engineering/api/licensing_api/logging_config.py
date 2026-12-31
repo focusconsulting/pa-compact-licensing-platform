@@ -35,7 +35,7 @@ class JsonFormatter(logging.Formatter):
         log_entry: dict[str, object] = {
             'timestamp': datetime.fromtimestamp(record.created, tz=timezone.utc)
             .isoformat(timespec='milliseconds')
-            .replace('+00:00', 'Z'),  # noqa: UP017
+            .replace('+00:00', 'Z'),
             'level': record.levelname,
             'logger': record.name,
         }

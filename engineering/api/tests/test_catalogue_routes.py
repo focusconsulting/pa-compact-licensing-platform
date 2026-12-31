@@ -1,29 +1,51 @@
 """What the application wizard reads before it writes: attestations and states."""
 
 from sqlalchemy import update
-from sqlmodel import col
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, select
 
+from licensing_api.repo.attestation import Attestation
 from licensing_api.repo.state import State
+from tests.route_helpers import run_on_app_event_loop
 
 
-def test_participation_attestations_are_listed_without_signing_in_in_the_order_to_show_them(client):
+async def _fetch_attestation_text_by_code(session: AsyncSession) -> dict[str, str]:
+    """Return the text of version 1 of each attestation, keyed by its code."""
+    attestations = await session.scalars(select(Attestation).where(col(Attestation.version) == 1))
+    return {attestation.code: attestation.text for attestation in attestations}
+
+
+def test_participation_attestations_are_listed_without_signing_in_in_the_order_to_show_them(
+    client, route_db_session
+):
+    # The migrations insert the four statements a PA accepts to apply, each with its text.
+    text_by_code = run_on_app_event_loop(
+        client, lambda: _fetch_attestation_text_by_code(route_db_session)
+    )
+
     # No Authorization header: the endpoint is public.
     response = client.get('/api/public/attestations', params={'applies_to': 'participation'})
 
-    attestations = response.json()['data']
     assert response.status_code == 200
-    assert [(a['code'], a['version'], a['applies_to']) for a in attestations] == [
-        ('service_of_process', 1, 'participation'),
-        ('no_pending_investigation', 1, 'participation'),
-        ('background_check', 1, 'participation'),
-        ('truthfulness', 1, 'participation'),
-    ]
-    assert attestations[1] == {
-        'code': 'no_pending_investigation',
-        'version': 1,
-        'applies_to': 'participation',
-        'text': 'I am not aware of any pending investigation of my license in my state of qualifying license.',
+    assert response.json() == {
+        'data': [
+            {
+                'code': code,
+                'version': 1,
+                'applies_to': 'participation',
+                'text': text_by_code[code],
+            }
+            for code in (
+                'service_of_process',
+                'no_pending_investigation',
+                'background_check',
+                'truthfulness',
+            )
+        ]
     }
+    assert text_by_code['no_pending_investigation'] == (
+        'I am not aware of any pending investigation of my license in my state of qualifying license.'
+    )
 
 
 def test_listing_attestations_for_an_unknown_applies_to_value_returns_422(client):
@@ -48,12 +70,12 @@ def test_states_are_listed_without_signing_in_with_whether_each_is_a_live_member
             .values(
                 is_member=True,
                 is_live=True,
-                can_be_sql=True,
+                can_be_qualifying_license_state=True,
                 practice_requirements_url='https://ks.example/pa-practice',
             )
         )
 
-    client.portal.call(_make_kansas_a_live_member)
+    run_on_app_event_loop(client, _make_kansas_a_live_member)
 
     # No Authorization header: the endpoint is public.
     response = client.get('/api/public/states')

@@ -24,7 +24,7 @@ class DeactivationReason(StrEnum):
     QUALIFYING_LICENSE_INACTIVE = 'qualifying_license_inactive'
     QUALIFYING_LICENSE_TERMINATED = 'qualifying_license_terminated'
     # A new state of qualifying license terminates existing privileges (Rule 3 §3.6(d)).
-    SQL_CHANGED = 'sql_changed'
+    QUALIFYING_LICENSE_STATE_CHANGED = 'qualifying_license_state_changed'
     STATE_DEACTIVATED = 'state_deactivated'
     # The Commission's override.
     COMMISSION_DEACTIVATED = 'commission_deactivated'

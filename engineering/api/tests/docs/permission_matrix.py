@@ -6,7 +6,7 @@ from pathlib import Path
 
 from licensing_api.permissions import Role
 
-ROLES_DOC_PATH = Path(__file__).parents[2] / 'docs/roles-and-permissions.md'
+ROLES_DOC_PATH = Path(__file__).parents[3] / 'docs/roles-and-permissions.md'
 
 
 @dataclass(frozen=True)
@@ -25,10 +25,12 @@ class MatrixRow:
     cells: dict[Role, str]
 
 
+# The URL prefixes, after ``/api``, that the matrix groups routes under.
 NAMESPACES = ('/me', '/public', '/states', '/commission', '/admin')
 
 
 def _read_permission_matrix() -> list[MatrixRow]:
+    """Return the rows of the table under "Permission matrix" in the roles document, in the order the document lists them."""
     section = ROLES_DOC_PATH.read_text().split('## Permission matrix\n')[1].split('\n## ')[0]
     lines = [line for line in section.splitlines() if line.startswith('| ')][1:]
     rows: list[MatrixRow] = []
@@ -37,6 +39,7 @@ def _read_permission_matrix() -> list[MatrixRow]:
         family, declares, _, *cells = (cell.strip() for cell in line.split('|')[1:-1])
         # A row with no path ("The private fields in those responses") continues the one above.
         namespace = next((n for n in NAMESPACES if f'`{n}' in family), namespace)
+        # ``st`` is the document's placeholder for a state code, as in "`read_private` in `st`", not a permission.
         names = tuple(n for n in re.findall(r'`([a-z_]+)', declares) if n != 'st')
         public_cell = cells[0] if names == ('public',) else None
         rows.append(

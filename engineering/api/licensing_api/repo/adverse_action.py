@@ -23,7 +23,7 @@ class AdverseAction(AuditColumns, table=True):
     ``against``. The report carries a summary, an order document, or both. An
     action is in force from ``effective_from`` through ``effective_until``
     (inclusive), or indefinitely while that is NULL. ``is_public = false`` keeps it
-    out of public verification. Only state and Commission users see an action that is not public.
+    out of public verification. Only state and Commission staff see an action that is not public.
     """
 
     # SQLModel defines __tablename__ as a declared_attr method; assigning a string is its documented way to name a table.
