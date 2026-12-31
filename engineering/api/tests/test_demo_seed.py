@@ -99,6 +99,7 @@ _PA_ASKED_TWICE_EMAIL = 'ari.asked-again@demo.example'
 
 
 async def _fetch_user_by_email(db_session: AsyncSession, email: str) -> User:
+    """Return the user with ``email``. Fails when there is not exactly one."""
     return (await db_session.scalars(select(User).where(col(User.email) == email))).one()
 
 
@@ -109,7 +110,7 @@ async def test_the_dashboard_of_the_pa_asked_twice_lists_every_step_with_both_re
 
     [summary] = (await get_my_dashboard(user, db_session)).data.applications
 
-    assert [(e.kind, e.note) for e in summary.timeline] == [
+    assert [(step.kind, step.note) for step in summary.timeline] == [
         ('applied', None),
         ('info_requested', 'Upload your NCCPA certificate.'),
         ('resubmitted', None),

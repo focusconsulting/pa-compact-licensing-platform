@@ -64,20 +64,20 @@ function WithdrawButton({
 
 interface ApplicationHistoryProps {
   applications: ApplicationSummary[];
-  stateName: (code: string) => string;
+  stateNameForCode: (code: string) => string;
 }
 
 /** A table of everything that has happened to each of the PA's applications, newest first. */
 function ApplicationHistory({
   applications,
-  stateName,
+  stateNameForCode,
 }: ApplicationHistoryProps) {
   const { t } = useTranslation("application");
   const rows = applications
     .flatMap((application) =>
       application.timeline.map((step, index) => ({
         step,
-        state: stateName(application.sql_state_code),
+        state: stateNameForCode(application.sql_state_code),
         key: `${application.id}-${index}`,
       })),
     )
@@ -405,7 +405,7 @@ export default function PaDashboard() {
                 )}
                 <ApplicationHistory
                   applications={applications}
-                  stateName={stateNameForCode}
+                  stateNameForCode={stateNameForCode}
                 />
               </>
             )}
