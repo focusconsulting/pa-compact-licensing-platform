@@ -66,6 +66,8 @@ _EXAMPLE_RECORD: dict[str, Any] = {
         'opened_at': '2026-10-14T15:04:05Z',
         'decided_at': '2026-10-20T16:00:00Z',
         'decided_by': 'Taylor Sample',
+        'withdrawn_at': None,
+        'withdrawn_by_state': False,
         'background_check_completed_on': '2026-10-19',
         'license_number': 'PA-000123',
         'license_expires_on': '2027-06-30',
@@ -111,6 +113,9 @@ class RecordApplicationOut(BaseModel):
     the PA when it found them eligible, and ``denial_reason`` the reason it gave for finding
     them not eligible.
     ``documents`` are the files the state attached to its decision, which only that state sees.
+    ``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the
+    state withdrew it, because the PA did not send what it asked for in time. Otherwise the PA
+    withdrew it themselves.
     """
 
     id: UUID
@@ -119,6 +124,8 @@ class RecordApplicationOut(BaseModel):
     opened_at: datetime
     decided_at: datetime | None
     decided_by: str | None
+    withdrawn_at: datetime | None
+    withdrawn_by_state: bool
     background_check_completed_on: date | None
     license_number: str | None
     license_expires_on: date | None
@@ -192,7 +199,9 @@ async def get_practitioner_record(
         name=join_name_parts(practitioner.legal_first_name, practitioner.legal_last_name),
         state_of_qualifying_license=practitioner.current_qualifying_license_state_code,
         application=(
-            await _build_record_application_response(session, application, names, state_code)
+            await _build_record_application_response(
+                session, application, events, names, state_code
+            )
             if application
             else None
         ),
@@ -252,6 +261,7 @@ async def _get_state_name_for_staff_of_deciding_state(
 async def _build_record_application_response(
     session: AsyncSession,
     application: ParticipationApplication,
+    events: list[RecordEvent],
     names: dict[int | None, str],
     state_code: str,
 ) -> RecordApplicationOut:
@@ -274,6 +284,10 @@ async def _build_record_application_response(
         opened_at=get_received_at(application),
         decided_at=application.decided_at,
         decided_by=names[application.decided_by] if decider_is_shown else None,
+        withdrawn_at=application.withdrawn_at,
+        withdrawn_by_state=any(
+            event.kind == RecordEventKind.APPLICATION_WITHDRAWN_AS_INCOMPLETE for event in events
+        ),
         background_check_completed_on=application.cbc_completed_on,
         license_number=license.license_number if license else None,
         license_expires_on=license.expires_on if license else None,

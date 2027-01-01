@@ -209,6 +209,8 @@ def _build_expected_application(
         'opened_at': format_time_as_json(_RECEIVED_AT),
         'decided_at': format_time_as_json(application.decided_at),
         'decided_by': 'Taylor Sample',
+        'withdrawn_at': None,
+        'withdrawn_by_state': False,
         'background_check_completed_on': _BACKGROUND_CHECK_COMPLETED_ON.isoformat(),
         'license_number': 'PA-000123',
         'license_expires_on': '2027-06-30',
@@ -412,6 +414,59 @@ def test_a_pas_history_lists_a_request_a_resubmission_and_a_withdrawal_newest_fi
         {'happened_at': asked_at, 'kind': 'information_requested', 'done_by': 'Taylor Sample'},
         {'happened_at': submitted_at, 'kind': 'application_submitted', 'done_by': 'Jordan Sample'},
     ]
+    assert (record['application']['withdrawn_at'], record['application']['withdrawn_by_state']) == (
+        format_time_as_json(application.withdrawn_at),
+        False,
+    )
+
+
+def test_the_record_of_a_pa_whose_application_the_state_withdrew_says_it_was_incomplete(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+
+    async def _ask_then_withdraw_as_ks_staff() -> None:
+        as_ks_staff = ChangeContext(ks_staff_who_may_review.id, 'req-record-test')
+        await move_application_to_status(
+            route_db_session,
+            as_ks_staff,
+            application,
+            ApplicationStatus.INFO_REQUESTED,
+            EventType.APPLICATION_INFO_REQUESTED,
+            request_note='Please send your transcript.',
+        )
+        await move_application_to_status(
+            route_db_session,
+            as_ks_staff,
+            application,
+            ApplicationStatus.WITHDRAWN,
+            EventType.APPLICATION_WITHDRAWN,
+            withdrawn_at=utc_now(),
+        )
+
+    run_on_app_event_loop(client, _ask_then_withdraw_as_ks_staff)
+
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
+
+    assert (
+        record['application']['status'],
+        record['application']['withdrawn_at'],
+        record['application']['withdrawn_by_state'],
+        [(row['kind'], row['done_by']) for row in record['history']],
+    ) == (
+        'withdrawn',
+        format_time_as_json(application.withdrawn_at),
+        True,
+        [
+            ('application_withdrawn_as_incomplete', 'Taylor Sample'),
+            ('information_requested', 'Taylor Sample'),
+            ('application_submitted', 'Jordan Sample'),
+        ],
+    )
 
 
 def test_a_pas_history_leaves_out_an_email_that_was_not_sent(

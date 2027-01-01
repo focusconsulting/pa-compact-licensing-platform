@@ -33,6 +33,7 @@ from licensing_api.repo.practitioner import Practitioner, join_name_parts
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason, Privilege
 from licensing_api.repo.reference import RefDenialReason
 from licensing_api.repo.state_contact import ContactPurpose
+from licensing_api.repo.user import get_state_staff_user_ids
 
 
 async def _get_application_for_event(
@@ -93,14 +94,10 @@ async def send_application_info_requested(
     """Tell the PA the state needs more from them, and by when. The email is a link and never quotes the note."""
     application = await _get_application_for_event(session, event)
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
-    # The state asks only about an application it received, so opened_at is set.
-    opened_at = cast(datetime, application.opened_at)
     context = {
         'first_name': pa.first_name,
         'state_name': await get_state_name(session, application.qualifying_license_state_code),
-        'resubmit_by': get_resubmit_by_date(
-            opened_at, await get_reference_time_zone(session)
-        ).isoformat(),
+        'resubmit_by': await _get_last_day_to_answer(session, application),
     }
     await queue_email_to_recipients(
         session, ctx, event, 'application_info_requested', [pa.recipient], context
@@ -170,6 +167,15 @@ async def _format_day_in_reference_time_zone(session: AsyncSession, instant: dat
     return compact_date_at(instant, time_zone).isoformat()
 
 
+async def _get_last_day_to_answer(
+    session: AsyncSession, application: ParticipationApplication
+) -> str:
+    """Return the last day the state must have what it asked the PA for, as ``YYYY-MM-DD``."""
+    # The state asks only about an application it received, so opened_at is set.
+    opened_at = cast(datetime, application.opened_at)
+    return get_resubmit_by_date(opened_at, await get_reference_time_zone(session)).isoformat()
+
+
 async def _get_legal_first_and_last_name(
     session: AsyncSession, application: ParticipationApplication
 ) -> str:
@@ -193,8 +199,16 @@ async def _get_denial_reason_label(
 async def send_application_withdrawn(
     session: AsyncSession, ctx: ChangeContext, event: DomainEvent
 ) -> None:
-    """Tell the PA and the state of qualifying license that the application was withdrawn."""
+    """Tell the PA and the state of qualifying license that the application was withdrawn.
+
+    When the state withdrew it, only the PA is told, and the email says why.
+    """
     application = await _get_application_for_event(session, event)
+    # Every event is recorded with the user whose change caused it.
+    withdrawn_by = cast(int, event.actor_user_id)
+    if await get_state_staff_user_ids(session, {withdrawn_by}):
+        await _send_withdrawn_as_incomplete(session, ctx, event, application)
+        return
     pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
     context = {
         'state_name': await get_state_name(session, application.qualifying_license_state_code)
@@ -208,6 +222,23 @@ async def send_application_withdrawn(
     )
     await queue_email_to_recipients(
         session, ctx, event, 'application_withdrawn_state', licensing_state_contacts, context
+    )
+
+
+async def _send_withdrawn_as_incomplete(
+    session: AsyncSession,
+    ctx: ChangeContext,
+    event: DomainEvent,
+    application: ParticipationApplication,
+) -> None:
+    pa = await get_practitioner_recipient_from_id(session, application.practitioner_id)
+    context = {
+        'first_name': pa.first_name,
+        'state_name': await get_state_name(session, application.qualifying_license_state_code),
+        'resubmit_by': await _get_last_day_to_answer(session, application),
+    }
+    await queue_email_to_recipients(
+        session, ctx, event, 'application_withdrawn_incomplete', [pa.recipient], context
     )
 
 
