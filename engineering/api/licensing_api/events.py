@@ -32,7 +32,7 @@ def handler(name: str, *event_types: EventType) -> Callable[[HandlerFn], Handler
     """Decorator that turns a function into a ``Handler`` named ``name`` for ``event_types``.
 
     The decorator adds the handler to no list: the Worker runs only the handlers that
-    ``handlers.worker_handlers`` returns.
+    ``handlers.build_worker_handlers`` returns.
     """
     if not DOTTED_NAME_PATTERN.fullmatch(name):
         raise ValueError(

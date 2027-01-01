@@ -20,7 +20,8 @@ def test_ready_returns_200_and_reports_a_database_that_answers_as_reachable(clie
     assert response.json() == {'db': True}
 
 
-def _engine_whose_connection_raises(exc: Exception) -> MagicMock:
+def _build_engine_whose_connection_raises(exc: Exception) -> MagicMock:
+    """Build a stand-in database engine that raises ``exc`` when a connection is opened."""
     connection = MagicMock()
     connection.__aenter__ = AsyncMock(side_effect=exc)
     connection.__aexit__ = AsyncMock(return_value=False)
@@ -31,7 +32,8 @@ def _engine_whose_connection_raises(exc: Exception) -> MagicMock:
 
 @pytest.fixture()
 def unreachable_database(client):
-    app.dependency_overrides[get_db_engine] = lambda: _engine_whose_connection_raises(
+    """Make the app's database engine fail to connect for the length of the test."""
+    app.dependency_overrides[get_db_engine] = lambda: _build_engine_whose_connection_raises(
         Exception('DB error')
     )
     yield

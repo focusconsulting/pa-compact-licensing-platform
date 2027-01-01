@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
-
 import { useAuth } from "src/contexts/AuthContext";
 import { getCurrentSession } from "src/lib/auth";
+import { answerCurrentSessionAsSignedIn } from "src/tests/signIn";
 import { CurrentUserProvider, useCurrentUser } from "./CurrentUserContext";
 
 vi.mock("src/lib/auth");
@@ -35,12 +34,14 @@ function mockAuthWithIdToken(idToken: string | null) {
   });
 }
 
+/** Shows what the provider gives: the user's email, or the error as JSON, or "nobody" when it gives neither. */
 function ShowUserEmailOrError() {
   const { user, error } = useCurrentUser();
   return <p>{user?.email ?? (error ? JSON.stringify(error) : "nobody")}</p>;
 }
 
-function renderProvider() {
+/** Renders the provider around a component that shows the user or error the provider gives. */
+function renderCurrentUserProvider() {
   return render(
     <CurrentUserProvider>
       <ShowUserEmailOrError />
@@ -59,14 +60,15 @@ function holdCurrentUserRequest() {
         fail = reject;
       }),
   );
-  const sent = () => waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+  const waitUntilRequestIsSent = () =>
+    waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
   return {
     answer: async (body: unknown) => {
-      await sent();
+      await waitUntilRequestIsSent();
       answer(Response.json(body));
     },
     fail: async (reason: unknown) => {
-      await sent();
+      await waitUntilRequestIsSent();
       fail(reason);
     },
   };
@@ -74,17 +76,15 @@ function holdCurrentUserRequest() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "token" }),
-  } as CognitoUserSession);
+  answerCurrentSessionAsSignedIn();
 });
 
-describe("CurrentUserProvider", () => {
+describe("the signed-in user shared with every page", () => {
   it("provides the signed-in user once /api/me answers", async () => {
     mockAuthWithIdToken("token");
     const request = holdCurrentUserRequest();
 
-    renderProvider();
+    renderCurrentUserProvider();
     await act(() => request.answer({ data: KS_STATE_STAFF_USER }));
 
     expect(await screen.findByText("pat@example.com")).toBeInTheDocument();
@@ -93,7 +93,7 @@ describe("CurrentUserProvider", () => {
   it("provides no user, and does not call the API, while signed out", () => {
     mockAuthWithIdToken(null);
 
-    renderProvider();
+    renderCurrentUserProvider();
 
     expect(screen.getByText("nobody")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -102,7 +102,7 @@ describe("CurrentUserProvider", () => {
   it("provides no user when /api/me answers after the user has signed out", async () => {
     mockAuthWithIdToken("token");
     const request = holdCurrentUserRequest();
-    const { rerender } = renderProvider();
+    const { rerender } = renderCurrentUserProvider();
 
     mockAuthWithIdToken(null);
     rerender(
@@ -119,7 +119,7 @@ describe("CurrentUserProvider", () => {
     mockAuthWithIdToken("token");
     vi.mocked(getCurrentSession).mockResolvedValue(null);
 
-    renderProvider();
+    renderCurrentUserProvider();
 
     expect(
       await screen.findByText('{"key":"notAuthenticated"}'),
@@ -132,7 +132,7 @@ describe("CurrentUserProvider", () => {
       Response.json({ code: "FORBIDDEN", details: [] }, { status: 403 }),
     );
 
-    renderProvider();
+    renderCurrentUserProvider();
 
     expect(await screen.findByText('{"detail":"403"}')).toBeInTheDocument();
   });
@@ -141,19 +141,24 @@ describe("CurrentUserProvider", () => {
     mockAuthWithIdToken("token");
     vi.mocked(getCurrentSession).mockRejectedValue("offline");
 
-    renderProvider();
+    renderCurrentUserProvider();
 
     expect(await screen.findByText('{"key":"load"}')).toBeInTheDocument();
   });
 
-  it("shows no error when /api/me fails after the provider is unmounted", async () => {
+  it("provides no error when /api/me fails after the user has signed out", async () => {
     mockAuthWithIdToken("token");
     const request = holdCurrentUserRequest();
-    const { unmount } = renderProvider();
+    const { rerender } = renderCurrentUserProvider();
 
-    unmount();
+    mockAuthWithIdToken(null);
+    rerender(
+      <CurrentUserProvider>
+        <ShowUserEmailOrError />
+      </CurrentUserProvider>,
+    );
     await act(() => request.fail(new Error("offline")));
 
-    expect(screen.queryByText("offline")).not.toBeInTheDocument();
+    expect(screen.getByText("nobody")).toBeInTheDocument();
   });
 });

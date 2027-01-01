@@ -44,6 +44,7 @@ async def _fetch_privilege_status(
 
 
 async def _fetch_license_status(db_session: AsyncSession, license_id: int, as_of: date) -> str:
+    """Return the qualifying license's status on ``as_of``."""
     result = await db_session.execute(
         text(
             'SELECT status FROM qualifying_license_status_on(:as_of) '
@@ -72,6 +73,7 @@ async def _fetch_compact_eligibility(
 async def _deactivate_privilege(
     db_session: AsyncSession, privilege: Privilege, reason: DeactivationReason
 ) -> None:
+    """Mark the privilege deactivated on 2026-09-01 for ``reason``."""
     privilege.administrator_status = AdministratorStatus.INACTIVE
     privilege.deactivation_reason = reason
     privilege.deactivated_at = datetime(2026, 9, 1, tzinfo=timezone.utc)
@@ -228,7 +230,9 @@ async def test_an_action_against_the_license_alone_leaves_the_privilege_status_a
     ],
     ids=['late-evening-in-new-york', 'after-midnight-in-new-york'],
 )
-async def test_expiry_follows_the_reference_time_zone(db_session, instant, expected):
+async def test_a_privilege_expires_when_its_expiry_date_ends_in_the_reference_time_zone(
+    db_session, instant, expected
+):
     privilege = await make_issued_privilege(db_session)
 
     result = await db_session.execute(

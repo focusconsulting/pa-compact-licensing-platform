@@ -1,6 +1,5 @@
 import type { components } from "src/api/schema";
 import { api, responseDataOrThrow } from "src/lib/api";
-import { ApiError } from "src/lib/apiError";
 
 export type Application = components["schemas"]["ApplicationOut"];
 export type Attestation = components["schemas"]["AttestationOut"];
@@ -9,9 +8,6 @@ export type State = components["schemas"]["StateOut"];
 export type Dashboard = components["schemas"]["Dashboard"];
 export type QualifyingLicense =
   components["schemas"]["QualifyingLicenseSummary"];
-
-/** A failed application call; the same as any API call's error. */
-export const ApplicationError = ApiError;
 
 /** The statuses in which the PA can still change their answers. */
 const EDITABLE_STATUSES = new Set<Application["status"]>([
@@ -52,11 +48,11 @@ export const loadAttestations = () =>
     }),
   );
 
-/** Starts a draft application. `sqlStateCode` is the PA's state of qualifying license, which must be taking applications. */
-export const startApplication = (sqlStateCode: string) =>
+/** Starts a draft application. `qualifyingLicenseStateCode` is the PA's state of qualifying license, which must be taking applications. */
+export const startApplication = (qualifyingLicenseStateCode: string) =>
   responseDataOrThrow(
     api.POST("/api/me/applications", {
-      body: { sql_state_code: sqlStateCode },
+      body: { qualifying_license_state_code: qualifyingLicenseStateCode },
     }),
   );
 
@@ -87,7 +83,8 @@ export const acceptAttestation = (
 
 /**
  * Submits the application, or resubmits it. `swornName` is the name the PA typed under the sworn
- * statement, and `documentIds` are the uploads a resubmission sends with it.
+ * statement. `documentIds` are the uploads to send with it. A resubmission takes only the
+ * application's `response_document`, and the API refuses it unless its scan found it clean.
  */
 export const submitApplication = (
   applicationId: string,
@@ -100,10 +97,6 @@ export const submitApplication = (
       body: { sworn: true, sworn_name: swornName, document_ids: documentIds },
     }),
   );
-
-/** Loads the PA's uploaded documents that are not yet part of an application. A resubmission sends them. */
-export const loadUnattachedDocuments = () =>
-  responseDataOrThrow(api.GET("/api/me/documents/unattached"));
 
 /**
  * Returns whether the PA accepted this attestation, at its current version, on this application.

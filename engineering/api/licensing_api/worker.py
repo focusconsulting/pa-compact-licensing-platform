@@ -21,7 +21,7 @@ from licensing_api.config import Settings, UserPool, settings
 from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
 from licensing_api.fsmb import create_fsmb_client
-from licensing_api.handlers import worker_handlers
+from licensing_api.handlers import build_worker_handlers
 from licensing_api.identity import create_identity_provider
 from licensing_api.logging_config import configure_logging
 from licensing_api.nccpa import create_nccpa_client
@@ -68,7 +68,7 @@ async def main() -> None:
         await run_worker(
             async_sessionmaker(engine, expire_on_commit=False),
             HandlerRegistry(
-                worker_handlers(
+                build_worker_handlers(
                     create_identity_provider(settings, UserPool.STAFF),
                     create_identity_provider(settings, UserPool.PA),
                     nccpa,

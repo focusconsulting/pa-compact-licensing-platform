@@ -6,8 +6,8 @@ import CountryField from "./CountryField";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("CountryField component", () => {
-  it("renders a select element", () => {
+describe("the list of countries to choose from", () => {
+  it("shows a list to choose from", () => {
     renderWithForm(<CountryField id="country" label="Country" />);
     expect(
       screen.getByRole("combobox", { name: /Country/ }),
@@ -23,7 +23,7 @@ describe("CountryField component", () => {
     );
   });
 
-  it("is not required by default", () => {
+  it("is not required when not given the required flag", () => {
     renderWithForm(<CountryField id="country" label="Country" />);
     expect(
       screen.getByRole("combobox", { name: /Country/ }),
@@ -55,7 +55,7 @@ describe("CountryField component", () => {
 
   // axe walks all ~200 country options, which can outlast Vitest's
   // 5-second default on a CI runner.
-  it("has no axe violations", { timeout: 30_000 }, async () => {
+  it("has no accessibility errors", { timeout: 30_000 }, async () => {
     const { container } = renderWithForm(
       <CountryField id="country" label="Country" />,
     );

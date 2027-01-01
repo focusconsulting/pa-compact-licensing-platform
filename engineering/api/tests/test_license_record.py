@@ -3,28 +3,31 @@
 import uuid
 from dataclasses import replace
 from datetime import date
+from typing import Any
 
 import pytest
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from licensing_api.context import ChangeContext
 from licensing_api.repo import license_record
-from licensing_api.repo.domain_event import DomainEvent
 from licensing_api.repo.history import QualifyingLicenseHistory
 from licensing_api.repo.license_record import (
     LicenseChange,
     LicenseFields,
     MatchKeys,
+    RecordedLicense,
     classify_license_change,
-    find_practitioner,
+    find_practitioner_id_by_match_keys,
     record_license,
 )
-from licensing_api.repo.practitioner import PractitionerSsn
-from licensing_api.repo.qualifying_license import LicenseSource, LicenseStatus
+from licensing_api.repo.practitioner import Practitioner, PractitionerSsn
+from licensing_api.repo.qualifying_license import LicenseSource, LicenseStatus, QualifyingLicense
+from tests.event_helpers import fetch_event_types_about_records
 from tests.factories import get_system_user_id, make_practitioner, make_user
 
-_FIELDS = LicenseFields(
+_ACTIVE_LICENSE_FIELDS = LicenseFields(
     license_number='PA-1001',
     state_reported_status=LicenseStatus.ACTIVE,
     status_effective_on=date(2024, 1, 1),
@@ -34,13 +37,16 @@ _FIELDS = LicenseFields(
 )
 
 
-async def _context(session):
+async def _system_user_change_context(session: AsyncSession) -> ChangeContext:
     return ChangeContext(await get_system_user_id(session), 'req-license')
 
 
-async def _make_pa_with_ssn(session, ssn_last4='6789', **overrides):
+async def _make_pa_with_ssn(
+    session: AsyncSession, ssn_last4: str = '6789', **practitioner_overrides: Any
+) -> Practitioner:
     """Insert a PA named Pat Assistant, born 1990-01-01, with an SSN ending ``ssn_last4``."""
-    practitioner = await make_practitioner(session, **overrides)
+    practitioner = await make_practitioner(session, **practitioner_overrides)
+    assert practitioner.id is not None
     session.add(
         PractitionerSsn(
             practitioner_id=practitioner.id,
@@ -55,7 +61,12 @@ async def _make_pa_with_ssn(session, ssn_last4='6789', **overrides):
     return practitioner
 
 
-def _identity_of_pat(**overrides):
+def _match_keys_for_pat_assistant(**overrides: Any) -> MatchKeys:
+    """Return the name, date of birth and last four SSN digits of the PA ``_make_pa_with_ssn`` inserts.
+
+    The name is written with other spaces and capitals than the stored "Pat Assistant",
+    because matching ignores both.
+    """
     keys = {
         'first_name': ' pat ',
         'last_name': 'ASSISTANT',
@@ -65,110 +76,158 @@ def _identity_of_pat(**overrides):
     return MatchKeys(**(keys | overrides))
 
 
-async def _record(session, fields=_FIELDS, **kwargs):
-    kwargs.setdefault('source', LicenseSource.MANUAL)
+async def _record_ks_license_entered_manually(
+    session: AsyncSession,
+    fields: LicenseFields = _ACTIVE_LICENSE_FIELDS,
+    *,
+    match: MatchKeys | None = None,
+    practitioner_id: int | None = None,
+) -> RecordedLicense:
+    """Record ``fields`` as a Kansas license that staff typed in, written by the system user."""
     return await record_license(
-        session, await _context(session), state_code='KS', fields=fields, **kwargs
+        session,
+        await _system_user_change_context(session),
+        state_code='KS',
+        fields=fields,
+        source=LicenseSource.MANUAL,
+        match=match,
+        practitioner_id=practitioner_id,
     )
 
 
-async def _event_types(session, license):
+async def _fetch_license_history_rows(
+    session: AsyncSession, license: QualifyingLicense
+) -> list[QualifyingLicenseHistory]:
+    """Return every history row written about ``license``, oldest first."""
     statement = (
-        select(DomainEvent.type)
-        .where(col(DomainEvent.aggregate_id) == license.id)
-        .where(col(DomainEvent.aggregate_type) == 'qualifying_licenses')
-        .order_by(col(DomainEvent.id))
+        select(QualifyingLicenseHistory)
+        .where(col(QualifyingLicenseHistory.entity_id) == license.id)
+        .order_by(col(QualifyingLicenseHistory.id))
     )
     return list((await session.scalars(statement)).all())
-
-
-async def _history_count(session, license):
-    statement = select(QualifyingLicenseHistory).where(
-        col(QualifyingLicenseHistory.entity_id) == license.id
-    )
-    return len((await session.scalars(statement)).all())
 
 
 async def test_the_npi_alone_finds_the_pa_who_entered_it(db_session):
     pa = await make_practitioner(db_session, npi='1234567890')
 
-    assert await find_practitioner(db_session, MatchKeys(npi=' 1234567890 ')) == pa.id
+    # The spaces around the NPI are ignored.
+    assert (
+        await find_practitioner_id_by_match_keys(db_session, MatchKeys(npi=' 1234567890 ')) == pa.id
+    )
 
 
 async def test_the_name_birth_date_and_ssn_digits_together_find_the_pa(db_session):
     pa = await _make_pa_with_ssn(db_session)
 
-    assert await find_practitioner(db_session, _identity_of_pat()) == pa.id
+    assert (
+        await find_practitioner_id_by_match_keys(db_session, _match_keys_for_pat_assistant())
+        == pa.id
+    )
 
 
 @pytest.mark.parametrize(
-    'keys',
+    'two_of_the_four_keys',
     [
         {'first_name': 'Pat', 'last_name': 'Assistant'},
         {'ssn_last4': '6789', 'date_of_birth': date(1990, 1, 1)},
     ],
     ids=['name_only', 'ssn_digits_and_birth_date_only'],
 )
-async def test_some_but_not_all_identity_keys_find_no_pa(db_session, keys):
+async def test_only_some_of_the_name_birth_date_and_ssn_digits_find_no_pa(
+    db_session, two_of_the_four_keys
+):
     await _make_pa_with_ssn(db_session)
 
-    assert await find_practitioner(db_session, MatchKeys(**keys)) is None
+    assert (
+        await find_practitioner_id_by_match_keys(db_session, MatchKeys(**two_of_the_four_keys))
+        is None
+    )
 
 
-async def test_identity_keys_matching_two_pas_find_neither(db_session):
+async def test_a_name_birth_date_and_ssn_digits_matching_two_pas_find_neither(db_session):
     await _make_pa_with_ssn(db_session)
     await _make_pa_with_ssn(db_session)
 
-    assert await find_practitioner(db_session, _identity_of_pat()) is None
+    assert (
+        await find_practitioner_id_by_match_keys(db_session, _match_keys_for_pat_assistant())
+        is None
+    )
 
 
-async def test_an_npi_and_identity_keys_naming_the_same_pa_find_that_pa(db_session):
+async def test_an_npi_and_a_name_birth_date_and_ssn_digits_of_the_same_pa_find_that_pa(db_session):
     pa = await _make_pa_with_ssn(db_session, npi='1234567890')
 
-    found = await find_practitioner(db_session, replace(_identity_of_pat(), npi='1234567890'))
+    found = await find_practitioner_id_by_match_keys(
+        db_session, replace(_match_keys_for_pat_assistant(), npi='1234567890')
+    )
 
     assert found == pa.id
 
 
-async def test_an_npi_and_identity_keys_naming_different_pas_find_neither(db_session):
+async def test_an_npi_of_one_pa_and_a_name_birth_date_and_ssn_digits_of_another_find_neither(
+    db_session,
+):
     await _make_pa_with_ssn(db_session)
     await make_practitioner(db_session, npi='1234567890')
 
-    found = await find_practitioner(db_session, replace(_identity_of_pat(), npi='1234567890'))
+    found = await find_practitioner_id_by_match_keys(
+        db_session, replace(_match_keys_for_pat_assistant(), npi='1234567890')
+    )
 
     assert found is None
 
 
 async def test_an_npi_matching_nobody_finds_no_pa(db_session):
-    assert await find_practitioner(db_session, MatchKeys(npi='0000000000')) is None
+    assert await find_practitioner_id_by_match_keys(db_session, MatchKeys(npi='0000000000')) is None
 
 
 async def test_no_keys_find_no_pa(db_session):
-    assert await find_practitioner(db_session, MatchKeys()) is None
+    assert await find_practitioner_id_by_match_keys(db_session, MatchKeys()) is None
 
 
-async def test_a_blank_npi_is_ignored_and_the_identity_keys_find_the_pa(db_session):
+async def test_a_blank_npi_is_ignored_and_the_name_birth_date_and_ssn_digits_find_the_pa(
+    db_session,
+):
     pa = await _make_pa_with_ssn(db_session)
 
-    assert await find_practitioner(db_session, _identity_of_pat(npi='   ')) == pa.id
+    assert (
+        await find_practitioner_id_by_match_keys(
+            db_session, _match_keys_for_pat_assistant(npi='   ')
+        )
+        == pa.id
+    )
 
 
 async def test_ssn_digits_with_surrounding_spaces_find_the_pa(db_session):
     pa = await _make_pa_with_ssn(db_session)
 
-    assert await find_practitioner(db_session, _identity_of_pat(ssn_last4=' 6789 ')) == pa.id
+    assert (
+        await find_practitioner_id_by_match_keys(
+            db_session, _match_keys_for_pat_assistant(ssn_last4=' 6789 ')
+        )
+        == pa.id
+    )
 
 
 async def test_a_blank_name_counts_as_missing_and_finds_no_pa(db_session):
     await _make_pa_with_ssn(db_session, legal_first_name='')
 
-    assert await find_practitioner(db_session, _identity_of_pat(first_name='  ')) is None
+    assert (
+        await find_practitioner_id_by_match_keys(
+            db_session, _match_keys_for_pat_assistant(first_name='  ')
+        )
+        is None
+    )
 
 
-async def test_a_new_license_matching_one_pa_is_created_linked_and_recorded(db_session):
+async def test_a_new_license_matching_one_pa_is_created_for_that_pa_with_one_event_and_one_history_row(
+    db_session,
+):
     pa = await make_practitioner(db_session, npi='1234567890')
 
-    recorded = await _record(db_session, match=MatchKeys(npi='1234567890'))
+    recorded = await _record_ks_license_entered_manually(
+        db_session, match=MatchKeys(npi='1234567890')
+    )
 
     assert (
         recorded.created,
@@ -177,133 +236,169 @@ async def test_a_new_license_matching_one_pa_is_created_linked_and_recorded(db_s
         recorded.changes,
     ) == (True, True, False, frozenset({LicenseChange.OTHER}))
     assert (recorded.license.practitioner_id, recorded.license.source) == (pa.id, 'manual')
-    assert await _event_types(db_session, recorded.license) == ['qualifying_license.recorded']
-    assert await _history_count(db_session, recorded.license) == 1
+    assert await fetch_event_types_about_records(db_session, recorded.license) == [
+        'qualifying_license.recorded'
+    ]
+    history_rows = await _fetch_license_history_rows(db_session, recorded.license)
+    assert [history_row.updated for history_row in history_rows] == [
+        {
+            'state_code': 'KS',
+            'license_number': 'PA-1001',
+            'state_reported_status': 'active',
+            'status_effective_on': '2024-01-01',
+            'issued_on': '2024-01-01',
+            'expires_on': '2026-12-31',
+            'is_unrestricted': True,
+            'source': 'manual',
+            'practitioner_id': pa.id,
+        }
+    ]
 
 
-async def test_a_new_license_matching_no_pa_is_created_unlinked(db_session):
-    recorded = await _record(db_session, match=MatchKeys(npi='0000000000'))
+async def test_a_new_license_matching_no_pa_is_created_with_no_pa(db_session):
+    recorded = await _record_ks_license_entered_manually(
+        db_session, match=MatchKeys(npi='0000000000')
+    )
 
     assert (recorded.created, recorded.linked_by_this_write) == (True, False)
     assert recorded.license.practitioner_id is None
-    assert await _event_types(db_session, recorded.license) == ['qualifying_license.recorded']
+    assert await fetch_event_types_about_records(db_session, recorded.license) == [
+        'qualifying_license.recorded'
+    ]
 
 
-async def test_writing_the_same_license_again_records_nothing(db_session):
-    first = await _record(db_session)
+async def test_writing_the_same_license_again_records_no_history_row_and_no_event(db_session):
+    first_write = await _record_ks_license_entered_manually(db_session)
+    history_after_first_write = await _fetch_license_history_rows(db_session, first_write.license)
 
-    again = await _record(db_session)
+    second_write = await _record_ks_license_entered_manually(db_session)
 
-    assert (again.license.id, again.created, again.changes) == (
-        first.license.id,
+    assert (second_write.license.id, second_write.created, second_write.changes) == (
+        first_write.license.id,
         False,
         frozenset(),
     )
-    assert await _history_count(db_session, first.license) == 1
-    assert await _event_types(db_session, first.license) == ['qualifying_license.recorded']
+    assert len(history_after_first_write) == 1
+    assert (
+        await _fetch_license_history_rows(db_session, first_write.license)
+        == history_after_first_write
+    )
+    assert await fetch_event_types_about_records(db_session, first_write.license) == [
+        'qualifying_license.recorded'
+    ]
 
 
 async def test_a_later_expiry_is_recorded_as_a_renewal(db_session):
-    first = await _record(db_session)
+    first_write = await _record_ks_license_entered_manually(db_session)
 
-    renewed = await _record(db_session, replace(_FIELDS, expires_on=date(2028, 12, 31)))
+    renewed = await _record_ks_license_entered_manually(
+        db_session, replace(_ACTIVE_LICENSE_FIELDS, expires_on=date(2028, 12, 31))
+    )
 
     assert renewed.changes == frozenset({LicenseChange.RENEWAL})
-    assert await _event_types(db_session, first.license) == [
+    assert await fetch_event_types_about_records(db_session, first_write.license) == [
         'qualifying_license.recorded',
         'qualifying_license.renewed',
     ]
 
 
-async def test_an_earlier_expiry_is_recorded_as_another_change_with_no_renewal(db_session):
-    first = await _record(db_session)
+async def test_an_earlier_expiry_is_recorded_as_an_other_change_and_not_a_renewal(db_session):
+    """``LicenseChange.OTHER`` is a change that is not a renewal, a deactivation or a reinstatement."""
+    first_write = await _record_ks_license_entered_manually(db_session)
 
-    corrected = await _record(db_session, replace(_FIELDS, expires_on=date(2026, 6, 30)))
+    corrected = await _record_ks_license_entered_manually(
+        db_session, replace(_ACTIVE_LICENSE_FIELDS, expires_on=date(2026, 6, 30))
+    )
 
     assert corrected.changes == frozenset({LicenseChange.OTHER})
-    assert await _event_types(db_session, first.license) == ['qualifying_license.recorded']
+    assert await fetch_event_types_about_records(db_session, first_write.license) == [
+        'qualifying_license.recorded'
+    ]
 
 
 async def test_a_status_leaving_active_is_recorded_as_a_deactivation(db_session):
-    first = await _record(db_session)
+    first_write = await _record_ks_license_entered_manually(db_session)
 
-    lapsed = await _record(db_session, replace(_FIELDS, state_reported_status=LicenseStatus.LAPSED))
+    lapsed = await _record_ks_license_entered_manually(
+        db_session, replace(_ACTIVE_LICENSE_FIELDS, state_reported_status=LicenseStatus.LAPSED)
+    )
 
     assert lapsed.changes == frozenset({LicenseChange.DEACTIVATION})
-    assert await _event_types(db_session, first.license) == [
+    assert await fetch_event_types_about_records(db_session, first_write.license) == [
         'qualifying_license.recorded',
         'qualifying_license.status_changed',
     ]
 
 
 async def test_a_status_returning_to_active_is_recorded_as_a_reinstatement(db_session):
-    await _record(db_session, replace(_FIELDS, state_reported_status=LicenseStatus.INACTIVE))
+    await _record_ks_license_entered_manually(
+        db_session, replace(_ACTIVE_LICENSE_FIELDS, state_reported_status=LicenseStatus.INACTIVE)
+    )
 
-    reinstated = await _record(db_session)
+    reinstated = await _record_ks_license_entered_manually(db_session)
 
     assert reinstated.changes == frozenset({LicenseChange.REINSTATEMENT})
 
 
-async def test_a_later_write_naming_the_pa_links_a_license_recorded_unlinked(db_session):
+async def test_a_later_write_matching_a_pa_links_a_license_first_recorded_with_no_pa(db_session):
     pa = await make_practitioner(db_session, npi='1234567890')
-    first = await _record(db_session)
+    first_write = await _record_ks_license_entered_manually(db_session)
 
-    linked = await _record(db_session, match=MatchKeys(npi='1234567890'))
+    linked = await _record_ks_license_entered_manually(
+        db_session, match=MatchKeys(npi='1234567890')
+    )
 
     assert (linked.created, linked.linked_by_this_write, linked.license.practitioner_id) == (
         False,
         True,
         pa.id,
     )
-    assert await _event_types(db_session, first.license) == [
+    assert await fetch_event_types_about_records(db_session, first_write.license) == [
         'qualifying_license.recorded',
         'qualifying_license.recorded',
     ]
 
 
-async def test_a_write_naming_another_pa_leaves_the_license_with_the_first(db_session):
+async def test_a_write_for_another_pa_keeps_the_first_pa_and_changes_none_of_the_licenses_fields(
+    db_session,
+):
     first_pa = await make_practitioner(db_session)
     other_pa = await make_practitioner(db_session)
-    await _record(db_session, practitioner_id=first_pa.id)
+    first_write = await _record_ks_license_entered_manually(db_session, practitioner_id=first_pa.id)
+    history_after_first_write = await _fetch_license_history_rows(db_session, first_write.license)
 
-    again = await _record(db_session, practitioner_id=other_pa.id)
-
-    assert (again.license.practitioner_id, again.link_conflict, again.changes) == (
-        first_pa.id,
-        True,
-        frozenset(),
-    )
-
-
-async def test_a_write_naming_another_pa_changes_none_of_the_license_s_fields(db_session):
-    first_pa = await make_practitioner(db_session)
-    other_pa = await make_practitioner(db_session)
-    first = await _record(db_session, practitioner_id=first_pa.id)
-
-    again = await _record(
+    second_write = await _record_ks_license_entered_manually(
         db_session,
-        replace(_FIELDS, state_reported_status=LicenseStatus.LAPSED),
+        replace(_ACTIVE_LICENSE_FIELDS, state_reported_status=LicenseStatus.LAPSED),
         practitioner_id=other_pa.id,
     )
 
-    assert (again.license.state_reported_status, again.link_conflict, again.changes) == (
-        'active',
-        True,
-        frozenset(),
+    assert (
+        second_write.license.practitioner_id,
+        second_write.license.state_reported_status,
+        second_write.link_conflict,
+        second_write.changes,
+    ) == (first_pa.id, 'active', True, frozenset())
+    assert (
+        await _fetch_license_history_rows(db_session, first_write.license)
+        == history_after_first_write
     )
-    assert await _history_count(db_session, first.license) == 1
-    assert await _event_types(db_session, first.license) == ['qualifying_license.recorded']
+    assert await fetch_event_types_about_records(db_session, first_write.license) == [
+        'qualifying_license.recorded'
+    ]
 
 
 async def test_a_number_with_other_spaces_and_capitals_updates_the_same_license(db_session):
-    first = await _record(db_session)
+    # ' pa-1001 ' is the stored 'PA-1001' once trimmed and put in capitals.
+    first_write = await _record_ks_license_entered_manually(db_session)
 
-    renewed = await _record(
-        db_session, replace(_FIELDS, license_number=' pa-1001 ', expires_on=date(2028, 12, 31))
+    renewed = await _record_ks_license_entered_manually(
+        db_session,
+        replace(_ACTIVE_LICENSE_FIELDS, license_number=' pa-1001 ', expires_on=date(2028, 12, 31)),
     )
 
     assert (renewed.license.id, renewed.license.license_number, renewed.created) == (
-        first.license.id,
+        first_write.license.id,
         'PA-1001',
         False,
     )
@@ -312,21 +407,32 @@ async def test_a_number_with_other_spaces_and_capitals_updates_the_same_license(
 async def test_a_license_another_write_created_first_is_updated_not_created_twice(
     db_session, monkeypatch
 ):
-    first = await _record(db_session)
-    lock_license = license_record._lock_license
-    calls = 0
+    """Two writes of a new license can both look for it and find nothing; the second must then update the license the first one created.
 
-    async def _lock_license_missing_on_first_call(*args):
-        nonlocal calls
-        calls += 1
-        return None if calls == 1 else await lock_license(*args)
+    To stand for that second write, ``_lock_license``, which looks the license up, is replaced
+    so that its first call finds nothing although the license exists.
+    """
+    first_write = await _record_ks_license_entered_manually(db_session)
+    lock_license = license_record._lock_license
+    lock_license_call_count = 0
+
+    async def _lock_license_missing_on_first_call(
+        session: AsyncSession, state_code: str, license_number: str
+    ) -> QualifyingLicense | None:
+        nonlocal lock_license_call_count
+        lock_license_call_count += 1
+        if lock_license_call_count == 1:
+            return None
+        return await lock_license(session, state_code, license_number)
 
     monkeypatch.setattr(license_record, '_lock_license', _lock_license_missing_on_first_call)
 
-    renewed = await _record(db_session, replace(_FIELDS, expires_on=date(2028, 12, 31)))
+    renewed = await _record_ks_license_entered_manually(
+        db_session, replace(_ACTIVE_LICENSE_FIELDS, expires_on=date(2028, 12, 31))
+    )
 
     assert (renewed.license.id, renewed.created, renewed.changes) == (
-        first.license.id,
+        first_write.license.id,
         False,
         frozenset({LicenseChange.RENEWAL}),
     )
@@ -336,23 +442,32 @@ async def test_a_license_in_a_state_that_does_not_exist_raises_an_integrity_erro
     with pytest.raises(IntegrityError):
         await record_license(
             db_session,
-            await _context(db_session),
+            await _system_user_change_context(db_session),
             state_code='ZZ',
-            fields=_FIELDS,
+            fields=_ACTIVE_LICENSE_FIELDS,
             source=LicenseSource.MANUAL,
         )
 
 
-async def test_a_write_keeps_the_state_s_verification_and_records_the_new_source(db_session):
-    reviewer = await make_user(db_session, role='state_staff', state_code='KS')
-    first = await _record(db_session)
-    first.license.verified_by = reviewer.id
-    first.license.verified_at = first.license.created_at
+async def test_a_write_keeps_the_states_verification_and_records_the_new_source(db_session):
+    ks_state_staff = await make_user(db_session, role='state_staff', state_code='KS')
+    first_write = await _record_ks_license_entered_manually(db_session)
+    first_write.license.verified_by = ks_state_staff.id
+    first_write.license.verified_at = first_write.license.created_at
     await db_session.flush()
 
-    uploaded = await _record(db_session, source=LicenseSource.UPLOAD)
+    uploaded = await record_license(
+        db_session,
+        await _system_user_change_context(db_session),
+        state_code='KS',
+        fields=_ACTIVE_LICENSE_FIELDS,
+        source=LicenseSource.UPLOAD,
+    )
 
-    assert (uploaded.license.verified_by, uploaded.license.source) == (reviewer.id, 'upload')
+    assert (uploaded.license.verified_by, uploaded.license.source) == (
+        ks_state_staff.id,
+        'upload',
+    )
     assert uploaded.changes == frozenset({LicenseChange.OTHER})
 
 
@@ -373,7 +488,7 @@ def test_a_renewal_and_a_status_change_together_are_both_classified():
     assert changes == frozenset({LicenseChange.RENEWAL, LicenseChange.REINSTATEMENT})
 
 
-def test_a_status_change_between_two_inactive_statuses_is_classified_as_another_change():
+def test_a_status_change_between_two_inactive_statuses_is_classified_as_an_other_change():
     changes = classify_license_change(
         {'state_reported_status': 'expired'}, {'state_reported_status': 'lapsed'}
     )

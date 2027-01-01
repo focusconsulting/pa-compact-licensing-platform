@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { expectNoAxeViolations } from "src/tests/axe";
 import ErrorSummary from "./ErrorSummary";
 
-const ERRORS = [
+const CITY_AND_ZIP_ERRORS = [
   { id: "city", message: "Enter your city." },
   { id: "zip", message: "Enter your ZIP code." },
 ];
@@ -15,7 +15,7 @@ function FormWithErrorSummary() {
     <>
       <ErrorSummary
         heading="Complete these items to continue:"
-        items={ERRORS}
+        items={CITY_AND_ZIP_ERRORS}
       />
       <input id="city" aria-label="City" />
       <input id="zip" aria-label="ZIP code" />
@@ -23,7 +23,7 @@ function FormWithErrorSummary() {
   );
 }
 
-describe("ErrorSummary", () => {
+describe("the list of errors at the top of a form", () => {
   it("lists each error as a link under its heading, in the alert role", async () => {
     const { container } = render(<FormWithErrorSummary />);
 
@@ -40,7 +40,7 @@ describe("ErrorSummary", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("takes focus when it appears", () => {
+  it("takes keyboard focus when it appears", () => {
     render(<FormWithErrorSummary />);
 
     expect(screen.getByRole("alert").parentElement).toHaveFocus();

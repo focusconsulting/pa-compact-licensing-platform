@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import Application from "../../app/application/page";
 import { STATES, makeProfile } from "../../tests/applicationData";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
 const meta: Meta<typeof Application> = {
   title: "App/Application",
@@ -17,7 +17,7 @@ type Story = StoryObj<typeof Application>;
 export const Start: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser(),
+      "GET /api/me": makeCurrentUser(),
       "GET /api/me/applications": [],
       "GET /api/me/profile": makeProfile(),
       "GET /api/public/states": STATES,

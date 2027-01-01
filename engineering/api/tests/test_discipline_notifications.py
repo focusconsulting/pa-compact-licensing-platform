@@ -51,17 +51,23 @@ async def test_an_adverse_action_against_a_privilege_emails_the_pa_the_other_sta
     db_session, event_type, template
 ):
     privilege = await _make_oklahoma_privilege_for_pat(db_session)
-    action = await make_adverse_action(
+    adverse_action = await make_adverse_action(
         db_session, privilege, reporting_state_code='OK', is_emergency=True
     )
 
-    queued = await run_handler(db_session, discipline.send_adverse_action, event_type, action)
+    queued = await run_handler(
+        db_session, discipline.send_adverse_action, event_type, adverse_action
+    )
 
-    context = {'reporting_state_name': 'Oklahoma', 'against_license': False, 'is_emergency': True}
+    expected_context = {
+        'reporting_state_name': 'Oklahoma',
+        'against_license': False,
+        'is_emergency': True,
+    }
     assert queued == [
-        (template, 'pat@demo.example', context | {'first_name': 'Pat'}),
-        (f'{template}_staff', 'ks-discipline@demo.example', context),
-        (f'{template}_staff', OPS_TEST_EMAIL, context),
+        (template, 'pat@demo.example', expected_context | {'first_name': 'Pat'}),
+        (f'{template}_staff', 'ks-discipline@demo.example', expected_context),
+        (f'{template}_staff', OPS_TEST_EMAIL, expected_context),
     ], 'OK reported it, so only KS, where the PA is licensed, is told'
 
 
@@ -69,7 +75,7 @@ async def test_an_adverse_action_against_the_license_emails_the_pa_the_other_sta
     db_session,
 ):
     privilege = await _make_oklahoma_privilege_for_pat(db_session)
-    action = await make_adverse_action(
+    adverse_action = await make_adverse_action(
         db_session,
         privilege,
         against=AdverseActionTarget.QUALIFYING_LICENSE,
@@ -80,14 +86,21 @@ async def test_an_adverse_action_against_the_license_emails_the_pa_the_other_sta
     )
 
     queued = await run_handler(
-        db_session, discipline.send_adverse_action, EventType.ADVERSE_ACTION_REPORTED, action
+        db_session,
+        discipline.send_adverse_action,
+        EventType.ADVERSE_ACTION_REPORTED,
+        adverse_action,
     )
 
-    context = {'reporting_state_name': 'Kansas', 'against_license': True, 'is_emergency': False}
+    expected_context = {
+        'reporting_state_name': 'Kansas',
+        'against_license': True,
+        'is_emergency': False,
+    }
     assert queued == [
-        ('adverse_action_reported', 'pat@demo.example', context | {'first_name': 'Pat'}),
-        ('adverse_action_reported_staff', 'ok-discipline@demo.example', context),
-        ('adverse_action_reported_staff', OPS_TEST_EMAIL, context),
+        ('adverse_action_reported', 'pat@demo.example', expected_context | {'first_name': 'Pat'}),
+        ('adverse_action_reported_staff', 'ok-discipline@demo.example', expected_context),
+        ('adverse_action_reported_staff', OPS_TEST_EMAIL, expected_context),
     ], 'KS reported it, so only OK, where the PA holds a privilege, is told'
 
 

@@ -27,24 +27,26 @@ import {
   type ApplicationCase,
   type Decision,
   recordDecision,
-  requestHref,
+  informationRequestHref,
 } from "src/lib/applicationReview";
 import { isRealDate } from "src/lib/dates";
-import { leaveReviewNotice } from "src/lib/reviewNotice";
+import { storeReviewNoticeForApplicationList } from "src/lib/reviewNotice";
 
-const DATE_ID = "backgroundCheckDate";
-const CHECKED_ID = "checkedRequirements";
-const REASON_ID = "denialReason";
-const DOCUMENT_ID = "decisionDocument";
+// The IDs of the form's inputs. An ID is also the name of the field in `react-hook-form`.
+const BACKGROUND_CHECK_DATE_INPUT_ID = "backgroundCheckDate";
+const CHECKED_REQUIREMENTS_INPUT_ID = "checkedRequirements";
+const DENIAL_REASON_INPUT_ID = "denialReason";
+const DECISION_DOCUMENT_INPUT_ID = "decisionDocument";
 
 /** What the form holds through `react-hook-form`: the two fields whose components store their own value there. */
-interface Values {
-  [DATE_ID]: string | null;
-  [DOCUMENT_ID]?: UploadedDocument;
+interface ReviewFormValues {
+  [BACKGROUND_CHECK_DATE_INPUT_ID]: string | null;
+  [DECISION_DOCUMENT_INPUT_ID]?: UploadedDocument;
 }
 
-/** What is still missing, or must be fixed, when the reviewer tries to record a decision. */
-type Missing = "date" | "dateNotReal" | "checked" | "decision" | "reason";
+/** Each thing that can be missing, or must be fixed, when the reviewer tries to record a decision. */
+type ReviewFormProblem =
+  "date" | "dateNotReal" | "checked" | "decision" | "reason";
 
 /** The refusals the API gives a decision that the form has words for. */
 const KNOWN_REFUSALS = [
@@ -53,10 +55,11 @@ const KNOWN_REFUSALS = [
   "INVALID_TRANSITION",
   "DOCUMENT_NOT_CLEAN",
 ] as const;
-type Refusal = (typeof KNOWN_REFUSALS)[number] | "futureDate" | "other";
+type RefusalMessageKey =
+  (typeof KNOWN_REFUSALS)[number] | "futureDate" | "other";
 
-/** Which message says why the API refused the decision. */
-function refusalFrom(error: unknown): Refusal {
+/** Returns the key of the message that says why the API refused the decision, given the `error` the call raised. */
+function refusalMessageKeyForError(error: unknown): RefusalMessageKey {
   if (!(error instanceof ApiError)) return "other";
   const known = KNOWN_REFUSALS.find((code) => code === error.code);
   if (known) return known;
@@ -66,13 +69,13 @@ function refusalFrom(error: unknown): Refusal {
   return aboutTheDate ? "futureDate" : "other";
 }
 
-/** The input an error summary link moves to for each missing item. */
-const INPUT_FOR: Record<Missing, string> = {
-  date: `${DATE_ID}Month`,
-  dateNotReal: `${DATE_ID}Month`,
-  checked: CHECKED_ID,
+/** The ID of the input an error summary link moves to for each problem. */
+const INPUT_ID_FOR_PROBLEM: Record<ReviewFormProblem, string> = {
+  date: `${BACKGROUND_CHECK_DATE_INPUT_ID}Month`,
+  dateNotReal: `${BACKGROUND_CHECK_DATE_INPUT_ID}Month`,
+  checked: CHECKED_REQUIREMENTS_INPUT_ID,
   decision: "decision-not_eligible",
-  reason: REASON_ID,
+  reason: DENIAL_REASON_INPUT_ID,
 };
 
 /** The files the reviewer uploaded as proof, each with a button to leave it out, and a picker to add another. */
@@ -94,7 +97,7 @@ function DecisionDocuments({
         // A new key gives an empty picker once a file is uploaded, ready for the next one. Removing
         // a file from the list keeps the key, so a file still uploading is not lost.
         key={pickerKey}
-        id={DOCUMENT_ID}
+        id={DECISION_DOCUMENT_INPUT_ID}
         label={t("review.documents.label")}
         hint={t("review.documents.hint")}
         kind="eligibility_verification"
@@ -141,11 +144,18 @@ function FieldGroup({
   );
 }
 
-const REQUIRED_MARK = (
-  <abbr title="required" className="usa-hint usa-hint--required">
-    *
-  </abbr>
-);
+/** The asterisk beside the label of a field that must be filled in. */
+function RequiredMark() {
+  const { t } = useTranslation("review");
+  return (
+    <abbr
+      title={t("request.requiredMarkTitle")}
+      className="usa-hint usa-hint--required"
+    >
+      *
+    </abbr>
+  );
+}
 
 export interface ReviewFormProps {
   application: ApplicationCase;
@@ -161,56 +171,63 @@ export default function ReviewForm({
 }: ReviewFormProps) {
   const { t } = useTranslation("review");
   const router = useRouter();
-  const form = useForm<Values>({ defaultValues: { [DATE_ID]: null } });
+  const form = useForm<ReviewFormValues>({
+    defaultValues: { [BACKGROUND_CHECK_DATE_INPUT_ID]: null },
+  });
   const modalRef = useRef<ModalRef>(null);
-  const [checked, setChecked] = useState(false);
+  const [hasCheckedRequirements, setHasCheckedRequirements] = useState(false);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [reason, setReason] = useState("");
   const [documents, setDocuments] = useState<UploadedDocument[]>([]);
-  const [missing, setMissing] = useState<Missing[]>([]);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [problemsFound, setProblemsFound] = useState<ReviewFormProblem[]>([]);
+  const [refusal, setRefusal] = useState<RefusalMessageKey | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [uploadCount, setUploadCount] = useState(0);
   const { name } = application;
-  const uploaded = form.watch(DOCUMENT_ID);
+  const documentJustUploaded = form.watch(DECISION_DOCUMENT_INPUT_ID);
 
   useEffect(() => {
     // The picker holds one file. Once it has uploaded one, the file joins the list and the
     // picker is emptied, so the reviewer can add another.
-    if (!uploaded) return;
-    setDocuments((kept) => [...kept, uploaded]);
+    if (!documentJustUploaded) return;
+    setDocuments((kept) => [...kept, documentJustUploaded]);
     setUploadCount((count) => count + 1);
-    form.setValue(DOCUMENT_ID, undefined);
-  }, [uploaded, form]);
+    form.setValue(DECISION_DOCUMENT_INPUT_ID, undefined);
+  }, [documentJustUploaded, form]);
 
+  /** Shows what is missing, or opens the dialog that asks the reviewer to confirm when nothing is. */
   const askToConfirm = (event: FormEvent) => {
     event.preventDefault();
-    const stillMissing: Missing[] = [];
-    const date = form.getValues(DATE_ID);
-    if (!date) stillMissing.push("date");
-    else if (!isRealDate(date)) stillMissing.push("dateNotReal");
-    if (!checked) stillMissing.push("checked");
-    if (!decision) stillMissing.push("decision");
-    if (decision === "not_eligible" && !reason) stillMissing.push("reason");
-    setMissing(stillMissing);
+    const problemsStillFound: ReviewFormProblem[] = [];
+    const date = form.getValues(BACKGROUND_CHECK_DATE_INPUT_ID);
+    if (!date) problemsStillFound.push("date");
+    else if (!isRealDate(date)) problemsStillFound.push("dateNotReal");
+    if (!hasCheckedRequirements) problemsStillFound.push("checked");
+    if (!decision) problemsStillFound.push("decision");
+    if (decision === "not_eligible" && !reason)
+      problemsStillFound.push("reason");
+    setProblemsFound(problemsStillFound);
     setRefusal(null);
-    if (stillMissing.length === 0)
+    if (problemsStillFound.length === 0)
       modalRef.current?.toggleModal(undefined, true);
   };
 
-  const record = () => {
+  /** Sends the decision to the API. Goes to the list of applications when it is recorded, or shows why it was refused. */
+  const sendDecision = () => {
     // The dialog opens only once a date and a decision are given.
     const isEligible = decision === "eligible";
     setIsRecording(true);
     recordDecision(stateCode, application.id, {
       decision: decision as Decision,
-      background_check_completed_on: String(form.getValues(DATE_ID)),
+      background_check_completed_on: String(
+        form.getValues(BACKGROUND_CHECK_DATE_INPUT_ID),
+      ),
       checked_license_and_requirements: true,
       denial_reason_code: isEligible ? null : reason,
       document_ids: documents.map((document) => document.id),
     })
       .then(() => {
-        leaveReviewNotice({
+        storeReviewNoticeForApplicationList({
           kind: isEligible ? "eligible" : "notEligible",
           name,
           practitionerId: application.practitioner_id,
@@ -219,21 +236,24 @@ export default function ReviewForm({
         router.push("/applications");
       })
       .catch((error: unknown) => {
-        setRefusal(refusalFrom(error));
+        setRefusal(refusalMessageKeyForError(error));
         setIsRecording(false);
       });
   };
 
-  const fix = (item: Missing) =>
-    missing.includes(item) ? t(`review.missing.${item}.inline`) : undefined;
+  /** Returns the message shown beside the input for `item`, or undefined when that problem was not found. */
+  const inlineMessageForProblem = (item: ReviewFormProblem) =>
+    problemsFound.includes(item)
+      ? t(`review.missing.${item}.inline`)
+      : undefined;
 
   return (
     <CaseSection heading={t("review.heading")}>
-      {missing.length > 0 && (
+      {problemsFound.length > 0 && (
         <ErrorSummary
           heading={t("review.missing.heading")}
-          items={missing.map((item) => ({
-            id: INPUT_FOR[item],
+          items={problemsFound.map((item) => ({
+            id: INPUT_ID_FOR_PROBLEM[item],
             message: t(`review.missing.${item}.summary`),
           }))}
         />
@@ -249,10 +269,13 @@ export default function ReviewForm({
         <Form onSubmit={askToConfirm} large noValidate>
           <h3>{t("review.backgroundCheck.heading")}</h3>
           <FieldGroup
-            error={fix("date") ?? fix("dateNotReal")}
+            error={
+              inlineMessageForProblem("date") ??
+              inlineMessageForProblem("dateNotReal")
+            }
             legend={
               <>
-                {t("review.backgroundCheck.label")} {REQUIRED_MARK}
+                {t("review.backgroundCheck.label")} <RequiredMark />
                 <span className="usa-hint display-block">
                   {t("review.backgroundCheck.hint")}
                 </span>
@@ -260,31 +283,34 @@ export default function ReviewForm({
             }
           >
             <DateFields
-              id={DATE_ID}
+              id={BACKGROUND_CHECK_DATE_INPUT_ID}
               name=""
               error={
-                missing.includes("date") || missing.includes("dateNotReal")
+                problemsFound.includes("date") ||
+                problemsFound.includes("dateNotReal")
               }
             />
           </FieldGroup>
-          <FieldGroup legend={null} error={fix("checked")}>
+          <FieldGroup legend={null} error={inlineMessageForProblem("checked")}>
             <Checkbox
-              id={CHECKED_ID}
-              name={CHECKED_ID}
+              id={CHECKED_REQUIREMENTS_INPUT_ID}
+              name={CHECKED_REQUIREMENTS_INPUT_ID}
               label={
                 <>
-                  {t("review.checked")} {REQUIRED_MARK}
+                  {t("review.checked")} <RequiredMark />
                 </>
               }
-              checked={checked}
-              onChange={(event) => setChecked(event.target.checked)}
+              checked={hasCheckedRequirements}
+              onChange={(event) =>
+                setHasCheckedRequirements(event.target.checked)
+              }
             />
           </FieldGroup>
           <FieldGroup
-            error={fix("decision")}
+            error={inlineMessageForProblem("decision")}
             legend={
               <>
-                {t("review.decision.label")} {REQUIRED_MARK}
+                {t("review.decision.label")} <RequiredMark />
               </>
             }
           >
@@ -311,19 +337,19 @@ export default function ReviewForm({
           </FieldGroup>
           {decision === "not_eligible" && (
             <SelectField
-              id={REASON_ID}
+              id={DENIAL_REASON_INPUT_ID}
               label={t("review.reason.label")}
               placeholder={t("review.reason.placeholder")}
               required
-              options={application.denial_reasons.map((each) => [
-                each.code,
-                each.label,
+              options={application.denial_reasons.map((denialReason) => [
+                denialReason.code,
+                denialReason.label,
               ])}
               defaultValue={reason}
               onChange={(event) =>
                 setReason((event.target as HTMLSelectElement).value)
               }
-              error={fix("reason")}
+              error={inlineMessageForProblem("reason")}
             />
           )}
           <DecisionDocuments
@@ -331,14 +357,19 @@ export default function ReviewForm({
             documents={documents}
             pickerKey={uploadCount}
             onRemove={(removed) =>
-              setDocuments((kept) => kept.filter((each) => each !== removed))
+              setDocuments((kept) =>
+                kept.filter((document) => document !== removed),
+              )
             }
           />
           <Button type="submit" disabled={isRecording}>
             {t("review.record")}
           </Button>
           <p>
-            <Link className="usa-link" href={requestHref(application.id)}>
+            <Link
+              className="usa-link"
+              href={informationRequestHref(application.id)}
+            >
               {t("case.askForMore", { name })}
             </Link>
           </p>
@@ -349,7 +380,7 @@ export default function ReviewForm({
         modalRef={modalRef}
         heading={t("review.confirm.heading")}
         confirmLabel={t("review.record")}
-        onConfirm={record}
+        onConfirm={sendDecision}
       >
         {decision === "eligible"
           ? t("review.confirm.eligible", { name, state: stateName })

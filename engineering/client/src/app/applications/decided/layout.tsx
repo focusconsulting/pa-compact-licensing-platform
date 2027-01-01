@@ -1,7 +1,8 @@
 import { Metadata } from "next";
 
-// The page itself is a client component, which cannot export metadata.
-export const metadata: Metadata = { title: "Decided applications" };
+import review from "src/i18n/en/review.json";
+
+export const metadata: Metadata = { title: review.decided.title };
 
 /** Layout for the list of decided applications; exists only to set the page title. */
 export default function DecidedApplicationsLayout({

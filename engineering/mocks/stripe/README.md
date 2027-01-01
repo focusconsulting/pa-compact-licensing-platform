@@ -10,10 +10,14 @@ the events are described in
 It is not WireMock, unlike the FSMB and NCCPA mocks, because it has to keep
 each session between calls and sign the events it sends.
 
-It needs no setup: `just infra` or `just up` starts it on
+It needs no setup. It starts with the other local services, on
 <http://localhost:8081>, and the `STRIPE_*` values in
 [`engineering/api/.env.example`](../../api/.env.example) point the API at it.
-If your `.env` lacks those lines, copy them in.
+If your `.env` lacks those lines, copy them in. From the repository root:
+
+```bash
+just up
+```
 
 ## Paying
 

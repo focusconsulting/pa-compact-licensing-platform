@@ -85,9 +85,9 @@ Authorization: Bearer {access_token}
   `None`, and the caller has to find the PA another way.
 - Search never adds anyone to the roster.
 
-Nothing calls `search_physicians` yet. The caller stores the FID it finds on the
-practitioner (`practitioners.fsmb_fid`, not built yet). Reading the report
-still needs the PA on the Commission's roster with a report generated; the
+The Worker calls `search_physicians` and saves the FID it finds on the
+practitioner, in `practitioners.fsmb_fid` ([What calls FSMB](#what-calls-fsmb)).
+Reading the report still needs the PA on the Commission's roster with a report generated; the
 system does neither, so until both have happened the report call answers
 `404` or `204`.
 
@@ -172,7 +172,7 @@ local env file at FSMB's demo server, then:
 
 ```bash
 cd engineering/api
-just fsmb-check 999999915 .env.fsmb-demo   # says whether the report fits; prints no report data
+just env-file=.env.fsmb-demo fsmb-check 999999915   # says whether the report fits; prints no report data
 ```
 
 #### Recording a difference
@@ -234,12 +234,13 @@ Then force a new Worker deployment so its tasks read the new value.
 
 ## Run locally
 
-`just infra` (or `just up`) starts `fsmb-mock` with the other local services.
-Its reports and answers are listed in
-[`engineering/mocks/fsmb/README.md`](../mocks/fsmb/README.md). To call it by
-hand:
+`fsmb-mock` is one of the local services. Its reports and answers are listed
+in [`engineering/mocks/fsmb/README.md`](../mocks/fsmb/README.md). To start the
+services from the repository root and call it by hand:
 
 ```bash
+just services
+
 FSMB_BEARER=$(curl -s -X POST localhost:8083/connect/token \
   -d 'grant_type=client_credentials&client_id=local-fsmb-client&client_secret=local-fsmb-secret&scope=pdc.member_read pdc.search' \
   | jq -r .access_token)
@@ -331,10 +332,9 @@ a body that doesn't fit. A search it refuses raises `ValueError` with no call.
   leaving the system, to the party that holds the same physician's record; the
   data-sharing agreement with FSMB has to cover it. Search never adds anyone
   to the roster.
-- **Flow.** FSMB → the Worker or a job, over TLS with a bearer scoped to
-  `pdc.member_read pdc.search`. Nothing calls the client yet. The ticket that does decides
-  which fields are stored, and stores no more than the uniform data set and
-  eligibility checks need.
+- **Flow.** FSMB → the Worker, over TLS with a bearer scoped to
+  `pdc.member_read pdc.search`. Only the Worker calls the client, and it stores
+  each report whole ([What calls FSMB](#what-calls-fsmb)).
 - **Protection.** The client ID and secret live in Secrets Manager, readable
   only by the ECS execution role. The bearer is held in memory and never
   logged.

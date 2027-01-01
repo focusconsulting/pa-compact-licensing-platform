@@ -20,6 +20,7 @@ from licensing_api.fsmb import (
     get_fid_of_single_match,
 )
 from tests.conftest import TEST_SETTINGS
+from tests.log_helpers import render_messages_and_extra_fields
 
 # FIDs the local FSMB mock (engineering/mocks/fsmb) answers for, each named for its answer.
 _ALERTED_FID = '999999915'
@@ -27,11 +28,12 @@ _ALERTED_LAST_NAME = 'Testermancho'
 _REPORT_NOT_READY_FID = '999999931'
 _FSMB_UNAVAILABLE_FID = '999999949'
 _FID_NOT_ON_ROSTER = '123456789'
-_ALEXA_CHECKEY_FID = '999999907'
+_FID_FOUND_BY_NAME_AND_BIRTH_DATE = '999999907'
 
 
 @pytest.fixture
 async def fsmb_mock_client() -> AsyncGenerator[FsmbClient]:
+    """Yield an FSMB client that calls the local FSMB mock, and close it after the test."""
     client = create_fsmb_client(TEST_SETTINGS)
     yield client
     await client.aclose()
@@ -62,11 +64,11 @@ async def test_get_current_report_returns_none_for_an_fid_not_on_the_roster(fsmb
 async def test_get_current_report_raises_value_error_for_an_fid_that_is_not_nine_digits_without_calling_fsmb(
     fid,
 ):
-    def fail_if_called(request: httpx.Request) -> httpx.Response:
+    def _fail_because_fsmb_was_called(request: httpx.Request) -> httpx.Response:
         raise AssertionError('FSMB was called')
 
     with pytest.raises(ValueError) as raised:
-        await _create_client_answered_by(fail_if_called).get_current_report(fid)
+        await _create_client_answered_by(_fail_because_fsmb_was_called).get_current_report(fid)
 
     assert str(raised.value) == 'An FID is nine digits.'
 
@@ -119,7 +121,9 @@ async def test_the_log_of_a_report_request_holds_neither_the_fid_nor_the_physici
 
     assert isinstance(report, FsmbReport)
     assert report.names.legal.last_name == _ALERTED_LAST_NAME
-    assert _ALERTED_FID not in caplog.text and _ALERTED_LAST_NAME not in caplog.text
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert _ALERTED_FID not in logged
+    assert _ALERTED_LAST_NAME not in logged
 
 
 # The tests from here to the search tests use a stub in place of FSMB, for what the local FSMB
@@ -139,7 +143,7 @@ _CLEARED_REPORT_BODY: dict[str, object] = {
 }
 
 
-def _token_response(bearer: str, expires_in: int = 3600) -> httpx.Response:
+def _build_token_response(bearer: str, expires_in: int = 3600) -> httpx.Response:
     """Build FSMB's answer to a token request: the bearer token and the seconds until it expires."""
     body = {'expires_in': expires_in, 'token_type': 'Bearer', 'scope': 'pdc.member_read'}
     return httpx.Response(200, json={'access_token': bearer, **body})
@@ -149,47 +153,50 @@ class _FsmbStub:
     """Stands in for FSMB and records each request.
 
     It answers each token request with the next of ``token_responses``. It answers any other
-    request with ``body`` when the request carries a bearer token in ``accepted``, and with 401
+    request with ``answer_body`` when the request carries a bearer token in ``accepted_bearer_tokens``, and with 401
     otherwise.
     """
 
     def __init__(
         self,
         *token_responses: httpx.Response,
-        accepted: set[str],
-        body: dict[str, object] | None = None,
+        accepted_bearer_tokens: set[str],
+        answer_body: dict[str, object] = _CLEARED_REPORT_BODY,
     ) -> None:
         self.token_responses = list(token_responses)
-        self.accepted = accepted
-        self.body = body or _CLEARED_REPORT_BODY
+        self.accepted_bearer_tokens = accepted_bearer_tokens
+        self.answer_body = answer_body
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if request.url.path == _TOKEN_PATH:
             return self.token_responses.pop(0)
-        if request.headers['Authorization'].removeprefix('Bearer ') in self.accepted:
-            return httpx.Response(200, json=self.body)
+        if request.headers['Authorization'].removeprefix('Bearer ') in self.accepted_bearer_tokens:
+            return httpx.Response(200, json=self.answer_body)
         return httpx.Response(401)
 
     @property
     def requested_paths(self) -> list[str]:
+        """Return the path of each request received, in order."""
         return [request.url.path for request in self.requests]
 
 
 def _create_client_answered_by(
     handler: Callable[[httpx.Request], httpx.Response], customer_key: str = _CUSTOMER_KEY
 ) -> FsmbClient:
+    """Build an FSMB client whose every request ``handler`` answers in place of FSMB."""
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url='https://fsmb.test')
     return FsmbClient(http, client_id='id', client_secret='secret', customer_key=customer_key)
 
 
 def _refuse_connection(request: httpx.Request) -> httpx.Response:
+    """Answer any request as a server that cannot be reached does."""
     raise httpx.ConnectError('refused', request=request)
 
 
 async def test_the_token_request_sends_the_client_credentials_and_scopes_as_form_fields():
-    fsmb_stub = _FsmbStub(_token_response('first'), accepted={'first'})
+    fsmb_stub = _FsmbStub(_build_token_response('first'), accepted_bearer_tokens={'first'})
 
     await _create_client_answered_by(fsmb_stub).get_current_report(_ALERTED_FID)
 
@@ -205,7 +212,7 @@ async def test_the_token_request_sends_the_client_credentials_and_scopes_as_form
 
 
 async def test_a_second_call_reuses_the_bearer_token_without_requesting_another():
-    fsmb_stub = _FsmbStub(_token_response('first'), accepted={'first'})
+    fsmb_stub = _FsmbStub(_build_token_response('first'), accepted_bearer_tokens={'first'})
     client = _create_client_answered_by(fsmb_stub)
 
     await client.get_current_report(_ALERTED_FID)
@@ -217,9 +224,9 @@ async def test_a_second_call_reuses_the_bearer_token_without_requesting_another(
 async def test_a_bearer_token_within_a_minute_of_expiring_is_replaced_before_the_next_call():
     # FSMB says the first token expires in 60 seconds, which is already within a minute.
     fsmb_stub = _FsmbStub(
-        _token_response('first', expires_in=60),
-        _token_response('second'),
-        accepted={'first', 'second'},
+        _build_token_response('first', expires_in=60),
+        _build_token_response('second'),
+        accepted_bearer_tokens={'first', 'second'},
     )
     client = _create_client_answered_by(fsmb_stub)
 
@@ -231,7 +238,11 @@ async def test_a_bearer_token_within_a_minute_of_expiring_is_replaced_before_the
 
 
 async def test_a_call_answered_401_is_retried_once_with_a_new_bearer_token():
-    fsmb_stub = _FsmbStub(_token_response('revoked'), _token_response('fresh'), accepted={'fresh'})
+    fsmb_stub = _FsmbStub(
+        _build_token_response('revoked'),
+        _build_token_response('fresh'),
+        accepted_bearer_tokens={'fresh'},
+    )
 
     report = await _create_client_answered_by(fsmb_stub).get_current_report(_ALERTED_FID)
 
@@ -241,7 +252,9 @@ async def test_a_call_answered_401_is_retried_once_with_a_new_bearer_token():
 
 async def test_a_call_answered_401_twice_raises_fsmb_error():
     fsmb_stub = _FsmbStub(
-        _token_response('revoked'), _token_response('also-revoked'), accepted=set()
+        _build_token_response('revoked'),
+        _build_token_response('also-revoked'),
+        accepted_bearer_tokens=set(),
     )
 
     with pytest.raises(FsmbError) as raised:
@@ -253,7 +266,7 @@ async def test_a_call_answered_401_twice_raises_fsmb_error():
 
 async def test_get_bearer_token_returns_the_current_token_when_the_rejected_one_was_already_replaced():
     """Two calls at once can both be answered 401 for the same token. The second to ask for a replacement gets the one the first fetched, so FSMB is asked for a token once."""
-    fsmb_stub = _FsmbStub(_token_response('fresh'), accepted={'fresh'})
+    fsmb_stub = _FsmbStub(_build_token_response('fresh'), accepted_bearer_tokens={'fresh'})
     client = _create_client_answered_by(fsmb_stub)
     current = await client._get_bearer_token()
 
@@ -262,7 +275,7 @@ async def test_get_bearer_token_returns_the_current_token_when_the_rejected_one_
 
 
 async def test_a_slash_in_the_customer_key_is_percent_encoded_in_the_request_path():
-    fsmb_stub = _FsmbStub(_token_response('first'), accepted={'first'})
+    fsmb_stub = _FsmbStub(_build_token_response('first'), accepted_bearer_tokens={'first'})
 
     await _create_client_answered_by(fsmb_stub, customer_key='a/b').get_current_report(_ALERTED_FID)
 
@@ -272,7 +285,9 @@ async def test_a_slash_in_the_customer_key_is_percent_encoded_in_the_request_pat
 
 async def test_a_report_time_sent_without_a_time_zone_is_read_as_utc():
     body = {**_CLEARED_REPORT_BODY, 'asOfDateTimeUtc': '2023-01-18T19:13:07'}
-    fsmb_stub = _FsmbStub(_token_response('first'), accepted={'first'}, body=body)
+    fsmb_stub = _FsmbStub(
+        _build_token_response('first'), accepted_bearer_tokens={'first'}, answer_body=body
+    )
 
     report = await _create_client_answered_by(fsmb_stub).get_current_report(_ALERTED_FID)
 
@@ -283,7 +298,9 @@ async def test_a_report_time_sent_without_a_time_zone_is_read_as_utc():
 async def test_a_report_with_null_for_a_field_that_may_only_be_left_out_raises_fsmb_error():
     """FSMB's API document lets ``medicalEducation`` be absent but not null."""
     body = {**_CLEARED_REPORT_BODY, 'medicalEducation': None}
-    fsmb_stub = _FsmbStub(_token_response('first'), accepted={'first'}, body=body)
+    fsmb_stub = _FsmbStub(
+        _build_token_response('first'), accepted_bearer_tokens={'first'}, answer_body=body
+    )
 
     with pytest.raises(FsmbError) as raised:
         await _create_client_answered_by(fsmb_stub).get_current_report(_ALERTED_FID)
@@ -320,7 +337,9 @@ async def test_a_rejected_report_raises_and_logs_each_field_and_reason_but_no_va
         'ssn': '123-45-6789',
     }
     body = {**_CLEARED_REPORT_BODY, 'names': {'legal': legal}, 'reportId': 'not-a-number'}
-    fsmb_stub = _FsmbStub(_token_response('first'), accepted={'first'}, body=body)
+    fsmb_stub = _FsmbStub(
+        _build_token_response('first'), accepted_bearer_tokens={'first'}, answer_body=body
+    )
 
     with pytest.raises(FsmbError) as raised:
         await _create_client_answered_by(fsmb_stub).get_current_report(_ALERTED_FID)
@@ -331,18 +350,20 @@ async def test_a_rejected_report_raises_and_logs_each_field_and_reason_but_no_va
     assert raised.value.__cause__ is None and raised.value.__suppress_context__
     (log,) = [r for r in caplog.records if r.getMessage() == 'FSMB body rejected']
     assert (log.__dict__['model'], log.__dict__['rejected_fields']) == ('FsmbReport', rejected)
-    assert '123-45-6789' not in caplog.text and _ALERTED_LAST_NAME not in caplog.text
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert '123-45-6789' not in logged
+    assert _ALERTED_LAST_NAME not in logged
 
 
 async def test_a_token_response_without_an_access_token_raises_fsmb_error():
-    def answer_without_access_token(request: httpx.Request) -> httpx.Response:
+    def _answer_token_request_without_an_access_token(request: httpx.Request) -> httpx.Response:
         body = {'expires_in': 3600, 'token_type': 'Bearer', 'scope': 'pdc.member_read'}
         return httpx.Response(200, json=body)
 
     with pytest.raises(FsmbError) as raised:
-        await _create_client_answered_by(answer_without_access_token).get_current_report(
-            _ALERTED_FID
-        )
+        await _create_client_answered_by(
+            _answer_token_request_without_an_access_token
+        ).get_current_report(_ALERTED_FID)
 
     # _Grant is the client's model of a token response.
     assert str(raised.value) == 'FSMB sent a _Grant the client rejects: access_token (missing).'
@@ -356,7 +377,7 @@ async def test_a_search_by_name_and_birth_date_returns_the_fid_of_the_one_match(
         name='Alexa Wood Checkey', birth_date=date(1988, 9, 2)
     )
 
-    assert get_fid_of_single_match(results) == _ALEXA_CHECKEY_FID
+    assert get_fid_of_single_match(results) == _FID_FOUND_BY_NAME_AND_BIRTH_DATE
 
 
 async def test_a_search_by_name_and_license_number_returns_the_fid_of_the_one_match(
@@ -391,7 +412,7 @@ def test_get_fid_of_single_match_returns_none_when_the_page_shows_one_of_two_mat
     results = FsmbPhysicianSearchResults.model_validate(
         {
             'metadata': {'page': 1, 'pageSize': 1, 'totalItems': 2},
-            'items': [{'fid': _ALEXA_CHECKEY_FID, 'name': 'Alexa Wood Checkey'}],
+            'items': [{'fid': _FID_FOUND_BY_NAME_AND_BIRTH_DATE, 'name': 'Alexa Wood Checkey'}],
         }
     )
 
@@ -421,11 +442,13 @@ def _create_client_whose_searches_get(
     """
     requests: list[httpx.Request] = []
 
-    def answer(request: httpx.Request) -> httpx.Response:
+    def _record_request_and_answer(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return _token_response('first') if request.url.path == _TOKEN_PATH else search_response
+        return (
+            _build_token_response('first') if request.url.path == _TOKEN_PATH else search_response
+        )
 
-    return _create_client_answered_by(answer), requests
+    return _create_client_answered_by(_record_request_and_answer), requests
 
 
 async def test_a_search_posts_only_the_criteria_given_and_the_pa_practitioner_type():
@@ -477,10 +500,10 @@ async def test_a_search_with_values_fsmb_would_refuse_raises_value_error_naming_
 
 async def test_a_search_answered_401_is_retried_once_with_a_new_bearer_token():
     fsmb_stub = _FsmbStub(
-        _token_response('first'),
-        _token_response('second'),
-        accepted={'second'},
-        body=_NO_MATCH_SEARCH_BODY,
+        _build_token_response('first'),
+        _build_token_response('second'),
+        accepted_bearer_tokens={'second'},
+        answer_body=_NO_MATCH_SEARCH_BODY,
     )
 
     results = await _create_client_answered_by(fsmb_stub).search_physicians(
@@ -506,7 +529,7 @@ async def test_a_search_result_whose_name_is_an_object_raises_fsmb_error():
     # FSMB's API document defines a result's name as an object, but its written examples, which
     # the client follows, show a string. engineering/docs/fsmb.md says what to do if FSMB sends
     # the object.
-    item = {'fid': _ALEXA_CHECKEY_FID, 'name': {'fullName': 'Alexa Wood Checkey'}}
+    item = {'fid': _FID_FOUND_BY_NAME_AND_BIRTH_DATE, 'name': {'fullName': 'Alexa Wood Checkey'}}
     body = {'metadata': {'page': 1, 'pageSize': 25, 'totalItems': 1}, 'items': [item]}
     client, _ = _create_client_whose_searches_get(httpx.Response(200, json=body))
 
@@ -527,8 +550,7 @@ async def test_a_search_is_logged_with_its_status_and_outcome_but_not_the_name_b
 
     (log,) = [r for r in caplog.records if r.__dict__.get('operation') == 'search']
     assert (log.__dict__['status_code'], log.__dict__['outcome']) == (200, 'ok')
-    assert (
-        'Checkey' not in caplog.text
-        and '1988' not in caplog.text
-        and _ALEXA_CHECKEY_FID not in caplog.text
-    )
+    logged = render_messages_and_extra_fields(caplog.records)
+    assert 'Checkey' not in logged
+    assert '1988' not in logged
+    assert _FID_FOUND_BY_NAME_AND_BIRTH_DATE not in logged

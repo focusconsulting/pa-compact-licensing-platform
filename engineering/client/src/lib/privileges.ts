@@ -47,13 +47,13 @@ export const startCheckout = (privilegeRequestIds: string[]) =>
 export const loadPayments = () =>
   responseDataOrThrow(api.GET("/api/me/transactions"));
 
-/** Cents as dollars, such as `"$1,100.00"`. */
+/** Returns `cents` as dollars, such as `"$1,100.00"`. */
 export const formatCents = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     cents / 100,
   );
 
-/** State names joined as a sentence would, such as "Ohio, Iowa, and Utah". */
+/** Returns the state names joined as a sentence would join them, such as "Ohio, Iowa, and Utah". */
 export const listStateNames = (names: string[]) =>
   new Intl.ListFormat("en-US", { type: "conjunction" }).format(names);
 
@@ -63,18 +63,27 @@ export interface PrivilegeSelection {
   proofs: Record<string, UploadedDocument>;
 }
 
-// Kept in the browser tab until the PA applies, because the API stores nothing before then.
-const SELECTION_KEY = "privilegeSelection";
+// The key under which the browser tab's session storage holds what the PA chose. It is kept there
+// until the PA applies, because the API stores nothing before then.
+const PRIVILEGE_SELECTION_STORAGE_KEY = "privilegeSelection";
 
-/** Saves what the PA chose in the browser tab. */
-export const saveSelection = (selection: PrivilegeSelection) =>
-  sessionStorage.setItem(SELECTION_KEY, JSON.stringify(selection));
+/** Stores what the PA chose in the browser tab. */
+export const storePrivilegeSelection = (selection: PrivilegeSelection) =>
+  sessionStorage.setItem(
+    PRIVILEGE_SELECTION_STORAGE_KEY,
+    JSON.stringify(selection),
+  );
 
-/** What the PA chose, or null when they have not chosen yet in this tab. */
-export function readSelection(): PrivilegeSelection | null {
-  const saved = sessionStorage.getItem(SELECTION_KEY);
-  return saved ? (JSON.parse(saved) as PrivilegeSelection) : null;
+/** Returns what the PA chose, or null when they have not chosen yet in this tab. */
+export function readPrivilegeSelection(): PrivilegeSelection | null {
+  const storedSelection = sessionStorage.getItem(
+    PRIVILEGE_SELECTION_STORAGE_KEY,
+  );
+  return storedSelection
+    ? (JSON.parse(storedSelection) as PrivilegeSelection)
+    : null;
 }
 
-/** Forgets what the PA chose, once they have applied. */
-export const clearSelection = () => sessionStorage.removeItem(SELECTION_KEY);
+/** Removes what the PA chose from the browser tab, once they have applied. */
+export const clearPrivilegeSelection = () =>
+  sessionStorage.removeItem(PRIVILEGE_SELECTION_STORAGE_KEY);

@@ -31,7 +31,7 @@ asdf install
 Then, however you installed them:
 
 - [pnpm](https://pnpm.io/installation) 10: `npm install -g pnpm@latest-10`
-- Docker, running (local Postgres for the API, and image builds)
+- [Docker](https://docs.docker.com/get-started/get-docker/), running (local Postgres for the API, and image builds)
 - [pre-commit](https://pre-commit.com/) (`pipx install pre-commit` or `brew install pre-commit`)
 
 ## Pre-commit hooks
@@ -101,22 +101,31 @@ just totp alex.admin@example.org
 and set up an authenticator app on first sign-in
 ([`engineering/mocks/cognito`](engineering/mocks/cognito/README.md)).
 
-The local Cognito does not say in its tokens that a code was given, so
+The Cognito mock does not say in its tokens that a code was given, so
 locally the API does not check for it. To check sign-in against a real
 Cognito pool, sign in against a deployed environment's pool. Everything
-else stays local. You need AWS credentials for the environment's account and
-OpenTofu.
+else stays local. You need:
+
+- the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html),
+  with credentials for the environment's account
+- [OpenTofu](https://opentofu.org/docs/intro/install/), which `asdf install`
+  has already installed if you used it above
+- [`jq`](https://jqlang.org/download/)
+
+Each step starts in the repository root and returns to it. The commands name
+the `staging` environment; put the name of yours in its place.
 
 1. Create a user in the environment's pool with the email of a local user:
 
    ```bash
    cd engineering/infrastructure
-   eval "$(just cognito-env <env>)"
+   eval "$(just cognito-env staging)"
    aws cognito-idp admin-create-user --region "$COGNITO_REGION" \
      --user-pool-id "$COGNITO_USER_POOL_ID" \
      --username alex.admin@example.org \
      --user-attributes Name=email,Value=alex.admin@example.org Name=email_verified,Value=true \
      --temporary-password 'Temp-Passw0rd!' --message-action SUPPRESS
+   cd ../..
    ```
 
 2. If you have signed in as that user through the mock, reset the local
@@ -124,13 +133,15 @@ OpenTofu.
    with its email.
 
    ```bash
-   cd engineering/api && just infra
+   cd engineering/api
+   just infra
+   cd ../..
    ```
 
-3. Start everything against the environment's pool, from the repository root:
+3. Start everything against the environment's pool:
 
    ```bash
-   just up <env>
+   just up staging
    ```
 
 4. Sign in with the temporary password. You choose a new password, scan a QR
@@ -161,9 +172,8 @@ just dev               # Run API with hot reload (localhost:8000/docs)
 just worker            # Run the Worker, which sends email and runs event handlers
 just job heartbeat     # Run one scheduled job once
 just staff --help      # Manage staff accounts as yourself (engineering/docs/staff-accounts.md)
+just test              # Run the tests; they use the services `just infra` started
 ```
-
-`just test` also needs `just infra` running.
 
 ### Client
 
@@ -193,6 +203,7 @@ From `engineering/api/`:
 just infra             # Start the local services
 just infra-down        # Stop them and delete their data
 just test              # Run tests
+just test tests/test_health.py   # Run one file; arguments go to pytest
 just test-coverage     # Run tests with coverage
 just lint              # Run all linting (ruff + pyright)
 just format            # Format code

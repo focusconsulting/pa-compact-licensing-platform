@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import PhoneChange from "../../app/profile/phone/page";
 import { makeVerifiedProfile } from "../../tests/applicationData";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
 const meta: Meta<typeof PhoneChange> = {
   title: "App/Profile/Phone",
@@ -17,7 +17,7 @@ type Story = StoryObj<typeof PhoneChange>;
 export const Default: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser(),
+      "GET /api/me": makeCurrentUser(),
       "GET /api/me/profile": makeVerifiedProfile(),
     }),
 };

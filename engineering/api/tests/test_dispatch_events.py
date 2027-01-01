@@ -1,4 +1,4 @@
-"""The dispatcher: each event reaches each of its handlers once, a failed handler is retried, and after repeated failures the Worker gives up on it (ADR-0012)."""
+"""The dispatcher: each event reaches each of its handlers once, a failed handler is retried, and after repeated failures the Worker gives up on it, which the code calls dead-lettering (ADR-0012)."""
 
 import asyncio
 import logging
@@ -41,6 +41,7 @@ async def _fetch_deliveries(
 
 
 async def _fetch_notifications(sessions: async_sessionmaker[AsyncSession]) -> list[Notification]:
+    """Return every queued email in the database."""
     async with sessions() as session:
         return list((await session.scalars(select(Notification))).all())
 
@@ -67,7 +68,9 @@ class RecordingHandler:
             raise RuntimeError('mail server unreachable')
 
 
-async def _queue_welcome_email(session: AsyncSession, ctx: ChangeContext, event: DomainEvent):
+async def _queue_welcome_email(
+    session: AsyncSession, ctx: ChangeContext, event: DomainEvent
+) -> None:
     """Queue an email in the handler's transaction, so a test can check that the write was rolled back."""
     await queue_notification(
         session,
@@ -96,9 +99,10 @@ async def test_an_event_runs_each_handler_registered_for_its_type_once(committed
     )
     event_id = await _emit_event_about_kansas(committed_sessions, EventType.PRIVILEGE_ISSUED)
 
-    attempted = await dispatch_events(committed_sessions, registry)
+    handler_runs_attempted = await dispatch_events(committed_sessions, registry)
 
-    assert attempted == 2
+    # One run for each of the two handlers registered for the event's type.
+    assert handler_runs_attempted == 2
     assert for_issued.handled_event_ids == [event_id]
     assert for_issued_or_denied.handled_event_ids == [event_id]
     assert for_another_type.handled_event_ids == []
@@ -244,7 +248,9 @@ async def test_a_handler_that_fails_max_attempts_times_is_dead_lettered_and_not_
 
 
 async def test_a_failing_handlers_database_writes_are_rolled_back(committed_sessions):
-    async def queue_email_then_fail(session: AsyncSession, ctx: ChangeContext, event: DomainEvent):
+    async def queue_email_then_fail(
+        session: AsyncSession, ctx: ChangeContext, event: DomainEvent
+    ) -> None:
         await _queue_welcome_email(session, ctx, event)
         raise RuntimeError('template missing')
 
@@ -263,7 +269,9 @@ async def test_a_failing_handlers_database_writes_are_rolled_back(committed_sess
 async def test_a_handler_that_runs_past_the_statement_timeout_fails_and_its_writes_roll_back(
     committed_sessions, monkeypatch
 ):
-    async def queue_email_then_hang(session: AsyncSession, ctx: ChangeContext, event: DomainEvent):
+    async def queue_email_then_hang(
+        session: AsyncSession, ctx: ChangeContext, event: DomainEvent
+    ) -> None:
         await _queue_welcome_email(session, ctx, event)
         await session.execute(text('SELECT pg_sleep(5)'))
 

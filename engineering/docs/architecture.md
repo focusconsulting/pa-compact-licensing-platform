@@ -120,7 +120,7 @@ and [`engineering/api/.env.example`](../api/.env.example).
 | In AWS | Locally |
 |---|---|
 | Aurora PostgreSQL | Postgres in Docker Compose |
-| Cognito | Floci ([`engineering/mocks/cognito`](../mocks/cognito/README.md)), signed in to with SRP and an authenticator code; its tokens do not say a code was given, so the API's check of that is off ([sign-in](security/infrastructure.md#sign-in)) |
+| Cognito | The Cognito mock ([`engineering/mocks/cognito`](../mocks/cognito/README.md)), signed in to as Cognito is: the browser proves it knows the password without sending it, then gives an authenticator code. Its tokens do not say a code was given, so the API's check of that is off ([sign-in](security/infrastructure.md#sign-in)) |
 | SES | maildev |
 | EventBridge Scheduler | None: run a job by hand with `just job <name>` |
 | S3 | RustFS |

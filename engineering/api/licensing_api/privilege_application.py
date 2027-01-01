@@ -32,7 +32,7 @@ from licensing_api.repo.base import utc_now
 from licensing_api.repo.document import Document, DocumentOwnerType
 from licensing_api.repo.document_owner import attach_document_to_owner
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.fee import FeeType, fee_cents_in_force, fee_row_in_force
+from licensing_api.repo.fee import FeeType, get_fee_cents_in_force, get_fee_row_in_force
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
@@ -110,7 +110,7 @@ async def read_privilege_options(
         )
     held_or_applied_to = await _get_states_held_or_applied_to(session, practitioner_id)
     today = await get_compact_today(session)
-    administrative_fee = await fee_cents_in_force(
+    administrative_fee = await get_fee_cents_in_force(
         session, state_code=None, fee_type=FeeType.PRIVILEGE, on=today
     )
     members = await session.scalars(
@@ -120,7 +120,7 @@ async def read_privilege_options(
     for state in members:
         if state.code == qualifying_license.state_code or state.code in held_or_applied_to:
             continue
-        fee = await fee_row_in_force(
+        fee = await get_fee_row_in_force(
             session, state_code=state.code, fee_type=FeeType.PRIVILEGE, on=today
         )
         if not state.is_live or fee is None:

@@ -1,12 +1,19 @@
-import type { ApplicationRow } from "src/lib/applicationReview";
+import type {
+  ApplicationCase,
+  ApplicationRow,
+} from "src/lib/applicationReview";
+import { APPLICATION_ID } from "src/tests/applicationData";
 
-/** A submitted application in a state's list: Jordan Sample's, received six days ago. */
-export function applicationRow(
+/** The ID of Jordan Sample, the PA every fixture here is about. */
+export const PRACTITIONER_ID = "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37";
+
+/** Makes a row of a state's list of applications: Jordan Sample's submitted application, received six days ago, unless `overrides` says otherwise. */
+export function makeApplicationRow(
   overrides: Partial<ApplicationRow> = {},
 ): ApplicationRow {
   return {
-    id: "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
-    practitioner_id: "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+    id: APPLICATION_ID,
+    practitioner_id: PRACTITIONER_ID,
     name: "Jordan Sample",
     status: "submitted",
     opened_at: "2026-10-14T17:00:00Z",
@@ -21,8 +28,8 @@ export function applicationRow(
   };
 }
 
-/** The same application once the state has asked the PA for more information. */
-export const WAITING_ON_THE_PA = applicationRow({
+/** Jordan Sample's row once the state has asked the PA for more information. */
+export const APPLICATION_ROW_WAITING_ON_THE_PA = makeApplicationRow({
   status: "info_requested",
   age_days: 5,
   requested_at: "2026-10-19T17:00:00Z",
@@ -30,15 +37,16 @@ export const WAITING_ON_THE_PA = applicationRow({
   days_left: 55,
 });
 
-/** One page of a state's list, as the API answers: `total` defaults to the number of rows. */
-export function listResponse(rows: ApplicationRow[], total = rows.length) {
+/** Makes the API's answer for one page of a state's list of applications that holds `rows`. `total` is how many applications the whole list has, and defaults to the number of rows. */
+export function applicationListResponse(
+  rows: ApplicationRow[],
+  total = rows.length,
+) {
   return Response.json({
     data: rows,
     page: { number: 1, size: 100, total },
   });
 }
-
-type ApplicationCase = import("src/lib/applicationReview").ApplicationCase;
 
 /** Kansas's record of license PA-000123, matching what Jordan gave. */
 export const LICENSE_ON_RECORD: NonNullable<
@@ -67,12 +75,12 @@ export const FSMB_LICENSE: NonNullable<
   expiry_matches: true,
 };
 
-/** Jordan Sample's submitted application as its reviewer sees it: the license is in Kansas's records, and neither NCCPA nor FSMB has been asked. */
-export function applicationCase(
+/** Makes Jordan Sample's submitted application as its reviewer sees it, unless `overrides` says otherwise: the license is in Kansas's records, and neither NCCPA (which certifies PAs) nor FSMB (which reports state licenses) has been asked. */
+export function makeApplicationCase(
   overrides: Partial<ApplicationCase> = {},
 ): ApplicationCase {
   return {
-    ...applicationRow(),
+    ...makeApplicationRow(),
     license: {
       claimed_number: "PA-000123",
       claimed_expires_on: "2027-06-30",
@@ -127,8 +135,8 @@ export function applicationCase(
   };
 }
 
-/** The same application with a license Kansas has no record of. */
-export const licenseNotOnRecord = (
+/** Makes the license part of an application whose license Kansas has no record of, with `license` replacing any of its fields. */
+export const makeLicenseNotOnRecord = (
   license: Partial<ApplicationCase["license"]> = {},
 ): ApplicationCase["license"] => ({
   claimed_number: "PA-000123",

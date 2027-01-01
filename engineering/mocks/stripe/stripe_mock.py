@@ -23,29 +23,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
-API_KEY = os.environ.get('STRIPE_SECRET_KEY', 'sk_test_local')
-WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', 'whsec_local')
-WEBHOOK_URL = os.environ.get(
+ACCEPTED_API_KEY = os.environ.get('STRIPE_SECRET_KEY', 'sk_test_local')
+EVENT_SIGNING_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', 'whsec_local')
+API_WEBHOOK_URL = os.environ.get(
     'STRIPE_WEBHOOK_URL', 'http://host.docker.internal:8000/api/webhooks/stripe'
 )
 # The address the browser opens the payment page at, which differs from the one inside Docker.
-PUBLIC_URL = os.environ.get('STRIPE_MOCK_PUBLIC_URL', 'http://localhost:8081')
-API_VERSION = '2026-11-18.endive'
+PAYMENT_PAGE_BASE_URL = os.environ.get('STRIPE_MOCK_PUBLIC_URL', 'http://localhost:8081')
+STRIPE_API_VERSION = '2026-11-18.endive'
 SESSION_LIFETIME_SECONDS = 24 * 60 * 60
 # A total ending in 99 cents is declined, as a declined card is on Stripe's page.
-DECLINED_CENTS = 99
+CENTS_ENDING_OF_A_DECLINED_TOTAL = 99
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 log = logging.getLogger('stripe-mock')
 
-sessions: dict[str, dict] = {}
-session_lines: dict[str, list[dict]] = {}
+sessions_by_id: dict[str, dict] = {}
+fee_lines_by_session_id: dict[str, list[dict]] = {}
 sessions_by_idempotency_key: dict[str, str] = {}
-deliveries: list[dict] = []
-state_lock = Lock()
+event_deliveries: list[dict] = []
+sessions_lock = Lock()
 
 
-def parse_form(body: str) -> dict:
+def parse_stripe_form_body(body: str) -> dict:
     """Turn Stripe's form encoding, such as ``line_items[0][quantity]=1``, into nested dicts and lists."""
     root: dict = {}
     for key, value in parse_qsl(body, keep_blank_values=True):
@@ -54,14 +54,14 @@ def parse_form(body: str) -> dict:
         for part in parts[:-1]:
             node = node.setdefault(part, {})
         node[parts[-1]] = value
-    return _lists_from_indexed(root)
+    return _replace_index_keyed_dicts_with_lists(root)
 
 
-def _lists_from_indexed(node):
+def _replace_index_keyed_dicts_with_lists(node: object) -> object:
     """Turn each dict whose keys are all indexes, as ``line_items``' are, into a list in index order."""
     if not isinstance(node, dict):
         return node
-    items = {key: _lists_from_indexed(value) for key, value in node.items()}
+    items = {key: _replace_index_keyed_dicts_with_lists(value) for key, value in node.items()}
     if items and all(key.isdigit() for key in items):
         return [items[key] for key in sorted(items, key=int)]
     return items
@@ -98,20 +98,20 @@ def create_session(params: dict) -> dict:
         'payment_status': 'unpaid',
         'status': 'open',
         'success_url': params.get('success_url'),
-        'url': f'{PUBLIC_URL}/pay/{session_id}',
+        'url': f'{PAYMENT_PAGE_BASE_URL}/pay/{session_id}',
     }
-    sessions[session_id] = session
-    session_lines[session_id] = lines
+    sessions_by_id[session_id] = session
+    fee_lines_by_session_id[session_id] = lines
     return session
 
 
-def send_event(event_type: str, session: dict) -> None:
+def send_event_to_api(event_type: str, session: dict) -> None:
     """Sign an event about the session as Stripe does, post it to the API, and record the delivery."""
     payload = json.dumps(
         {
             'id': f'evt_{secrets.token_hex(12)}',
             'object': 'event',
-            'api_version': API_VERSION,
+            'api_version': STRIPE_API_VERSION,
             'created': int(time.time()),
             'data': {'object': session},
             'livemode': False,
@@ -122,11 +122,11 @@ def send_event(event_type: str, session: dict) -> None:
     )
     timestamp = int(time.time())
     digest = hmac.new(
-        WEBHOOK_SECRET.encode(), f'{timestamp}.{payload}'.encode(), hashlib.sha256
+        EVENT_SIGNING_SECRET.encode(), f'{timestamp}.{payload}'.encode(), hashlib.sha256
     ).hexdigest()
     signature = f't={timestamp},v1={digest}'
     request = urllib.request.Request(
-        WEBHOOK_URL,
+        API_WEBHOOK_URL,
         data=payload.encode(),
         headers={'Content-Type': 'application/json', 'Stripe-Signature': signature},
     )
@@ -138,20 +138,20 @@ def send_event(event_type: str, session: dict) -> None:
     except OSError as error:
         # The API may not be running; the delivery is still recorded, so it can be sent by hand.
         outcome = type(error).__name__
-    deliveries.append({'payload': payload, 'signature': signature, 'outcome': outcome})
+    event_deliveries.append({'payload': payload, 'signature': signature, 'outcome': outcome})
     log.info('%s for %s: %s', event_type, session['id'], outcome)
 
 
 def render_payment_page(session: dict, message: str = '') -> str:
-    """The page the PA pays on."""
+    """Return the HTML of the page the PA pays on: the session's fees, its total, and any message to show."""
     rows = ''.join(
-        f'<tr><td>{html.escape(line["name"])}</td><td>{format_amount(line["amount"])}</td></tr>'
-        for line in session_lines[session['id']]
+        f'<tr><td>{html.escape(line["name"])}</td><td>{format_cents_as_dollars(line["amount"])}</td></tr>'
+        for line in fee_lines_by_session_id[session['id']]
     )
     if session['status'] == 'open':
         actions = (
             f'<form method="post"><button name="action" value="pay">Pay '
-            f'{format_amount(session["amount_total"])}</button> '
+            f'{format_cents_as_dollars(session["amount_total"])}</button> '
             '<button name="action" value="expire">Let the session expire</button></form>'
         )
     else:
@@ -164,13 +164,13 @@ def render_payment_page(session: dict, message: str = '') -> str:
 <p>A stand-in for Stripe's payment page. A total ending in .99 is declined.</p>
 {f'<p role="alert">{html.escape(message)}</p>' if message else ''}
 <table><thead><tr><th>Fee</th><th>Amount</th></tr></thead><tbody>{rows}</tbody>
-<tfoot><tr><th>Total</th><th>{format_amount(session['amount_total'])}</th></tr></tfoot></table>
+<tfoot><tr><th>Total</th><th>{format_cents_as_dollars(session['amount_total'])}</th></tr></tfoot></table>
 {actions}
 <p><a href="{cancel_url}">Back</a></p>
 </main></body></html>"""
 
 
-def format_amount(cents: int) -> str:
+def format_cents_as_dollars(cents: int) -> str:
     """Write an amount in cents as dollars, such as $150.00."""
     return f'${cents / 100:,.2f}'
 
@@ -184,12 +184,12 @@ class StripeMockHandler(BaseHTTPRequestHandler):
         if path == '/health':
             self._send_json(HTTPStatus.OK, {'status': 'ok'})
         elif path == '/mock/deliveries':
-            self._send_json(HTTPStatus.OK, {'data': deliveries})
+            self._send_json(HTTPStatus.OK, {'data': event_deliveries})
         elif match := re.fullmatch(r'/v1/checkout/sessions/([\w-]+)', path):
-            if self._is_authorized():
-                self._send_session(match.group(1))
-        elif (match := re.fullmatch(r'/pay/([\w-]+)', path)) and match.group(1) in sessions:
-            self._send_html(HTTPStatus.OK, render_payment_page(sessions[match.group(1)]))
+            if self._has_accepted_key_or_send_401():
+                self._send_session_or_404(match.group(1))
+        elif (match := re.fullmatch(r'/pay/([\w-]+)', path)) and match.group(1) in sessions_by_id:
+            self._send_html(HTTPStatus.OK, render_payment_page(sessions_by_id[match.group(1)]))
         else:
             self._send_error(HTTPStatus.NOT_FOUND, 'resource_missing', f'No such path: {path}')
 
@@ -198,34 +198,36 @@ class StripeMockHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()
         if path == '/v1/checkout/sessions':
-            if self._is_authorized():
-                self._create_session(parse_form(body))
+            if self._has_accepted_key_or_send_401():
+                self._send_created_or_repeated_session(parse_stripe_form_body(body))
         elif match := re.fullmatch(r'/v1/checkout/sessions/([\w-]+)/expire', path):
-            if self._is_authorized():
-                self._expire_session(match.group(1))
-        elif (match := re.fullmatch(r'/pay/([\w-]+)', path)) and match.group(1) in sessions:
-            self._act_on_payment_page(sessions[match.group(1)], dict(parse_qsl(body)))
+            if self._has_accepted_key_or_send_401():
+                self._expire_session_and_send_it(match.group(1))
+        elif (match := re.fullmatch(r'/pay/([\w-]+)', path)) and match.group(1) in sessions_by_id:
+            self._pay_or_expire_from_payment_page(
+                sessions_by_id[match.group(1)], dict(parse_qsl(body))
+            )
         else:
             self._send_error(HTTPStatus.NOT_FOUND, 'resource_missing', f'No such path: {path}')
 
-    def _create_session(self, params: dict) -> None:
+    def _send_created_or_repeated_session(self, params: dict) -> None:
         if not params.get('line_items'):
             self._send_error(
                 HTTPStatus.BAD_REQUEST, 'parameter_missing', 'Missing required param: line_items.'
             )
             return
         idempotency_key = self.headers.get('Idempotency-Key')
-        with state_lock:
+        with sessions_lock:
             existing_id = sessions_by_idempotency_key.get(idempotency_key or '')
-            session = sessions[existing_id] if existing_id else create_session(params)
+            session = sessions_by_id[existing_id] if existing_id else create_session(params)
             if idempotency_key:
                 sessions_by_idempotency_key[idempotency_key] = session['id']
         self._send_json(HTTPStatus.OK, session)
 
-    def _expire_session(self, session_id: str) -> None:
-        session = sessions.get(session_id)
+    def _expire_session_and_send_it(self, session_id: str) -> None:
+        session = sessions_by_id.get(session_id)
         if session is None:
-            self._send_session(session_id)
+            self._send_session_or_404(session_id)
             return
         if session['status'] != 'open':
             # Stripe refuses to expire a session that is paid or already expired.
@@ -236,12 +238,12 @@ class StripeMockHandler(BaseHTTPRequestHandler):
             )
             return
         session.update(status='expired', url=None)
-        send_event('checkout.session.expired', session)
+        send_event_to_api('checkout.session.expired', session)
         self._send_json(HTTPStatus.OK, session)
 
-    def _send_session(self, session_id: str) -> None:
-        if session_id in sessions:
-            self._send_json(HTTPStatus.OK, sessions[session_id])
+    def _send_session_or_404(self, session_id: str) -> None:
+        if session_id in sessions_by_id:
+            self._send_json(HTTPStatus.OK, sessions_by_id[session_id])
         else:
             self._send_error(
                 HTTPStatus.NOT_FOUND,
@@ -249,16 +251,16 @@ class StripeMockHandler(BaseHTTPRequestHandler):
                 f"No such checkout.session: '{session_id}'",
             )
 
-    def _act_on_payment_page(self, session: dict, form: dict) -> None:
+    def _pay_or_expire_from_payment_page(self, session: dict, form: dict) -> None:
         if session['status'] != 'open':
             self._send_html(HTTPStatus.CONFLICT, render_payment_page(session))
             return
         if form.get('action') == 'expire':
             session.update(status='expired', url=None)
-            send_event('checkout.session.expired', session)
+            send_event_to_api('checkout.session.expired', session)
             self._send_html(HTTPStatus.OK, render_payment_page(session))
             return
-        if session['amount_total'] % 100 == DECLINED_CENTS:
+        if session['amount_total'] % 100 == CENTS_ENDING_OF_A_DECLINED_TOTAL:
             # Stripe keeps the PA on its page after a decline and sends the API no event.
             message = 'Your card was declined.'
             self._send_html(HTTPStatus.PAYMENT_REQUIRED, render_payment_page(session, message))
@@ -270,14 +272,14 @@ class StripeMockHandler(BaseHTTPRequestHandler):
             customer_details={'email': session['customer_email']},
             url=None,
         )
-        send_event('checkout.session.completed', session)
+        send_event_to_api('checkout.session.completed', session)
         success_url = (session['success_url'] or '').replace('{CHECKOUT_SESSION_ID}', session['id'])
         self.send_response(HTTPStatus.SEE_OTHER)
         self.send_header('Location', success_url)
         self.end_headers()
 
-    def _is_authorized(self) -> bool:
-        if self.headers.get('Authorization') == f'Bearer {API_KEY}':
+    def _has_accepted_key_or_send_401(self) -> bool:
+        if self.headers.get('Authorization') == f'Bearer {ACCEPTED_API_KEY}':
             return True
         self._send_error(HTTPStatus.UNAUTHORIZED, None, 'Invalid API Key provided.')
         return False
@@ -287,12 +289,12 @@ class StripeMockHandler(BaseHTTPRequestHandler):
         self._send_json(status, {'error': error})
 
     def _send_json(self, status: HTTPStatus, body: dict) -> None:
-        self._send(status, 'application/json', json.dumps(body))
+        self._send_response(status, 'application/json', json.dumps(body))
 
     def _send_html(self, status: HTTPStatus, page: str) -> None:
-        self._send(status, 'text/html; charset=utf-8', page)
+        self._send_response(status, 'text/html; charset=utf-8', page)
 
-    def _send(self, status: HTTPStatus, content_type: str, body: str) -> None:
+    def _send_response(self, status: HTTPStatus, content_type: str, body: str) -> None:
         encoded = body.encode()
         self.send_response(status)
         self.send_header('Content-Type', content_type)
@@ -302,5 +304,5 @@ class StripeMockHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    log.info('Sending events to %s', WEBHOOK_URL)
+    log.info('Sending events to %s', API_WEBHOOK_URL)
     ThreadingHTTPServer(('0.0.0.0', 8081), StripeMockHandler).serve_forever()
