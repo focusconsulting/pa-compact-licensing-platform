@@ -13,11 +13,11 @@ import CaseLayout from "src/components/CaseLayout";
 import ProtectedRoute from "src/components/ProtectedRoute";
 import {
   type ApplicationCase,
-  caseHref,
+  applicationCaseHref,
   withdrawApplication,
 } from "src/lib/applicationReview";
 import { formatDate } from "src/lib/dates";
-import { leaveReviewNotice } from "src/lib/reviewNotice";
+import { storeReviewNoticeForApplicationList } from "src/lib/reviewNotice";
 
 /** What withdrawing does, with the button that does it. Withdrawing returns staff to the list, which says the application was withdrawn. */
 function ConfirmWithdrawal({
@@ -40,7 +40,7 @@ function ConfirmWithdrawal({
     setWithdrawing(true);
     withdrawApplication(stateCode, application.id)
       .then(() => {
-        leaveReviewNotice({
+        storeReviewNoticeForApplicationList({
           kind: "withdrawn",
           name,
           practitionerId: application.practitioner_id,
@@ -66,7 +66,7 @@ function ConfirmWithdrawal({
         {t("withdraw.submit")}
       </Button>
       <p>
-        <Link className="usa-link" href={caseHref(application.id)}>
+        <Link className="usa-link" href={applicationCaseHref(application.id)}>
           {t("withdraw.cancel")}
         </Link>
       </p>
@@ -79,7 +79,7 @@ function WithdrawApplicationPage() {
   const { t } = useTranslation("review");
   const outcome = useApplicationCase();
   if (outcome?.kind !== "loaded") return <NoCaseToShow outcome={outcome} />;
-  const { record: application, stateCode } = outcome;
+  const { item: application, stateCode } = outcome;
   const { name } = application;
   return (
     <div className="usa-section">
@@ -103,7 +103,10 @@ function WithdrawApplicationPage() {
                 {t("withdraw.mayNotWithdraw", { name })}
               </AlertBanner>
               <p>
-                <Link className="usa-link" href={caseHref(application.id)}>
+                <Link
+                  className="usa-link"
+                  href={applicationCaseHref(application.id)}
+                >
                   {t("withdraw.back")}
                 </Link>
               </p>

@@ -15,7 +15,7 @@ import {
   getCurrentSession,
   signIn as cognitoSignIn,
   signOut as cognitoSignOut,
-  type Entry,
+  type SignInEntry,
   SignInResult,
   verifyTotpSetup as cognitoVerifyTotpSetup,
 } from "src/lib/auth";
@@ -28,7 +28,7 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   signIn: (
-    entry: Entry,
+    entry: SignInEntry,
     email: string,
     password: string,
   ) => Promise<SignInResult>;
@@ -37,7 +37,9 @@ interface AuthContextValue extends AuthState {
     newPassword: string,
     userAttributes: Record<string, string>,
   ) => Promise<SignInResult>;
+  /** Finishes enrolling `user`'s authenticator app with the first `code` it shows, which completes the sign-in. */
   verifyTotpSetup: (user: CognitoUser, code: string) => Promise<void>;
+  /** Completes `user`'s sign-in with the `code` their authenticator app shows. */
   answerTotp: (user: CognitoUser, code: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -80,7 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(
     async (
-      entry: Entry,
+      entry: SignInEntry,
       email: string,
       password: string,
     ): Promise<SignInResult> => {

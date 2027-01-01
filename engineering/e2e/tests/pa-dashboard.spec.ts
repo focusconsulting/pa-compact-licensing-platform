@@ -1,4 +1,4 @@
-import { demoPa, expect, signIn, test } from "./fixtures";
+import { getDemoPa, expect, signIn, test } from "./fixtures";
 
 // Reads the PAs `just seed demo` creates (engineering/docs/demo.md) and changes none of them.
 test.describe("A PA's dashboard", () => {
@@ -6,7 +6,7 @@ test.describe("A PA's dashboard", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("sam.submitted"));
+    await signIn(page, getDemoPa("sam.submitted"));
 
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
@@ -23,7 +23,7 @@ test.describe("A PA's dashboard", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("ira.info"));
+    await signIn(page, getDemoPa("ira.info"));
 
     const main = page.getByRole("main");
     await expect(main.getByText("Information requested")).toBeVisible();
@@ -39,7 +39,7 @@ test.describe("A PA's dashboard", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("ari.asked-again"));
+    await signIn(page, getDemoPa("ari.asked-again"));
     const main = page.getByRole("main");
 
     await test.step("The dashboard shows the second note, and not the first", async () => {
@@ -60,7 +60,7 @@ test.describe("A PA's dashboard", () => {
   });
 
   test("A denial says how to appeal", async ({ page, expectAccessible }) => {
-    await signIn(page, demoPa("dee.denied"));
+    await signIn(page, getDemoPa("dee.denied"));
 
     const main = page.getByRole("main");
     await expect(main.getByText("Not eligible", { exact: true })).toBeVisible();
@@ -72,7 +72,7 @@ test.describe("A PA's dashboard", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("wren.withdrawn"));
+    await signIn(page, getDemoPa("wren.withdrawn"));
 
     const main = page.getByRole("main");
     await expect(main.getByText(/Withdrawn on/)).toBeVisible();
@@ -87,7 +87,7 @@ test.describe("A PA's dashboard", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("avery.active"));
+    await signIn(page, getDemoPa("avery.active"));
 
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { name: "Your qualifying license" })).toBeVisible();
@@ -100,7 +100,7 @@ test.describe("A PA's dashboard", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("bea.barred-until"));
+    await signIn(page, getDemoPa("bea.barred-until"));
 
     await expect(page.getByText(/You can't apply to join the PA Compact yet/)).toBeVisible();
     await expect(page).toHaveURL("/dashboard");
@@ -108,7 +108,7 @@ test.describe("A PA's dashboard", () => {
   });
 
   test("A PA with a draft application is sent to it on signing in", async ({ page }) => {
-    await signIn(page, demoPa("dana.draft"));
+    await signIn(page, getDemoPa("dana.draft"));
 
     await expect(page).toHaveURL(/\/application$/);
   });

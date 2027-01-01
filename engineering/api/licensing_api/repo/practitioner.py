@@ -22,7 +22,9 @@ class Practitioner(AuditColumns, table=True):
     id: int | None = Field(default=None, primary_key=True)
     public_id: UUID = Field(default_factory=uuid4, unique=True)
     user_id: int = Field(foreign_key='users.id', unique=True)
-    current_sql_state_code: str | None = Field(default=None, foreign_key='states.code')
+    current_qualifying_license_state_code: str | None = Field(
+        default=None, foreign_key='states.code'
+    )
 
     legal_first_name: str | None = None
     legal_middle_name: str | None = None
@@ -99,3 +101,8 @@ class PractitionerOtherName(AuditColumns, table=True):
     last_name: str
     name_suffix: str | None = None
     removed_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
+
+
+def join_name_parts(*parts: str | None) -> str:
+    """Join the parts of a person's name that are given, with a space between each."""
+    return ' '.join(part for part in parts if part)

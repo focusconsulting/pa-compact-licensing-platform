@@ -40,7 +40,7 @@ def select_privilege_holders() -> SelectOfScalar[Practitioner]:
         exists().where(col(Privilege.practitioner_id) == col(Practitioner.id)),
         col(Practitioner.legal_first_name).is_not(None),
         col(Practitioner.legal_last_name).is_not(None),
-        col(Practitioner.current_sql_state_code).is_not(None),
+        col(Practitioner.current_qualifying_license_state_code).is_not(None),
     )
 
 

@@ -1,34 +1,30 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAuth } from "src/contexts/AuthContext";
-import { CurrentUserProvider } from "src/contexts/CurrentUserContext";
-import { getCurrentSession } from "src/lib/auth";
 import { errorResponse, successResponse } from "src/tests/application";
 import { expectNoAxeViolations } from "src/tests/axe";
-import { routeFetch } from "src/tests/fetch";
-import { standing, stateSettings } from "src/tests/settings";
+import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
+import { makeStateSettings, TEXAS_STATUS } from "src/tests/settings";
+import {
+  currentUserResponseForStaff,
+  renderSignedIn,
+  signInAsStaff,
+} from "src/tests/staff";
 import Page from "./page";
 
 vi.mock("src/lib/auth");
 vi.mock("src/contexts/AuthContext");
-let query = "code=TX";
+/** The query string of the page's address, which names the state to show. */
+let addressQuery = "code=TX";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(query),
+  useSearchParams: () => new URLSearchParams(addressQuery),
 }));
 
-const TEXAS = stateSettings({
-  status: standing({
-    code: "TX",
-    name: "Texas",
-    is_member: false,
-    member_effective_on: null,
-    is_live: false,
-    can_be_sql: false,
-  }),
+/** The settings of Texas, which is not a member and has no fee, link or contact yet. */
+const TEXAS_SETTINGS = makeStateSettings({
+  status: TEXAS_STATUS,
   privilege_fee_cents: null,
   practice_requirements_url: null,
   administrator: null,
@@ -36,83 +32,59 @@ const TEXAS = stateSettings({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  query = "code=TX";
-  vi.mocked(useAuth).mockReturnValue({
-    isLoading: false,
-    idToken: "valid-token",
-    email: "commission@example.org",
-    signOut: vi.fn(),
-    signIn: vi.fn(),
-    completeNewPassword: vi.fn(),
-    verifyTotpSetup: vi.fn(),
-    answerTotp: vi.fn(),
-  });
-  vi.mocked(getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "valid-token" }),
-  } as CognitoUserSession);
+  addressQuery = "code=TX";
+  signInAsStaff();
 });
 
-function me(state: string | null, permissions: string[]) {
-  return successResponse({
-    user_id: "8f14e45f-ceea-467f-a0e6-2b5c3d1a9e2b",
-    email: "commission@example.org",
-    given_name: "Avery",
-    family_name: "Sample",
-    role: state ? "state_admin" : "compact_admin",
-    state_code: state,
-    is_active: true,
-    permissions,
-  });
-}
-
-const COMMISSION = me(null, ["read_general", "compact_admin"]);
-
-function renderPage() {
-  return render(
-    <CurrentUserProvider>
-      <Page />
-    </CurrentUserProvider>,
-  );
-}
+/** The answer to `GET /api/me` for a Commission staff member. */
+const COMMISSION_STAFF_RESPONSE = currentUserResponseForStaff(null);
 
 describe("a state's settings, for the Commission", () => {
-  it("makes a state a member from the date given", async () => {
-    const spy = routeFetch({
-      "GET /api/me": COMMISSION,
-      "GET /api/commission/states/TX": successResponse(TEXAS),
-      "PUT /api/commission/states/TX": successResponse(TEXAS),
+  it("saves Texas as a member since the date the Commission enters", async () => {
+    const fetchSpy = routeFetch({
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
+      "GET /api/commission/states/TX": successResponse(TEXAS_SETTINGS),
+      "PUT /api/commission/states/TX": successResponse(TEXAS_SETTINGS),
     });
-    const { container } = renderPage();
+    const { container } = renderSignedIn(<Page />);
 
-    const since = within(
+    const memberSinceGroup = within(
       await screen.findByRole("group", { name: "Member since" }),
     );
-    await userEvent.selectOptions(since.getByRole("combobox"), "03");
-    const [day, year] = since.getAllByRole("textbox");
+    await userEvent.selectOptions(memberSinceGroup.getByRole("combobox"), "03");
+    const [day, year] = memberSinceGroup.getAllByRole("textbox");
     await userEvent.type(day, "1");
     await userEvent.type(year, "2026");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        spy.mock.calls.some(([input]) => (input as Request).method === "PUT"),
-      ).toBe(true),
+        await requestBodiesSentTo(fetchSpy, "PUT /api/commission/states/TX"),
+      ).toEqual([
+        {
+          member_effective_on: "2026-03-01",
+          can_be_qualifying_license_state: false,
+          can_be_qualifying_license_state_note: null,
+          privilege_fee_cents: null,
+          jurisprudence_requirement: "attestation",
+          supervision_agreement_requirement: "none",
+          prescriptive_authority_requirement: "none",
+          other_compliance_requirement: "none",
+          practice_requirements_url: null,
+          applications_emails: ["licensing@ks.example"],
+          privileges_emails: ["privileges@ks.example"],
+          discipline_emails: ["enforcement@ks.example"],
+          administrator: null,
+        },
+      ]),
     );
-    const [sent] = spy.mock.calls
-      .map(([input]) => input as Request)
-      .filter((r) => r.method === "PUT");
-    expect(await sent.json()).toMatchObject({
-      member_effective_on: "2026-03-01",
-      can_be_sql: false,
-      privilege_fee_cents: null,
-    });
     await expectNoAxeViolations(container);
   });
 
-  it("asks the API for nothing without a state to show", async () => {
-    query = "";
-    const spy = routeFetch({ "GET /api/me": COMMISSION });
-    renderPage();
+  it("says the settings couldn't be loaded, and asks the API for no state, when the address names no state", async () => {
+    addressQuery = "";
+    const fetchSpy = routeFetch({ "GET /api/me": COMMISSION_STAFF_RESPONSE });
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(
@@ -120,31 +92,37 @@ describe("a state's settings, for the Commission", () => {
       ),
     ).toBeVisible();
     expect(
-      spy.mock.calls.map(([input]) => new URL((input as Request).url).pathname),
+      fetchSpy.mock.calls.map(
+        ([input]) => new URL((input as Request).url).pathname,
+      ),
     ).toEqual(["/api/me"]);
   });
 
   it("tells a state's administrator that only the Commission can open it", async () => {
-    const spy = routeFetch({
-      "GET /api/me": me("KS", ["read_general", "admin"]),
+    const fetchSpy = routeFetch({
+      "GET /api/me": currentUserResponseForStaff("KS", [
+        "read_general",
+        "admin",
+      ]),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(
         "Only the Commission can change another state's settings.",
       ),
     ).toBeVisible();
-    expect(spy).toHaveBeenCalledTimes(1);
+    // Only the call for the signed-in user: the page never asks for the state's settings.
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("says when the state couldn't be loaded", async () => {
-    query = "code=ZZ";
+  it("says the settings couldn't be loaded when the API has no such state", async () => {
+    addressQuery = "code=ZZ";
     routeFetch({
-      "GET /api/me": COMMISSION,
+      "GET /api/me": COMMISSION_STAFF_RESPONSE,
       "GET /api/commission/states/ZZ": errorResponse("NOT_FOUND", 404),
     });
-    renderPage();
+    renderSignedIn(<Page />);
 
     expect(
       await screen.findByText(

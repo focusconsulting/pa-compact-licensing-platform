@@ -6,8 +6,8 @@ import AddressFields from "./AddressFields";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("AddressFields component", () => {
-  it("renders fieldset with the given label as legend", () => {
+describe("the fields for an address", () => {
+  it("names the group of fields with the label it is given", () => {
     renderWithForm(
       <AddressFields
         id="home"
@@ -20,7 +20,7 @@ describe("AddressFields component", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders address line 1 and line 2 text inputs", () => {
+  it("shows text inputs for address line 1 and line 2", () => {
     renderWithForm(
       <AddressFields
         id="home"
@@ -36,7 +36,7 @@ describe("AddressFields component", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders city, state, and zip inputs", () => {
+  it("shows inputs for the city, state, and ZIP code", () => {
     renderWithForm(
       <AddressFields
         id="home"
@@ -49,7 +49,7 @@ describe("AddressFields component", () => {
     expect(screen.getByRole("textbox", { name: /Zip/i })).toBeInTheDocument();
   });
 
-  it("renders a country select field", () => {
+  it("shows a list of countries to choose from", () => {
     renderWithForm(
       <AddressFields
         id="home"
@@ -60,7 +60,7 @@ describe("AddressFields component", () => {
     expect(screen.getByRole("combobox")).toBeInTheDocument();
   });
 
-  it("displays the hint text", () => {
+  it("shows the hint it is given", () => {
     renderWithForm(
       <AddressFields
         id="home"
@@ -71,7 +71,7 @@ describe("AddressFields component", () => {
     expect(screen.getByText("Enter your mailing address")).toBeInTheDocument();
   });
 
-  it("reflects typed value in address line 1 input", async () => {
+  it("shows what is typed in address line 1", async () => {
     const user = userEvent.setup();
     renderWithForm(<AddressFields id="addr" label="Address" hint="hint" />);
 
@@ -81,7 +81,7 @@ describe("AddressFields component", () => {
     expect(line1Input).toHaveValue("123 Main St");
   });
 
-  it("reflects typed value in address line 2 input", async () => {
+  it("shows what is typed in address line 2", async () => {
     const user = userEvent.setup();
     renderWithForm(<AddressFields id="addr" label="Address" hint="" />);
 
@@ -103,7 +103,7 @@ describe("AddressFields component", () => {
 
   // axe walks all ~200 country options, which can outlast Vitest's
   // 5-second default on a CI runner.
-  it("has no axe violations", { timeout: 30_000 }, async () => {
+  it("has no accessibility errors", { timeout: 30_000 }, async () => {
     const { container } = renderWithForm(
       <AddressFields
         id="addr"

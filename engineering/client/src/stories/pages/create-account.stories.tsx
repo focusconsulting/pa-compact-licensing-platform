@@ -28,7 +28,7 @@ export const CheckEmail: Story = {
   },
 };
 
-/** The PA enters the code emailed to the address. An email that already has an account sees the same page. */
+/** The PA enters the code emailed to the address. An email that already has an account sees the same page, which says how to sign in or reset a password when no code arrives. */
 export const ConfirmEmail: Story = {
   play: async (context) => {
     await CheckEmail.play?.(context);

@@ -485,19 +485,19 @@
         "description": "The state the PA designates as their state of qualifying license (Rule 3 \u00a73.4(a)(2)).",
         "examples": [
           {
-            "sql_state_code": "KS"
+            "qualifying_license_state_code": "KS"
           }
         ],
         "properties": {
-          "sql_state_code": {
+          "qualifying_license_state_code": {
             "description": "Two-letter state code",
             "pattern": "^[A-Z]{2}$",
-            "title": "Sql State Code",
+            "title": "Qualifying License State Code",
             "type": "string"
           }
         },
         "required": [
-          "sql_state_code"
+          "qualifying_license_state_code"
         ],
         "title": "ApplicationCreate",
         "type": "object"
@@ -505,9 +505,9 @@
       "ApplicationEvent": {
         "description": "One step in an application's history. ``note`` is the state's request when it asked for information.",
         "properties": {
-          "at": {
+          "happened_at": {
             "format": "date-time",
-            "title": "At",
+            "title": "Happened At",
             "type": "string"
           },
           "kind": {
@@ -531,7 +531,7 @@
         "required": [
           "kind",
           "status",
-          "at"
+          "happened_at"
         ],
         "title": "ApplicationEvent",
         "type": "object"
@@ -540,13 +540,13 @@
         "description": "Why a participation application was made: a first application, or a change of state of qualifying license.",
         "enum": [
           "initial",
-          "change_sql"
+          "change_qualifying_license_state"
         ],
         "title": "ApplicationKind",
         "type": "string"
       },
       "ApplicationOut": {
-        "description": "A participation application as its PA sees it.\n\n``request_note`` is the latest request for information from the state of qualifying license,\nand ``response_note`` the PA's reply.\nWhile the application waits on information, ``requested_at`` says when that state asked,\n``resubmit_by`` the last day it must have the answer (Rule 3 \u00a73.7(a)(1)), and ``attestations``\nholds only what the PA accepted since the request reached them.",
+        "description": "A participation application as its PA sees it.\n\n``request_note`` is the latest request for information from the state of qualifying license,\nand ``response_note`` the PA's reply.\nWhile the application waits on information, ``requested_at`` says when that state asked,\n``resubmit_by`` the last day it must have the answer (Rule 3 \u00a73.7(a)(1)), and ``attestations``\nholds only what the PA accepted since the request reached them. ``response_document`` is the\ndocument the PA has uploaded to send with their reply, whatever its ``scan_status``, or null\nwhen they have uploaded none. ``documents`` holds what earlier submissions sent.",
         "examples": [
           {
             "attestations": [],
@@ -556,11 +556,12 @@
             "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
             "kind": "initial",
             "opened_at": null,
+            "qualifying_license_state_code": "KS",
             "request_note": null,
             "requested_at": null,
+            "response_document": null,
             "response_note": null,
             "resubmit_by": null,
-            "sql_state_code": "KS",
             "status": "draft",
             "sworn_at": null,
             "withdrawn_at": null
@@ -624,6 +625,10 @@
             ],
             "title": "Opened At"
           },
+          "qualifying_license_state_code": {
+            "title": "Qualifying License State Code",
+            "type": "string"
+          },
           "request_note": {
             "anyOf": [
               {
@@ -647,6 +652,16 @@
             ],
             "title": "Requested At"
           },
+          "response_document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "response_note": {
             "anyOf": [
               {
@@ -669,10 +684,6 @@
               }
             ],
             "title": "Resubmit By"
-          },
-          "sql_state_code": {
-            "title": "Sql State Code",
-            "type": "string"
           },
           "status": {
             "$ref": "#/components/schemas/ApplicationStatus"
@@ -706,12 +717,13 @@
           "id",
           "kind",
           "status",
-          "sql_state_code",
+          "qualifying_license_state_code",
           "claimed_license_number",
           "claimed_license_expires_on",
           "opened_at",
           "request_note",
           "response_note",
+          "response_document",
           "requested_at",
           "resubmit_by",
           "withdrawn_at",
@@ -865,7 +877,7 @@
       },
       "ApplicationSubmit": {
         "additionalProperties": false,
-        "description": "The sworn statement, and the PA's unattached uploads to send with the application.",
+        "description": "The sworn statement, and the PA's unattached uploads to send with the application.\n\nA resubmission takes one document at most: the application's ``response_document``.",
         "examples": [
           {
             "document_ids": [],
@@ -970,6 +982,10 @@
             ],
             "title": "Opened At"
           },
+          "qualifying_license_state_code": {
+            "title": "Qualifying License State Code",
+            "type": "string"
+          },
           "resubmit_by": {
             "anyOf": [
               {
@@ -982,10 +998,6 @@
             ],
             "description": "The last day the state must have the information it asked for: while the request is open, or after the state withdrew the application because the request went unanswered",
             "title": "Resubmit By"
-          },
-          "sql_state_code": {
-            "title": "Sql State Code",
-            "type": "string"
           },
           "status": {
             "$ref": "#/components/schemas/ApplicationStatus"
@@ -1014,7 +1026,7 @@
           "id",
           "kind",
           "status",
-          "sql_state_code",
+          "qualifying_license_state_code",
           "claimed_license_number",
           "opened_at",
           "decided_at",
@@ -1029,7 +1041,7 @@
       },
       "ApplicationUpdate": {
         "additionalProperties": false,
-        "description": "The fields a wizard step saves. Omitted fields keep their value.\n\n``sql_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.",
+        "description": "The fields a wizard step saves. Omitted fields keep their value.\n\n``qualifying_license_state_code`` changes only in a draft, and ``response_note`` only while waiting on information.",
         "examples": [
           {
             "claimed_license_expires_on": "2027-12-31",
@@ -1062,6 +1074,19 @@
             ],
             "title": "Claimed License Number"
           },
+          "qualifying_license_state_code": {
+            "anyOf": [
+              {
+                "description": "Two-letter state code",
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qualifying License State Code"
+          },
           "response_note": {
             "anyOf": [
               {
@@ -1073,19 +1098,6 @@
               }
             ],
             "title": "Response Note"
-          },
-          "sql_state_code": {
-            "anyOf": [
-              {
-                "description": "Two-letter state code",
-                "pattern": "^[A-Z]{2}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sql State Code"
           }
         },
         "title": "ApplicationUpdate",
@@ -1536,11 +1548,11 @@
             "title": "Applications Emails",
             "type": "array"
           },
-          "can_be_sql": {
-            "title": "Can Be Sql",
+          "can_be_qualifying_license_state": {
+            "title": "Can Be Qualifying License State",
             "type": "boolean"
           },
-          "can_be_sql_note": {
+          "can_be_qualifying_license_state_note": {
             "anyOf": [
               {
                 "maxLength": 200,
@@ -1550,7 +1562,7 @@
                 "type": "null"
               }
             ],
-            "title": "Can Be Sql Note"
+            "title": "Can Be Qualifying License State Note"
           },
           "discipline_emails": {
             "items": {
@@ -1636,8 +1648,8 @@
           "discipline_emails",
           "administrator",
           "member_effective_on",
-          "can_be_sql",
-          "can_be_sql_note"
+          "can_be_qualifying_license_state",
+          "can_be_qualifying_license_state_note"
         ],
         "title": "CommissionStateSettingsIn",
         "type": "object"
@@ -1661,13 +1673,13 @@
         "type": "object"
       },
       "CompactSettingsOut": {
-        "description": "The Commission's fee per privilege in force today, and every state's standing, by name.",
+        "description": "The Commission's fee per privilege in force today, and every state's membership, by name.",
         "examples": [
           {
             "compact_fee_cents": 1000,
             "states": [
               {
-                "can_be_sql": true,
+                "can_be_qualifying_license_state": true,
                 "code": "KS",
                 "is_live": true,
                 "is_member": true,
@@ -1796,11 +1808,11 @@
                 "id": "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
                 "kind": "initial",
                 "opened_at": "2026-10-14T15:00:00Z",
-                "sql_state_code": "KS",
+                "qualifying_license_state_code": "KS",
                 "status": "submitted",
                 "timeline": [
                   {
-                    "at": "2026-10-14T15:00:00Z",
+                    "happened_at": "2026-10-14T15:00:00Z",
                     "kind": "applied",
                     "status": "submitted"
                   }
@@ -2161,22 +2173,6 @@
           "data"
         ],
         "title": "Data[list[AttestationOut]]",
-        "type": "object"
-      },
-      "Data_list_DocumentOut__": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/DocumentOut"
-            },
-            "title": "Data",
-            "type": "array"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "title": "Data[list[DocumentOut]]",
         "type": "object"
       },
       "Data_list_MemberContactOut__": {
@@ -2625,6 +2621,7 @@
           "FORBIDDEN",
           "NOT_FOUND",
           "DOCUMENT_NOT_CLEAN",
+          "DOCUMENT_SCAN_NOT_FINISHED",
           "APPLICATION_OPEN",
           "ALREADY_ELIGIBLE",
           "VERIFIED_BY_STATE",
@@ -4223,19 +4220,19 @@
             },
             "history": [
               {
-                "at": "2026-11-02T09:30:00Z",
-                "by": "Jordan Sample",
-                "what": "address_changed"
+                "done_by": "Jordan Sample",
+                "happened_at": "2026-11-02T09:30:00Z",
+                "kind": "address_changed"
               },
               {
-                "at": "2026-10-20T16:00:00Z",
-                "by": "Taylor Sample",
-                "what": "decided_eligible"
+                "done_by": "Taylor Sample",
+                "happened_at": "2026-10-20T16:00:00Z",
+                "kind": "decided_eligible"
               },
               {
-                "at": "2026-10-14T15:04:05Z",
-                "by": "Jordan Sample",
-                "what": "application_submitted"
+                "done_by": "Jordan Sample",
+                "happened_at": "2026-10-14T15:04:05Z",
+                "kind": "application_submitted"
               }
             ],
             "id": "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
@@ -5373,7 +5370,7 @@
         "type": "object"
       },
       "RecordApplicationOut": {
-        "description": "The application a PA sent most recently, and the decision on it.\n\nThe decision fields are null until the state decides. ``license_number`` and\n``license_expires_on`` are the license the state linked to the PA when it found them\neligible, and ``denial_reason`` the reason it gave for finding them not eligible.\n``documents`` are the files the state attached to its decision, which only that state sees.\n``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the\nstate withdrew it, because the PA did not send what it asked for in time. Otherwise the PA\nwithdrew it themselves.",
+        "description": "The application a PA sent most recently, and the decision on it.\n\nThe decision fields are null until the state decides. ``decided_by`` is the name of the\nstaff member who recorded the decision, and is null for every state but the one that\ndecided. ``license_number`` and ``license_expires_on`` are the license the state linked to\nthe PA when it found them eligible, and ``denial_reason`` the reason it gave for finding\nthem not eligible.\n``documents`` are the files the state attached to its decision, which only that state sees.\n``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the\nstate withdrew it, because the PA did not send what it asked for in time. Otherwise the PA\nwithdrew it themselves.",
         "properties": {
           "background_check_completed_on": {
             "anyOf": [
@@ -5558,25 +5555,25 @@
         "type": "string"
       },
       "RecordEventOut": {
-        "description": "One row of a PA's history: when, what happened, and the name of who did it.",
+        "description": "One row of a PA's history: when, what happened, and the name of who did it.\n\nA state reading the history of an application another state decided sees that state's\nstaff as, for example, \"Kansas staff\".",
         "properties": {
-          "at": {
+          "done_by": {
+            "title": "Done By",
+            "type": "string"
+          },
+          "happened_at": {
             "format": "date-time",
-            "title": "At",
+            "title": "Happened At",
             "type": "string"
           },
-          "by": {
-            "title": "By",
-            "type": "string"
-          },
-          "what": {
+          "kind": {
             "$ref": "#/components/schemas/RecordEventKind"
           }
         },
         "required": [
-          "at",
-          "what",
-          "by"
+          "happened_at",
+          "kind",
+          "done_by"
         ],
         "title": "RecordEventOut",
         "type": "object"
@@ -6096,7 +6093,7 @@
               "privileges@ks.example"
             ],
             "status": {
-              "can_be_sql": true,
+              "can_be_qualifying_license_state": true,
               "code": "KS",
               "is_live": true,
               "is_member": true,
@@ -6193,11 +6190,11 @@
         "type": "object"
       },
       "StateStatusOut": {
-        "description": "A state's standing in the compact, which only the Commission changes.",
+        "description": "A state's membership of the compact, which only the Commission changes.",
         "examples": [
           {
-            "can_be_sql": true,
-            "can_be_sql_note": null,
+            "can_be_qualifying_license_state": true,
+            "can_be_qualifying_license_state_note": null,
             "code": "KS",
             "is_live": true,
             "is_member": true,
@@ -6206,11 +6203,11 @@
           }
         ],
         "properties": {
-          "can_be_sql": {
-            "title": "Can Be Sql",
+          "can_be_qualifying_license_state": {
+            "title": "Can Be Qualifying License State",
             "type": "boolean"
           },
-          "can_be_sql_note": {
+          "can_be_qualifying_license_state_note": {
             "anyOf": [
               {
                 "type": "string"
@@ -6219,7 +6216,7 @@
                 "type": "null"
               }
             ],
-            "title": "Can Be Sql Note"
+            "title": "Can Be Qualifying License State Note"
           },
           "code": {
             "title": "Code",
@@ -6256,8 +6253,8 @@
           "is_member",
           "member_effective_on",
           "is_live",
-          "can_be_sql",
-          "can_be_sql_note"
+          "can_be_qualifying_license_state",
+          "can_be_qualifying_license_state_note"
         ],
         "title": "StateStatusOut",
         "type": "object"
@@ -7081,7 +7078,7 @@
     },
     "/api/commission/settings": {
       "get": {
-        "description": "The Commission's fee per privilege in force today, and every state's standing in the compact, by name.",
+        "description": "The Commission's fee per privilege in force today, and every state's membership of the compact, by name.",
         "operationId": "Get_the_compact_settings_api_commission_settings_get",
         "responses": {
           "200": {
@@ -7118,7 +7115,7 @@
     },
     "/api/commission/states/{state_code}": {
       "get": {
-        "description": "Any state's settings and its standing in the compact.",
+        "description": "Any state's settings and its membership of the compact.",
         "operationId": "Get_any_state_settings_api_commission_states__state_code__get",
         "parameters": [
           {
@@ -7232,7 +7229,7 @@
                 }
               }
             },
-            "description": "A change the state's standing does not allow"
+            "description": "A change the state's membership does not allow"
           },
           "422": {
             "content": {
@@ -7303,7 +7300,7 @@
                 }
               }
             },
-            "description": "A change the state's standing does not allow"
+            "description": "A change the state's membership does not allow"
           },
           "422": {
             "content": {
@@ -8045,7 +8042,7 @@
     },
     "/api/me/applications/{application_id}/submit": {
       "post": {
-        "description": "Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each accepted since the request), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`).",
+        "description": "Sends a draft to the state of qualifying license, or resubmits one waiting on information, in one transaction. Refused with `409 INVALID_TRANSITION`, `409 STATE_NOT_LIVE`, or `409 ATTESTATIONS_OUT_OF_DATE` (the codes to accept are in `details`; a resubmission needs each accepted since the request), `404` for a document that is not your unattached upload, and `409 DOCUMENT_NOT_CLEAN` for one whose malware scan is not finished or not clean (the file names are in `details`). A resubmission takes only the application's `response_document`: `404` for any other, `409 DOCUMENT_SCAN_NOT_FINISHED` while its malware scan is running, and `409 DOCUMENT_NOT_CLEAN` once the scan has refused it.",
         "operationId": "Submit_my_application_api_me_applications__application_id__submit_post",
         "parameters": [
           {
@@ -8234,43 +8231,6 @@
           }
         ],
         "summary": "Upload My Document",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/api/me/documents/unattached": {
-      "get": {
-        "description": "Documents you uploaded that no application or request holds yet, newest first.",
-        "operationId": "List_my_unattached_documents_api_me_documents_unattached_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Data_list_DocumentOut__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List My Unattached Documents",
         "tags": [
           "me"
         ]

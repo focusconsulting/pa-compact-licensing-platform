@@ -96,7 +96,7 @@ _RESPONSE_FIELDS_BY_GROUP = {
 _GROUPS_FIXED_ONCE_VERIFIED = ('identity', 'education', 'certification')
 
 
-def _digits_of_us_phone_number(value: str) -> str:
+def _get_digits_of_us_phone_number(value: str) -> str:
     """Return the 10 digits of a US phone number written with or without punctuation or a leading 1."""
     digits = ''.join(c for c in value if c in string.digits)
     if len(digits) == 11 and digits.startswith('1'):
@@ -106,7 +106,7 @@ def _digits_of_us_phone_number(value: str) -> str:
     return digits
 
 
-UsPhoneNumber = Annotated[Text, AfterValidator(_digits_of_us_phone_number)]
+UsPhoneNumber = Annotated[Text, AfterValidator(_get_digits_of_us_phone_number)]
 Npi = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r'^\d{10}$')]
 GraduationYear = Annotated[int, Field(ge=1950, le=2100)]
 
@@ -240,14 +240,16 @@ class ProfileUpdate(BaseModel):
 
     @field_validator('legal_first_name')
     @classmethod
-    def _keep_a_legal_first_name(cls, value: str | None) -> str:
+    def _reject_removing_legal_first_name(cls, value: str | None) -> str:
+        """Reject a null first name, which would remove it; a field left out of the request is unchanged."""
         if value is None:
             raise ValueError('A legal first name cannot be removed')
         return value
 
     @field_validator('legal_last_name')
     @classmethod
-    def _keep_a_legal_last_name(cls, value: str | None) -> str:
+    def _reject_removing_legal_last_name(cls, value: str | None) -> str:
+        """Reject a null last name, which would remove it; a field left out of the request is unchanged."""
         if value is None:
             raise ValueError('A legal last name cannot be removed')
         return value

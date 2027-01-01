@@ -22,13 +22,13 @@ Then sign in as one of them, such as `kansas.admin@demo.example` ([`demo.md`](de
 just totp kansas.admin@demo.example
 ```
 
-Locally, an invitation is not emailed: the local Cognito keeps it instead. The newest email to the new person's address holds their temporary password:
+Locally, an invitation is not emailed: the Cognito mock ([`engineering/mocks/cognito`](../mocks/cognito/README.md)) keeps it instead. The newest email to the new person's address holds their temporary password:
 
 ```bash
 curl -s localhost:9229/_aws/ses
 ```
 
-Its wording is the local Cognito's, not that of the invitation a deployed environment sends.
+Its wording is the Cognito mock's, not that of the invitation a deployed environment sends.
 
 Against a deployed environment, the tool reads the environment's Cognito pool, its address, and its site password if it has one. For that you need:
 
@@ -54,7 +54,7 @@ Before running any other command, sign in with your email, password, and authent
 just staff login
 ```
 
-The command prints when the sign-in expires, an hour later by default. Once it has expired, the other commands refuse to run until you sign in again.
+The sign-in lasts 10 minutes, and the command prints the time it expires. From a minute before that time, the other commands refuse to run until you sign in again.
 
 The sign-in is kept in a file in `~/.cache/pa-compact-staff/` that only you can read, one for each environment. Anyone who copies that file can act as you until it expires, so sign out when you finish:
 
@@ -70,8 +70,6 @@ Every command needs someone to sign in, so a new environment starts with one sys
 
 You need the same tools as for any deployed environment ([Before you start](#before-you-start)), with AWS credentials that are allowed to run ECS tasks.
 
-Both commands run from `engineering/infrastructure`:
-
 1. Go to the infrastructure directory from the repository root:
 
    ```bash
@@ -84,7 +82,7 @@ Both commands run from `engineering/infrastructure`:
    just resume staging
    ```
 
-3. Create the operator. Give the environment, the person's email, given name, and family name, quoting a name that has a space:
+3. Create the system operator. Give the environment, the person's email, given name, and family name, quoting a name that has a space:
 
    ```bash
    just create-operator staging maria.delarosa@example.org Maria "de la Rosa"
@@ -96,7 +94,7 @@ Once the person has signed in to the web application, chosen a password, and set
 
 ## Set up a state's first administrator
 
-A Commission administrator (`compact_admin`) creates the first `state_admin` in a state:
+A Commission staff member (`compact_admin`) creates the first `state_admin` in a state:
 
 ```bash
 just staff create jo.smith@ks.example.gov --state KS --role state_admin \
@@ -156,7 +154,7 @@ When someone has lost the phone with their authenticator app, removing it lets t
    just user reset-mfa sam.lee@ks.example.gov --state KS
    ```
 
-A Commission administrator can reset any state or Commission staff member, or any PA, without naming a state:
+Commission staff can reset any state staff member, any other Commission staff member, or any PA, without naming a state:
 
 ```bash
 just user reset-mfa sam.lee@ks.example.gov
@@ -165,7 +163,7 @@ just user reset-mfa pat.morgan@example.com
 
 The PA sets up a new authenticator app the next time they sign in.
 
-The local Cognito cannot remove an authenticator app, so locally the Worker logs the refusal and tries again. Try a reset against a deployed environment.
+Locally, the reset works as it does in a deployed environment. `just totp` still prints codes for the authenticator app that was removed, so the person sets up the new one in a real authenticator app.
 
 ## Commission accounts
 
@@ -182,7 +180,7 @@ The only grant for a Commission account is `read_ssn`, which lets them see full 
 
 ## Seeing what changed
 
-Each change is in the audit log as `user.created`, `user.invite_resent`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. A Commission administrator can list them from the audit route. Locally, after `just staff login`:
+Each change is in the audit log as `user.created`, `user.invite_resent`, `user.permissions_changed`, `user.deactivated`, or `user.mfa_reset`, with you as the actor. Commission staff can list them from the audit route. Locally, after `just staff login`:
 
 ```bash
 curl -H "Authorization: Bearer $(cat ~/.cache/pa-compact-staff/local_licensing.token)" \

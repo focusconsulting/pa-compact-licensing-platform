@@ -1,4 +1,4 @@
-"""Signs the operator in to Cognito with their password and authenticator code, for an ID token.
+"""Signs the person running the tool in to Cognito with their password and authenticator code, for an ID token.
 
 Deployed environments accept only Secure Remote Password (SRP) sign-in, which proves the
 password without sending it. boto3 cannot do the calculation it needs, so pycognito does. This
@@ -30,12 +30,17 @@ _SET_UP_IN_WEB_APP_MESSAGE = (
 
 
 class SignInError(Exception):
-    """Sign-in did not end with a token. The message is for the operator."""
+    """Sign-in did not end with a token. The message is for the person signing in."""
 
 
 def sign_in(settings: Settings, cognito: CognitoIdentityProviderClient | None = None) -> str:
-    """Ask for the operator's email, password, and authenticator code, and return their ID token."""
-    cognito = cognito or _cognito_client(settings)
+    """Ask the person signing in for their email, password, and authenticator code, and return their ID token.
+
+    ``cognito`` replaces the Cognito client, so tests can answer for Cognito. With None, a
+    client for the pool in ``settings`` is created. Raises ``SignInError`` when Cognito refuses
+    the sign-in or asks for something this tool cannot answer.
+    """
+    cognito = cognito or _create_cognito_client(settings)
     email = input('Email: ').strip().lower()
     # getpass's own prompt asks for the password without showing what is typed.
     entered_password = getpass()
@@ -80,6 +85,7 @@ def _begin_srp_sign_in(
     email: str,
     entered_password: str,
 ) -> Mapping[str, Any]:
+    """Start a Secure Remote Password sign-in, and return Cognito's tokens or the challenge it sets next."""
     srp = AWSSRP(
         email,
         entered_password,
@@ -103,6 +109,7 @@ def _answer_authenticator_code(
     email: str,
     challenge: Mapping[str, Any],
 ) -> Mapping[str, Any]:
+    """Ask the person signing in for their authenticator code, send it in answer to ``challenge``, and return Cognito's reply."""
     code = input('Authenticator code: ').strip()
     # After an SRP sign-in, Cognito names the user by its own ID rather than the email they typed.
     username = challenge.get('ChallengeParameters', {}).get('USER_ID_FOR_SRP', email)
@@ -114,7 +121,8 @@ def _answer_authenticator_code(
     )
 
 
-def _cognito_client(settings: Settings) -> CognitoIdentityProviderClient:
+def _create_cognito_client(settings: Settings) -> CognitoIdentityProviderClient:
+    """Create the boto3 client for Cognito in the region, and at the endpoint, ``settings`` name."""
     # Signing in needs no AWS credentials, only the app client's ID.
     return boto3.client(
         'cognito-idp',

@@ -3,6 +3,7 @@
 import logging
 import uuid
 from datetime import date, datetime, timezone
+from functools import partial
 from typing import Any
 
 import pytest
@@ -29,6 +30,7 @@ from tests.factories import (
     make_privilege,
     make_submitted_request,
 )
+from tests.route_helpers import run_on_app_event_loop
 
 _PRIVILEGE_HOLDERS_ENDPOINT = '/api/public/privilege-holders'
 _KANSAS = {'code': 'KS', 'name': 'Kansas'}
@@ -89,7 +91,7 @@ async def _make_kansas_pa_with_oklahoma_privilege(
         session,
         legal_first_name=_FIRST_NAME,
         legal_last_name=last_name or _unique_last_name(),
-        current_sql_state_code='KS',
+        current_qualifying_license_state_code='KS',
     )
     application = await make_eligible_application(session, practitioner)
     privilege = await _make_privilege_in_state(session, application, 'OK', **privilege_fields)
@@ -130,8 +132,8 @@ def _search_result_for_kansas_pa_with_oklahoma_privilege(
 
 
 def test_a_name_search_without_signing_in_returns_the_holder(client, route_db_session):
-    practitioner, _, _ = client.portal.call(
-        _make_kansas_pa_with_oklahoma_privilege, route_db_session
+    practitioner, _, _ = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_oklahoma_privilege, route_db_session)
     )
 
     response = client.get(
@@ -158,8 +160,8 @@ def test_a_name_search_without_signing_in_returns_the_holder(client, route_db_se
 def test_getting_a_holder_returns_each_privilege_with_its_status_and_dates(
     client, route_db_session
 ):
-    practitioner, _, privilege = client.portal.call(
-        _make_kansas_pa_with_oklahoma_privilege, route_db_session
+    practitioner, _, privilege = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_oklahoma_privilege, route_db_session)
     )
 
     assert _get_privilege_holder(client, practitioner) == {
@@ -276,7 +278,7 @@ async def _make_holder_with_private_data(
         legal_first_name=_FIRST_NAME,
         legal_middle_name='Markermiddle',
         legal_last_name=_unique_last_name(),
-        current_sql_state_code='KS',
+        current_qualifying_license_state_code='KS',
         date_of_birth=date(1961, 2, 3),
         npi='1961020399',
         phone='555-0142-777',
@@ -326,8 +328,8 @@ async def _make_holder_with_private_data(
 
 
 def test_no_private_field_reaches_a_public_response(client, route_db_session):
-    practitioner, _, private_values = client.portal.call(
-        _make_holder_with_private_data, route_db_session
+    practitioner, _, private_values = run_on_app_event_loop(
+        client, partial(_make_holder_with_private_data, route_db_session)
     )
 
     search = client.get(
@@ -343,8 +345,8 @@ def test_no_private_field_reaches_a_public_response(client, route_db_session):
 def test_a_deactivated_privilege_is_shown_as_inactive_with_no_reason_and_no_expiry_date(
     client, route_db_session
 ):
-    practitioner, privilege, _ = client.portal.call(
-        _make_holder_with_private_data, route_db_session
+    practitioner, privilege, _ = run_on_app_event_loop(
+        client, partial(_make_holder_with_private_data, route_db_session)
     )
 
     assert _get_only_privilege(client, practitioner) == {
@@ -358,45 +360,36 @@ def test_a_deactivated_privilege_is_shown_as_inactive_with_no_reason_and_no_expi
 
 async def _make_holder_whose_privilege_expires_in(
     session: AsyncSession, days_from_today: int
-) -> tuple[Practitioner, date]:
-    """Insert a holder whose privilege expires ``days_from_today`` days after today's date in the reference time zone. Return the holder and that date."""
+) -> tuple[Practitioner, Privilege]:
+    """Insert a holder whose privilege expires ``days_from_today`` days after today's date in the reference time zone. Return the holder and the privilege."""
     today = await days.get_compact_today(session)
     expires_on = days.add_days(today, days_from_today)
-    practitioner, _, _ = await _make_kansas_pa_with_oklahoma_privilege(
+    practitioner, _, privilege = await _make_kansas_pa_with_oklahoma_privilege(
         session, expires_on=expires_on
     )
-    return practitioner, expires_on
+    return practitioner, privilege
 
 
 @pytest.mark.parametrize(
-    ('days_from_today', 'status'),
-    [(0, 'active'), (-1, 'expired')],
+    ('days_from_today', 'status', 'shows_expiry_date'),
+    [(0, 'active', True), (-1, 'expired', False)],
     ids=['expires_today', 'expired_yesterday'],
 )
-def test_a_privilege_is_active_through_its_expiry_date_and_expired_the_day_after(
-    client, route_db_session, days_from_today, status
+def test_a_privilege_is_active_with_its_expiry_date_through_that_date_and_expired_with_none_after(
+    client, route_db_session, days_from_today, status, shows_expiry_date
 ):
-    practitioner, _ = client.portal.call(
-        _make_holder_whose_privilege_expires_in, route_db_session, days_from_today
+    practitioner, privilege = run_on_app_event_loop(
+        client,
+        partial(_make_holder_whose_privilege_expires_in, route_db_session, days_from_today),
     )
 
-    assert _get_only_privilege(client, practitioner)['status'] == status
-
-
-def test_an_active_privilege_shows_its_expiry_date(client, route_db_session):
-    practitioner, expires_on = client.portal.call(
-        _make_holder_whose_privilege_expires_in, route_db_session, 0
-    )
-
-    assert _get_only_privilege(client, practitioner)['expires_on'] == expires_on.isoformat()
-
-
-def test_an_expired_privilege_shows_no_expiry_date(client, route_db_session):
-    practitioner, _ = client.portal.call(
-        _make_holder_whose_privilege_expires_in, route_db_session, -1
-    )
-
-    assert _get_only_privilege(client, practitioner)['expires_on'] is None
+    assert _get_only_privilege(client, practitioner) == {
+        'state': _OKLAHOMA,
+        'number': privilege.privilege_number,
+        'status': status,
+        'issued_on': _ISSUED_ON,
+        'expires_on': privilege.expires_on.isoformat() if shows_expiry_date else None,
+    }
 
 
 async def _make_holder_with_adverse_action(
@@ -412,8 +405,8 @@ def test_a_privilege_with_an_adverse_action_is_shown_as_inactive_whether_or_not_
     client, route_db_session, is_public
 ):
     """The public record is the same in both cases, so it does not show that a non-public action exists."""
-    practitioner, privilege = client.portal.call(
-        lambda: _make_holder_with_adverse_action(route_db_session, is_public=is_public)
+    practitioner, privilege = run_on_app_event_loop(
+        client, partial(_make_holder_with_adverse_action, route_db_session, is_public=is_public)
     )
 
     assert _get_only_privilege(client, practitioner) == {
@@ -427,9 +420,11 @@ def test_a_privilege_with_an_adverse_action_is_shown_as_inactive_whether_or_not_
 
 async def _make_holder_with_privilege_issued_at(
     session: AsyncSession, issued_at: datetime
-) -> Practitioner:
-    practitioner, _, _ = await _make_kansas_pa_with_oklahoma_privilege(session, issued_at=issued_at)
-    return practitioner
+) -> tuple[Practitioner, Privilege]:
+    practitioner, _, privilege = await _make_kansas_pa_with_oklahoma_privilege(
+        session, issued_at=issued_at
+    )
+    return practitioner, privilege
 
 
 @pytest.mark.parametrize(
@@ -444,18 +439,25 @@ async def _make_holder_with_privilege_issued_at(
 def test_the_issue_date_is_the_day_in_the_reference_time_zone(
     client, route_db_session, issued_at, issued_on
 ):
-    practitioner = client.portal.call(
-        _make_holder_with_privilege_issued_at, route_db_session, issued_at
+    practitioner, privilege = run_on_app_event_loop(
+        client, partial(_make_holder_with_privilege_issued_at, route_db_session, issued_at)
     )
 
-    assert _get_only_privilege(client, practitioner)['issued_on'] == issued_on
+    assert _get_only_privilege(client, practitioner) == {
+        'state': _OKLAHOMA,
+        'number': privilege.privilege_number,
+        'status': 'active',
+        'issued_on': issued_on,
+        'expires_on': _EXPIRES_ON.isoformat(),
+    }
 
 
 def test_a_name_search_ignores_case_and_surrounding_spaces(client, route_db_session):
-    practitioner, _, _ = client.portal.call(
-        _make_kansas_pa_with_oklahoma_privilege, route_db_session
+    practitioner, _, _ = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_oklahoma_privilege, route_db_session)
     )
     last_name = practitioner.legal_last_name
+    assert last_name is not None
 
     found = _search_privilege_holders(
         client, first_name=' aVeRy ', last_name=f' {last_name.upper()} '
@@ -465,10 +467,11 @@ def test_a_name_search_ignores_case_and_surrounding_spaces(client, route_db_sess
 
 
 def test_a_name_search_finds_a_whole_name_and_nothing_for_part_of_one(client, route_db_session):
-    practitioner, _, _ = client.portal.call(
-        _make_kansas_pa_with_oklahoma_privilege, route_db_session
+    practitioner, _, _ = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_oklahoma_privilege, route_db_session)
     )
     last_name = practitioner.legal_last_name
+    assert last_name is not None
 
     whole_name = _search_privilege_holders(client, first_name='Avery', last_name=last_name)
     part_of_first_name = _search_privilege_holders(client, first_name='Aver', last_name=last_name)
@@ -487,14 +490,16 @@ async def _make_kansas_pa_with_no_privilege(session: AsyncSession) -> Practition
         session,
         legal_first_name=_FIRST_NAME,
         legal_last_name=_unique_last_name(),
-        current_sql_state_code='KS',
+        current_qualifying_license_state_code='KS',
     )
     await make_eligible_application(session, practitioner)
     return practitioner
 
 
 def test_a_name_search_does_not_return_a_pa_who_holds_no_privilege(client, route_db_session):
-    practitioner = client.portal.call(_make_kansas_pa_with_no_privilege, route_db_session)
+    practitioner = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_no_privilege, route_db_session)
+    )
 
     found = _search_privilege_holders(
         client, first_name=_FIRST_NAME, last_name=practitioner.legal_last_name
@@ -506,7 +511,9 @@ def test_a_name_search_does_not_return_a_pa_who_holds_no_privilege(client, route
 def test_getting_a_pa_who_holds_no_privilege_returns_the_same_404_as_an_unknown_id(
     client, route_db_session
 ):
-    practitioner = client.portal.call(_make_kansas_pa_with_no_privilege, route_db_session)
+    practitioner = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_no_privilege, route_db_session)
+    )
 
     unknown_id = client.get(f'{_PRIVILEGE_HOLDERS_ENDPOINT}/{uuid.uuid4()}')
     pa_with_no_privilege = client.get(f'{_PRIVILEGE_HOLDERS_ENDPOINT}/{practitioner.public_id}')
@@ -526,7 +533,7 @@ async def _make_privilege_for_pa_with_no_state_of_qualifying_license(
     session: AsyncSession,
 ) -> Privilege:
     practitioner = await make_practitioner(
-        session, legal_last_name=_unique_last_name(), current_sql_state_code=None
+        session, legal_last_name=_unique_last_name(), current_qualifying_license_state_code=None
     )
     application = await make_eligible_application(session, practitioner)
     return await _make_privilege_in_state(session, application, 'OK')
@@ -537,8 +544,9 @@ def test_a_privilege_number_search_does_not_return_a_holder_with_no_state_of_qua
 ):
     # Every public record names the holder's state of qualifying license, so a holder whose
     # record has none recorded is left out of the search and does not break the response.
-    privilege = client.portal.call(
-        _make_privilege_for_pa_with_no_state_of_qualifying_license, route_db_session
+    privilege = run_on_app_event_loop(
+        client,
+        partial(_make_privilege_for_pa_with_no_state_of_qualifying_license, route_db_session),
     )
 
     assert _search_privilege_holders(client, privilege_number=privilege.privilege_number) == []
@@ -558,8 +566,8 @@ def test_holders_with_the_same_name_come_in_the_same_order_page_by_page_as_on_on
     client, route_db_session
 ):
     """Two holders who sort equally must keep one order, or a holder could appear on two pages and another on none."""
-    last_name, holder_ids = client.portal.call(
-        _make_two_holders_with_the_same_name, route_db_session
+    last_name, holder_ids = run_on_app_event_loop(
+        client, partial(_make_two_holders_with_the_same_name, route_db_session)
     )
     name = {'first_name': _FIRST_NAME, 'last_name': last_name}
 
@@ -574,8 +582,8 @@ def test_holders_with_the_same_name_come_in_the_same_order_page_by_page_as_on_on
 
 
 def test_a_privilege_number_search_is_case_insensitive(client, route_db_session):
-    practitioner, _, privilege = client.portal.call(
-        _make_kansas_pa_with_oklahoma_privilege, route_db_session
+    practitioner, _, privilege = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_oklahoma_privilege, route_db_session)
     )
     expected = [_search_result_for_kansas_pa_with_oklahoma_privilege(practitioner)]
 
@@ -607,8 +615,9 @@ async def _make_holder_with_two_oklahoma_privileges_and_one_missouri(
 def test_a_search_result_lists_each_state_a_holder_has_a_privilege_in_once_in_order_of_name(
     client, route_db_session
 ):
-    practitioner = client.portal.call(
-        _make_holder_with_two_oklahoma_privileges_and_one_missouri, route_db_session
+    practitioner = run_on_app_event_loop(
+        client,
+        partial(_make_holder_with_two_oklahoma_privileges_and_one_missouri, route_db_session),
     )
 
     found = _search_privilege_holders(
@@ -622,8 +631,9 @@ def test_a_search_result_lists_each_state_a_holder_has_a_privilege_in_once_in_or
 
 
 def test_getting_a_holder_lists_every_privilege_in_order_of_state_name(client, route_db_session):
-    practitioner = client.portal.call(
-        _make_holder_with_two_oklahoma_privileges_and_one_missouri, route_db_session
+    practitioner = run_on_app_event_loop(
+        client,
+        partial(_make_holder_with_two_oklahoma_privileges_and_one_missouri, route_db_session),
     )
 
     privileges = _get_privilege_holder(client, practitioner)['privileges']
@@ -631,7 +641,7 @@ def test_getting_a_holder_lists_every_privilege_in_order_of_state_name(client, r
     assert [privilege['state'] for privilege in privileges] == [_MISSOURI, _OKLAHOMA, _OKLAHOMA]
 
 
-_NAMES_TOGETHER_OR_NUMBER_ALONE = {
+_NAMES_TOGETHER_OR_NUMBER_ALONE_RESPONSE_BODY = {
     'code': 'VALIDATION_ERROR',
     'details': ['query: search by first_name and last_name together, or by privilege_number alone'],
 }
@@ -651,7 +661,7 @@ def test_search_requires_first_and_last_name(client, params):
     response = client.get(_PRIVILEGE_HOLDERS_ENDPOINT, params=params)
 
     assert response.status_code == 422
-    assert response.json() == _NAMES_TOGETHER_OR_NUMBER_ALONE
+    assert response.json() == _NAMES_TOGETHER_OR_NUMBER_ALONE_RESPONSE_BODY
 
 
 @pytest.mark.parametrize(
@@ -666,7 +676,7 @@ def test_search_rejects_a_privilege_number_together_with_a_name(client, params):
     response = client.get(_PRIVILEGE_HOLDERS_ENDPOINT, params=params)
 
     assert response.status_code == 422
-    assert response.json() == _NAMES_TOGETHER_OR_NUMBER_ALONE
+    assert response.json() == _NAMES_TOGETHER_OR_NUMBER_ALONE_RESPONSE_BODY
 
 
 def test_search_rejects_a_parameter_it_does_not_take(client):
@@ -690,7 +700,10 @@ def test_search_accepts_a_name_of_100_characters_and_rejects_one_of_101(client):
         _PRIVILEGE_HOLDERS_ENDPOINT, params={'first_name': 'P' * 101, 'last_name': 'Morgan'}
     )
 
-    assert accepted.status_code == 200
+    assert (accepted.status_code, accepted.json()) == (
+        200,
+        {'data': [], 'page': {'number': 1, 'size': 25, 'total': 0}},
+    )
     assert rejected.status_code == 422
     assert rejected.json() == {
         'code': 'VALIDATION_ERROR',
@@ -733,10 +746,11 @@ def test_getting_a_holder_by_an_id_that_is_not_a_uuid_returns_422(client):
 def test_a_search_logs_the_kind_of_search_and_number_of_results_but_not_the_name_searched_for(
     client, route_db_session, caplog
 ):
-    practitioner, _, _ = client.portal.call(
-        _make_kansas_pa_with_oklahoma_privilege, route_db_session
+    practitioner, _, _ = run_on_app_event_loop(
+        client, partial(_make_kansas_pa_with_oklahoma_privilege, route_db_session)
     )
     last_name = practitioner.legal_last_name
+    assert last_name is not None
 
     with caplog.at_level(logging.INFO, logger='licensing_api.routes.public_verification'):
         _search_privilege_holders(client, first_name=_FIRST_NAME, last_name=last_name)

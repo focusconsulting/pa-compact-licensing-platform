@@ -10,13 +10,17 @@ import {
 import { formatDate } from "src/lib/dates";
 import { type Profile, formatPhone } from "src/lib/profile";
 
+/** The key, in the profile translation file, of the label of one detail. */
 type DetailLabel = `fields.${keyof typeof profileText.fields}`;
 
-const joinParts = (parts: (string | null | undefined)[], separator: string) =>
-  parts.filter(Boolean).join(separator) || null;
+/** Returns the `parts` that have a value, joined with `separator`, or null when none has. */
+const joinPartsOrNull = (
+  parts: (string | null | undefined)[],
+  separator: string,
+) => parts.filter(Boolean).join(separator) || null;
 
 /**
- * The details a state verifies and then only the state changes: each one's key in the profile's
+ * Returns the details a state verifies and then only the state changes: each one's key in the profile's
  * `verified`, the key of its label, and its value as shown, or null when the PA hasn't entered it.
  */
 function detailsOnlyTheStateChanges(
@@ -24,7 +28,7 @@ function detailsOnlyTheStateChanges(
   license: string | null,
 ): [string, DetailLabel, string | null][] {
   const otherNames = profile.other_names.map((name) =>
-    joinParts(
+    joinPartsOrNull(
       [name.first_name, name.middle_name, name.last_name, name.name_suffix],
       " ",
     ),
@@ -35,22 +39,22 @@ function detailsOnlyTheStateChanges(
     profile.legal_last_name,
     profile.name_suffix,
   ];
-  const year = profile.pa_program_graduation_year;
-  const expires = profile.nccpa_certification_expires_on;
+  const graduationYear = profile.pa_program_graduation_year;
+  const certificationExpiresOn = profile.nccpa_certification_expires_on;
   return [
-    ["legal_last_name", "fields.legalName", joinParts(legalName, " ")],
+    ["legal_last_name", "fields.legalName", joinPartsOrNull(legalName, " ")],
     [
       "date_of_birth",
       "fields.dateOfBirth",
       profile.date_of_birth && formatDate(profile.date_of_birth),
     ],
-    ["other_names", "fields.otherNames", joinParts(otherNames, ", ")],
+    ["other_names", "fields.otherNames", joinPartsOrNull(otherNames, ", ")],
     ["license", "fields.license", license],
     ["pa_program_name", "fields.paProgram", profile.pa_program_name],
     [
       "pa_program_graduation_year",
       "fields.graduationYear",
-      year == null ? null : String(year),
+      graduationYear == null ? null : String(graduationYear),
     ],
     [
       "nccpa_certification_number",
@@ -65,12 +69,13 @@ function detailsOnlyTheStateChanges(
     [
       "nccpa_certification_expires_on",
       "fields.nccpaExpires",
-      expires && formatDate(expires),
+      certificationExpiresOn && formatDate(certificationExpiresOn),
     ],
   ];
 }
 
-function SigningIn({ profile }: { profile: Profile }) {
+/** How the PA signs in: their email, password, and sign-in code, each with a link to change it. */
+function SignInDetails({ profile }: { profile: Profile }) {
   const { t } = useTranslation("profile");
   return (
     <>
@@ -100,6 +105,7 @@ function SigningIn({ profile }: { profile: Profile }) {
   );
 }
 
+/** The contact details the PA changes themselves: their primary residence address and phone. */
 function ContactDetails({ profile }: { profile: Profile }) {
   const { t } = useTranslation("profile");
   const { residence, phone } = profile;
@@ -107,7 +113,7 @@ function ContactDetails({ profile }: { profile: Profile }) {
     <>
       <span className="display-block">{residence.line1}</span>
       <span className="display-block">{residence.line2}</span>
-      {joinParts([residence.city, residence.region], ", ")}{" "}
+      {joinPartsOrNull([residence.city, residence.region], ", ")}{" "}
       {residence.postal_code}
     </>
   );
@@ -163,21 +169,27 @@ function VerifiedDetails({
     ([field, , value]) => value && field in verified,
   );
   if (details.length === 0) return null;
-  const state = nameOfState(states, verified[details[0][0]].state_code);
+  const verifyingStateName = nameOfState(
+    states,
+    verified[details[0][0]].state_code,
+  );
   const lastVerifiedAt = details
     .map(([field]) => verified[field].verified_at)
     .reduce((latest, at) => (at > latest ? at : latest));
   return (
     <>
       <h2>
-        {t("verified.heading", { state, date: formatDate(lastVerifiedAt) })}
+        {t("verified.heading", {
+          state: verifyingStateName,
+          date: formatDate(lastVerifiedAt),
+        })}
       </h2>
       <dl>
         {details.map(([field, label, value]) => (
           <SummaryRow key={field} label={t(label)} value={value} />
         ))}
       </dl>
-      <p>{t("verified.changeWithState", { state })}</p>
+      <p>{t("verified.changeWithState", { state: verifyingStateName })}</p>
     </>
   );
 }
@@ -198,11 +210,11 @@ export default function PaProfile({
   const { t } = useTranslation("profile");
   return (
     <>
-      <SigningIn profile={profile} />
+      <SignInDetails profile={profile} />
       <ContactDetails profile={profile} />
       <VerifiedDetails profile={profile} license={license} states={states} />
-      {/* `{data system email}` is kept as written until the Commission names the address. */}
-      <p>{t("changeSql")}</p>
+      {/* The text shows `{data system email}` as written: the Commission has not named the address. */}
+      <p>{t("changeStateOfQualifyingLicense")}</p>
     </>
   );
 }

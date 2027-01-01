@@ -10,7 +10,7 @@ import SignInForm from "src/components/SignInForm";
 export default function PaLoginPage() {
   const { t } = useTranslation("login");
   return (
-    // SignInForm reads the query string, so a statically built page must wrap it in <Suspense>.
+    // SignInForm reads the query string, so it is inside <Suspense>, as its own comment explains.
     <Suspense>
       <SignInForm entry="pa" eyebrow={t("signIn.paEyebrow")}>
         <p className="margin-top-3">

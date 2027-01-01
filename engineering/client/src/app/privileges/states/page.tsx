@@ -29,42 +29,49 @@ import {
   formatCents,
   listStateNames,
   loadPrivilegeOptions,
-  readSelection,
-  saveSelection,
+  readPrivilegeSelection,
+  storePrivilegeSelection,
 } from "src/lib/privileges";
 
 /** The uploaded proof for each state that asks for one, under `proof-<state code>`. */
 type ProofFormValues = Record<string, UploadedDocument | undefined>;
 
 /** Something the PA must fix before continuing, with the input the error summary's link moves to. */
-interface Problem {
+interface StatesFormProblem {
   id: string;
   message: string;
 }
 
+/** The ID of the heading above the list of states. */
 const STATES_HEADING_ID = "states-heading";
+/** Returns the ID of the upload field for the proof the state with this code asks for. */
 const proofFieldId = (stateCode: string) => `proof-${stateCode}`;
-const checkboxId = (stateCode: string) => `state-${stateCode}`;
-const feesOf = (choice: StateChoice) =>
+/** Returns the ID of the checkbox for the state with this code. */
+const stateCheckboxId = (stateCode: string) => `state-${stateCode}`;
+/** Returns what a privilege in this state costs, in cents: the state's fee and the compact's administrative fee. */
+const totalFeesCentsForState = (choice: StateChoice) =>
   choice.privilege_fee_cents + choice.administrative_fee_cents;
 
 interface SelectedStatesProps {
-  chosen: StateChoice[];
+  chosenStates: StateChoice[];
 }
 
 /** The box beside the list: each chosen state's fees and what it asks for, an upload for each state that asks for proof, and the total. */
-function SelectedStates({ chosen }: SelectedStatesProps) {
+function SelectedStates({ chosenStates }: SelectedStatesProps) {
   const { t } = useTranslation("privileges");
-  const total = chosen.reduce((sum, choice) => sum + feesOf(choice), 0);
+  const totalCents = chosenStates.reduce(
+    (sum, choice) => sum + totalFeesCentsForState(choice),
+    0,
+  );
   return (
     <section
       aria-labelledby="selected-states"
       className="bg-base-lightest padding-3 radius-md"
     >
       <h2 id="selected-states" className="margin-top-0 font-sans-lg">
-        {t("states.selected", { count: chosen.length })}
+        {t("states.selected", { count: chosenStates.length })}
       </h2>
-      {chosen.map((choice) => (
+      {chosenStates.map((choice) => (
         <div key={choice.code} className="margin-bottom-3">
           <h3 className="margin-0 font-sans-sm">{choice.name}</h3>
           <div className="display-flex flex-justify">
@@ -92,7 +99,7 @@ function SelectedStates({ chosen }: SelectedStatesProps) {
       ))}
       <div className="display-flex flex-justify border-top border-base-light padding-top-2 text-bold font-sans-lg">
         <span>{t("states.total")}</span>
-        <span>{formatCents(total)}</span>
+        <span>{formatCents(totalCents)}</span>
       </div>
     </section>
   );
@@ -107,67 +114,79 @@ interface StatesFormProps {
 function StatesForm({ options, states }: StatesFormProps) {
   const { t } = useTranslation("privileges");
   const router = useRouter();
-  const saved = readSelection();
-  const available = new Set(options.states.map((choice) => choice.code));
+  const savedSelection = readPrivilegeSelection();
+  const availableStateCodes = new Set(
+    options.states.map((choice) => choice.code),
+  );
   const [chosenCodes, setChosenCodes] = useState<string[]>(
-    (saved?.stateCodes ?? []).filter((code) => available.has(code)),
+    (savedSelection?.stateCodes ?? []).filter((code) =>
+      availableStateCodes.has(code),
+    ),
   );
   const form = useForm<ProofFormValues>({
     defaultValues: Object.fromEntries(
-      Object.entries(saved?.proofs ?? {}).map(([code, proof]) => [
+      Object.entries(savedSelection?.proofs ?? {}).map(([code, proof]) => [
         proofFieldId(code),
         proof,
       ]),
     ),
   });
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const chosen = options.states.filter((choice) =>
+  const [problems, setProblems] = useState<StatesFormProblem[]>([]);
+  const chosenStates = options.states.filter((choice) =>
     chosenCodes.includes(choice.code),
   );
-  const nameOf = (code: string) => nameOfState(states, code);
+  /** Returns the name of the state with this two-letter code. */
+  const stateNameForCode = (code: string) => nameOfState(states, code);
 
-  const toggle = (code: string, checked: boolean) =>
+  /** Adds the state with this code to the chosen states when `checked`, or takes it out. */
+  const setStateChosen = (code: string, checked: boolean) =>
     setChosenCodes((codes) =>
-      checked ? [...codes, code] : codes.filter((each) => each !== code),
+      checked
+        ? [...codes, code]
+        : codes.filter((chosenCode) => chosenCode !== code),
     );
 
+  /** Shows what the PA must fix, or stores what they chose and goes to step 2 when nothing must be. */
   const validateThenContinue = (event: FormEvent) => {
     event.preventDefault();
     // A PA who already has a privilege or request in every open state has no checkbox, so the
     // error moves them to the heading instead.
     const firstCheckbox = options.states.length
-      ? checkboxId(options.states[0].code)
+      ? stateCheckboxId(options.states[0].code)
       : STATES_HEADING_ID;
-    const found: Problem[] = [];
-    if (chosen.length === 0) {
-      found.push({ id: firstCheckbox, message: t("fix.noState") });
-    } else if (chosen.length > options.max_states) {
-      found.push({
+    const problemsFound: StatesFormProblem[] = [];
+    if (chosenStates.length === 0) {
+      problemsFound.push({ id: firstCheckbox, message: t("fix.noState") });
+    } else if (chosenStates.length > options.max_states) {
+      problemsFound.push({
         id: firstCheckbox,
         message: t("fix.tooMany", { count: options.max_states }),
       });
     }
     const proofs: Record<string, UploadedDocument> = {};
-    chosen
+    chosenStates
       .filter((choice) => choice.jurisprudence_requirement === "proof_upload")
       .forEach((choice) => {
         const proof = form.getValues(proofFieldId(choice.code));
         if (proof) {
           proofs[choice.code] = proof;
         } else {
-          found.push({
+          problemsFound.push({
             id: proofFieldId(choice.code),
             message: t("fix.proof", { state: choice.name }),
           });
         }
       });
-    setProblems(found);
-    if (found.length > 0) return;
-    saveSelection({ stateCodes: chosen.map((each) => each.code), proofs });
+    setProblems(problemsFound);
+    if (problemsFound.length > 0) return;
+    storePrivilegeSelection({
+      stateCodes: chosenStates.map((choice) => choice.code),
+      proofs,
+    });
     router.push("/privileges/attestations");
   };
 
-  const choiceError = problems.find((problem) =>
+  const stateChoiceProblem = problems.find((problem) =>
     problem.id.startsWith("state-"),
   );
   return (
@@ -187,13 +206,13 @@ function StatesForm({ options, states }: StatesFormProps) {
         </h2>
         <p className="text-base">
           {t("states.notListed", {
-            state: nameOf(options.qualifying_license_state_code),
+            state: stateNameForCode(options.qualifying_license_state_code),
           })}
         </p>
         {options.not_open.length > 0 && (
           <p className="text-base">
             {t("states.notOpen", {
-              states: listStateNames(options.not_open.map(nameOf)),
+              states: listStateNames(options.not_open.map(stateNameForCode)),
             })}
           </p>
         )}
@@ -211,7 +230,7 @@ function StatesForm({ options, states }: StatesFormProps) {
                 content: (
                   <ul className="usa-list">
                     {options.held_or_applied_to.map((code) => (
-                      <li key={code}>{nameOf(code)}</li>
+                      <li key={code}>{stateNameForCode(code)}</li>
                     ))}
                   </ul>
                 ),
@@ -224,26 +243,28 @@ function StatesForm({ options, states }: StatesFormProps) {
         <div className="grid-row grid-gap">
           <div
             className={
-              choiceError
+              stateChoiceProblem
                 ? "desktop:grid-col-8 usa-form-group usa-form-group--error margin-top-0"
                 : "desktop:grid-col-8"
             }
           >
             <Fieldset legend={t("states.heading")} legendStyle="srOnly">
-              {choiceError && (
-                <span className="usa-error-message">{choiceError.message}</span>
+              {stateChoiceProblem && (
+                <span className="usa-error-message">
+                  {stateChoiceProblem.message}
+                </span>
               )}
               <div className="grid-row grid-gap-2">
                 {options.states.map((choice) => (
                   <div key={choice.code} className="tablet:grid-col-6">
                     <Checkbox
-                      id={checkboxId(choice.code)}
+                      id={stateCheckboxId(choice.code)}
                       name="states"
                       label={choice.name}
                       tile
                       checked={chosenCodes.includes(choice.code)}
                       onChange={(event) =>
-                        toggle(choice.code, event.target.checked)
+                        setStateChosen(choice.code, event.target.checked)
                       }
                     />
                   </div>
@@ -252,7 +273,7 @@ function StatesForm({ options, states }: StatesFormProps) {
             </Fieldset>
           </div>
           <div className="desktop:grid-col-4 margin-top-2">
-            <SelectedStates chosen={chosen} />
+            <SelectedStates chosenStates={chosenStates} />
           </div>
         </div>
         <div className="margin-top-4 display-flex flex-align-center">
@@ -268,6 +289,7 @@ function StatesForm({ options, states }: StatesFormProps) {
   );
 }
 
+/** What step 1 needs before it can show its form. */
 interface StatesPageData {
   options: PrivilegeOptions;
   states: State[];

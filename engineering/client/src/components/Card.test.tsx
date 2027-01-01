@@ -4,13 +4,13 @@ import { describe, it, expect } from "vitest";
 import Card from "./Card";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("Card component", () => {
-  it("renders children", () => {
+describe("a card around other content", () => {
+  it("shows the content it is given", () => {
     render(<Card>Card content</Card>);
     expect(screen.getByText("Card content")).toBeInTheDocument();
   });
 
-  it("applies default styling classes", () => {
+  it("has the card style classes when given no className", () => {
     render(<Card>Content</Card>);
     const card = screen.getByText("Content");
     expect(card).toHaveClass("bg-white", "padding-4", "shadow-2", "radius-lg");
@@ -23,7 +23,7 @@ describe("Card component", () => {
     expect(card).toHaveClass("bg-white");
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = render(<Card>Content</Card>);
     await expectNoAxeViolations(container);
   });

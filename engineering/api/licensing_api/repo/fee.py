@@ -44,10 +44,14 @@ class FeeNotSetError(Exception):
     """A state has no fee of a type in force on a day. Unlike the Commission's, a state's has no default."""
 
 
-async def fee_row_in_force(
+async def get_fee_row_in_force(
     session: AsyncSession, *, state_code: str | None, fee_type: FeeType, on: date
 ) -> Fee | None:
-    """Return the fee row in force on ``on``: the latest on or before it, or None when there is none."""
+    """Return the row of ``state_code``'s fee for ``fee_type`` in force on ``on``, or None when there is none.
+
+    ``state_code`` None is the Commission's own fee. The row in force is the latest that took
+    effect on or before ``on``.
+    """
     matches_state_code = (
         col(Fee.state_code).is_(None) if state_code is None else col(Fee.state_code) == state_code
     )
@@ -60,7 +64,7 @@ async def fee_row_in_force(
     return (await session.scalars(statement)).first()
 
 
-async def fee_cents_in_force(
+async def get_fee_cents_in_force(
     session: AsyncSession, *, state_code: str | None, fee_type: FeeType, on: date
 ) -> int:
     """Return the fee, in cents, that ``state_code`` charges for ``fee_type`` on ``on``.
@@ -68,7 +72,7 @@ async def fee_cents_in_force(
     ``state_code`` None is the Commission. With no row the Commission's fee is 0, since Rule 6
     has set none, and a state's raises ``FeeNotSetError``.
     """
-    row = await fee_row_in_force(session, state_code=state_code, fee_type=fee_type, on=on)
+    row = await get_fee_row_in_force(session, state_code=state_code, fee_type=fee_type, on=on)
     if row is not None:
         return row.amount_cents
     if state_code is None:

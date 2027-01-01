@@ -7,7 +7,7 @@
   "start": {
     "title": "Apply to join the PA Compact",
     "intro": "Your state of qualifying license reviews your application. You'll get an email when it decides.",
-    "sqlHeading": "Your state of qualifying license",
+    "stateOfQualifyingLicenseHeading": "Your state of qualifying license",
     "state": "State",
     "stateHint": "A state in the compact where you hold a full and unrestricted PA license. If there's more than one, choose any of them.",
     "licenseHeading": "Find your license",
@@ -52,7 +52,8 @@
     "save": "We couldn't save your answers. Try again.",
     "stateNotLive": "That state isn't taking applications. Choose another state.",
     "statementsChanged": "A statement changed since you read it. Read the statements again and check each one.",
-    "documentNotClean": "We're still checking your upload for viruses. Try again in a minute."
+    "documentStillScanning": "We're still checking your upload for viruses. Try again in a minute.",
+    "documentNotClean": "We couldn't accept the file you uploaded. Go back and choose another file, or continue without one."
   },
   "intro": {
     "title": "Join the PA Compact",
@@ -131,14 +132,17 @@
   "fix": {
     "continue": "Complete these items to continue:",
     "submit": "Complete these items to submit your application:",
+    "document": "Wait until your file has been uploaded and checked for viruses, or choose another file.",
     "residenceLine1": "Enter your street address.",
     "residenceCity": "Enter your city.",
     "residenceRegion": "Select your state.",
     "residenceZip": "Enter your ZIP code.",
-    "sqlStateCode": "Select your state.",
+    "qualifyingLicenseStateCode": "Select your state.",
     "licenseNumber": "Enter your license number.",
     "licenseExpires": "Enter your license expiration date.",
+    "licenseExpiresNotReal": "Enter a real license expiration date, with a four-digit year.",
     "dateOfBirth": "Enter your date of birth.",
+    "dateOfBirthNotReal": "Enter a real date of birth, with a four-digit year.",
     "nccpa": "Enter your NCCPA certification number.",
     "otherLastName": "Enter a last name for the other name, or leave the other name blank.",
     "statementsGroup": "Agree to the statements",

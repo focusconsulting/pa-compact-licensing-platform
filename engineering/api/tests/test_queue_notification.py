@@ -64,7 +64,11 @@ async def test_a_repeated_idempotency_key_queues_nothing_and_returns_the_first_n
         idempotency_key=repeated_key,
     )
 
-    assert (second.id, second.recipient_email, second.context) == (first.id, 'pa@example.com', {})
+    assert second.model_dump(include={'id', 'recipient_email', 'context'}) == {
+        'id': first.id,
+        'recipient_email': 'pa@example.com',
+        'context': {},
+    }
     stored_with_the_key = await db_session.scalar(
         select(func.count())
         .select_from(Notification)

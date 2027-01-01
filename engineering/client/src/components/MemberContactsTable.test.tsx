@@ -1,23 +1,25 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { expectNoAxeViolations } from "src/tests/axe";
-import { MEMBERS } from "src/tests/settings";
+import { getCellTextsByRow } from "src/tests/page";
+import { MEMBER_CONTACTS } from "src/tests/settings";
 import MemberContactsTable from "./MemberContactsTable";
 
 describe("the state contacts directory", () => {
-  it("shows each member state's contact, or that it has none yet", async () => {
-    const { container } = render(<MemberContactsTable members={MEMBERS} />);
+  it("shows each member state's contact with a link to email them, or that the state has none yet", async () => {
+    const { container } = render(
+      <MemberContactsTable members={MEMBER_CONTACTS} />,
+    );
 
-    const [, kansas, oklahoma] = screen.getAllByRole("row");
-    expect(within(kansas).getByText("Kai Kansas")).toBeInTheDocument();
+    expect(getCellTextsByRow(screen.getByRole("table"))).toEqual([
+      ["State", "Contact", "Email", "Phone"],
+      ["Kansas", "Kai Kansas", "kai@ks.example", "555-0100"],
+      ["Oklahoma", "No contact added yet", "", ""],
+    ]);
     expect(
-      within(kansas).getByRole("link", { name: "kai@ks.example" }),
+      screen.getByRole("link", { name: "kai@ks.example" }),
     ).toHaveAttribute("href", "mailto:kai@ks.example");
-    expect(within(kansas).getByText("555-0100")).toBeInTheDocument();
-    expect(
-      within(oklahoma).getByText("No contact added yet"),
-    ).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 });
