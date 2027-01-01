@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from licensing_api import email_change
+from licensing_api.consts import Email
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session, get_pa_identity
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
@@ -29,8 +30,8 @@ from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.email_change import (
     EmailChangeRequest,
-    count_requests_since,
-    lock_open_request,
+    count_email_change_requests_since,
+    lock_open_email_change_request,
 )
 from licensing_api.repo.user import User
 from licensing_api.responses import Data, example
@@ -38,20 +39,13 @@ from licensing_api.routes.profile import ProfileOut, build_profile_response
 
 me = APIRouter(prefix='/email-change')
 
-# Lowercased, as every account's email is, so one address cannot belong to two accounts.
-Email = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, to_lower=True, max_length=254, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$'
-    ),
-]
-_NEW_EMAIL = 'jordan.new@example.com'
+_EXAMPLE_NEW_EMAIL = 'jordan.new@example.com'
 
 
 class EmailChangeIn(BaseModel):
     """The address the PA wants to use from now on."""
 
-    model_config = ConfigDict(extra='forbid', json_schema_extra=example(email=_NEW_EMAIL))
+    model_config = ConfigDict(extra='forbid', json_schema_extra=example(email=_EXAMPLE_NEW_EMAIL))
 
     email: Email
 
@@ -60,7 +54,7 @@ class EmailChangeOut(BaseModel):
     """The request waiting for its code."""
 
     model_config = ConfigDict(
-        json_schema_extra=example(new_email=_NEW_EMAIL, requested_at='2026-12-16T15:00:00Z')
+        json_schema_extra=example(new_email=_EXAMPLE_NEW_EMAIL, requested_at='2026-12-16T15:00:00Z')
     )
 
     new_email: str
@@ -75,10 +69,10 @@ class EmailChangeConfirmation(BaseModel):
     code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r'^\d{6}$')]
 
 
-_REQUEST_ERRORS: dict[int | str, dict[str, Any]] = {
+_REQUEST_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     429: {'model': ErrorResponse, 'description': '`RATE_LIMITED`: five requests in the last hour'}
 }
-_CONFIRM_ERRORS: dict[int | str, dict[str, Any]] = {
+_CONFIRM_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {'model': ErrorResponse, 'description': 'No request is waiting for a code'},
     409: {'model': ErrorResponse, 'description': '`USER_EXISTS`: another account has the address'},
 }
@@ -94,7 +88,7 @@ _CONFIRM_ERRORS: dict[int | str, dict[str, Any]] = {
         'the same whether or not another account has the address. `429 RATE_LIMITED` after five '
         'requests in an hour.'
     ),
-    responses=_REQUEST_ERRORS,
+    responses=_REQUEST_ERROR_RESPONSES,
 )
 async def request_email_change(
     body: EmailChangeIn,
@@ -109,11 +103,11 @@ async def request_email_change(
     if body.email == caller.email and practitioner.correspondence_email in (None, body.email):
         raise AppError(422, ErrorCode.ValidationError, ['This is already your email'])
     an_hour_ago = utc_now() - timedelta(hours=1)
-    if await count_requests_since(session, caller.id, an_hour_ago) >= (
-        email_change.MAX_REQUESTS_PER_HOUR
+    if await count_email_change_requests_since(session, caller.id, an_hour_ago) >= (
+        email_change.MAX_EMAIL_CHANGE_REQUESTS_PER_HOUR
     ):
         raise AppError(429, ErrorCode.RateLimited, ['Try again in an hour'])
-    replaced = await lock_open_request(session, caller.id)
+    replaced = await lock_open_email_change_request(session, caller.id)
     if replaced is not None:
         replaced.cancelled_at = utc_now()
         replaced.updated_by = ctx.user_id
@@ -136,7 +130,7 @@ async def request_email_change(
         'with. `422 CODE_INVALID` for a code that is wrong or has expired; the fifth wrong code '
         'cancels the request, and you ask again.'
     ),
-    responses=_CONFIRM_ERRORS,
+    responses=_CONFIRM_ERROR_RESPONSES,
 )
 async def confirm_email_change(
     body: EmailChangeConfirmation,
@@ -154,13 +148,13 @@ async def confirm_email_change(
     """
     # Locked in the same order as a new request locks them, so the two cannot deadlock.
     practitioner = await get_own_practitioner(session, caller, for_update=True)
-    request = await lock_open_request(session, caller.id)
+    request = await lock_open_email_change_request(session, caller.id)
     if request is None:
         raise AppError(404, ErrorCode.NotFound, ['Ask for a new code'])
     if not _code_is_current_and_matches(request, body.code):
         await _record_failed_attempt(session, ctx, request)
         raise AppError(422, ErrorCode.CodeInvalid, ['The code is wrong or has expired'])
-    if await users.email_taken(session, request.new_email, except_user_id=caller.id):
+    if await users.is_email_taken(session, request.new_email, except_user_id=caller.id):
         raise AppError(409, ErrorCode.UserExists, ['Another account uses this email'])
     if request.new_email != caller.email:
         try:
@@ -201,12 +195,12 @@ async def _change_sign_in_email(
 
 
 def _code_is_current_and_matches(request: EmailChangeRequest, code: str) -> bool:
-    """Whether a code has been sent for the request, is less than 15 minutes old, and is ``code``."""
+    """Return whether a code has been sent for the request, is less than 15 minutes old, and is ``code``."""
     if request.code_hash is None or request.code_expires_at is None:
         return False
     if utc_now() >= request.code_expires_at:
         return False
-    return email_change.code_matches(code, request.public_id, request.code_hash)
+    return email_change.confirmation_code_matches(code, request.public_id, request.code_hash)
 
 
 async def _record_failed_attempt(
@@ -214,7 +208,7 @@ async def _record_failed_attempt(
 ) -> None:
     """Count a wrong or expired code, cancel the request at the fifth, and commit before the route refuses the code."""
     request.failed_attempts += 1
-    if request.failed_attempts >= email_change.MAX_FAILED_ATTEMPTS:
+    if request.failed_attempts >= email_change.MAX_FAILED_CONFIRMATION_ATTEMPTS:
         request.cancelled_at = utc_now()
     request.updated_by = ctx.user_id
     await session.commit()

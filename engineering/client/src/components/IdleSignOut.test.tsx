@@ -10,8 +10,10 @@ import {
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { useAuth } from "src/contexts/AuthContext";
-import { recordActivity } from "src/lib/activity";
+import { lastRecordedActivity, recordActivity } from "src/lib/activity";
 import { expectNoAxeViolations } from "src/tests/axe";
+import { giveEveryElementASize } from "src/tests/page";
+import { storeLastSignInEntry } from "src/tests/signIn";
 import IdleSignOut from "./IdleSignOut";
 
 const mockPush = vi.hoisted(() => vi.fn());
@@ -23,12 +25,8 @@ const mockSignOut = vi.fn();
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 
-// The modal's focus trap counts an element as visible only if it has layout, which jsdom never gives.
-beforeAll(() => {
-  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
-    {},
-  ] as unknown as DOMRectList);
-});
+// The warning is a dialog, which needs something visible to focus.
+beforeAll(giveEveryElementASize);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -45,35 +43,37 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** Whether the "Are you still there?" warning is showing. */
 const isWarningOpen = () =>
   document.getElementById("idle-warning")?.classList.contains("is-visible");
 
 /** Moves the clock on, running the checks that fall due, and lets a sign-out finish. */
-async function waitFor(ms: number) {
+async function advanceClockBy(ms: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
 }
 
-function signedInAfterInput() {
+/** Renders the component for a signed-in person, then records one input from them, which starts the ten idle minutes. */
+function renderAndRecordFirstInput() {
   const view = render(<IdleSignOut />);
   fireEvent.pointerDown(window);
   return view;
 }
 
-describe("IdleSignOut", () => {
+describe("signing out a person who stops using the site", () => {
   it("does not warn at nine minutes and 29 seconds without input", async () => {
-    signedInAfterInput();
+    renderAndRecordFirstInput();
 
-    await waitFor(9 * MINUTE + 29 * SECOND);
+    await advanceClockBy(9 * MINUTE + 29 * SECOND);
 
     expect(isWarningOpen()).toBe(false);
   });
 
   it("asks whether the person is still there at nine and a half minutes, with the time left", async () => {
-    const { baseElement } = signedInAfterInput();
+    const { baseElement } = renderAndRecordFirstInput();
 
-    await waitFor(9 * MINUTE + 30 * SECOND);
+    await advanceClockBy(9 * MINUTE + 30 * SECOND);
 
     expect(isWarningOpen()).toBe(true);
     expect(
@@ -89,22 +89,23 @@ describe("IdleSignOut", () => {
   });
 
   it("keeps the person signed in for another ten minutes when they choose to stay", async () => {
-    signedInAfterInput();
-    await waitFor(9 * MINUTE + 45 * SECOND);
+    renderAndRecordFirstInput();
+    await advanceClockBy(9 * MINUTE + 45 * SECOND);
 
     fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
-    await waitFor(9 * MINUTE + 29 * SECOND);
+    await advanceClockBy(9 * MINUTE + 29 * SECOND);
 
     expect(isWarningOpen()).toBe(false);
     expect(mockSignOut).not.toHaveBeenCalled();
   });
 
   it("lets the person stay signed in ten times in a row", async () => {
-    signedInAfterInput();
+    renderAndRecordFirstInput();
 
+    // Ten is an arbitrary number of times, enough to show that staying signed in has no limit.
     for (let extension = 0; extension < 10; extension += 1) {
       // eslint-disable-next-line no-await-in-loop -- each extension follows the warning before it
-      await waitFor(9 * MINUTE + 31 * SECOND);
+      await advanceClockBy(9 * MINUTE + 31 * SECOND);
       expect(isWarningOpen()).toBe(true);
       fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
     }
@@ -112,39 +113,45 @@ describe("IdleSignOut", () => {
     expect(mockSignOut).not.toHaveBeenCalled();
   });
 
-  it("signs a staff member out once at ten minutes and sends them to the staff sign-in page, saying why", async () => {
-    signedInAfterInput();
+  it("signs a person out once at ten minutes without input", async () => {
+    renderAndRecordFirstInput();
 
-    await waitFor(10 * MINUTE);
+    await advanceClockBy(10 * MINUTE);
     // The checks go on until the page leaves; none signs out a second time.
-    await waitFor(5 * SECOND);
+    await advanceClockBy(5 * SECOND);
 
     expect(mockSignOut).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/login?signedOut=idle");
   });
 
-  it("sends a PA signed out for being idle to the PA sign-in page", async () => {
-    localStorage.setItem("pa-compact.signInEntry", "pa");
-    signedInAfterInput();
+  it.each([
+    ["a staff member", "staff", "staff", "/login?signedOut=idle"],
+    ["a PA", "PA", "pa", "/pa/login?signedOut=idle"],
+  ] as const)(
+    "sends %s signed out for being idle to the %s sign-in page, with the reason in the address",
+    async (_person, _pageName, lastSignInEntry, signInAddress) => {
+      storeLastSignInEntry(lastSignInEntry);
+      renderAndRecordFirstInput();
 
-    await waitFor(10 * MINUTE);
+      await advanceClockBy(10 * MINUTE);
 
-    expect(mockPush).toHaveBeenCalledWith("/pa/login?signedOut=idle");
-  });
+      expect(mockPush.mock.calls).toEqual([[signInAddress]]);
+    },
+  );
 
-  it("counts input in another tab", async () => {
-    signedInAfterInput();
-    await waitFor(9 * MINUTE);
+  it("does not warn or sign out nine minutes after another tab recorded input", async () => {
+    renderAndRecordFirstInput();
+    await advanceClockBy(9 * MINUTE);
 
+    // Every tab records input in the same place, so this stands for input in another tab.
     recordActivity(Date.now());
-    await waitFor(9 * MINUTE);
+    await advanceClockBy(9 * MINUTE);
 
     expect(isWarningOpen()).toBe(false);
     expect(mockSignOut).not.toHaveBeenCalled();
   });
 
-  it("signs out, rather than counting it, the first input after the limit, as on waking a computer", async () => {
-    signedInAfterInput();
+  it("signs out on the first input after the limit has passed, as when a computer wakes", async () => {
+    renderAndRecordFirstInput();
     // The clock jumps, as it does after sleep, with no check run in between.
     vi.setSystemTime(Date.now() + 15 * MINUTE);
 
@@ -157,30 +164,31 @@ describe("IdleSignOut", () => {
   });
 
   it("does not close the warning on input other than the button", async () => {
-    signedInAfterInput();
-    await waitFor(9 * MINUTE + 40 * SECOND);
+    renderAndRecordFirstInput();
+    await advanceClockBy(9 * MINUTE + 40 * SECOND);
 
     fireEvent.scroll(window);
-    await waitFor(SECOND);
+    await advanceClockBy(SECOND);
 
     expect(isWarningOpen()).toBe(true);
   });
 
   it("records repeated input at most once a second", async () => {
-    signedInAfterInput();
-    const recorded = localStorage.getItem("pa-compact.lastActivity");
+    renderAndRecordFirstInput();
+    const firstInputRecordedAt = lastRecordedActivity();
     vi.setSystemTime(Date.now() + 500);
 
     fireEvent.keyDown(window);
 
-    expect(localStorage.getItem("pa-compact.lastActivity")).toBe(recorded);
+    expect(lastRecordedActivity()).toBe(firstInputRecordedAt);
   });
 
-  it("starts a session restored after a long absence from the last input before it, and signs it out", async () => {
+  it("signs out at once when the page opens 20 minutes after the last recorded input", async () => {
     recordActivity(Date.now() - 20 * MINUTE);
 
     render(<IdleSignOut />);
-    await waitFor(0);
+    // Moving the clock on by nothing lets the check the page makes as it opens finish.
+    await advanceClockBy(0);
 
     expect(mockSignOut).toHaveBeenCalledTimes(1);
   });
@@ -193,7 +201,7 @@ describe("IdleSignOut", () => {
     const { container } = render(<IdleSignOut />);
     fireEvent.pointerDown(window);
 
-    await waitFor(15 * MINUTE);
+    await advanceClockBy(15 * MINUTE);
 
     expect(container).toBeEmptyDOMElement();
     expect(mockSignOut).not.toHaveBeenCalled();

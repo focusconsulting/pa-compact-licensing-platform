@@ -1,4 +1,4 @@
-import { demoPa, expect, signIn, test } from "./fixtures";
+import { getDemoPa, expect, signIn, test } from "./fixtures";
 
 test.describe("Signing out a PA who stops using the site", () => {
   test.beforeEach(async ({ page }) => {
@@ -10,7 +10,7 @@ test.describe("Signing out a PA who stops using the site", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("wren.withdrawn"));
+    await signIn(page, getDemoPa("wren.withdrawn"));
 
     await page.clock.fastForward("09:30");
 
@@ -19,7 +19,7 @@ test.describe("Signing out a PA who stops using the site", () => {
   });
 
   test("Choosing to stay signed in keeps the PA on their page", async ({ page }) => {
-    await signIn(page, demoPa("ira.info"));
+    await signIn(page, getDemoPa("ira.info"));
     const url = page.url();
     await page.clock.fastForward("09:30");
 
@@ -34,7 +34,7 @@ test.describe("Signing out a PA who stops using the site", () => {
     page,
     expectAccessible,
   }) => {
-    await signIn(page, demoPa("pia.expired"));
+    await signIn(page, getDemoPa("pia.expired"));
 
     await page.clock.fastForward("10:00");
 

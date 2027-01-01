@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import PractitionerRecordPage from "../../app/practitioners/record/page";
 import { STATES } from "../../tests/applicationData";
-import { practitionerRecord } from "../../tests/practitionerRecord";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { makePractitionerRecord } from "../../tests/practitionerRecord";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
 const PRACTITIONER_ID = "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37";
 
@@ -19,13 +19,13 @@ const meta: Meta<typeof PractitionerRecordPage> = {
 export default meta;
 type Story = StoryObj<typeof PractitionerRecordPage>;
 
-const record = practitionerRecord();
+const record = makePractitionerRecord();
 
 /** An eligible PA who later changed their address, phone, and email, as Kansas staff see the record. */
 export const ChangedAfterVerification: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser({
+      "GET /api/me": makeCurrentUser({
         email: "taylor@sample-state.example",
         given_name: "Taylor",
         role: "state_staff",
@@ -68,19 +68,19 @@ export const ChangedAfterVerification: Story = {
         },
         history: [
           {
-            at: "2026-11-04T17:00:00Z",
-            what: "email_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-04T17:00:00Z",
+            kind: "email_changed",
+            done_by: "Jordan Sample",
           },
           {
-            at: "2026-11-03T17:00:00Z",
-            what: "phone_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-03T17:00:00Z",
+            kind: "phone_changed",
+            done_by: "Jordan Sample",
           },
           {
-            at: "2026-11-02T17:00:00Z",
-            what: "address_changed",
-            by: "Jordan Sample",
+            happened_at: "2026-11-02T17:00:00Z",
+            kind: "address_changed",
+            done_by: "Jordan Sample",
           },
           ...record.history,
         ],

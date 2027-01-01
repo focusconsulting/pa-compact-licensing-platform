@@ -21,8 +21,8 @@ from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
 )
-from licensing_api.repo.practitioner import Practitioner
-from licensing_api.repo.scope import related_to
+from licensing_api.repo.practitioner import Practitioner, join_name_parts
+from licensing_api.repo.scope import practitioner_is_related_to_state
 from licensing_api.repo.user import SYSTEM_USER_EMAIL, User, get_state_staff_user_ids
 
 
@@ -49,7 +49,7 @@ class RecordEventKind(StrEnum):
 # What each change of an application's status adds to the history, newest first. A decision
 # is three rows, because the reviewer records the license and requirements check, the
 # background check date, and the decision together.
-_KINDS_BY_NEW_STATUS: dict[str, tuple[RecordEventKind, ...]] = {
+_RECORD_EVENT_KINDS_BY_NEW_STATUS: dict[str, tuple[RecordEventKind, ...]] = {
     ApplicationStatus.INFO_REQUESTED: (RecordEventKind.INFORMATION_REQUESTED,),
     ApplicationStatus.ELIGIBLE: (
         RecordEventKind.DECIDED_ELIGIBLE,
@@ -104,7 +104,7 @@ _DETAIL_OF_PROFILE_CHANGE: dict[RecordEventKind, ProfileDetail] = {
 class RecordEvent:
     """One row of a PA's history. ``by_user_id`` is None for an email, which the system sends."""
 
-    at: datetime
+    happened_at: datetime
     kind: RecordEventKind
     by_user_id: int | None
 
@@ -119,7 +119,7 @@ async def find_practitioner_related_to_state(
     """
     statement = select(Practitioner).where(
         col(Practitioner.public_id) == practitioner_public_id,
-        related_to(state_code, col(Practitioner.id)),
+        practitioner_is_related_to_state(state_code, col(Practitioner.id)),
     )
     return (await session.scalars(statement)).one_or_none()
 
@@ -149,7 +149,7 @@ async def list_state_documents(
         .where(
             col(Document.owner_type) == DocumentOwnerType.PARTICIPATION_APPLICATION,
             col(Document.owner_id) == application.id,
-            col(Document.uploaded_in_state) == application.sql_state_code,
+            col(Document.uploaded_in_state) == application.qualifying_license_state_code,
         )
         .order_by(col(Document.created_at), col(Document.id))
     )
@@ -169,8 +169,8 @@ async def list_record_events(
         events += await _list_status_changes(session, application)
         events += await _list_emails_sent_to_the_pa(session, practitioner, application)
     # The sort keeps rows of the same instant in the order they were built, so the rows of
-    # one decision stay in the order ``_KINDS_BY_NEW_STATUS`` gives them.
-    return sorted(events, key=lambda event: event.at, reverse=True)
+    # one decision stay in the order ``_RECORD_EVENT_KINDS_BY_NEW_STATUS`` gives them.
+    return sorted(events, key=lambda event: event.happened_at, reverse=True)
 
 
 async def _list_profile_changes(
@@ -187,7 +187,7 @@ async def _list_profile_changes(
         if row.previous is None:
             continue
         previous = row.previous
-        changed = _fields_changed_in(row)
+        changed = _get_fields_changed_in_history_row(row)
         for kind, fields in _FIELDS_BY_PROFILE_CHANGE.items():
             had_a_value = any(previous.get(field) is not None for field in fields)
             if changed.intersection(fields) and (
@@ -207,7 +207,7 @@ async def find_changes_since_verification(
     """
     changed_at: dict[ProfileFieldGroup, dict[ProfileDetail, datetime]] = {}
     for row in await _list_practitioner_history(session, practitioner):
-        changed = _fields_changed_in(row)
+        changed = _get_fields_changed_in_history_row(row)
         for kind, fields in _FIELDS_BY_PROFILE_CHANGE.items():
             group = _GROUP_OF_PROFILE_CHANGE[kind]
             verified_at = getattr(practitioner, f'{group}_verified_at')
@@ -232,7 +232,7 @@ async def _list_practitioner_history(
     return (await session.scalars(statement)).all()
 
 
-def _fields_changed_in(row: PractitionerHistory) -> set[str]:
+def _get_fields_changed_in_history_row(row: PractitionerHistory) -> set[str]:
     """Return the fields one change to the practitioner set or cleared."""
     return {*(row.updated or {}), *(row.removed or {})}
 
@@ -254,7 +254,7 @@ async def _list_status_changes(
     answers_a_request = False
     for row in history:
         new_status = (row.updated or {}).get('status')
-        kinds = _KINDS_BY_NEW_STATUS.get(new_status or '', ())
+        kinds = _RECORD_EVENT_KINDS_BY_NEW_STATUS.get(new_status or '', ())
         if new_status == ApplicationStatus.SUBMITTED:
             kinds = (
                 RecordEventKind.APPLICATION_RESUBMITTED
@@ -301,12 +301,22 @@ async def _list_emails_sent_to_the_pa(
     ]
 
 
+async def find_users_who_work_for_state(
+    session: AsyncSession, user_ids: set[int], state_code: str
+) -> set[int]:
+    """Return the IDs among ``user_ids`` of the users who work for the state ``state_code``."""
+    statement = select(col(User.id)).where(
+        col(User.id).in_(user_ids), col(User.state_code) == state_code
+    )
+    return set((await session.scalars(statement)).all())
+
+
 async def get_names_of_users(session: AsyncSession, user_ids: set[int]) -> dict[int, str | None]:
     """Return each user's given and family name as one string, or None for the system user, which has no name of its own."""
     users = (await session.scalars(select(User).where(col(User.id).in_(user_ids)))).all()
     return {
         user.id: None
         if user.email == SYSTEM_USER_EMAIL
-        else ' '.join(name for name in (user.given_name, user.family_name) if name)
+        else join_name_parts(user.given_name, user.family_name)
         for user in users
     }

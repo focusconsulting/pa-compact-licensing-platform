@@ -25,5 +25,6 @@ class Settings(BaseSettings):
 
     @field_validator('cognito_endpoint_url')
     @classmethod
-    def _empty_is_unset(cls, value: str | None) -> str | None:
+    def _treat_empty_as_unset(cls, value: str | None) -> str | None:
+        """Return None for an empty ``COGNITO_ENDPOINT_URL``, which means the same as leaving it unset."""
         return value or None

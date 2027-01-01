@@ -3,13 +3,20 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApplicationCase } from "src/lib/applicationReview";
-import { takeReviewNotice } from "src/lib/reviewNotice";
+import { readAndClearReviewNotice } from "src/lib/reviewNotice";
 import { errorResponse, successResponse } from "src/tests/application";
 import { STATES } from "src/tests/applicationData";
-import { applicationRow, incompleteCase } from "src/tests/applicationReview";
+import {
+  makeApplicationRow,
+  incompleteCase,
+} from "src/tests/applicationReview";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { routeFetch } from "src/tests/fetch";
-import { meResponse, renderSignedIn, signInAsStaff } from "src/tests/staff";
+import {
+  currentUserResponseForStaff,
+  renderSignedIn,
+  signInAsStaff,
+} from "src/tests/staff";
 import Page from "./page";
 
 const APPLICATION_ID = "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36";
@@ -34,14 +41,14 @@ beforeEach(() => {
 async function renderWithdrawPage(
   application: ApplicationCase = incompleteCase(),
   answer: Response = successResponse(
-    applicationRow({
+    makeApplicationRow({
       status: "withdrawn",
       withdrawn_at: "2026-12-14T17:00:00Z",
     }),
   ),
 ) {
   routeFetch({
-    "GET /api/me": meResponse("KS"),
+    "GET /api/me": currentUserResponseForStaff("KS"),
     [CASE_ROUTE]: successResponse(application),
     "GET /api/public/states": successResponse(STATES),
     [WITHDRAW_ROUTE]: answer,
@@ -81,7 +88,7 @@ describe("the withdraw application page", () => {
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith("/applications"),
     );
-    expect(takeReviewNotice()).toEqual({
+    expect(readAndClearReviewNotice()).toEqual({
       kind: "withdrawn",
       name: "Jordan Sample",
       practitionerId: "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
@@ -101,7 +108,7 @@ describe("the withdraw application page", () => {
       await screen.findByText(/We couldn’t withdraw the application/),
     ).toBeInTheDocument();
     expect(withdrawButton()).toBeEnabled();
-    expect(takeReviewNotice()).toBeNull();
+    expect(readAndClearReviewNotice()).toBeNull();
     expect(router.push).not.toHaveBeenCalled();
   });
 
@@ -121,7 +128,7 @@ describe("the withdraw application page", () => {
 
   it("says the application wasn't found when the state has none with this ID", async () => {
     routeFetch({
-      "GET /api/me": meResponse("KS"),
+      "GET /api/me": currentUserResponseForStaff("KS"),
       [CASE_ROUTE]: errorResponse("NOT_FOUND", 404),
       "GET /api/public/states": successResponse(STATES),
     });

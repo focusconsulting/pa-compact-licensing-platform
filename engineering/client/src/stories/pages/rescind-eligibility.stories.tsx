@@ -7,20 +7,20 @@ import type { PractitionerRecord } from "../../lib/practitionerRecord";
 import { leaveRescissionNotice } from "../../lib/rescissionNotice";
 import { STATES } from "../../tests/applicationData";
 import {
-  practitionerRecord,
-  recordApplication,
+  makePractitionerRecord,
+  makeRecordApplication,
   rescindedRecord,
 } from "../../tests/practitionerRecord";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
-const ELIGIBLE_RECORD = practitionerRecord({
-  application: recordApplication({ may_withdraw_eligibility: true }),
+const ELIGIBLE_RECORD = makePractitionerRecord({
+  application: makeRecordApplication({ may_withdraw_eligibility: true }),
 });
 
 /** Answers a page's calls with `record`, for Taylor Sample, who works for `stateCode`. */
 const stubApiWithRecord = (record: PractitionerRecord, stateCode = "KS") =>
   stubApi({
-    "GET /api/me": currentUser({
+    "GET /api/me": makeCurrentUser({
       email: "taylor.sample@state.example",
       given_name: "Taylor",
       role: "state_staff",
@@ -81,7 +81,7 @@ export const PaDashboardAfterRescission: Story = {
   render: () => <PaDashboard />,
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser(),
+      "GET /api/me": makeCurrentUser(),
       "GET /api/public/states": STATES,
       "GET /api/me/dashboard": {
         qualifying_license: null,
@@ -90,7 +90,7 @@ export const PaDashboardAfterRescission: Story = {
             id: "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
             kind: "initial",
             status: "eligibility_withdrawn",
-            sql_state_code: "KS",
+            qualifying_license_state_code: "KS",
             claimed_license_number: "PA-000123",
             opened_at: "2026-10-14T17:00:00Z",
             decided_at: "2026-10-20T17:00:00Z",
@@ -103,17 +103,17 @@ export const PaDashboardAfterRescission: Story = {
               {
                 kind: "applied",
                 status: "submitted",
-                at: "2026-10-14T17:00:00Z",
+                happened_at: "2026-10-14T17:00:00Z",
               },
               {
                 kind: "eligible",
                 status: "eligible",
-                at: "2026-10-20T17:00:00Z",
+                happened_at: "2026-10-20T17:00:00Z",
               },
               {
                 kind: "eligibility_withdrawn",
                 status: "eligibility_withdrawn",
-                at: "2026-11-02T17:00:00Z",
+                happened_at: "2026-11-02T17:00:00Z",
               },
             ],
           },

@@ -6,14 +6,18 @@ import type { PractitionerRecord } from "src/lib/practitionerRecord";
 import { takeRescissionNotice } from "src/lib/rescissionNotice";
 import { errorResponse, successResponse } from "src/tests/application";
 import { STATES } from "src/tests/applicationData";
-import { applicationRow } from "src/tests/applicationReview";
+import { makeApplicationRow } from "src/tests/applicationReview";
 import { expectNoAxeViolations } from "src/tests/axe";
 import { requestBodiesSentTo, routeFetch } from "src/tests/fetch";
 import {
-  practitionerRecord,
-  recordApplication,
+  makePractitionerRecord,
+  makeRecordApplication,
 } from "src/tests/practitionerRecord";
-import { meResponse, renderSignedIn, signInAsStaff } from "src/tests/staff";
+import {
+  currentUserResponseForStaff,
+  renderSignedIn,
+  signInAsStaff,
+} from "src/tests/staff";
 import Page from "./page";
 
 const PRACTITIONER_ID = "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37";
@@ -21,8 +25,8 @@ const RECORD_HREF = `/practitioners/record?id=${PRACTITIONER_ID}`;
 const RECORD_ROUTE = `GET /api/states/KS/practitioners/${PRACTITIONER_ID}`;
 const RESCIND_ROUTE =
   "POST /api/states/KS/applications/3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36/withdraw-eligibility";
-const ELIGIBLE_RECORD = practitionerRecord({
-  application: recordApplication({ may_withdraw_eligibility: true }),
+const ELIGIBLE_RECORD = makePractitionerRecord({
+  application: makeRecordApplication({ may_withdraw_eligibility: true }),
 });
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -43,12 +47,12 @@ beforeEach(() => {
 async function renderRescindPage(
   record: PractitionerRecord = ELIGIBLE_RECORD,
   answer: Response = successResponse({
-    ...applicationRow({ status: "eligibility_withdrawn" }),
+    ...makeApplicationRow({ status: "eligibility_withdrawn" }),
     privilege_state_codes: ["OK"],
   }),
 ) {
   const fetchSpy = routeFetch({
-    "GET /api/me": meResponse("KS"),
+    "GET /api/me": currentUserResponseForStaff("KS"),
     [RECORD_ROUTE]: successResponse(record),
     "GET /api/public/states": successResponse(STATES),
     [RESCIND_ROUTE]: answer,
@@ -135,8 +139,11 @@ describe("the rescind eligibility page", () => {
   });
 
   it.each([
-    ["who may not rescind it", practitionerRecord()],
-    ["when the PA has not applied", practitionerRecord({ application: null })],
+    ["who may not rescind it", makePractitionerRecord()],
+    [
+      "when the PA has not applied",
+      makePractitionerRecord({ application: null }),
+    ],
   ])("shows no form, and a way back, to staff %s", async (_reader, record) => {
     await renderRescindPage(record);
 
@@ -151,7 +158,7 @@ describe("the rescind eligibility page", () => {
 
   it("says the record wasn't found when the state has no record of the PA", async () => {
     routeFetch({
-      "GET /api/me": meResponse("KS"),
+      "GET /api/me": currentUserResponseForStaff("KS"),
       [RECORD_ROUTE]: errorResponse("NOT_FOUND", 404),
       "GET /api/public/states": successResponse(STATES),
     });

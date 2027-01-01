@@ -5,20 +5,20 @@ import WithdrawApplicationPage from "../../app/applications/case/withdraw/page";
 import DecidedApplicationsPage from "../../app/applications/decided/page";
 import ApplicationsToReviewPage from "../../app/applications/page";
 import PractitionerRecordPage from "../../app/practitioners/record/page";
-import { leaveReviewNotice } from "../../lib/reviewNotice";
+import { storeReviewNoticeForApplicationList } from "../../lib/reviewNotice";
 import { STATES } from "../../tests/applicationData";
 import {
   INCOMPLETE,
-  WAITING_ON_THE_PA,
-  applicationRow,
+  APPLICATION_ROW_WAITING_ON_THE_PA,
+  makeApplicationRow,
   incompleteCase,
-  listResponse,
+  applicationListResponse,
 } from "../../tests/applicationReview";
 import {
-  practitionerRecord,
-  recordApplication,
+  makePractitionerRecord,
+  makeRecordApplication,
 } from "../../tests/practitionerRecord";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
 const APPLICATION_ID = INCOMPLETE.id;
 const PRACTITIONER_ID = INCOMPLETE.practitioner_id;
@@ -26,7 +26,7 @@ const PRACTITIONER_ID = INCOMPLETE.practitioner_id;
 /** Answers a page's calls for Taylor Sample, who works for Kansas, with `routes` for the page's own data. */
 const stubApiForKansasStaff = (routes: Record<string, unknown>) =>
   stubApi({
-    "GET /api/me": currentUser({
+    "GET /api/me": makeCurrentUser({
       email: "taylor.sample@ks.example",
       given_name: "Taylor",
       role: "state_staff",
@@ -54,10 +54,10 @@ export const ListWithAnIncompleteApplication: Story = {
   render: () => <ApplicationsToReviewPage />,
   beforeEach: () =>
     stubApiForKansasStaff({
-      "GET /api/states/KS/applications": listResponse([
+      "GET /api/states/KS/applications": applicationListResponse([
         INCOMPLETE,
         {
-          ...WAITING_ON_THE_PA,
+          ...APPLICATION_ROW_WAITING_ON_THE_PA,
           id: "11111111-1111-4111-8111-111111111111",
           name: "Riley Sample",
         },
@@ -69,14 +69,14 @@ export const ListWithAnIncompleteApplication: Story = {
 export const ListAfterWithdrawing: Story = {
   render: () => <ApplicationsToReviewPage />,
   beforeEach: () => {
-    leaveReviewNotice({
+    storeReviewNoticeForApplicationList({
       kind: "withdrawn",
       name: "Jordan Sample",
       practitionerId: PRACTITIONER_ID,
       answerBy: "2026-12-13",
     });
     return stubApiForKansasStaff({
-      "GET /api/states/KS/applications": listResponse([]),
+      "GET /api/states/KS/applications": applicationListResponse([]),
     });
   },
 };
@@ -106,12 +106,12 @@ export const DecidedApplications: Story = {
   render: () => <DecidedApplicationsPage />,
   beforeEach: () =>
     stubApiForKansasStaff({
-      "GET /api/states/KS/applications/decided": listResponse([
-        applicationRow({
+      "GET /api/states/KS/applications/decided": applicationListResponse([
+        makeApplicationRow({
           status: "withdrawn",
           withdrawn_at: "2026-12-14T17:00:00Z",
         }),
-        applicationRow({
+        makeApplicationRow({
           id: "11111111-1111-4111-8111-111111111111",
           name: "Riley Sample",
           status: "eligible",
@@ -128,9 +128,9 @@ export const RecordWithdrawnByTheState: Story = {
   beforeEach: () =>
     stubApiForKansasStaff({
       [`GET /api/states/KS/practitioners/${PRACTITIONER_ID}`]:
-        practitionerRecord({
+        makePractitionerRecord({
           state_of_qualifying_license: null,
-          application: recordApplication({
+          application: makeRecordApplication({
             status: "withdrawn",
             decided_at: null,
             decided_by: null,
@@ -139,24 +139,24 @@ export const RecordWithdrawnByTheState: Story = {
           }),
           history: [
             {
-              at: "2026-12-14T17:00:09Z",
-              what: "email_sent",
-              by: "PA Compact",
+              happened_at: "2026-12-14T17:00:09Z",
+              kind: "email_sent",
+              done_by: "PA Compact",
             },
             {
-              at: "2026-12-14T17:00:00Z",
-              what: "application_withdrawn_as_incomplete",
-              by: "Taylor Sample",
+              happened_at: "2026-12-14T17:00:00Z",
+              kind: "application_withdrawn_as_incomplete",
+              done_by: "Taylor Sample",
             },
             {
-              at: "2026-10-19T17:00:00Z",
-              what: "information_requested",
-              by: "Taylor Sample",
+              happened_at: "2026-10-19T17:00:00Z",
+              kind: "information_requested",
+              done_by: "Taylor Sample",
             },
             {
-              at: "2026-10-14T17:00:00Z",
-              what: "application_submitted",
-              by: "Jordan Sample",
+              happened_at: "2026-10-14T17:00:00Z",
+              kind: "application_submitted",
+              done_by: "Jordan Sample",
             },
           ],
         }),

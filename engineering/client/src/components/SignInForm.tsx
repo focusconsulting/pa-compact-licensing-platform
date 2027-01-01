@@ -14,11 +14,11 @@ import { useTranslation } from "react-i18next";
 import PageHeading from "src/components/PageHeading";
 import SignInField from "src/components/SignInField";
 import SignInSteps, {
-  type Challenge,
+  type SignInChallenge,
   type LoginErrorKey,
 } from "src/components/SignInSteps";
 import { useAuth } from "src/contexts/AuthContext";
-import { cognitoErrorCode, type Entry } from "src/lib/auth";
+import { cognitoErrorCode, type SignInEntry } from "src/lib/auth";
 
 // The password every user in the local Cognito mock shares. A build for a deployed
 // environment leaves it unset, so that build contains neither the list of the mock's users
@@ -28,7 +28,8 @@ const DevSignIns = process.env.NEXT_PUBLIC_DEV_SIGN_IN_PASSWORD
   ? lazy(() => import("src/components/DevSignIns"))
   : null;
 
-const SIGN_IN_ERROR_KEYS: Record<string, LoginErrorKey> = {
+/** The key of the message, in the login translation file, for each error code Cognito gives when it refuses a sign-in. */
+const MESSAGE_KEY_FOR_COGNITO_SIGN_IN_ERROR: Record<string, LoginErrorKey> = {
   // Cognito gives the same answer for an unknown email and a wrong password.
   NotAuthorizedException: "error.incorrectEmailOrPassword",
   UserNotFoundException: "error.incorrectEmailOrPassword",
@@ -39,15 +40,16 @@ const SIGN_IN_ERROR_KEYS: Record<string, LoginErrorKey> = {
   TooManyRequestsException: "error.tooManyAttempts",
 };
 
-/** The message for a sign-in Cognito refused. */
+/** Returns the key of the message for `error`, which Cognito raised when it refused a sign-in. Returns the key of a general message for an error it does not know. */
 export function signInErrorKey(error: unknown): LoginErrorKey {
   return (
-    SIGN_IN_ERROR_KEYS[cognitoErrorCode(error) ?? ""] ?? "error.signInFailed"
+    MESSAGE_KEY_FOR_COGNITO_SIGN_IN_ERROR[cognitoErrorCode(error) ?? ""] ??
+    "error.signInFailed"
   );
 }
 
 export interface SignInFormProps {
-  entry: Entry;
+  entry: SignInEntry;
   /** Shown above the heading, such as the name of who this sign-in is for. */
   eyebrow?: string;
   /** Links under the form, such as "Forgot password?". */
@@ -59,7 +61,8 @@ export interface SignInFormProps {
  * steps Cognito asks for after it. A successful sign-in goes to the dashboard.
  * With `?passwordChanged=1` in the address, as the password reset sends, it
  * says the password was changed; with `?signedOut=idle`, as an idle sign-out
- * sends, it says why the person was signed out. It reads the address, so a page shows it
+ * sends, it says why the person was signed out. A page shows this form inside `<Suspense>`:
+ * Next.js cannot build a page that reads the query string unless the part that reads it is
  * inside `<Suspense>`.
  */
 export default function SignInForm({
@@ -76,10 +79,11 @@ export default function SignInForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [challenge, setChallenge] = useState<SignInChallenge | null>(null);
 
   const goToDashboard = () => router.push("/dashboard");
 
+  /** Signs in with the email address and password given. Goes to the dashboard, or shows the next step Cognito asks for, or shows why the sign-in was refused. */
   async function signInWith(emailAddress: string, passwordEntered: string) {
     setError(null);
     setIsSubmitting(true);

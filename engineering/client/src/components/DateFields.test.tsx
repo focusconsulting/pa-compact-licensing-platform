@@ -6,11 +6,11 @@ import { DateFields } from "./DateFields";
 import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
-describe("DateFields component", () => {
+describe("the month, day, and year fields for a date", () => {
   // Each input's label is the optional `name` followed by "Month", "Day", or "Year", so these
   // tests match on that last word.
 
-  it("renders month, day, and year inputs", () => {
+  it("shows inputs for the month, day, and year", () => {
     renderWithForm(<DateFields id="some-id" />);
     expect(screen.getByRole("combobox", { name: /Month/ })).toBeInstanceOf(
       HTMLSelectElement,
@@ -23,7 +23,7 @@ describe("DateFields component", () => {
     );
   });
 
-  it("is required by default", () => {
+  it("requires the month, day, and year when not told they are optional", () => {
     renderWithForm(<DateFields id="some-id" />);
     expect(screen.getByRole("combobox", { name: /Month/ })).toBeRequired();
     expect(screen.getByRole("textbox", { name: /Day/ })).toBeRequired();
@@ -71,7 +71,7 @@ describe("DateFields component", () => {
     );
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = renderWithForm(
       <DateFields id="dob" name="Date of birth" />,
     );

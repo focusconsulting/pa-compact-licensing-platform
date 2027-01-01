@@ -1,15 +1,19 @@
 import {
   ADMIN_USER,
-  authenticatorCode,
-  authenticatorCodeForKey,
+  getAuthenticatorCode,
+  getAuthenticatorCodeForSetupPage,
   expect,
   SECOND_ADMIN_USER,
   signIn,
   test,
 } from "./fixtures";
 
-/** A staff member an administrator has invited, with the temporary password from their invitation (engineering/mocks/cognito/README.md). */
-const INVITED_USER = { email: "backfill@example.com", temporaryPassword: "Temp-Passw0rd!" };
+/**
+ * A Commission staff member who has been invited and has not signed in yet, with the temporary
+ * password from their invitation. The Cognito mock creates this user under this address
+ * (engineering/mocks/cognito/README.md).
+ */
+const INVITED_ADMIN = { email: "backfill@example.com", temporaryPassword: "Temp-Passw0rd!" };
 
 test.describe("Signing in", () => {
   test("A registered user signs in and sees their account on the dashboard", async ({
@@ -31,7 +35,7 @@ test.describe("Signing in", () => {
     await test.step("Enter the code from their authenticator app", async () => {
       await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
       await expectAccessible(page);
-      await page.getByLabel("6-digit code").fill(authenticatorCode(ADMIN_USER.email));
+      await page.getByLabel("6-digit code").fill(getAuthenticatorCode(ADMIN_USER.email));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 
@@ -117,8 +121,8 @@ test.describe("Signing in", () => {
   }) => {
     await test.step("Sign in with the temporary password from their invitation", async () => {
       await page.goto("/login");
-      await page.getByLabel("Email address").fill(INVITED_USER.email);
-      await page.getByLabel("Password").fill(INVITED_USER.temporaryPassword);
+      await page.getByLabel("Email address").fill(INVITED_ADMIN.email);
+      await page.getByLabel("Password").fill(INVITED_ADMIN.temporaryPassword);
       await page.getByRole("button", { name: "Sign in" }).click();
     });
 
@@ -133,14 +137,13 @@ test.describe("Signing in", () => {
     await test.step("Add the setup key to their authenticator app and enter the code it shows", async () => {
       await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
       await expectAccessible(page);
-      const setupKey = (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
-      await page.getByLabel("6-digit code").fill(authenticatorCodeForKey(setupKey));
+      await page.getByLabel("6-digit code").fill(await getAuthenticatorCodeForSetupPage(page));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 
     await test.step("See their dashboard", async () => {
       await expect(page).toHaveURL("/dashboard");
-      await expect(page.getByRole("main").getByText(INVITED_USER.email)).toBeVisible();
+      await expect(page.getByRole("main").getByText(INVITED_ADMIN.email)).toBeVisible();
       await expectAccessible(page);
     });
   });

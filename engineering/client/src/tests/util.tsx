@@ -24,6 +24,11 @@ function FormWrapperComponent({
   );
 }
 
+/**
+ * Renders the form field `ui` inside a form with a Submit button, for a field that reads its
+ * value from the form around it. `defaultValues` fills the form, and `onSubmit` receives the
+ * form's values when Submit is pressed.
+ */
 export function renderWithForm(
   ui: ReactNode,
   options?: {

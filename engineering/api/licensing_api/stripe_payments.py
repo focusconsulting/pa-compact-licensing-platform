@@ -87,7 +87,7 @@ class StripePayments:
             'success_url': success_url,
             'cancel_url': cancel_url,
         }
-        session = await self._call(
+        session = await self._call_stripe(
             'create_checkout_session',
             self._client.v1.checkout.sessions.create_async(
                 params, {'idempotency_key': str(idempotency_key)}
@@ -105,7 +105,7 @@ class StripePayments:
         as expired.
         """
         try:
-            await self._call(
+            await self._call_stripe(
                 'expire_checkout_session',
                 self._client.v1.checkout.sessions.expire_async(provider_ref),
             )
@@ -121,7 +121,7 @@ class StripePayments:
     async def get_checkout_session(self, session_id: str) -> Session | None:
         """Fetch a Checkout Session; ``None`` when Stripe has none with this ID."""
         try:
-            return await self._call(
+            return await self._call_stripe(
                 'get_checkout_session', self._client.v1.checkout.sessions.retrieve_async(session_id)
             )
         except StripePaymentsError as error:
@@ -165,7 +165,7 @@ class StripePayments:
         """Close the connection pool."""
         await self._http_client.close_async()
 
-    async def _call[T](self, operation: str, request: Awaitable[T]) -> T:
+    async def _call_stripe[T](self, operation: str, request: Awaitable[T]) -> T:
         """Await one call to Stripe and log its outcome and duration under the name ``operation``.
 
         Raises ``StripePaymentsError``, with Stripe's status code, when Stripe refuses or fails.

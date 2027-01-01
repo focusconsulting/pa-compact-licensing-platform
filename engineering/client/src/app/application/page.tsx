@@ -35,21 +35,20 @@ import StepIndicator from "src/components/StepIndicator";
 import { TextField } from "src/components/TextField";
 import {
   Application,
-  ApplicationError,
   State,
   loadApplications,
   loadStates,
-  loadUnattachedDocuments,
   nameOfState,
   findEditableApplication,
   saveApplication,
   startApplication,
 } from "src/lib/application";
+import { ApiError } from "src/lib/apiError";
 import { Profile, loadProfile, saveProfile } from "src/lib/profile";
-import { formatDate } from "src/lib/dates";
+import { formatDate, isRealDate } from "src/lib/dates";
 
 interface LicenseAndDetailsValues extends ResidenceValues {
-  sqlStateCode: string | null;
+  qualifyingLicenseStateCode: string | null;
   licenseNumber: string;
   licenseExpires: string | null;
   dateOfBirth: string | null;
@@ -67,50 +66,83 @@ type ErrorKey = "load" | "save" | "stateNotLive";
 /** The fields the first step requires. Each has a message under `fix` in `src/i18n/en/application.json` that says what to fix when it is empty. */
 const REQUIRED_FIELDS = [
   ...REQUIRED_RESIDENCE_FIELDS,
-  "sqlStateCode",
+  "qualifyingLicenseStateCode",
   "licenseNumber",
   "licenseExpires",
   "dateOfBirth",
   "nccpa",
 ] as const;
 type RequiredField = (typeof REQUIRED_FIELDS)[number];
-/** A field the PA must fix: a required field left empty, or the last name of another name they started to give. */
-type FieldToFix = RequiredField | "otherLastName";
+const DATE_FIELDS = ["licenseExpires", "dateOfBirth"] as const;
+/** A date filled in with a day that does not exist, such as day 99, or a year that is not four digits. */
+type DateNotReal = `${(typeof DATE_FIELDS)[number]}NotReal`;
+/**
+ * Something the PA must fix before continuing: a required field left empty, a date that is not
+ * real, the last name of another name they started to give, or `document` while the file they
+ * chose is still being uploaded or scanned.
+ */
+type FieldToFix = RequiredField | DateNotReal | "otherLastName" | "document";
 /** The fields in the order the page asks for them. The error summary lists what to fix in the same order. */
 const FIELDS_IN_PAGE_ORDER: FieldToFix[] = [
+  "document",
   ...REQUIRED_RESIDENCE_FIELDS,
-  "sqlStateCode",
+  "qualifyingLicenseStateCode",
   "licenseNumber",
   "licenseExpires",
+  "licenseExpiresNotReal",
   "dateOfBirth",
+  "dateOfBirthNotReal",
   "otherLastName",
   "nccpa",
 ];
 /** The first input of each date field, the month, which the error summary's link moves to. */
 const FIRST_INPUT_OF_DATE_FIELD: Partial<Record<FieldToFix, string>> = {
   licenseExpires: "licenseExpiresMonth",
+  licenseExpiresNotReal: "licenseExpiresMonth",
   dateOfBirth: "dateOfBirthMonth",
+  dateOfBirthNotReal: "dateOfBirthMonth",
 };
 
 interface ApplicationFormData {
   application?: Application;
   profile: Profile;
   states: State[];
-  /** The document the PA has already uploaded in answer to the state's request for information, if any. */
-  upload?: UploadedDocument;
 }
 
 const blankToNull = (value: string) => value.trim() || null;
 
+/**
+ * Returns the document the PA uploaded in reply to the state's request for information, in the
+ * form the file field takes, when its malware scan is in `scanStatus`. Returns undefined for
+ * any other status, so a file the scan refused is never shown as uploaded.
+ */
+function responseDocumentWithScanStatus(
+  application: Application | undefined,
+  scanStatus: "clean" | "pending",
+): UploadedDocument | undefined {
+  const document = application?.response_document;
+  return document?.scan_status === scanStatus
+    ? { id: document.id, fileName: document.file_name }
+    : undefined;
+}
+
+/** Returns the dates the PA filled in that are not real, each as the name of what to fix. */
+function findDatesNotReal(values: LicenseAndDetailsValues): DateNotReal[] {
+  return DATE_FIELDS.filter((field) => {
+    const date = values[field];
+    return date !== null && !isRealDate(date);
+  }).map((field) => `${field}NotReal` as const);
+}
+
 function initialFormValues({
   application,
   profile,
-  upload,
 }: ApplicationFormData): LicenseAndDetailsValues {
   const [firstOtherName] = profile.other_names;
   return {
     ...residenceValues(profile),
-    sqlStateCode: application?.sql_state_code ?? null,
+    qualifyingLicenseStateCode:
+      application?.qualifying_license_state_code ?? null,
     licenseNumber: application?.claimed_license_number ?? "",
     licenseExpires: application?.claimed_license_expires_on ?? null,
     dateOfBirth: profile.date_of_birth ?? null,
@@ -120,7 +152,7 @@ function initialFormValues({
     otherSuffix: firstOtherName?.name_suffix ?? "",
     nccpa: profile.nccpa_certification_number ?? "",
     responseNote: application?.response_note ?? "",
-    document: upload,
+    document: responseDocumentWithScanStatus(application, "clean"),
   };
 }
 
@@ -153,20 +185,23 @@ function DateQuestion({
   legend: string;
   error?: string;
 }) {
-  const question = (
-    <Fieldset legend={legend} className="margin-top-3">
-      {error && (
-        <span className="usa-error-message" id={`${id}Error`}>
-          {error}
-        </span>
-      )}
-      <DateFields id={id} name="" error={Boolean(error)} />
-    </Fieldset>
-  );
-  return error ? (
-    <div className="usa-form-group usa-form-group--error">{question}</div>
-  ) : (
-    question
+  // The wrapper is there with or without an error. If it were added only when an error
+  // appears, React would build the inputs again and lose what the PA typed.
+  return (
+    <div className={error ? "usa-form-group usa-form-group--error" : undefined}>
+      <Fieldset
+        legend={legend}
+        className="margin-top-3"
+        aria-describedby={error ? `${id}Error` : undefined}
+      >
+        {error && (
+          <span className="usa-error-message" id={`${id}Error`}>
+            {error}
+          </span>
+        )}
+        <DateFields id={id} name="" error={Boolean(error)} />
+      </Fieldset>
+    </div>
   );
 }
 
@@ -227,13 +262,14 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
   const informationRequested = application?.status === "info_requested";
   const responseNoteField = form.register("responseNote");
   const [fieldsToFix, setFieldsToFix] = useState<FieldToFix[]>([]);
+  const [uploadInProgress, setUploadInProgress] = useState(false);
   const fixMessage = (field: FieldToFix) =>
     fieldsToFix.includes(field) ? t(`fix.${field}`) : undefined;
 
   // `StartPage` already checked that the application's state is listed, so this does not throw.
   // A PA who has not started an application has no state yet.
   const stateName = application
-    ? nameOfState(states, application.sql_state_code)
+    ? nameOfState(states, application.qualifying_license_state_code)
     : "";
 
   async function saveAnswers(values: LicenseAndDetailsValues) {
@@ -263,19 +299,24 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
             }),
       });
       const savedApplication =
-        application ?? (await startApplication(values.sqlStateCode as string));
+        application ??
+        (await startApplication(values.qualifyingLicenseStateCode as string));
       const stateChanged =
-        isDraft && savedApplication.sql_state_code !== values.sqlStateCode;
+        isDraft &&
+        savedApplication.qualifying_license_state_code !==
+          values.qualifyingLicenseStateCode;
       await saveApplication(savedApplication.id, {
         claimed_license_number: values.licenseNumber,
         claimed_license_expires_on: values.licenseExpires,
-        ...(stateChanged ? { sql_state_code: values.sqlStateCode } : {}),
+        ...(stateChanged
+          ? { qualifying_license_state_code: values.qualifyingLicenseStateCode }
+          : {}),
         ...(informationRequested ? { response_note: values.responseNote } : {}),
       });
       router.push("/application/statements");
     } catch (error) {
       const notLive =
-        error instanceof ApplicationError && error.code === "STATE_NOT_LIVE";
+        error instanceof ApiError && error.code === "STATE_NOT_LIVE";
       setErrorKey(notLive ? "stateNotLive" : "save");
     }
   }
@@ -285,13 +326,17 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
     const values = form.getValues();
     const fieldsRequiredNow = REQUIRED_FIELDS.filter(
       (field) =>
-        (field !== "sqlStateCode" || isDraft) &&
+        (field !== "qualifyingLicenseStateCode" || isDraft) &&
         (field !== "dateOfBirth" || !dateOfBirthIsVerified) &&
         (field !== "nccpa" || !nccpaIsVerified),
     );
-    const emptyFields: FieldToFix[] = fieldsRequiredNow.filter(
-      (field) => !String(values[field] ?? "").trim(),
-    );
+    const toFix: FieldToFix[] = [
+      ...fieldsRequiredNow.filter(
+        (field) => !String(values[field] ?? "").trim(),
+      ),
+      ...findDatesNotReal(values),
+    ];
+    if (uploadInProgress) toFix.push("document");
     const startedAnotherName = [
       values.otherFirstName,
       values.otherMiddleName,
@@ -302,12 +347,12 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
       startedAnotherName &&
       !values.otherLastName.trim()
     ) {
-      emptyFields.push("otherLastName");
+      toFix.push("otherLastName");
     }
     setFieldsToFix(
-      FIELDS_IN_PAGE_ORDER.filter((field) => emptyFields.includes(field)),
+      FIELDS_IN_PAGE_ORDER.filter((field) => toFix.includes(field)),
     );
-    if (emptyFields.length === 0) void saveAnswers(values);
+    if (toFix.length === 0) void saveAnswers(values);
   };
 
   return (
@@ -359,6 +404,11 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
               kind="information_response"
               hint={t("update.uploadHint", { state: stateName })}
               optional
+              scanningDocument={responseDocumentWithScanStatus(
+                application,
+                "pending",
+              )}
+              onInProgressChange={setUploadInProgress}
             />
           </>
         )}
@@ -372,15 +422,15 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
           )}
           className="legend-lg margin-top-3"
         />
-        <h2>{t("start.sqlHeading")}</h2>
+        <h2>{t("start.stateOfQualifyingLicenseHeading")}</h2>
         {isDraft ? (
           <SelectField
-            id="sqlStateCode"
+            id="qualifyingLicenseStateCode"
             label={t("start.state")}
             hint={t("start.stateHint")}
             options={liveStates.map((state) => [state.code, state.name])}
             required
-            error={fixMessage("sqlStateCode")}
+            error={fixMessage("qualifyingLicenseStateCode")}
           />
         ) : (
           <p>{stateName}</p>
@@ -394,7 +444,9 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
         <DateQuestion
           id="licenseExpires"
           legend={t("start.licenseExpires")}
-          error={fixMessage("licenseExpires")}
+          error={
+            fixMessage("licenseExpires") ?? fixMessage("licenseExpiresNotReal")
+          }
         />
         {dateOfBirthIsVerified ? (
           <VerifiedDetail
@@ -406,7 +458,9 @@ function LicenseAndDetails({ loaded }: { loaded: ApplicationFormData }) {
           <DateQuestion
             id="dateOfBirth"
             legend={t("start.dateOfBirth")}
-            error={fixMessage("dateOfBirth")}
+            error={
+              fixMessage("dateOfBirth") ?? fixMessage("dateOfBirthNotReal")
+            }
           />
         )}
         <h2>{t("start.detailsHeading")}</h2>
@@ -523,7 +577,7 @@ function StartPage() {
   useEffect(() => {
     let isLatestRequest = true;
     Promise.all([loadApplications(), loadProfile(), loadStates()])
-      .then(async ([applications, profile, states]) => {
+      .then(([applications, profile, states]) => {
         if (applications.some((each) => each.status === "eligible")) {
           router.replace("/dashboard");
           return;
@@ -538,22 +592,12 @@ function StartPage() {
         }
         // `nameOfState` throws for a state code that is not listed. Calling it here fails the
         // load, so that showing the page later cannot throw.
-        if (application) nameOfState(states, application.sql_state_code);
+        if (application)
+          nameOfState(states, application.qualifying_license_state_code);
         Object.values(profile.verified).forEach((verification) =>
           nameOfState(states, verification.state_code),
         );
-        const [upload] =
-          application?.status === "info_requested"
-            ? await loadUnattachedDocuments()
-            : [];
-        if (isLatestRequest) {
-          setLoaded({
-            application,
-            profile,
-            states,
-            upload: upload && { id: upload.id, fileName: upload.file_name },
-          });
-        }
+        if (isLatestRequest) setLoaded({ application, profile, states });
       })
       .catch(() => {
         if (isLatestRequest) setFailed(true);

@@ -62,12 +62,13 @@ cognito-env env:
     client=$(out cognito_client_id)
     pa_pool=$(out cognito_pa_user_pool_id)
     pa_client=$(out cognito_pa_client_id)
-    # An empty endpoint means the real service, which accepts only a sign-in that proves the password
-    # without sending it, as `deploy` builds the client; the API requires an authenticator code, as it
-    # does deployed. The staff tool (`just env=<env> staff ...`) signs in
-    # the same way and calls the environment's own API.
+    # For the API and the Worker: an empty endpoint means AWS's own Cognito, and the API checks
+    # that an authenticator code was given.
     echo "export COGNITO_ENDPOINT_URL='' COGNITO_REGION='{{ region }}' COGNITO_USER_POOL_ID='$pool' COGNITO_CLIENT_ID='$client' COGNITO_PA_USER_POOL_ID='$pa_pool' COGNITO_PA_CLIENT_ID='$pa_client' COGNITO_REQUIRE_AMR_MFA='true'"
+    # For the staff tool (`just env=<env> staff ...`): sign in by proving the password without
+    # sending it, the only sign-in AWS's Cognito pools accept, and call the environment's API.
     echo "export COGNITO_AUTH_FLOW='USER_SRP_AUTH' API_BASE_URL='$(out site_url)'"
+    # For the web client: the same pools.
     echo "export NEXT_PUBLIC_COGNITO_ENDPOINT_URL='' NEXT_PUBLIC_COGNITO_REGION='{{ region }}' NEXT_PUBLIC_COGNITO_USER_POOL_ID='$pool' NEXT_PUBLIC_COGNITO_CLIENT_ID='$client' NEXT_PUBLIC_COGNITO_PA_USER_POOL_ID='$pa_pool' NEXT_PUBLIC_COGNITO_PA_CLIENT_ID='$pa_client'"
     # Where the environment has a site password, CloudFront refuses API calls without it, so the
     # staff tool is given it too. An environment without one has no such secret.

@@ -17,7 +17,7 @@ from sqlmodel import and_, col, select
 from licensing_api.repo import history
 from licensing_api.repo.base import utc_now
 from licensing_api.repo.domain_event import EventType, emit_event
-from licensing_api.repo.fee import Fee, FeeType, fee_row_in_force
+from licensing_api.repo.fee import Fee, FeeType, get_fee_row_in_force
 from licensing_api.repo.state import ProofRequirement, State
 from licensing_api.repo.state_contact import EMAIL_LIST_PURPOSES, ContactPurpose, StateContact
 
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 
 class SettingsError(ValueError):
-    """A change the state's standing in the compact does not allow, such as going live twice."""
+    """A change the state's membership or live status does not allow, such as going live twice."""
 
 
 @dataclass(frozen=True)
@@ -64,13 +64,13 @@ class Membership:
     """What only the Commission sets for a state. No ``member_effective_on`` means not a member."""
 
     member_effective_on: date | None
-    can_be_sql: bool
-    can_be_sql_note: str | None
+    can_be_qualifying_license_state: bool
+    can_be_qualifying_license_state_note: str | None
 
 
 @dataclass(frozen=True)
 class MemberContact:
-    """One member state's row in the contacts directory; ``contact`` is None until the state adds one."""
+    """One member state in the list of member contacts; ``contact`` is None until the state adds one."""
 
     state_code: str
     state_name: str
@@ -79,10 +79,12 @@ class MemberContact:
 
 async def read_state_settings(session: AsyncSession, state: State, *, today: date) -> StateSettings:
     """Return the state's settings as of ``today``, with the privilege fee in force that day."""
-    fee = await fee_row_in_force(
+    fee = await get_fee_row_in_force(
         session, state_code=state.code, fee_type=FeeType.PRIVILEGE, on=today
     )
-    contacts = [c for c in await _state_contacts(session, state.code) if c.retired_at is None]
+    contacts = [
+        c for c in await _list_all_state_contacts(session, state.code) if c.retired_at is None
+    ]
     administrator = next((c for c in contacts if c.purpose == ContactPurpose.ADMINISTRATOR), None)
     return StateSettings(
         privilege_fee_cents=fee.amount_cents if fee else None,
@@ -97,7 +99,7 @@ async def read_state_settings(session: AsyncSession, state: State, *, today: dat
             purpose: tuple(c.email for c in contacts if c.purpose == purpose)
             for purpose in EMAIL_LIST_PURPOSES
         },
-        administrator=_administrator_from_contact(administrator),
+        administrator=_build_administrator_from_contact(administrator),
     )
 
 
@@ -119,7 +121,7 @@ async def save_state_settings(
     """
     await _save_state_columns(session, ctx, state, settings, membership)
     await _save_privilege_fee(session, ctx, state.code, settings, today)
-    contacts = await _state_contacts(session, state.code)
+    contacts = await _list_all_state_contacts(session, state.code)
     for purpose in EMAIL_LIST_PURPOSES:
         await _replace_email_list(
             session,
@@ -151,7 +153,7 @@ async def _save_state_columns(
         'practice_requirements_url': settings.practice_requirements_url,
     }
     if membership is not None:
-        values |= _membership_values(state, membership)
+        values |= _get_membership_column_values_or_raise(state, membership)
     await history.set_fields_with_history(session, ctx, state, values)
 
 
@@ -161,7 +163,7 @@ async def _save_privilege_fee(
     """Save the privilege fee from ``today``; None in the settings leaves the fee as it is."""
     if settings.privilege_fee_cents is None:
         return
-    await set_fee(
+    await set_fee_from_today(
         session,
         ctx,
         state_code=state_code,
@@ -171,7 +173,7 @@ async def _save_privilege_fee(
     )
 
 
-async def set_fee(
+async def set_fee_from_today(
     session: AsyncSession,
     ctx: ChangeContext,
     *,
@@ -180,13 +182,17 @@ async def set_fee(
     amount_cents: int,
     today: date,
 ) -> Fee | None:
-    """Make ``amount_cents`` the fee from ``today``, with history. Returns the row written, or None
-    when it is already the amount in force.
+    """Make ``amount_cents`` the fee ``state_code`` charges for ``fee_type`` from ``today``, with history.
+
+    ``state_code`` None is the Commission's own fee. Returns the row written, or None when
+    ``amount_cents`` is already the amount in force.
 
     A second change on the same day updates that day's row, since the schedule holds one row per
     day; its history keeps the earlier amount. The caller emits the event.
     """
-    current = await fee_row_in_force(session, state_code=state_code, fee_type=fee_type, on=today)
+    current = await get_fee_row_in_force(
+        session, state_code=state_code, fee_type=fee_type, on=today
+    )
     if current is not None and current.amount_cents == amount_cents:
         return None
     if current is not None and current.effective_from == today:
@@ -219,28 +225,35 @@ async def list_member_contacts(session: AsyncSession) -> list[MemberContact]:
     )
     rows = (await session.execute(statement)).all()
     return [
-        MemberContact(state.code, state.name, _administrator_from_contact(contact))
+        MemberContact(state.code, state.name, _build_administrator_from_contact(contact))
         for state, contact in rows
     ]
 
 
-def _membership_values(state: State, membership: Membership) -> dict[str, Any]:
+def _get_membership_column_values_or_raise(state: State, membership: Membership) -> dict[str, Any]:
+    """Return the values of the state's membership columns that ``membership`` asks for.
+
+    Raises ``SettingsError`` when ``membership`` would leave a live state not a member, or
+    unable to be a state of qualifying license.
+    """
     is_member = membership.member_effective_on is not None
     if state.is_live and not is_member:
         raise SettingsError(f'{state.name} is live, so it stays a member')
-    if state.is_live and not membership.can_be_sql:
+    if state.is_live and not membership.can_be_qualifying_license_state:
         raise SettingsError(f'{state.name} is live, so it stays a state of qualifying license')
     return {
         'is_member': is_member,
         'member_effective_on': membership.member_effective_on,
-        'can_be_sql': membership.can_be_sql,
+        'can_be_qualifying_license_state': membership.can_be_qualifying_license_state,
         # The note says why a state cannot be a state of qualifying license yet, so it goes once it can.
-        'can_be_sql_note': None if membership.can_be_sql else membership.can_be_sql_note,
+        'can_be_qualifying_license_state_note': None
+        if membership.can_be_qualifying_license_state
+        else membership.can_be_qualifying_license_state_note,
     }
 
 
-async def _state_contacts(session: AsyncSession, state_code: str) -> list[StateContact]:
-    """Every contact the state has had, retired ones included, in the order they were added."""
+async def _list_all_state_contacts(session: AsyncSession, state_code: str) -> list[StateContact]:
+    """Return every contact the state has had, retired ones included, in the order they were added."""
     statement = (
         select(StateContact)
         .where(col(StateContact.state_code) == state_code)
@@ -285,7 +298,8 @@ async def _save_administrator(
     email = administrator.email.lower() if administrator else None
     target = next((row for row in rows if row.email.lower() == email), None)
     if current is not None and current is not target:
-        # Retired first: only one administrator may be current, and write_history flushes it.
+        # The current administrator is retired before the new one is added, because the
+        # database allows a state one current administrator.
         await history.set_fields_with_history(session, ctx, current, {'retired_at': utc_now()})
     if administrator is not None:
         await _make_administrator_current(session, ctx, state_code, administrator, target)
@@ -324,6 +338,11 @@ async def _add_state_contact(
     name: str | None = None,
     phone: str | None = None,
 ) -> None:
+    """Add a current contact for ``purpose`` to the state, with its history row.
+
+    ``name`` and ``phone`` are given for an administrator, and left out for an address on an
+    email list.
+    """
     contact = StateContact(
         state_code=state_code,
         purpose=purpose,
@@ -336,7 +355,10 @@ async def _add_state_contact(
     await history.write_history(session, ctx, contact, before=None)
 
 
-def _administrator_from_contact(contact: StateContact | None) -> AdministratorContact | None:
+def _build_administrator_from_contact(
+    contact: StateContact | None,
+) -> AdministratorContact | None:
+    """Return the administrator a contact row holds, or None for None: a state that has named no administrator."""
     if contact is None:
         return None
     # An administrator always has a name (chk_state_contacts_administrator_named).

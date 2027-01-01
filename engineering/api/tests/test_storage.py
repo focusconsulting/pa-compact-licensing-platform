@@ -164,9 +164,10 @@ async def test_a_storage_call_is_logged_with_its_operation_outcome_and_duration(
     assert record.__dict__['duration_ms'] >= 0
 
 
-async def test_the_first_bytes_of_an_object_version_are_read(storage):
-    # read_first_bytes returns the first bytes of an object: of its current version by default, or of
-    # the version named. The scan uses them to check a file starts like its declared type.
+async def test_read_first_bytes_returns_the_start_of_the_current_version_or_of_the_version_named(
+    storage,
+):
+    # The scan uses these bytes to check that a file starts like its declared type.
     key = _new_object_key()
     _upload_ten_byte_pdf(storage, key, b'%PDF-1.7 x')
     first = await storage.get_current_version(key)
@@ -177,14 +178,22 @@ async def test_the_first_bytes_of_an_object_version_are_read(storage):
     assert await storage.read_first_bytes(key, 5, version_id=first.version_id) == b'%PDF-'
 
 
-async def test_a_missing_object_has_no_version_and_no_bytes_and_is_logged_as_missing(
+async def test_get_current_version_returns_none_for_a_key_with_no_object_and_logs_it_as_missing(
     storage, caplog
 ):
     with caplog.at_level(logging.INFO, logger='licensing_api.storage'):
         assert await storage.get_current_version(_new_object_key()) is None
+
+    assert [record.__dict__['outcome'] for record in caplog.records] == ['missing']
+
+
+async def test_read_first_bytes_returns_no_bytes_for_a_key_with_no_object_and_logs_it_as_missing(
+    storage, caplog
+):
+    with caplog.at_level(logging.INFO, logger='licensing_api.storage'):
         assert await storage.read_first_bytes(_new_object_key(), 5) == b''
 
-    assert [record.__dict__['outcome'] for record in caplog.records] == ['missing', 'missing']
+    assert [record.__dict__['outcome'] for record in caplog.records] == ['missing']
 
 
 async def test_an_access_denied_error_is_logged_as_failed_and_raised(caplog):

@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import { expectNoAxeViolations } from "src/tests/axe";
 import VerifySearchForm from "./VerifySearchForm";
 
-const searchButton = () => screen.getByRole("button", { name: "Search" });
+const getSearchButton = () => screen.getByRole("button", { name: "Search" });
 
-describe("VerifySearchForm", () => {
+describe("the public search form for a PA", () => {
   it("searches by both names, without the spaces around them", async () => {
     const onSearch = vi.fn();
     const { container } = render(<VerifySearchForm onSearch={onSearch} />);
@@ -21,7 +21,7 @@ describe("VerifySearchForm", () => {
       screen.getByRole("textbox", { name: /Last name/ }),
       "Sample",
     );
-    await userEvent.click(searchButton());
+    await userEvent.click(getSearchButton());
 
     expect(onSearch).toHaveBeenCalledWith({
       first_name: "Jordan",
@@ -38,7 +38,7 @@ describe("VerifySearchForm", () => {
       screen.getByRole("textbox", { name: /First name/ }),
       "Jordan",
     );
-    await userEvent.click(searchButton());
+    await userEvent.click(getSearchButton());
 
     expect(onSearch).not.toHaveBeenCalled();
   });
@@ -55,7 +55,7 @@ describe("VerifySearchForm", () => {
       screen.getByRole("textbox", { name: /Compact Privilege number/ }),
       "pa-ok-000001 ",
     );
-    await userEvent.click(searchButton());
+    await userEvent.click(getSearchButton());
 
     expect(onSearch).toHaveBeenCalledWith({ privilege_number: "pa-ok-000001" });
     await expectNoAxeViolations(container);

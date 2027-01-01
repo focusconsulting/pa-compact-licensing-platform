@@ -4,28 +4,35 @@ import { useTranslation } from "react-i18next";
 import DataTable, { type Column } from "src/components/DataTable";
 import type { MemberContact } from "src/lib/settings";
 
-function columnsFor(t: TFunction<"settings">): Column<MemberContact>[] {
+/** Returns the columns of the table of member states' contacts: the state, then its contact's name, email and phone. */
+function memberContactsColumns(
+  t: TFunction<"settings">,
+): Column<MemberContact>[] {
   return [
-    { key: "state", header: t("contacts.state"), cell: (m) => m.state_name },
+    {
+      key: "state",
+      header: t("contacts.state"),
+      cell: (member) => member.state_name,
+    },
     {
       key: "contact",
       header: t("contacts.contact"),
-      cell: (m) => m.contact?.name ?? t("contacts.none"),
+      cell: (member) => member.contact?.name ?? t("contacts.none"),
     },
     {
       key: "email",
       header: t("contacts.email"),
-      cell: (m) =>
-        m.contact && (
-          <a className="usa-link" href={`mailto:${m.contact.email}`}>
-            {m.contact.email}
+      cell: (member) =>
+        member.contact && (
+          <a className="usa-link" href={`mailto:${member.contact.email}`}>
+            {member.contact.email}
           </a>
         ),
     },
     {
       key: "phone",
       header: t("contacts.phone"),
-      cell: (m) => m.contact?.phone,
+      cell: (member) => member.contact?.phone,
     },
   ];
 }
@@ -42,7 +49,7 @@ export default function MemberContactsTable({
       caption={t("contacts.caption")}
       rowKey={(member) => member.state_code}
       rows={members}
-      columns={columnsFor(t)}
+      columns={memberContactsColumns(t)}
     />
   );
 }

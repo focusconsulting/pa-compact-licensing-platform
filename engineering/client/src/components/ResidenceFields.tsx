@@ -24,10 +24,10 @@ export const REQUIRED_RESIDENCE_FIELDS = [
 ] as const;
 export type RequiredResidenceField = (typeof REQUIRED_RESIDENCE_FIELDS)[number];
 
-/** The most characters the API takes in each address field. */
+/** The most characters the API takes in each address field. It must match the `max_length` the API sets for the address fields, in `engineering/api/licensing_api/routes/profile.py`; nothing checks that it does. */
 const MAX_ADDRESS_LINE_LENGTH = 200;
 
-/** The form's values for the PA's saved address, or empty ones when they have none. */
+/** Returns the form's values for the address saved in `profile`, or empty ones when the PA has none. */
 export function residenceValues(profile: Profile): ResidenceValues {
   return {
     residenceLine1: profile.residence?.line1 ?? "",
@@ -38,7 +38,7 @@ export function residenceValues(profile: Profile): ResidenceValues {
   };
 }
 
-/** The address to save from the form's values. The API takes only US addresses, because legal papers are sent to this one by mail. */
+/** Returns the address to save from the form's `values`. The API takes only US addresses, because legal papers are sent to this one by mail. */
 export function residenceToSave(values: ResidenceValues): Residence {
   return {
     line1: values.residenceLine1,

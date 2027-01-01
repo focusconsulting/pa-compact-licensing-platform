@@ -10,10 +10,11 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from licensing_api.config import UserPool
 from licensing_api.repo.adverse_action import AdverseAction, AdverseActionTarget
-from licensing_api.repo.fee import FeeType
+from licensing_api.repo.fee import Fee, FeeType
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
     ParticipationApplication,
@@ -29,19 +30,24 @@ from licensing_api.repo.user import SYSTEM_USER_EMAIL, Role, User
 
 async def get_system_user_id(session: AsyncSession) -> int:
     """Return the ID of the system user, which the Worker and jobs write as."""
-    result = await session.execute(select(User.id).where(User.email == SYSTEM_USER_EMAIL))
+    result = await session.execute(select(col(User.id)).where(col(User.email) == SYSTEM_USER_EMAIL))
     return result.scalar_one()
 
 
-def pool_for_role(role: str) -> UserPool:
-    """The Cognito pool a user in this role signs in to."""
+def get_pool_for_role(role: str) -> UserPool:
+    """Return the Cognito pool a user in ``role`` signs in to."""
     return UserPool.PA if role == Role.LICENSEE else UserPool.STAFF
+
+
+def generate_unique_email(label: str = 'user') -> str:
+    """Return an ``example.com`` address that starts with ``label`` and that no other test or seeded user has."""
+    return f'{label}.{uuid.uuid4().hex}@example.com'
 
 
 async def make_user(session: AsyncSession, **overrides: Any) -> User:
     """Insert an active user who has never signed in: by default a ``compact_admin`` with no state and a random email."""
     fields: dict[str, Any] = {
-        'email': f'{uuid.uuid4().hex}@example.com',
+        'email': generate_unique_email(),
         'public_id': None,
         'given_name': 'Test',
         'family_name': 'User',
@@ -85,6 +91,15 @@ async def make_practitioner(session: AsyncSession, **overrides: Any) -> Practiti
     return await _add_and_refresh(session, Practitioner(**fields))
 
 
+async def make_pa_with_sign_in_email(
+    session: AsyncSession, **practitioner_overrides: Any
+) -> tuple[str, Practitioner]:
+    """Insert a practitioner as ``make_practitioner`` does, and return the email they sign in with and their practitioner record."""
+    practitioner = await make_practitioner(session, **practitioner_overrides)
+    user = await session.get_one(User, practitioner.user_id)
+    return user.email, practitioner
+
+
 async def make_qualifying_license(
     session: AsyncSession, practitioner: Practitioner, **overrides: Any
 ) -> QualifyingLicense:
@@ -113,7 +128,7 @@ async def make_application(
     """
     fields: dict[str, Any] = {
         'practitioner_id': practitioner.id,
-        'sql_state_code': 'KS',
+        'qualifying_license_state_code': 'KS',
         'created_by': await get_system_user_id(session),
     }
     fields.update(overrides)
@@ -226,6 +241,7 @@ async def make_adverse_action(
 async def make_state_contact(
     session: AsyncSession, state_code: str, purpose: ContactPurpose, email: str
 ) -> StateContact:
+    """Insert a contact of ``state_code`` with the address ``email``, used for ``purpose``, and return it."""
     return await _add_and_refresh(
         session,
         StateContact(
@@ -235,6 +251,26 @@ async def make_state_contact(
             created_by=await get_system_user_id(session),
         ),
     )
+
+
+async def make_privilege_fee(
+    session: AsyncSession, state_code: str | None, amount_cents: int, effective_from: date
+) -> None:
+    """Insert the fee charged for a privilege from ``effective_from`` on.
+
+    ``state_code`` is the state the fee is paid to. None makes it the Commission's fee, which
+    is charged on every privilege whatever the state.
+    """
+    session.add(
+        Fee(
+            state_code=state_code,
+            fee_type=FeeType.PRIVILEGE,
+            amount_cents=amount_cents,
+            effective_from=effective_from,
+            created_by=await get_system_user_id(session),
+        )
+    )
+    await session.flush()
 
 
 async def make_paid_transaction(

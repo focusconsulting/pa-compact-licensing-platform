@@ -8,26 +8,26 @@ import {
 } from "./settings";
 
 describe("fees in dollars", () => {
-  it("shows cents as dollars, and nothing for no fee", () => {
+  it("writes cents as dollars with two decimal places, and a null fee as an empty string", () => {
     expect(centsToDollars(10000)).toBe("100.00");
     expect(centsToDollars(1050)).toBe("10.50");
     expect(centsToDollars(0)).toBe("0.00");
     expect(centsToDollars(null)).toBe("");
   });
 
-  it("reads what the user typed as cents", () => {
+  it("reads dollars typed with or without cents, spaces, or a dollar sign as cents", () => {
     expect(dollarsToCents("100")).toBe(10000);
     expect(dollarsToCents(" $100.5 ")).toBe(10050);
     expect(dollarsToCents("0.07")).toBe(7);
   });
 
-  it("refuses what isn't an amount in dollars", () => {
+  it("returns null for text that isn't an amount in dollars: empty, words, three decimal places, negative, or with a comma", () => {
     ["", "ten", "1.234", "-5", "1,000"].forEach((typed) =>
       expect(dollarsToCents(typed)).toBeNull(),
     );
   });
 
-  it("takes a fee up to $100,000.00 and refuses a larger one", () => {
+  it("reads a fee of $100,000.00, and returns null for a larger one", () => {
     expect(dollarsToCents("100000")).toBe(10_000_000);
     expect(dollarsToCents("100000.01")).toBeNull();
     expect(dollarsToCents("99999999999999999999")).toBeNull();
@@ -35,7 +35,7 @@ describe("fees in dollars", () => {
 });
 
 describe("email lists", () => {
-  it("splits addresses on commas and drops blanks", () => {
+  it("splits a list of addresses on commas, drops the blanks, and returns no addresses for an empty string", () => {
     expect(splitEmails(" a@ks.example, ,b@ks.example ")).toEqual([
       "a@ks.example",
       "b@ks.example",
@@ -43,7 +43,7 @@ describe("email lists", () => {
     expect(splitEmails("")).toEqual([]);
   });
 
-  it("checks each address looks like one", () => {
+  it("accepts a list of email addresses, or none, and refuses a list with one that is not an address", () => {
     expect(emailsLookValid(["a@ks.example", "b@ks.example"])).toBe(true);
     expect(emailsLookValid([])).toBe(true);
     expect(emailsLookValid(["a@ks.example", "not an address"])).toBe(false);

@@ -11,14 +11,14 @@ import AlertBanner from "src/components/AlertBanner";
 import CaseLayout from "src/components/CaseLayout";
 import ErrorSummary from "src/components/ErrorSummary";
 import ProtectedRoute from "src/components/ProtectedRoute";
-import { recordHref } from "src/lib/applicationReview";
+import { practitionerRecordHref } from "src/lib/applicationReview";
 import {
   type RecordWithStates,
   loadRecordWithStates,
   rescindEligibility,
 } from "src/lib/practitionerRecord";
 import { leaveRescissionNotice } from "src/lib/rescissionNotice";
-import { useRecordFromAddress } from "src/lib/useRecordFromAddress";
+import { useItemFromAddress } from "src/lib/useItemFromAddress";
 
 const REASON_FIELD_ID = "rescissionReason";
 // The longest reason the API accepts.
@@ -52,7 +52,7 @@ function useRescindEligibility(
           practitionerId,
           privilegeStateCodes: result.privilege_state_codes,
         });
-        router.push(recordHref(practitionerId));
+        router.push(practitionerRecordHref(practitionerId));
       })
       .catch(() => {
         setProblem("refused");
@@ -128,7 +128,10 @@ function RescindForm({
           {t("rescind.submit")}
         </Button>
         <p>
-          <Link className="usa-link" href={recordHref(practitionerId)}>
+          <Link
+            className="usa-link"
+            href={practitionerRecordHref(practitionerId)}
+          >
             {t("rescind.cancel")}
           </Link>
         </p>
@@ -171,7 +174,7 @@ function RescindQuestion({
             {t("rescind.mayNotRescind")}
           </AlertBanner>
           <p>
-            <Link className="usa-link" href={recordHref(id)}>
+            <Link className="usa-link" href={practitionerRecordHref(id)}>
               {t("rescind.back")}
             </Link>
           </p>
@@ -183,13 +186,13 @@ function RescindQuestion({
 
 /** Loads the record of the PA named in the address, then asks the question. */
 function RescindEligibilityPage() {
-  const outcome = useRecordFromAddress(loadRecordWithStates);
+  const outcome = useItemFromAddress(loadRecordWithStates);
   if (outcome?.kind !== "loaded") return <NoRecordToShow outcome={outcome} />;
   return (
     <div className="usa-section">
       <div className="grid-container">
         <RescindQuestion
-          recordWithStates={outcome.record}
+          recordWithStates={outcome.item}
           stateCode={outcome.stateCode}
         />
       </div>

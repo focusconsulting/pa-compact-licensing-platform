@@ -5,13 +5,25 @@ API makes to the National Commission on Certification of Physician Assistants
 (NCCPA): get a token, and read a PA's certification status. The calls are
 described in [`engineering/docs/nccpa.md`](../../docs/nccpa.md).
 
-It needs no setup: `just infra` or `just up` starts it on
+It needs no setup. It starts with the other local services, on
 <http://localhost:8082>, and the `NCCPA_*` values in
 [`engineering/api/.env.example`](../../api/.env.example) point the API at it.
+From the repository root:
+
+```bash
+just up
+```
+
 `just nccpa-try` (repository root) opens the status call in Swagger UI.
 
-To add or change an answer, edit a file in [`mappings/`](mappings/) and run
-`just infra`, which rebuilds the mock and deletes all local data.
+To add or change an answer, edit a file in [`mappings/`](mappings/) and
+rebuild the mock. This deletes all local data. From the repository root:
+
+```bash
+cd engineering/api
+just infra
+```
+
 [`test_nccpa_openapi.py`](../../api/tests/test_nccpa_openapi.py) checks every
 `200` answer against NCCPA's OpenAPI document.
 

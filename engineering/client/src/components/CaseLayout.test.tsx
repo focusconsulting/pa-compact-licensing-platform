@@ -10,22 +10,27 @@ const BREADCRUMBS = [
   { label: "Applications to review", href: "/applications" },
 ];
 
-describe("CaseLayout", () => {
-  it("renders the breadcrumbs ending in the title, the title as a level 1 heading, the subtitle, and each section's heading", async () => {
-    const { container } = render(
-      <CaseLayout
-        breadcrumbs={BREADCRUMBS}
-        title="Jordan Sample"
-        subtitle="Received Oct 14, 2026"
-      >
-        <CaseSection heading="License details">
-          <p>PA-000123</p>
-        </CaseSection>
-        <CaseSection heading="Your review">
-          <p>Decide.</p>
-        </CaseSection>
-      </CaseLayout>,
-    );
+/** Renders the layout for Jordan Sample's application with a subtitle and two sections. */
+function renderCaseLayoutWithTwoSections() {
+  return render(
+    <CaseLayout
+      breadcrumbs={BREADCRUMBS}
+      title="Jordan Sample"
+      subtitle="Received Oct 14, 2026"
+    >
+      <CaseSection heading="License details">
+        <p>PA-000123</p>
+      </CaseSection>
+      <CaseSection heading="Your review">
+        <p>Decide.</p>
+      </CaseSection>
+    </CaseLayout>,
+  );
+}
+
+describe("the layout of a page about one application or one PA's record", () => {
+  it("links each breadcrumb it is given to its address", async () => {
+    const { container } = renderCaseLayoutWithTwoSections();
 
     const breadcrumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
     expect(
@@ -36,17 +41,35 @@ describe("CaseLayout", () => {
       ["Home", "/"],
       ["Applications to review", "/applications"],
     ]);
+    await expectNoAxeViolations(container);
+  });
+
+  it("ends the breadcrumbs with the title, marked as the current page", () => {
+    renderCaseLayoutWithTwoSections();
+
+    const breadcrumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
     expect(
       within(breadcrumbs).getByText("Jordan Sample").closest("li"),
     ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows the title as the level 1 heading, with the subtitle", () => {
+    renderCaseLayoutWithTwoSections();
+
     expect(
       screen.getByRole("heading", { level: 1, name: "Jordan Sample" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Received Oct 14, 2026")).toBeInTheDocument();
+  });
+
+  it("gives each section a level 2 heading", () => {
+    renderCaseLayoutWithTwoSections();
+
     expect(
-      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
     ).toEqual(["License details", "Your review"]);
-    await expectNoAxeViolations(container);
   });
 
   it("ends the breadcrumbs in the record's name when the title is something else", () => {
@@ -106,7 +129,7 @@ describe("CaseLayout", () => {
     expect(title.nextElementSibling).toHaveClass("usa-alert");
   });
 
-  it("shows a breadcrumb for a page that does not exist yet as plain text", () => {
+  it("shows a breadcrumb with no address as plain text", () => {
     render(
       <CaseLayout
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "PA records" }]}

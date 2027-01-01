@@ -13,6 +13,7 @@ from psycopg2 import sql
 
 
 def _use_empty_test_database() -> None:
+    """Add ``_test`` to the database name in ``DB_NAME``, then drop that database and create it empty."""
     name = f'{os.environ.get("DB_NAME", "licensing")}_test'
     os.environ['DB_NAME'] = name
     # Imported here, after DB_NAME is set: importing the module reads the settings.
