@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { RecordApplication } from "src/lib/practitionerRecord";
 import { formatDate } from "src/lib/dates";
 
-/** Returns the lines under the heading of the summary of the application of the PA called `name`: what the decision rests on, or where an undecided application stands. Each is left out when the record lacks what it says. */
+/** Returns the lines under the heading of the summary of the application of the PA called `name`: what the decision rests on, why the application was withdrawn, or where an undecided application stands. Each is left out when the record lacks what it says. */
 function useSummaryLines(
   name: string,
   application: RecordApplication,
@@ -46,6 +46,23 @@ function useSummaryLines(
         t("record.summary.reason", { reason: application.denial_reason }),
       t("record.summary.appeal", { name, state: decidingStateName }),
     ].filter((line) => typeof line === "string");
+  }
+  if (application.status === "withdrawn") {
+    // The API gives the day of withdrawal on every withdrawn application.
+    const date = formatDate(String(application.withdrawn_at));
+    const applyAgain = t("record.summary.applyAgain", { name });
+    if (!application.withdrawn_by_state) {
+      return [t("record.summary.withdrawnByPa", { name, date }), applyAgain];
+    }
+    return [
+      t("record.summary.withdrawnByState", {
+        name,
+        state: decidingStateName,
+        date,
+      }),
+      t("record.summary.incomplete", { name, state: decidingStateName }),
+      applyAgain,
+    ];
   }
   return [
     t("record.summary.applied", {

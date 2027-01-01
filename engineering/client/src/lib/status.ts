@@ -2,9 +2,9 @@ import type { components } from "src/api/schema";
 
 type Schemas = components["schemas"];
 
-/** The status type the API documents for each kind of record a status tag shows. */
+/** The status type the API documents for each kind of record a status tag shows. Staff also see `incomplete`, for an application whose PA did not send what the state asked for in time. */
 export interface StatusByKind {
-  application: Schemas["ApplicationStatus"];
+  application: Schemas["ApplicationStatus"] | "incomplete";
   privilegeRequest: Schemas["PrivilegeRequestStatus"];
   privilege: Schemas["PrivilegeComputedStatus"];
   license: Schemas["LicenseComputedStatus"];
@@ -29,6 +29,7 @@ export const STATUS_TONES: {
     draft: "neutral",
     submitted: "info",
     info_requested: "warning",
+    incomplete: "warning",
     eligible: "success",
     denied: "error",
     withdrawn: "neutral",

@@ -13,6 +13,14 @@ export type ReviewNotice =
       answerBy: string;
     }
   | {
+      /** The state withdrew the application because the PA did not answer in time. */
+      kind: "withdrawn";
+      name: string;
+      practitionerId: string;
+      /** The last day the PA had to answer (`YYYY-MM-DD`). */
+      answerBy: string;
+    }
+  | {
       /** The state recorded its decision. */
       kind: "eligible" | "notEligible";
       name: string;

@@ -14,6 +14,7 @@ import {
   FSMB_LICENSE,
   LICENSE_ON_RECORD,
   makeApplicationCase,
+  incompleteCase,
   makeLicenseNotOnRecord,
   PRACTITIONER_ID,
 } from "src/tests/applicationReview";
@@ -790,11 +791,91 @@ describe("requests for information on the application page", () => {
         information_requests: [
           { ...answeredRequest, replied_at: null, reply: null, documents: [] },
         ],
+        status: "info_requested",
       }),
     );
 
     expect(getSectionByHeading("Information requested")).toHaveTextContent(
       "Jordan Sample has not replied yet.",
+    );
+  });
+
+  it.each([
+    ["Morgan Sample", "Morgan Sample asked on Oct 19, 2026"],
+    [null, "Kansas asked on Oct 19, 2026"],
+  ])(
+    "names who asked when it was not the reader (%s)",
+    async (askedBy, askedLine) => {
+      await renderApplicationPage(
+        makeApplicationCase({
+          information_requests: [
+            { ...answeredRequest, asked_by: askedBy, asked_by_caller: false },
+          ],
+        }),
+      );
+
+      expect(getSectionByHeading("Information requested")).toHaveTextContent(
+        askedLine,
+      );
+    },
+  );
+
+  it("says an application is incomplete and links to withdraw it once the PA has not answered in time", async () => {
+    const { container } = await renderApplicationPage(incompleteCase());
+
+    expect(
+      screen.getByText("Application for PA Compact eligibility").closest("p"),
+    ).toHaveTextContent(/^Incomplete Oct 14, 2026/);
+    expect(getSectionByHeading("Information requested")).toHaveTextContent(
+      "Jordan Sample hasn’t replied.Jordan Sample didn’t send the requested materials by Dec 13, 2026, 60 days after you received the application. The application is incomplete. Withdraw it to close it.",
+    );
+    expect(
+      screen.getByRole("link", { name: "Withdraw application" }),
+    ).toHaveAttribute(
+      "href",
+      `/applications/case/withdraw?id=${APPLICATION_ID}`,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Record decision" }),
+    ).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("says an application is incomplete, with no link to withdraw it, to staff who may not withdraw it", async () => {
+    await renderApplicationPage(incompleteCase({ may_withdraw: false }));
+
+    expect(getSectionByHeading("Information requested")).toHaveTextContent(
+      /The application is incomplete\.$/,
+    );
+    expect(
+      screen.queryByRole("link", { name: "Withdraw application" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows how to withdraw under the unanswered request only, not under an earlier one the PA answered", async () => {
+    const [unanswered] = incompleteCase().information_requests;
+    await renderApplicationPage(
+      incompleteCase({ information_requests: [unanswered, answeredRequest] }),
+    );
+
+    const [latest, earlier] = within(
+      getSectionByHeading("Information requested"),
+    ).getAllByRole("listitem");
+    expect(latest).toHaveTextContent("Withdraw it to close it.");
+    expect(earlier).not.toHaveTextContent("The application is incomplete.");
+  });
+
+  it("says the PA hasn't replied, with nothing to do about it, once the application is withdrawn", async () => {
+    await renderApplicationPage(
+      incompleteCase({
+        status: "withdrawn",
+        is_incomplete: false,
+        may_withdraw: false,
+      }),
+    );
+
+    expect(getSectionByHeading("Information requested")).toHaveTextContent(
+      /Jordan Sample hasn’t replied\.$/,
     );
   });
 

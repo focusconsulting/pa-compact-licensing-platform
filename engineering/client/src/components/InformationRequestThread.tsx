@@ -17,6 +17,8 @@ export interface ThreadEntry {
   repliedLine: string;
   reply?: ReactNode;
   files: ThreadFile[];
+  /** What the state can do about a request the PA did not answer in time. */
+  nextStep?: ReactNode;
 }
 
 export interface InformationRequestThreadProps {
@@ -44,6 +46,7 @@ export default function InformationRequestThread({
               </Button>
             </p>
           ))}
+          {entry.nextStep}
         </li>
       ))}
     </ol>

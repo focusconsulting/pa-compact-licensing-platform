@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { STATES, successResponse } from "src/tests/application";
@@ -60,6 +60,25 @@ describe("the decided applications page", () => {
       `/practitioners/record?id=${PRACTITIONER_ID}`,
     );
     await expectNoAxeViolations(container);
+  });
+
+  it("lists a withdrawn application as withdrawn, dated by the day it was withdrawn", async () => {
+    routeDecidedApplicationsPageRequests(
+      applicationListResponse([
+        makeApplicationRow({
+          status: "withdrawn",
+          withdrawn_at: "2026-12-14T17:00:00Z",
+        }),
+      ]),
+    );
+    renderSignedIn(<Page />);
+
+    const table = await screen.findByRole("table");
+    expect(
+      within(table)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Oct 14, 2026", "Withdrawn", "Dec 14, 2026"]);
   });
 
   it("says the state has decided no applications when it has decided none", async () => {

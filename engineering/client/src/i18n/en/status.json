@@ -3,6 +3,7 @@
     "draft": "Draft",
     "submitted": "Under review",
     "info_requested": "Information requested",
+    "incomplete": "Incomplete",
     "eligible": "Eligible",
     "denied": "Not eligible",
     "withdrawn": "Withdrawn",

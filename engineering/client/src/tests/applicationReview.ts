@@ -37,6 +37,14 @@ export const APPLICATION_ROW_WAITING_ON_THE_PA = makeApplicationRow({
   days_left: 55,
 });
 
+/** The same application once the PA's 60 days to answer have ended without an answer. */
+export const INCOMPLETE = makeApplicationRow({
+  ...APPLICATION_ROW_WAITING_ON_THE_PA,
+  age_days: 61,
+  days_left: 0,
+  is_incomplete: true,
+});
+
 /** Makes the API's answer for one page of a state's list of applications that holds `rows`. `total` is how many applications the whole list has, and defaults to the number of rows. */
 export function applicationListResponse(
   rows: ApplicationRow[],
@@ -133,6 +141,30 @@ export function makeApplicationCase(
     ],
     ...overrides,
   };
+}
+
+/** Jordan Sample's incomplete application as staff who may withdraw it see it, with the request Jordan did not answer. */
+export function incompleteCase(
+  overrides: Partial<ApplicationCase> = {},
+): ApplicationCase {
+  return makeApplicationCase({
+    ...INCOMPLETE,
+    information_requests: [
+      {
+        requested_at: "2026-10-19T17:00:00Z",
+        asked_by: "Taylor Sample",
+        asked_by_caller: true,
+        note: "Please send a copy of your current NCCPA certificate.",
+        replied_at: null,
+        reply: null,
+        documents: [],
+      },
+    ],
+    may_review: false,
+    may_withdraw: true,
+    may_find_eligible: false,
+    ...overrides,
+  });
 }
 
 /** Makes the license part of an application whose license Kansas has no record of, with `license` replacing any of its fields. */
