@@ -20,13 +20,14 @@ from licensing_api.repo.privilege_request import (
     PrivilegeRequestStatus,
 )
 
-_FLOWS = Path(__file__).parents[4] / 'product/context/flows'
-_FLOW_06 = _FLOWS / '06-state-machines.md'
-_FLOW_07 = _FLOWS / '07-domain-event-catalogue.md'
+_FLOWS_DIRECTORY = Path(__file__).parents[4] / 'product/context/flows'
+_STATE_MACHINES_FLOW_PATH = _FLOWS_DIRECTORY / '06-state-machines.md'
+_EVENT_CATALOGUE_FLOW_PATH = _FLOWS_DIRECTORY / '07-domain-event-catalogue.md'
 
 
 def _read_diagram_transitions(heading: str) -> set[tuple[str, str]]:
-    section = _FLOW_06.read_text().split(f'## {heading}')[1].split('\n## ')[0]
+    """Return each (from status, to status) arrow in the diagram under ``heading`` in the state machines flow, leaving out the arrows to and from its start and end markers."""
+    section = _STATE_MACHINES_FLOW_PATH.read_text().split(f'## {heading}')[1].split('\n## ')[0]
     diagram = section.split('```mermaid')[1].split('```')[0]
     return {
         (source, target)
@@ -35,7 +36,10 @@ def _read_diagram_transitions(heading: str) -> set[tuple[str, str]]:
     }
 
 
-def _coded_transitions[S: StrEnum](transitions: Mapping[S, frozenset[S]]) -> set[tuple[str, str]]:
+def _list_transitions_in_the_code[S: StrEnum](
+    transitions: Mapping[S, frozenset[S]],
+) -> set[tuple[str, str]]:
+    """Return each (from status, to status) pair that ``transitions``, a transition table in the code, allows."""
     return {
         (source.value, target.value)
         for source, targets in transitions.items()
@@ -43,35 +47,48 @@ def _coded_transitions[S: StrEnum](transitions: Mapping[S, frozenset[S]]) -> set
     }
 
 
-def test_flow_06_has_exactly_the_coded_application_transitions():
-    assert _read_diagram_transitions('Participation application') == _coded_transitions(
+def test_the_state_machines_flow_has_exactly_the_application_transitions_in_the_code():
+    assert _read_diagram_transitions('Participation application') == _list_transitions_in_the_code(
         APPLICATION_TRANSITIONS
     )
 
 
-def test_every_application_status_is_reachable_in_flow_06():
-    named = {
-        status for edge in _read_diagram_transitions('Participation application') for status in edge
+def test_every_application_status_is_in_the_state_machines_flow():
+    statuses_in_the_diagram = {
+        status
+        for transition in _read_diagram_transitions('Participation application')
+        for status in transition
     }
 
-    assert named == {status.value for status in ApplicationStatus}
+    assert statuses_in_the_diagram == {status.value for status in ApplicationStatus}
 
 
-def test_flow_06_has_exactly_the_coded_privilege_request_transitions():
-    assert _read_diagram_transitions('Privilege request') == _coded_transitions(
+def test_the_state_machines_flow_has_exactly_the_privilege_request_transitions_in_the_code():
+    assert _read_diagram_transitions('Privilege request') == _list_transitions_in_the_code(
         PRIVILEGE_REQUEST_TRANSITIONS
     )
 
 
-def test_every_privilege_request_status_is_reachable_in_flow_06():
-    named = {status for edge in _read_diagram_transitions('Privilege request') for status in edge}
+def test_every_privilege_request_status_is_in_the_state_machines_flow():
+    statuses_in_the_diagram = {
+        status
+        for transition in _read_diagram_transitions('Privilege request')
+        for status in transition
+    }
 
-    assert named == {status.value for status in PrivilegeRequestStatus}
+    assert statuses_in_the_diagram == {status.value for status in PrivilegeRequestStatus}
 
 
-def _read_pilot_event_names() -> set[str]:
-    """Event names in FLOW-07's pilot table; ``a.b`` / ``.c`` is shorthand for ``a.b`` and ``a.c``."""
-    section = _FLOW_07.read_text().split('## Events the pilot builds')[1].split('\n## ')[0]
+def _read_event_names_in_the_catalogue_flow() -> set[str]:
+    """Return the event names in the table under "Events the pilot builds" in the event catalogue flow.
+
+    The table writes ``a.b`` / ``.c`` as shorthand for ``a.b`` and ``a.c``.
+    """
+    section = (
+        _EVENT_CATALOGUE_FLOW_PATH.read_text()
+        .split('## Events the pilot builds')[1]
+        .split('\n## ')[0]
+    )
     names: set[str] = set()
     for row in section.splitlines():
         if not row.startswith('| `'):
@@ -86,5 +103,5 @@ def _read_pilot_event_names() -> set[str]:
     return names
 
 
-def test_event_types_match_the_flow_07_catalogue():
-    assert {event.value for event in EventType} == _read_pilot_event_names()
+def test_the_event_types_in_the_code_equal_those_in_the_event_catalogue_flow():
+    assert {event.value for event in EventType} == _read_event_names_in_the_catalogue_flow()

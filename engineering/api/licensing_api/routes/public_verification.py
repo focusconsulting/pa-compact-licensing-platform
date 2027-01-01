@@ -183,7 +183,9 @@ def _holder_fields(holder: Practitioner, names: dict[str, str]) -> dict[str, Any
         'first_name': holder.legal_first_name,
         'last_name': holder.legal_last_name,
         'name_suffix': holder.name_suffix,
-        'state_of_qualifying_license': _state_ref_fields(names, holder.current_sql_state_code),
+        'state_of_qualifying_license': _state_ref_fields(
+            names, holder.current_qualifying_license_state_code
+        ),
     }
 
 

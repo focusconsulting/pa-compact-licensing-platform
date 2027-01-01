@@ -180,30 +180,6 @@ async def upload_my_document(
     )
 
 
-@me.get(
-    '/unattached',
-    name='List my unattached documents',
-    description='Documents you uploaded that no application or request holds yet, newest first.',
-)
-async def list_my_unattached_documents(
-    caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-) -> Data[list[DocumentOut]]:
-    """Return the caller's uploads that are not attached to a record yet, which they can still send with an application."""
-    statement = (
-        select(Document)
-        .where(
-            col(Document.created_by) == caller.id,
-            col(Document.owner_type).is_(None),
-            col(Document.uploaded_in_state).is_(None),
-        )
-        .order_by(col(Document.created_at).desc(), col(Document.id).desc())
-    )
-    return Data(
-        data=[DocumentOut.model_validate(d) for d in (await session.scalars(statement)).all()]
-    )
-
-
 @states.post(
     '',
     status_code=201,
@@ -221,7 +197,7 @@ async def upload_state_document(
     """Create a document for a state's staff member, such as an order to attach to an adverse action, and return the form that uploads its file."""
     return Data(
         data=await _create_document_and_upload_form(
-            session, ctx, storage, body, uploaded_in_state=state_code.upper()
+            session, ctx, storage, body, uploaded_in_state=state_code
         )
     )
 

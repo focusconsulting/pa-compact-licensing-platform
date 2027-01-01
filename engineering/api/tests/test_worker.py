@@ -275,6 +275,7 @@ async def test_a_running_worker_logs_the_oldest_waiting_event_age_again_after_ea
         stop.set()
         await asyncio.wait_for(running, timeout=5)
 
+    # At least two: the Worker may log a third before it stops.
     assert count_age_log_lines() >= 2
 
 

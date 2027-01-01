@@ -9,7 +9,7 @@ import {
 
 export interface Crumb {
   label: string;
-  /** Left out for a page that does not exist yet, which is then shown as plain text. */
+  /** Left out when there is no page to link to. The label is then shown as plain text. */
   href?: string;
 }
 

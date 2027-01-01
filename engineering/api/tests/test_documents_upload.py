@@ -1,7 +1,6 @@
 """Uploading a document: the API's limits, the link it returns, and what it records."""
 
 import uuid
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -17,12 +16,14 @@ from licensing_api.repo.document_owner import attach_document_to_owner
 from licensing_api.repo.domain_event import DomainEvent, EventType
 from licensing_api.repo.history import DocumentHistory
 from licensing_api.repo.user import User
+from tests.conftest import AuthHeaderBuilder
 from tests.factories import make_practitioner, make_user
+from tests.route_helpers import run_on_app_event_loop
 
 _MY_DOCUMENTS_ENDPOINT = '/api/me/documents'
 
 
-def _upload_request_body(**overrides: object) -> dict[str, object]:
+def _build_upload_request_body(**overrides: object) -> dict[str, object]:
     """Return a valid request to upload a 1,000-byte PDF, with ``overrides`` replacing or adding fields."""
     return {
         'file_name': 'certificate.pdf',
@@ -33,25 +34,16 @@ def _upload_request_body(**overrides: object) -> dict[str, object]:
     }
 
 
-type AuthHeaderBuilder = Callable[..., dict]
-
-
-def _run_on_app_event_loop[T](
-    client: TestClient, coroutine_function: Callable[[], Awaitable[T]]
-) -> T:
-    """Run ``coroutine_function`` on the event loop the app runs on, where ``route_db_session`` lives, and return its result."""
-    assert client.portal is not None
-    return client.portal.call(coroutine_function)
-
-
 def _make_pa(client: TestClient, session: AsyncSession) -> User:
-    return _run_on_app_event_loop(client, lambda: make_user(session, role='licensee'))
+    """Insert a PA's user, with no practitioner record, and return it."""
+    return run_on_app_event_loop(client, lambda: make_user(session, role='licensee'))
 
 
-def _make_ks_state_staff(
+def _make_ks_state_staff_with_permissions(
     client: TestClient, session: AsyncSession, ks_permissions: list[str]
 ) -> User:
-    return _run_on_app_event_loop(
+    """Insert a Kansas staff member who holds ``ks_permissions`` in Kansas, and return the user."""
+    return run_on_app_event_loop(
         client,
         lambda: make_user(
             session, role='state_staff', state_code='KS', permissions={'KS': ks_permissions}
@@ -80,12 +72,13 @@ def _request_upload_as_a_pa(
     pa = _make_pa(client, session)
     return client.post(
         _MY_DOCUMENTS_ENDPOINT,
-        json=_upload_request_body(**overrides),
+        json=_build_upload_request_body(**overrides),
         headers=pa_auth_header(pa.email),
     )
 
 
 async def _fetch_document(session: AsyncSession, document_id: str) -> Document:
+    """Return the document's database row, found by the ID the route returned."""
     statement = select(Document).where(col(Document.public_id) == uuid.UUID(document_id))
     return (await session.scalars(statement)).one()
 
@@ -93,6 +86,7 @@ async def _fetch_document(session: AsyncSession, document_id: str) -> Document:
 async def _fetch_document_history(
     session: AsyncSession, document: Document
 ) -> list[DocumentHistory]:
+    """Return the history rows written about the document."""
     statement = select(DocumentHistory).where(col(DocumentHistory.entity_id) == document.id)
     return list((await session.scalars(statement)).all())
 
@@ -127,13 +121,18 @@ def test_an_upload_request_saves_a_pending_document_with_no_owner(
     response = _request_upload_as_a_pa(client, pa_auth_header, route_db_session)
     document_id = response.json()['data']['document']['id']
 
-    document = client.portal.call(_fetch_document, route_db_session, document_id)
+    document = run_on_app_event_loop(client, lambda: _fetch_document(route_db_session, document_id))
 
-    assert (document.storage_key, document.scan_status, document.owner_type) == (
-        f'documents/{document_id}',
-        ScanStatus.PENDING,
-        None,
-    )
+    # A document has no owner until it is attached to a record, such as an application.
+    assert document.model_dump(
+        include={'storage_key', 'scan_status', 'owner_type', 'owner_id', 'owner_key'}
+    ) == {
+        'storage_key': f'documents/{document_id}',
+        'scan_status': ScanStatus.PENDING,
+        'owner_type': None,
+        'owner_id': None,
+        'owner_key': None,
+    }
 
 
 def test_an_upload_request_writes_one_history_row_by_the_uploader(
@@ -141,13 +140,15 @@ def test_an_upload_request_writes_one_history_row_by_the_uploader(
 ):
     pa = _make_pa(client, route_db_session)
     response = client.post(
-        _MY_DOCUMENTS_ENDPOINT, json=_upload_request_body(), headers=pa_auth_header(pa.email)
+        _MY_DOCUMENTS_ENDPOINT, json=_build_upload_request_body(), headers=pa_auth_header(pa.email)
     )
-    document = client.portal.call(
-        _fetch_document, route_db_session, response.json()['data']['document']['id']
+    document = run_on_app_event_loop(
+        client, lambda: _fetch_document(route_db_session, response.json()['data']['document']['id'])
     )
 
-    histories = client.portal.call(_fetch_document_history, route_db_session, document)
+    histories = run_on_app_event_loop(
+        client, lambda: _fetch_document_history(route_db_session, document)
+    )
 
     # ``previous`` is None because the document is new.
     assert [(history.changed_by, history.previous) for history in histories] == [(pa.id, None)]
@@ -157,8 +158,8 @@ def test_an_upload_request_emits_one_document_uploaded_event(
     client, pa_auth_header, route_db_session
 ):
     response = _request_upload_as_a_pa(client, pa_auth_header, route_db_session)
-    document = client.portal.call(
-        _fetch_document, route_db_session, response.json()['data']['document']['id']
+    document = run_on_app_event_loop(
+        client, lambda: _fetch_document(route_db_session, response.json()['data']['document']['id'])
     )
 
     async def _fetch_document_events() -> list[DomainEvent]:
@@ -168,7 +169,7 @@ def test_an_upload_request_emits_one_document_uploaded_event(
         )
         return list((await route_db_session.scalars(statement)).all())
 
-    events = client.portal.call(_fetch_document_events)
+    events = run_on_app_event_loop(client, _fetch_document_events)
 
     assert [event.type for event in events] == [EventType.DOCUMENT_UPLOADED]
 
@@ -293,18 +294,22 @@ def test_an_upload_request_with_an_unknown_field_returns_422(
 
 
 def test_state_staff_can_only_upload_with_state_write_perm(client, auth_header, route_db_session):
-    ks_staff_with_write = _make_ks_state_staff(client, route_db_session, ['write'])
-    ks_staff_without_write = _make_ks_state_staff(client, route_db_session, ['read_private'])
+    ks_state_staff_with_write = _make_ks_state_staff_with_permissions(
+        client, route_db_session, ['write']
+    )
+    ks_state_staff_without_write = _make_ks_state_staff_with_permissions(
+        client, route_db_session, ['read_private']
+    )
 
     allowed = client.post(
         '/api/states/KS/documents',
-        json=_upload_request_body(),
-        headers=auth_header(ks_staff_with_write.email),
+        json=_build_upload_request_body(),
+        headers=auth_header(ks_state_staff_with_write.email),
     )
     refused = client.post(
         '/api/states/KS/documents',
-        json=_upload_request_body(),
-        headers=auth_header(ks_staff_without_write.email),
+        json=_build_upload_request_body(),
+        headers=auth_header(ks_state_staff_without_write.email),
     )
 
     assert allowed.status_code == 201
@@ -315,12 +320,14 @@ def test_state_staff_can_only_upload_with_state_write_perm(client, auth_header, 
 def test_state_staff_uploading_for_a_state_they_do_not_work_in_returns_403(
     client, auth_header, route_db_session
 ):
-    ks_staff_with_write = _make_ks_state_staff(client, route_db_session, ['write'])
+    ks_state_staff_with_write = _make_ks_state_staff_with_permissions(
+        client, route_db_session, ['write']
+    )
 
     response = client.post(
         '/api/states/OK/documents',
-        json=_upload_request_body(),
-        headers=auth_header(ks_staff_with_write.email),
+        json=_build_upload_request_body(),
+        headers=auth_header(ks_state_staff_with_write.email),
     )
 
     assert response.status_code == 403
@@ -333,7 +340,9 @@ def test_a_document_not_yet_attached_to_a_record_returns_404_to_a_pa_who_did_not
     uploader = _make_pa(client, route_db_session)
     another_pa = _make_pa(client, route_db_session)
     uploaded_document = client.post(
-        _MY_DOCUMENTS_ENDPOINT, json=_upload_request_body(), headers=pa_auth_header(uploader.email)
+        _MY_DOCUMENTS_ENDPOINT,
+        json=_build_upload_request_body(),
+        headers=pa_auth_header(uploader.email),
     ).json()['data']['document']
     document_url = f'{_MY_DOCUMENTS_ENDPOINT}/{uploaded_document["id"]}'
 
@@ -360,10 +369,12 @@ def test_an_unknown_document_id_returns_404(client, pa_auth_header, route_db_ses
 def test_state_staff_can_read_the_details_of_a_document_they_uploaded(
     client, auth_header, route_db_session
 ):
-    ks_staff = _make_ks_state_staff(client, route_db_session, ['read_private', 'write'])
-    headers = auth_header(ks_staff.email)
+    ks_state_staff = _make_ks_state_staff_with_permissions(
+        client, route_db_session, ['read_private', 'write']
+    )
+    headers = auth_header(ks_state_staff.email)
     uploaded_document = client.post(
-        '/api/states/KS/documents', json=_upload_request_body(), headers=headers
+        '/api/states/KS/documents', json=_build_upload_request_body(), headers=headers
     ).json()['data']['document']
 
     response = client.get(f'/api/states/KS/documents/{uploaded_document["id"]}', headers=headers)
@@ -373,6 +384,7 @@ def test_state_staff_can_read_the_details_of_a_document_they_uploaded(
 
 
 async def _make_unattached_document(session: AsyncSession, created_by: int) -> Document:
+    """Insert a document that belongs to no record yet, uploaded by the user ``created_by``, and return it."""
     document = Document(
         kind='nccpa_certificate',
         file_name='c.pdf',
@@ -386,7 +398,7 @@ async def _make_unattached_document(session: AsyncSession, created_by: int) -> D
     return document
 
 
-async def test_attaching_a_document_sets_its_owner_and_writes_the_change_to_history(db_session):
+async def test_attaching_a_document_sets_its_owner(db_session):
     practitioner = await make_practitioner(db_session)
     ctx = ChangeContext(user_id=practitioner.user_id, request_id=None)
     document = await _make_unattached_document(db_session, practitioner.user_id)
@@ -400,6 +412,21 @@ async def test_attaching_a_document_sets_its_owner_and_writes_the_change_to_hist
     )
 
     assert (document.owner_type, document.owner_id) == ('practitioner', practitioner.id)
+
+
+async def test_attaching_a_document_writes_its_new_owner_to_history(db_session):
+    practitioner = await make_practitioner(db_session)
+    ctx = ChangeContext(user_id=practitioner.user_id, request_id=None)
+    document = await _make_unattached_document(db_session, practitioner.user_id)
+
+    await attach_document_to_owner(
+        db_session,
+        ctx,
+        document,
+        owner_type=DocumentOwnerType.PRACTITIONER,
+        owner_id=practitioner.id,
+    )
+
     histories = await _fetch_document_history(db_session, document)
     assert [history.updated for history in histories] == [
         {'owner_type': 'practitioner', 'owner_id': practitioner.id}

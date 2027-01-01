@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, datetime
 from enum import StrEnum
+from typing import cast
 from uuid import UUID, uuid4
 
 from sqlmodel import Field
@@ -15,7 +16,7 @@ class ApplicationKind(StrEnum):
 
     INITIAL = 'initial'
     # Designating a new state of qualifying license (Rule 3 §3.6(a)).
-    CHANGE_SQL = 'change_sql'
+    CHANGE_QUALIFYING_LICENSE_STATE = 'change_qualifying_license_state'
 
 
 class ApplicationStatus(StrEnum):
@@ -28,7 +29,7 @@ class ApplicationStatus(StrEnum):
     DENIED = 'denied'
     WITHDRAWN = 'withdrawn'
     ELIGIBILITY_WITHDRAWN = 'eligibility_withdrawn'
-    # Replaced by a later change_sql application that became eligible (Rule 3 §3.6).
+    # Replaced by a later change_qualifying_license_state application that became eligible (Rule 3 §3.6).
     SUPERSEDED = 'superseded'
 
 
@@ -75,7 +76,7 @@ class ParticipationApplication(AuditColumns, table=True):
     public_id: UUID = Field(default_factory=uuid4, unique=True)
     practitioner_id: int = Field(foreign_key='practitioners.id')
     kind: str = ApplicationKind.INITIAL
-    sql_state_code: str = Field(foreign_key='states.code')
+    qualifying_license_state_code: str = Field(foreign_key='states.code')
     qualifying_license_id: int | None = Field(default=None, foreign_key='qualifying_licenses.id')
     claimed_license_number: str | None = None
     claimed_license_expires_on: date | None = None
@@ -98,3 +99,20 @@ class ParticipationApplication(AuditColumns, table=True):
     # The sworn statement (Rule 3 §3.4(a)(1)), set by submit and by each resubmission.
     sworn_name: str | None = None
     sworn_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
+
+
+def get_application_id(application: ParticipationApplication) -> int:
+    """Return the ID of an application that was read from the database or saved to it.
+
+    ``id`` is typed as optional because a new application has none until it is saved.
+    """
+    return cast(int, application.id)
+
+
+def get_received_at(application: ParticipationApplication) -> datetime:
+    """Return when the state received an application that is not a draft.
+
+    The database requires a received date (``opened_at``) on every application that is not a
+    draft, so call this only for one of those.
+    """
+    return cast(datetime, application.opened_at)

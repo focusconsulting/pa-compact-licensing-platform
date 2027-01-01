@@ -2,13 +2,16 @@ import { useTranslation } from "react-i18next";
 
 import AlertBanner from "src/components/AlertBanner";
 import type { RecordWithStates } from "src/lib/practitionerRecord";
-import type { RecordOutcome } from "src/lib/useRecordFromAddress";
+import type { ItemFromAddressOutcome } from "src/lib/useItemFromAddress";
 
 /** What a page about one PA's record shows when it has none: why there is none, or nothing while the record loads. */
 export default function NoRecordToShow({
   outcome,
 }: {
-  outcome: Exclude<RecordOutcome<RecordWithStates>, { kind: "loaded" }> | null;
+  outcome: Exclude<
+    ItemFromAddressOutcome<RecordWithStates>,
+    { kind: "loaded" }
+  > | null;
 }) {
   const { t } = useTranslation("review");
   return (

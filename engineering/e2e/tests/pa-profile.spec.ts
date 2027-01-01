@@ -1,12 +1,13 @@
 import {
-  authenticatorCodeForKey,
-  demoPa,
-  demoStaff,
+  getAuthenticatorCodeForKey,
+  getDemoPa,
+  getDemoStaff,
   expect,
-  latestCodeEmailedByApi,
-  latestEmailedCode,
+  waitForLatestCodeEmailedByApi,
+  waitForLatestEmailedCode,
   type LocalUser,
-  newPaEmail,
+  makeNewPaEmail,
+  readAuthenticatorSetupKey,
   signIn,
   test,
 } from "./fixtures";
@@ -15,8 +16,8 @@ import type { Page } from "@playwright/test";
 
 const CHOSEN_PASSWORD = "Chosen-Passw0rd-1";
 
-/** A PA who signs in with `email` and `password`, and with codes from an authenticator app set up with `authenticatorKey`. */
-function paAccount(email: string, password: string, authenticatorKey?: string): LocalUser {
+/** Makes a PA who signs in with `email` and `password`, and with codes from an authenticator app set up with `authenticatorKey`. */
+function makePaAccount(email: string, password: string, authenticatorKey?: string): LocalUser {
   return { email, password, entry: "pa", authenticatorKey };
 }
 
@@ -26,22 +27,23 @@ function paAccount(email: string, password: string, authenticatorKey?: string): 
  * so the demo PAs other tests sign in as keep theirs.
  */
 async function createPaAccount(page: Page): Promise<LocalUser> {
-  const email = newPaEmail();
+  const email = makeNewPaEmail();
   await page.goto("/pa/create-account");
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(CHOSEN_PASSWORD);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Create account" }).click();
-  await page.getByLabel("Code").fill(await latestEmailedCode(email));
+  await page.getByLabel("Code").fill(await waitForLatestEmailedCode(email));
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
-  const authenticatorKey = (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
-  await page.getByLabel("6-digit code").fill(authenticatorCodeForKey(authenticatorKey));
+  const authenticatorKey = await readAuthenticatorSetupKey(page);
+  await page.getByLabel("6-digit code").fill(getAuthenticatorCodeForKey(authenticatorKey));
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/application$/);
-  return paAccount(email, CHOSEN_PASSWORD, authenticatorKey);
+  return makePaAccount(email, CHOSEN_PASSWORD, authenticatorKey);
 }
 
+/** Opens the signed-in PA's profile from the navigation, and waits for its heading. */
 async function openProfile(page: Page) {
   await page.getByRole("link", { name: "Your profile" }).click();
   await expect(page.getByRole("heading", { name: "Your profile", level: 1 })).toBeVisible();
@@ -67,7 +69,7 @@ test.describe("A PA's profile", () => {
     const main = page.getByRole("main");
 
     await test.step("The PA changes their address from their profile", async () => {
-      await signIn(page, demoPa("avery.active"));
+      await signIn(page, getDemoPa("avery.active"));
       await openProfile(page);
       await main.getByRole("link", { name: "Change Primary residence address" }).click();
       await expect(
@@ -91,7 +93,7 @@ test.describe("A PA's profile", () => {
     });
 
     await test.step("Kansas staff see the new address, changed since Kansas verified it, and the change in the history", async () => {
-      await signIn(page, demoStaff("kansas.staff"));
+      await signIn(page, getDemoStaff("kansas.staff"));
       await page.getByRole("link", { name: "Applications to review" }).click();
       await main.getByRole("link", { name: "View decided applications" }).click();
       await main.getByRole("link", { name: "Avery Active" }).click();
@@ -109,9 +111,12 @@ test.describe("A PA's profile", () => {
     });
   });
 
-  test("A detail Kansas verified has no Change link", async ({ page, expectAccessible }) => {
+  test("A PA whose details Kansas verified can change only their email, password, address, and telephone", async ({
+    page,
+    expectAccessible,
+  }) => {
     // Enzo Encumbered, whom Kansas found eligible, and whom this test does not change.
-    await signIn(page, demoPa("enzo.encumbered"));
+    await signIn(page, getDemoPa("enzo.encumbered"));
     await openProfile(page);
 
     const main = page.getByRole("main");
@@ -131,7 +136,7 @@ test.describe("A PA's profile", () => {
     expectAccessible,
   }) => {
     const pa = await createPaAccount(page);
-    const newEmail = newPaEmail();
+    const newEmail = makeNewPaEmail();
     const main = page.getByRole("main");
 
     await test.step("The PA asks for a code at their new address", async () => {
@@ -143,7 +148,7 @@ test.describe("A PA's profile", () => {
     });
 
     await test.step("They enter the code, and their profile shows the new address", async () => {
-      await main.getByLabel("Enter your 6-digit code").fill(await latestCodeEmailedByApi(newEmail));
+      await main.getByLabel("Enter your 6-digit code").fill(await waitForLatestCodeEmailedByApi(newEmail));
       await main.getByRole("button", { name: "Confirm" }).click();
       await expect(
         main.getByText("Your email address is changed. Use it the next time you sign in."),
@@ -154,15 +159,18 @@ test.describe("A PA's profile", () => {
     });
 
     await test.step("They sign in with the new address", async () => {
-      await signIn(page, paAccount(newEmail, pa.password, pa.authenticatorKey));
+      await signIn(page, makePaAccount(newEmail, pa.password, pa.authenticatorKey));
       await openProfile(page);
       await expect(main.getByText(newEmail)).toBeVisible();
     });
   });
 
-  test("A wrong code is refused", async ({ page, expectAccessible }) => {
+  test("A PA who enters a wrong code for their new email address is told the code is incorrect or has expired", async ({
+    page,
+    expectAccessible,
+  }) => {
     await createPaAccount(page);
-    const newEmail = newPaEmail();
+    const newEmail = makeNewPaEmail();
     await askToChangeEmail(page, newEmail);
 
     const main = page.getByRole("main");
@@ -199,7 +207,7 @@ test.describe("A PA's profile", () => {
     });
 
     await test.step("They sign in with the new password", async () => {
-      await signIn(page, paAccount(pa.email, newPassword, pa.authenticatorKey));
+      await signIn(page, makePaAccount(pa.email, newPassword, pa.authenticatorKey));
       await expect(page).not.toHaveURL(/\/login/);
     });
   });

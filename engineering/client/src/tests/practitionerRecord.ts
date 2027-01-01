@@ -2,15 +2,19 @@ import type {
   PractitionerRecord,
   RecordApplication,
 } from "src/lib/practitionerRecord";
-import { applicationCase } from "src/tests/applicationReview";
+import { APPLICATION_ID } from "src/tests/applicationData";
+import {
+  makeApplicationCase,
+  PRACTITIONER_ID,
+} from "src/tests/applicationReview";
 
-/** Jordan Sample's application as their record shows it once Kansas found them eligible. */
-export function recordApplication(
+/** Makes Jordan Sample's application as the PA's record shows it once Kansas found them eligible, unless `overrides` says otherwise. */
+export function makeRecordApplication(
   overrides: Partial<RecordApplication> = {},
 ): RecordApplication {
-  const submitted = applicationCase();
+  const submitted = makeApplicationCase();
   return {
-    id: "3d7e2a91-6b0c-4f58-a2e4-9c1b8f0d5e36",
+    id: APPLICATION_ID,
     state_code: "KS",
     status: "eligible",
     opened_at: "2026-10-14T17:00:00Z",
@@ -33,37 +37,41 @@ export function recordApplication(
   };
 }
 
-/** Jordan Sample's record after Kansas found them eligible, with the five history rows of that decision. */
-export function practitionerRecord(
+/** Makes Jordan Sample's record after Kansas found them eligible, with the five history rows of that decision, unless `overrides` says otherwise. */
+export function makePractitionerRecord(
   overrides: Partial<PractitionerRecord> = {},
 ): PractitionerRecord {
   return {
-    id: "5f2c8e1a-7b3d-4c9e-8a1f-2d6b4e9c0a37",
+    id: PRACTITIONER_ID,
     name: "Jordan Sample",
     state_of_qualifying_license: "KS",
-    application: recordApplication(),
-    personal: applicationCase().personal,
+    application: makeRecordApplication(),
+    personal: makeApplicationCase().personal,
     history: [
-      { at: "2026-10-20T17:00:09Z", what: "email_sent", by: "PA Compact" },
       {
-        at: "2026-10-20T17:00:00Z",
-        what: "decided_eligible",
-        by: "Taylor Sample",
+        happened_at: "2026-10-20T17:00:09Z",
+        kind: "email_sent",
+        done_by: "PA Compact",
       },
       {
-        at: "2026-10-20T17:00:00Z",
-        what: "background_check_recorded",
-        by: "Taylor Sample",
+        happened_at: "2026-10-20T17:00:00Z",
+        kind: "decided_eligible",
+        done_by: "Taylor Sample",
       },
       {
-        at: "2026-10-20T17:00:00Z",
-        what: "requirements_and_license_checked",
-        by: "Taylor Sample",
+        happened_at: "2026-10-20T17:00:00Z",
+        kind: "background_check_recorded",
+        done_by: "Taylor Sample",
       },
       {
-        at: "2026-10-14T17:00:00Z",
-        what: "application_submitted",
-        by: "Jordan Sample",
+        happened_at: "2026-10-20T17:00:00Z",
+        kind: "requirements_and_license_checked",
+        done_by: "Taylor Sample",
+      },
+      {
+        happened_at: "2026-10-14T17:00:00Z",
+        kind: "application_submitted",
+        done_by: "Jordan Sample",
       },
     ],
     ...overrides,
@@ -74,10 +82,10 @@ export function practitionerRecord(
 export function rescindedRecord(
   application: Partial<RecordApplication> = {},
 ): PractitionerRecord {
-  const eligible = practitionerRecord();
+  const eligible = makePractitionerRecord();
   return {
     ...eligible,
-    application: recordApplication({
+    application: makeRecordApplication({
       status: "eligibility_withdrawn",
       eligibility_withdrawn_at: "2026-11-02T17:00:00Z",
       eligibility_withdrawal_reason:
@@ -85,11 +93,15 @@ export function rescindedRecord(
       ...application,
     }),
     history: [
-      { at: "2026-11-02T17:00:09Z", what: "email_sent", by: "PA Compact" },
       {
-        at: "2026-11-02T17:00:00Z",
-        what: "eligibility_withdrawn",
-        by: "Taylor Sample",
+        happened_at: "2026-11-02T17:00:09Z",
+        kind: "email_sent",
+        done_by: "PA Compact",
+      },
+      {
+        happened_at: "2026-11-02T17:00:00Z",
+        kind: "eligibility_withdrawn",
+        done_by: "Taylor Sample",
       },
       ...eligible.history,
     ],

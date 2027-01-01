@@ -1,4 +1,4 @@
-import { demoPa, demoStaff, expect, signIn, test } from "./fixtures";
+import { getDemoPa, getDemoStaff, expect, signIn, test } from "./fixtures";
 
 // Withdraws the application of Ines Incomplete and rescinds the eligibility of Remy Rescind, two
 // demo PAs that `just seed demo` creates for these tests alone. Run them on a fresh seed. Retries
@@ -11,7 +11,7 @@ test("State staff withdraw an application whose PA didn't reply in 60 days", asy
   page,
   expectAccessible,
 }) => {
-  await signIn(page, demoStaff("kansas.reviewer"));
+  await signIn(page, getDemoStaff("kansas.reviewer"));
   const main = page.getByRole("main");
 
   await test.step("The list of applications to review shows the application as incomplete", async () => {
@@ -64,7 +64,7 @@ test("State staff rescind a PA's eligibility, and the PA's dashboard says so", a
   const main = page.getByRole("main");
 
   await test.step("Staff open the record of a PA their state found eligible", async () => {
-    await signIn(page, demoStaff("kansas.reviewer"));
+    await signIn(page, getDemoStaff("kansas.reviewer"));
     await page.getByRole("link", { name: "Applications to review" }).click();
     await main.getByRole("link", { name: "View decided applications" }).click();
     await main.getByRole("link", { name: "Remy Rescind" }).click();
@@ -102,7 +102,7 @@ test("State staff rescind a PA's eligibility, and the PA's dashboard says so", a
 
   await test.step("The PA's dashboard says it was rescinded and how to appeal, and not why", async () => {
     await page.getByRole("button", { name: "Sign out" }).click();
-    await signIn(page, demoPa("remy.rescind"));
+    await signIn(page, getDemoPa("remy.rescind"));
     await expect(main.getByText(/Kansas rescinded your PA Compact eligibility on/)).toBeVisible();
     await expect(main.getByText(/You can appeal to Kansas under its law/)).toBeVisible();
     await expect(main.getByText(RESCISSION_REASON)).toHaveCount(0);

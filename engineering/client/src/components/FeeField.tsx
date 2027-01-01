@@ -5,6 +5,7 @@ import {
   TextInput,
 } from "@trussworks/react-uswds";
 import { useFormContext } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 
 export interface FeeFieldProps {
   id: string;
@@ -24,6 +25,7 @@ export default function FeeField({
   error,
   optional = false,
 }: FeeFieldProps) {
+  const { t } = useTranslation("common");
   const { ref, ...field } = useFormContext().register(id);
   const describedBy = [`${id}Hint`, error && `${id}Error`]
     .filter(Boolean)
@@ -42,7 +44,7 @@ export default function FeeField({
         </span>
       )}
       <InputGroup error={Boolean(error)}>
-        <InputPrefix>$</InputPrefix>
+        <InputPrefix>{t("dollarSign")}</InputPrefix>
         <TextInput
           id={id}
           type="text"

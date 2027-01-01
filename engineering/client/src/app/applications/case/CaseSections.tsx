@@ -22,8 +22,8 @@ import { formatPhone } from "src/lib/profile";
 
 const BYTES_PER_KILOBYTE = 1024;
 
-/** A file's type as its name shows it, such as "PDF" for "transcript.pdf". */
-const fileType = (fileName: string) =>
+/** Returns the type of the file called `fileName` as its name shows it, such as "PDF" for "transcript.pdf". */
+const fileExtensionInCapitals = (fileName: string) =>
   fileName.slice(fileName.lastIndexOf(".") + 1).toUpperCase();
 
 /** What to do about the request the PA did not answer in time: why the application is incomplete, and a link to withdraw it for staff who may. */
@@ -78,7 +78,7 @@ function useRepliedLine(application: ApplicationCase) {
   };
 }
 
-/** Each request the state made on the application, newest first, with the PA's reply. A file opens in a new tab. */
+/** Each request the state made on the application, newest first, with the PA's reply. A file the reader chooses is saved to their computer. */
 export function InformationRequested({
   application,
   stateCode,
@@ -95,7 +95,7 @@ export function InformationRequested({
   const { information_requests: requests } = application;
   if (requests.length === 0) return null;
 
-  const openFile = (file: ThreadFile) => {
+  const downloadFile = (file: ThreadFile) => {
     setFailedFile(null);
     downloadDocument(stateCode, file.id).catch(() => setFailedFile(file.label));
   };
@@ -108,7 +108,7 @@ export function InformationRequested({
         </AlertBanner>
       )}
       <InformationRequestThread
-        onOpenFile={openFile}
+        onOpenFile={downloadFile}
         entries={requests.map((request) => ({
           key: request.requested_at,
           askedLine: askedLine(request),
@@ -119,7 +119,7 @@ export function InformationRequested({
             id: document.id,
             label: t("case.thread.file", {
               fileName: document.file_name,
-              type: fileType(document.file_name),
+              type: fileExtensionInCapitals(document.file_name),
               size: Math.ceil(document.size_bytes / BYTES_PER_KILOBYTE),
             }),
           })),
@@ -133,10 +133,11 @@ export function InformationRequested({
 }
 
 /** What NCCPA last answered about the PA's certification number, under the requirement it bears on. */
-function Certification({ lookup }: { lookup: CertificationLookup }) {
+function NccpaCertificationResult({ lookup }: { lookup: CertificationLookup }) {
   const { t } = useTranslation("review");
   if (lookup.outcome !== "found") {
-    // NCCPA is only ever asked for one PA by number, so the other outcomes are these two.
+    // A lookup can also end with several matches, but not here: NCCPA is asked about one
+    // certification number, so it either fails or finds no one.
     const outcome = lookup.outcome === "failed" ? "failed" : "no_match";
     return (
       <div className="text-base-dark">{t(`case.certification.${outcome}`)}</div>
@@ -162,7 +163,7 @@ function Certification({ lookup }: { lookup: CertificationLookup }) {
 }
 
 /** The seven requirements for eligibility under a line saying where the state is with them. `underCertification` is shown under the one about NCCPA certification. */
-export function Requirements({
+export function EligibilityRequirementsList({
   intro,
   stateName,
   underCertification,
@@ -192,7 +193,7 @@ export function Requirements({
 }
 
 /** The requirements staff check before deciding, with NCCPA's answer under the one about certification. */
-export function Eligibility({
+export function EligibilityRequirementsToCheck({
   application,
   stateName,
 }: {
@@ -201,12 +202,12 @@ export function Eligibility({
 }) {
   const { t } = useTranslation("review");
   return (
-    <Requirements
+    <EligibilityRequirementsList
       intro={t("case.eligibility.intro")}
       stateName={stateName}
       underCertification={
         application.certification && (
-          <Certification lookup={application.certification} />
+          <NccpaCertificationResult lookup={application.certification} />
         )
       }
     />
@@ -225,7 +226,8 @@ interface PersonalItem {
   details: string;
   /** The group the item belongs to. The NPI belongs to none, because no state verifies it. */
   group?: VerifiedGroup;
-  detail?: ChangeableDetail;
+  /** Which of the details the PA can change this item is, for an item that is one. */
+  changeableDetail?: ChangeableDetail;
 }
 
 /**
@@ -271,9 +273,12 @@ export function PersonalInformation({
 }) {
   const { t } = useTranslation("review");
   const none = t("case.personal.none");
-  const joined = (parts: (string | number | null)[]) =>
+  /** Returns the `parts` that have a value, joined with commas, or "None" when none has. */
+  const joinWithCommasOrNone = (parts: (string | number | null)[]) =>
     parts.filter(Boolean).join(", ") || none;
-  const date = (value: string | null) => (value ? formatDate(value) : none);
+  /** Returns the date `value` as the page shows dates, or "None" when it is null. */
+  const formatDateOrNone = (value: string | null) =>
+    value ? formatDate(value) : none;
   const items: PersonalItem[] = [
     {
       label: t("case.personal.legalName"),
@@ -282,17 +287,17 @@ export function PersonalInformation({
     },
     {
       label: t("case.personal.dateOfBirth"),
-      details: date(personal.date_of_birth),
+      details: formatDateOrNone(personal.date_of_birth),
       group: "identity",
     },
     {
       label: t("case.personal.otherNames"),
-      details: joined(personal.other_names),
+      details: joinWithCommasOrNone(personal.other_names),
       group: "identity",
     },
     {
       label: t("case.personal.residence"),
-      details: joined([
+      details: joinWithCommasOrNone([
         personal.residence_line1,
         personal.residence_line2,
         personal.residence_city,
@@ -300,23 +305,23 @@ export function PersonalInformation({
         personal.residence_postal_code,
       ]),
       group: "residence",
-      detail: "address",
+      changeableDetail: "address",
     },
     {
       label: t("case.personal.email"),
       details: personal.correspondence_email ?? none,
       group: "contact",
-      detail: "email",
+      changeableDetail: "email",
     },
     {
       label: t("case.personal.phone"),
       details: personal.phone ? formatPhone(personal.phone) : none,
       group: "contact",
-      detail: "phone",
+      changeableDetail: "phone",
     },
     {
       label: t("case.personal.program"),
-      details: joined([
+      details: joinWithCommasOrNone([
         personal.pa_program_name,
         personal.pa_program_graduation_year,
       ]),
@@ -334,7 +339,7 @@ export function PersonalInformation({
     },
     {
       label: t("case.personal.nccpaExpires"),
-      details: date(personal.nccpa_certification_expires_on),
+      details: formatDateOrNone(personal.nccpa_certification_expires_on),
       group: "certification",
     },
     { label: t("case.personal.npi"), details: personal.npi ?? none },
@@ -348,8 +353,8 @@ export function PersonalInformation({
           <VerificationStamp
             verification={personal.verified[item.group]}
             changedAt={
-              item.detail &&
-              personal.verified[item.group].changed_at[item.detail]
+              item.changeableDetail &&
+              personal.verified[item.group].changed_at[item.changeableDetail]
             }
             states={states}
           />
@@ -398,7 +403,9 @@ export function Attestations({
     <CaseSection heading={heading}>
       <ul className="usa-list">
         {statements.map((statement) => (
-          <li key={statement.code}>“{statement.text}”</li>
+          <li key={statement.code}>
+            {t("case.attestations.quoted", { text: statement.text })}
+          </li>
         ))}
       </ul>
       {swornAt && swornName && (

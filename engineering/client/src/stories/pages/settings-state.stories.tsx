@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import CommissionStateSettings from "../../app/settings/state/page";
-import { standing, stateSettings } from "../../tests/settings";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { makeStateStatus, makeStateSettings } from "../../tests/settings";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
 const meta: Meta<typeof CommissionStateSettings> = {
   title: "App/Settings/State",
@@ -20,21 +20,21 @@ type Story = StoryObj<typeof CommissionStateSettings>;
 export const ForTheCommission: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser({
+      "GET /api/me": makeCurrentUser({
         email: "avery.sample@pacompact.example",
         given_name: "Avery",
         role: "compact_admin",
         state_code: null,
         permissions: ["read_general", "read_private", "compact_admin"],
       }),
-      "GET /api/commission/states/NE": stateSettings({
-        status: standing({
+      "GET /api/commission/states/NE": makeStateSettings({
+        status: makeStateStatus({
           code: "NE",
           name: "Nebraska",
           member_effective_on: "2026-03-01",
           is_live: false,
-          can_be_sql: false,
-          can_be_sql_note: "background check not in place",
+          can_be_qualifying_license_state: false,
+          can_be_qualifying_license_state_note: "background check not in place",
         }),
         privilege_fee_cents: null,
         practice_requirements_url: null,

@@ -1,9 +1,7 @@
 """A state's staff read the record of a PA their state has a relationship with."""
 
-from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from typing import Any
-from uuid import uuid4
 
 import pytest
 from sqlmodel import col, select
@@ -13,15 +11,14 @@ from licensing_api.repo import history
 from licensing_api.repo.application_transition import move_application_to_status
 from licensing_api.repo.audit_log import AuditLogEntry
 from licensing_api.repo.base import utc_now
-from licensing_api.repo.document import Document, build_storage_key
+from licensing_api.repo.document import Document
 from licensing_api.repo.domain_event import EventType, emit_event
 from licensing_api.repo.eligibility_decision import (
-    PROFILE_FIELD_GROUPS,
     EligibilityDecision,
     record_eligibility_decision,
 )
 from licensing_api.repo.eligibility_withdrawal import withdraw_eligibility
-from licensing_api.repo.history import ParticipationApplicationHistory
+from licensing_api.repo.history import ParticipationApplicationHistory, PractitionerHistory
 from licensing_api.repo.notification import Notification, NotificationStatus, queue_notification
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -35,88 +32,55 @@ from tests.factories import (
     make_practitioner,
     make_qualifying_license,
     make_submitted_request,
-    make_user,
+)
+from tests.route_helpers import (
+    format_time_as_json,
+    make_state_staff_with_grants,
+    refresh_from_database,
+    run_on_app_event_loop,
+)
+from tests.state_staff_review_helpers import (
+    EXPECTED_PERSONAL_INFORMATION,
+    PA_PROFILE_FIELDS,
+    build_expected_state_document,
+    insert_unattached_state_document,
+    make_kansas_license_on_record,
 )
 
 _RECEIVED_AT = datetime(2026, 10, 14, 17, tzinfo=UTC)
 _BACKGROUND_CHECK_COMPLETED_ON = date(2026, 10, 12)
+_KANSAS_VERIFIED_AT = datetime(2026, 6, 1, tzinfo=UTC)
 _NO_SUCH_PA = {'code': 'NOT_FOUND', 'details': ['No such PA with a record in this state']}
-_JORDAN_ALEX_SAMPLE_PROFILE: dict[str, Any] = {
-    'legal_first_name': 'Jordan',
-    'legal_middle_name': 'Alex',
-    'legal_last_name': 'Sample',
-    'date_of_birth': date(1988, 3, 14),
-    'correspondence_email': 'jordan@sample-pa.example',
-    'residence_line1': '100 Sample Street',
-    'residence_city': 'Sample City',
-    'residence_region': 'KS',
-    'residence_postal_code': '66002',
-    'nccpa_certification_number': '1234567',
-    'pa_program_name': 'Sample University PA program',
-    'pa_program_graduation_year': 2015,
-}
-_JORDAN_S_PERSONAL_INFORMATION = {
-    'legal_name': 'Jordan Alex Sample',
-    'date_of_birth': '1988-03-14',
-    'correspondence_email': 'jordan@sample-pa.example',
-    'phone': None,
-    'residence_line1': '100 Sample Street',
-    'residence_line2': None,
-    'residence_city': 'Sample City',
-    'residence_region': 'KS',
-    'residence_postal_code': '66002',
-    'other_names': [],
-    'npi': None,
-    'nccpa_certification_number': '1234567',
-    'nccpa_certification_status': None,
-    'nccpa_certification_expires_on': None,
-    'pa_program_name': 'Sample University PA program',
-    'pa_program_graduation_year': 2015,
-    'verified': {},
-}
-
-
-def _run_on_app_event_loop[T](client, coroutine_function: Callable[[], Awaitable[T]]) -> T:
-    """Run ``coroutine_function`` on the app's event loop, where ``route_db_session`` lives."""
-    return client.portal.call(coroutine_function)
-
-
-def _to_json_time(instant: datetime) -> str:
-    return instant.isoformat().replace('+00:00', 'Z')
-
-
-def _make_staff(client, session, state_code: str, grants: list[str], given_name: str) -> User:
-    """Insert a state staff user named ``given_name`` Sample who holds ``grants`` in their state."""
-    return _run_on_app_event_loop(
-        client,
-        lambda: make_user(
-            session,
-            role='state_staff',
-            state_code=state_code,
-            permissions={state_code: grants},
-            given_name=given_name,
-            family_name='Sample',
-        ),
-    )
 
 
 @pytest.fixture
-def taylor(client, route_db_session) -> User:
-    """Taylor Sample, Kansas staff who may read private fields and record decisions."""
-    return _make_staff(client, route_db_session, 'KS', ['read_private', 'write'], 'Taylor')
+def ks_staff_who_may_review(client, route_db_session) -> User:
+    """Return a Kansas staff user named Taylor Sample, who may read private fields and record decisions."""
+    return make_state_staff_with_grants(
+        client,
+        route_db_session,
+        'KS',
+        ['read_private', 'write'],
+        given_name='Taylor',
+        family_name='Sample',
+    )
 
 
-def _make_jordan_with_submitted_application(
+def _make_pa_with_application_submitted_to_kansas(
     client, session
 ) -> tuple[Practitioner, ParticipationApplication]:
-    """Insert Jordan Alex Sample, and submit their application to Kansas as Jordan, so its history starts with the submission."""
+    """Insert a PA with ``PA_PROFILE_FIELDS``, named Jordan Alex Sample, and submit their application to Kansas as the PA.
 
-    async def _insert_and_submit() -> tuple[Practitioner, ParticipationApplication]:
-        practitioner = await make_practitioner(session, **_JORDAN_ALEX_SAMPLE_PROFILE)
+    The application gives license PA-000123, expiring 2027-06-30. Kansas received it at
+    ``_RECEIVED_AT``, and its history starts with the submission.
+    """
+
+    async def _insert_pa_and_submit_application() -> tuple[Practitioner, ParticipationApplication]:
+        practitioner = await make_practitioner(session, **PA_PROFILE_FIELDS)
         draft = await make_application(
             session,
             practitioner,
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
             claimed_license_number='PA-000123',
             claimed_license_expires_on=date(2027, 6, 30),
         )
@@ -132,10 +96,10 @@ def _make_jordan_with_submitted_application(
         )
         return practitioner, draft
 
-    return _run_on_app_event_loop(client, _insert_and_submit)
+    return run_on_app_event_loop(client, _insert_pa_and_submit_application)
 
 
-def _decide_as(
+def _record_eligibility_decision_as_staff(
     client,
     session,
     staff: User,
@@ -144,19 +108,14 @@ def _decide_as(
     is_eligible: bool,
     documents: tuple[Document, ...] = (),
 ) -> None:
-    """Record ``staff``'s decision: eligible, with Kansas's record of license PA-000123, or not eligible because the NCCPA certification lapsed."""
+    """Record ``staff``'s decision on ``application``, with ``documents`` attached.
 
-    async def _record() -> None:
-        if is_eligible:
-            practitioner = await session.get_one(Practitioner, application.practitioner_id)
-            await make_qualifying_license(
-                session,
-                practitioner,
-                practitioner_id=None,
-                state_code='KS',
-                license_number='PA-000123',
-                expires_on=date(2027, 6, 30),
-            )
+    The decision is eligible, or not eligible because the NCCPA certification is not current,
+    with a background check completed on ``_BACKGROUND_CHECK_COMPLETED_ON``. An eligible decision
+    needs the state's record of the license the application gives to be inserted first.
+    """
+
+    async def _record_decision_as_staff() -> None:
         await record_eligibility_decision(
             session,
             ChangeContext(staff.id, 'req-record-test'),
@@ -169,10 +128,11 @@ def _decide_as(
             ),
         )
 
-    _run_on_app_event_loop(client, _record)
+    run_on_app_event_loop(client, _record_decision_as_staff)
+    refresh_from_database(client, session, application)
 
 
-def _email_the_pa_about(
+def _queue_eligibility_email_to_the_pa(
     client,
     session,
     practitioner: Practitioner,
@@ -180,9 +140,12 @@ def _email_the_pa_about(
     *,
     sent: bool,
 ) -> str | None:
-    """Queue an email to the PA for a new event about ``application``, mark it sent when ``sent``, and return when it was sent."""
+    """Emit an eligible event about ``application``, and queue the email it sends to the PA.
 
-    async def _queue() -> str | None:
+    Mark the email sent when ``sent``. Return when it was sent, or None when it was not.
+    """
+
+    async def _queue_eligibility_email() -> str | None:
         ctx = ChangeContext(await get_system_user_id(session), 'req-record-test')
         event = await emit_event(session, ctx, EventType.APPLICATION_ELIGIBLE, application)
         await queue_notification(
@@ -200,12 +163,15 @@ def _email_the_pa_about(
         email.status = NotificationStatus.SENT
         email.sent_at = utc_now()
         await session.flush()
-        return _to_json_time(email.sent_at)
+        return format_time_as_json(email.sent_at)
 
-    return _run_on_app_event_loop(client, _queue)
+    return run_on_app_event_loop(client, _queue_eligibility_email)
 
 
-def _read_record(client, auth_header, staff: User, practitioner: Practitioner, state_code='KS'):
+def _read_practitioner_record(
+    client, auth_header, staff: User, practitioner: Practitioner, state_code: str
+):
+    """GET the PA's record from ``state_code``'s route as ``staff``, and return the response."""
     return client.get(
         f'/api/states/{state_code}/practitioners/{practitioner.public_id}',
         headers=auth_header(staff.email),
@@ -215,138 +181,204 @@ def _read_record(client, auth_header, staff: User, practitioner: Practitioner, s
 def _fetch_times_of_status_changes(
     client, session, application: ParticipationApplication
 ) -> list[str]:
-    """Return when each change of the application's status was recorded, oldest first. The history shows these times."""
+    """Return when each change of the application's status was recorded, oldest first. The record's history shows these times."""
 
-    async def _fetch() -> list[str]:
+    async def _select_status_change_times() -> list[str]:
         statement = (
             select(ParticipationApplicationHistory)
             .where(col(ParticipationApplicationHistory.entity_id) == application.id)
             .order_by(col(ParticipationApplicationHistory.id))
         )
-        return [_to_json_time(row.took_effect_at) for row in await session.scalars(statement)]
+        return [format_time_as_json(row.took_effect_at) for row in await session.scalars(statement)]
 
-    return _run_on_app_event_loop(client, _fetch)
-
-
-def _refresh_from_database[T](client, session, record: T) -> T:
-    _run_on_app_event_loop(client, lambda: session.refresh(record))
-    return record
+    return run_on_app_event_loop(client, _select_status_change_times)
 
 
-def test_the_record_of_a_pa_found_eligible_returns_the_decision_and_a_history_newest_first(
-    client, auth_header, route_db_session, taylor
-):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
-    _decide_as(client, route_db_session, taylor, application, is_eligible=True)
-    emailed_at = _email_the_pa_about(client, route_db_session, practitioner, application, sent=True)
-    _refresh_from_database(client, route_db_session, application)
-    decided_at = _to_json_time(application.decided_at)
-    # The factory records no one as having entered the PA's fields.
-    kansas_stamp = {
+def _build_expected_application(
+    application: ParticipationApplication, **fields: Any
+) -> dict[str, Any]:
+    """Build the ``application`` block of the record, with ``fields`` replacing the values that differ.
+
+    The application is one from ``_make_pa_with_application_submitted_to_kansas`` that the Kansas
+    staff user Taylor Sample found eligible from Kansas's record of license PA-000123.
+    """
+    assert application.decided_at is not None
+    return {
+        'id': str(application.public_id),
         'state_code': 'KS',
-        'verified_at': decided_at,
-        'entered_by': None,
-        'changed_at': {},
+        'status': 'eligible',
+        'opened_at': format_time_as_json(_RECEIVED_AT),
+        'decided_at': format_time_as_json(application.decided_at),
+        'decided_by': 'Taylor Sample',
+        'withdrawn_at': None,
+        'withdrawn_by_state': False,
+        'eligibility_withdrawn_at': None,
+        'eligibility_withdrawal_reason': None,
+        'may_withdraw_eligibility': True,
+        'background_check_completed_on': _BACKGROUND_CHECK_COMPLETED_ON.isoformat(),
+        'license_number': 'PA-000123',
+        'license_expires_on': '2027-06-30',
+        'denial_reason': None,
+        'statements': [],
+        'sworn_name': 'Jordan Alex Sample',
+        'sworn_at': format_time_as_json(_RECEIVED_AT),
+        'documents': [],
+        **fields,
     }
+
+
+def test_reading_the_record_of_a_pa_kansas_found_eligible_returns_the_whole_record(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    make_kansas_license_on_record(
+        client,
+        route_db_session,
+        practitioner,
+        'PA-000123',
+        expires_on=date(2027, 6, 30),
+        practitioner_id=None,
+    )
+    _record_eligibility_decision_as_staff(
+        client, route_db_session, ks_staff_who_may_review, application, is_eligible=True
+    )
+    emailed_at = _queue_eligibility_email_to_the_pa(
+        client, route_db_session, practitioner, application, sent=True
+    )
     submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
         client, route_db_session, application
     )
 
-    response = _read_record(client, auth_header, taylor, practitioner)
+    response = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    )
 
+    # The decision marked every group of profile fields verified by Kansas. The factory records
+    # no one as having entered the PA's fields.
+    expected_application = _build_expected_application(application)
+    verified_by_kansas_at_the_decision = {
+        'state_code': 'KS',
+        'verified_at': expected_application['decided_at'],
+        'entered_by': None,
+        'changed_at': {},
+    }
     assert response.status_code == 200, response.text
     assert response.json() == {
         'data': {
             'id': str(practitioner.public_id),
             'name': 'Jordan Sample',
             'state_of_qualifying_license': 'KS',
-            'application': {
-                'id': str(application.public_id),
-                'state_code': 'KS',
-                'status': 'eligible',
-                'opened_at': '2026-10-14T17:00:00Z',
-                'decided_at': decided_at,
-                'decided_by': 'Taylor Sample',
-                'withdrawn_at': None,
-                'withdrawn_by_state': False,
-                'eligibility_withdrawn_at': None,
-                'eligibility_withdrawal_reason': None,
-                'may_withdraw_eligibility': True,
-                'background_check_completed_on': '2026-10-12',
-                'license_number': 'PA-000123',
-                'license_expires_on': '2027-06-30',
-                'denial_reason': None,
-                'statements': [],
-                'sworn_name': 'Jordan Alex Sample',
-                'sworn_at': '2026-10-14T17:00:00Z',
-                'documents': [],
-            },
+            'application': expected_application,
             'personal': {
-                **_JORDAN_S_PERSONAL_INFORMATION,
-                'verified': dict.fromkeys(PROFILE_FIELD_GROUPS, kansas_stamp),
+                **EXPECTED_PERSONAL_INFORMATION,
+                'verified': {
+                    'identity': verified_by_kansas_at_the_decision,
+                    'residence': verified_by_kansas_at_the_decision,
+                    'contact': verified_by_kansas_at_the_decision,
+                    'education': verified_by_kansas_at_the_decision,
+                    'certification': verified_by_kansas_at_the_decision,
+                },
             },
             'history': [
-                {'at': emailed_at, 'what': 'email_sent', 'by': 'PA Compact'},
-                {'at': decision_recorded_at, 'what': 'decided_eligible', 'by': 'Taylor Sample'},
+                {'happened_at': emailed_at, 'kind': 'email_sent', 'done_by': 'PA Compact'},
                 {
-                    'at': decision_recorded_at,
-                    'what': 'background_check_recorded',
-                    'by': 'Taylor Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_eligible',
+                    'done_by': 'Taylor Sample',
                 },
                 {
-                    'at': decision_recorded_at,
-                    'what': 'requirements_and_license_checked',
-                    'by': 'Taylor Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Taylor Sample',
                 },
                 {
-                    'at': submission_recorded_at,
-                    'what': 'application_submitted',
-                    'by': 'Jordan Sample',
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Taylor Sample',
+                },
+                {
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
                 },
             ],
         }
     }
 
 
-def test_the_record_of_a_pa_found_not_eligible_returns_the_reason_and_no_license(
-    client, auth_header, route_db_session, taylor
+def test_reading_the_record_of_a_pa_kansas_found_not_eligible_returns_the_reason_and_no_license(
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
-    _decide_as(client, route_db_session, taylor, application, is_eligible=False)
-
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
-
-    assert (
-        record['state_of_qualifying_license'],
-        record['application']['status'],
-        record['application']['denial_reason'],
-        record['application']['license_number'],
-        [row['what'] for row in record['history']],
-    ) == (
-        None,
-        'denied',
-        'Does not hold current NCCPA certification',
-        None,
-        [
-            'decided_not_eligible',
-            'background_check_recorded',
-            'requirements_and_license_checked',
-            'application_submitted',
-        ],
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    _record_eligibility_decision_as_staff(
+        client, route_db_session, ks_staff_who_may_review, application, is_eligible=False
+    )
+    submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
+        client, route_db_session, application
     )
 
+    response = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    )
 
-def test_a_pa_s_history_tells_a_reply_to_a_request_from_the_first_submission_and_shows_a_withdrawal(
-    client, auth_header, route_db_session, taylor
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        'data': {
+            'id': str(practitioner.public_id),
+            'name': 'Jordan Sample',
+            'state_of_qualifying_license': None,
+            'application': _build_expected_application(
+                application,
+                status='denied',
+                may_withdraw_eligibility=False,
+                denial_reason='Does not hold current NCCPA certification',
+                license_number=None,
+                license_expires_on=None,
+            ),
+            'personal': EXPECTED_PERSONAL_INFORMATION,
+            'history': [
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_not_eligible',
+                    'done_by': 'Taylor Sample',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Taylor Sample',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Taylor Sample',
+                },
+                {
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
+                },
+            ],
+        }
+    }
+
+
+def test_a_pas_history_lists_a_request_a_resubmission_and_a_withdrawal_newest_first(
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
 
-    async def _ask_reply_and_withdraw() -> None:
-        as_taylor = ChangeContext(taylor.id, 'req-record-test')
-        as_jordan = ChangeContext(practitioner.user_id, 'req-record-test')
+    async def _ask_resubmit_and_withdraw() -> None:
+        as_ks_staff = ChangeContext(ks_staff_who_may_review.id, 'req-record-test')
+        as_the_pa = ChangeContext(practitioner.user_id, 'req-record-test')
         await move_application_to_status(
             route_db_session,
-            as_taylor,
+            as_ks_staff,
             application,
             ApplicationStatus.INFO_REQUESTED,
             EventType.APPLICATION_INFO_REQUESTED,
@@ -354,46 +386,57 @@ def test_a_pa_s_history_tells_a_reply_to_a_request_from_the_first_submission_and
         )
         await move_application_to_status(
             route_db_session,
-            as_jordan,
+            as_the_pa,
             application,
             ApplicationStatus.SUBMITTED,
             EventType.APPLICATION_RESUBMITTED,
         )
         await move_application_to_status(
             route_db_session,
-            as_jordan,
+            as_the_pa,
             application,
             ApplicationStatus.WITHDRAWN,
             EventType.APPLICATION_WITHDRAWN,
             withdrawn_at=utc_now(),
         )
 
-    _run_on_app_event_loop(client, _ask_reply_and_withdraw)
+    run_on_app_event_loop(client, _ask_resubmit_and_withdraw)
+    submitted_at, asked_at, resubmitted_at, withdrawn_at = _fetch_times_of_status_changes(
+        client, route_db_session, application
+    )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    assert [(row['what'], row['by']) for row in record['history']] == [
-        ('application_withdrawn', 'Jordan Sample'),
-        ('application_resubmitted', 'Jordan Sample'),
-        ('information_requested', 'Taylor Sample'),
-        ('application_submitted', 'Jordan Sample'),
+    assert record['history'] == [
+        {'happened_at': withdrawn_at, 'kind': 'application_withdrawn', 'done_by': 'Jordan Sample'},
+        {
+            'happened_at': resubmitted_at,
+            'kind': 'application_resubmitted',
+            'done_by': 'Jordan Sample',
+        },
+        {'happened_at': asked_at, 'kind': 'information_requested', 'done_by': 'Taylor Sample'},
+        {'happened_at': submitted_at, 'kind': 'application_submitted', 'done_by': 'Jordan Sample'},
     ]
     assert (record['application']['withdrawn_at'], record['application']['withdrawn_by_state']) == (
-        _to_json_time(application.withdrawn_at),
+        format_time_as_json(application.withdrawn_at),
         False,
     )
 
 
 def test_the_record_of_a_pa_whose_application_the_state_withdrew_says_it_was_incomplete(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
 
-    async def _ask_then_withdraw_as_taylor() -> None:
-        as_taylor = ChangeContext(taylor.id, 'req-record-test')
+    async def _ask_then_withdraw_as_ks_staff() -> None:
+        as_ks_staff = ChangeContext(ks_staff_who_may_review.id, 'req-record-test')
         await move_application_to_status(
             route_db_session,
-            as_taylor,
+            as_ks_staff,
             application,
             ApplicationStatus.INFO_REQUESTED,
             EventType.APPLICATION_INFO_REQUESTED,
@@ -401,25 +444,27 @@ def test_the_record_of_a_pa_whose_application_the_state_withdrew_says_it_was_inc
         )
         await move_application_to_status(
             route_db_session,
-            as_taylor,
+            as_ks_staff,
             application,
             ApplicationStatus.WITHDRAWN,
             EventType.APPLICATION_WITHDRAWN,
             withdrawn_at=utc_now(),
         )
 
-    _run_on_app_event_loop(client, _ask_then_withdraw_as_taylor)
+    run_on_app_event_loop(client, _ask_then_withdraw_as_ks_staff)
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
     assert (
         record['application']['status'],
         record['application']['withdrawn_at'],
         record['application']['withdrawn_by_state'],
-        [(row['what'], row['by']) for row in record['history']],
+        [(row['kind'], row['done_by']) for row in record['history']],
     ) == (
         'withdrawn',
-        _to_json_time(application.withdrawn_at),
+        format_time_as_json(application.withdrawn_at),
         True,
         [
             ('application_withdrawn_as_incomplete', 'Taylor Sample'),
@@ -429,48 +474,77 @@ def test_the_record_of_a_pa_whose_application_the_state_withdrew_says_it_was_inc
     )
 
 
-def test_a_pa_s_history_leaves_out_an_email_that_was_not_sent_and_one_about_another_application(
-    client, auth_header, route_db_session, taylor
+def test_a_pas_history_leaves_out_an_email_that_was_not_sent(
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
-    _email_the_pa_about(client, route_db_session, practitioner, application, sent=False)
-    earlier_application = _run_on_app_event_loop(
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    _queue_eligibility_email_to_the_pa(
+        client, route_db_session, practitioner, application, sent=False
+    )
+    (submitted_at,) = _fetch_times_of_status_changes(client, route_db_session, application)
+
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
+
+    assert record['history'] == [
+        {'happened_at': submitted_at, 'kind': 'application_submitted', 'done_by': 'Jordan Sample'}
+    ]
+
+
+def test_a_pas_history_leaves_out_an_email_sent_about_an_earlier_application(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    earlier_application = run_on_app_event_loop(
         client,
         lambda: make_application(
             route_db_session,
             practitioner,
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
             status=ApplicationStatus.WITHDRAWN,
             opened_at=datetime(2026, 1, 5, tzinfo=UTC),
             withdrawn_at=datetime(2026, 1, 9, tzinfo=UTC),
         ),
     )
-    _email_the_pa_about(client, route_db_session, practitioner, earlier_application, sent=True)
+    _queue_eligibility_email_to_the_pa(
+        client, route_db_session, practitioner, earlier_application, sent=True
+    )
+    (submitted_at,) = _fetch_times_of_status_changes(client, route_db_session, application)
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    assert [row['what'] for row in record['history']] == ['application_submitted']
+    assert record['history'] == [
+        {'happened_at': submitted_at, 'kind': 'application_submitted', 'done_by': 'Jordan Sample'}
+    ]
 
 
-def _make_jordan_with_kansas_license(client, session, **overrides: Any) -> Practitioner:
-    """Insert Jordan Alex Sample, with ``overrides`` replacing their profile's fields, holding a Kansas license and with no application."""
+def _make_pa_with_kansas_license(client, session, **overrides: Any) -> Practitioner:
+    """Insert a PA with ``PA_PROFILE_FIELDS``, named Jordan Alex Sample, who holds a Kansas license and has no application.
 
-    async def _insert() -> Practitioner:
-        practitioner = await make_practitioner(
-            session, **{**_JORDAN_ALEX_SAMPLE_PROFILE, **overrides}
-        )
+    ``overrides`` replace the PA's profile fields.
+    """
+
+    async def _insert_pa_and_license() -> Practitioner:
+        practitioner = await make_practitioner(session, **{**PA_PROFILE_FIELDS, **overrides})
         await make_qualifying_license(session, practitioner, state_code='KS')
         return practitioner
 
-    return _run_on_app_event_loop(client, _insert)
+    return run_on_app_event_loop(client, _insert_pa_and_license)
 
 
-def _change_profile_as(
+def _change_profile_as_user(
     client, session, user_id: int, practitioner: Practitioner, **fields: Any
 ) -> str:
     """Set ``fields`` on the practitioner as ``user_id``, record the change in its history and an event, and return when it was recorded."""
 
-    async def _change() -> str:
+    async def _set_fields_and_write_history() -> str:
         before = history.snapshot_entity(practitioner)
         for field, value in fields.items():
             setattr(practitioner, field, value)
@@ -478,60 +552,78 @@ def _change_profile_as(
         row = await history.write_history(session, ctx, practitioner, before=before)
         assert row is not None
         await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
-        return _to_json_time(row.took_effect_at)
+        return format_time_as_json(row.took_effect_at)
 
-    return _run_on_app_event_loop(client, _change)
+    return run_on_app_event_loop(client, _set_fields_and_write_history)
 
 
 def _record_creation_in_history(client, session, practitioner: Practitioner) -> None:
     """Write the history row that records the practitioner's creation, which has no earlier values."""
 
-    async def _record() -> None:
+    async def _write_creation_history_row() -> None:
         ctx = ChangeContext(await get_system_user_id(session), 'req-record-test')
         await history.write_history(session, ctx, practitioner, before=None)
         await emit_event(session, ctx, EventType.PRACTITIONER_PROFILE_CHANGED, practitioner)
 
-    _run_on_app_event_loop(client, _record)
+    run_on_app_event_loop(client, _write_creation_history_row)
 
 
 def test_the_record_of_a_pa_who_holds_a_license_in_the_state_and_has_not_applied_has_no_application_and_no_history(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _make_jordan_with_kansas_license(client, route_db_session)
+    practitioner = _make_pa_with_kansas_license(client, route_db_session)
     _record_creation_in_history(client, route_db_session, practitioner)
 
-    response = _read_record(client, auth_header, taylor, practitioner)
+    response = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    )
 
     assert response.status_code == 200, response.text
     assert response.json() == {
         'data': {
             'id': str(practitioner.public_id),
             'name': 'Jordan Sample',
+            # Holding a license does not set the state of qualifying license: only a state
+            # finding the PA eligible does.
             'state_of_qualifying_license': None,
             'application': None,
-            'personal': _JORDAN_S_PERSONAL_INFORMATION,
+            'personal': EXPECTED_PERSONAL_INFORMATION,
             'history': [],
         }
     }
 
 
 def _fetch_email_of_user(client, session, user_id: int) -> str:
-    return _run_on_app_event_loop(client, lambda: session.get_one(User, user_id)).email
+    """Return the sign-in email of the user with this ID."""
+    return run_on_app_event_loop(client, lambda: session.get_one(User, user_id)).email
 
 
-_KANSAS_VERIFIED_AT = datetime(2026, 6, 1, tzinfo=UTC)
+def _fetch_time_of_latest_profile_change(client, session, practitioner: Practitioner) -> str:
+    """Return when the newest change to the practitioner's profile was recorded in its history."""
+
+    async def _select_latest_practitioner_history_row() -> PractitionerHistory:
+        statement = (
+            select(PractitionerHistory)
+            .where(col(PractitionerHistory.entity_id) == practitioner.id)
+            .order_by(col(PractitionerHistory.id).desc())
+            .limit(1)
+        )
+        return (await session.scalars(statement)).one()
+
+    latest_change = run_on_app_event_loop(client, _select_latest_practitioner_history_row)
+    return format_time_as_json(latest_change.took_effect_at)
 
 
-def _move_kansas_verified_jordan_to_a_new_address(
-    client, session, pa_auth_header, taylor
+def _change_address_kansas_verified_through_the_pas_profile(
+    client, session, pa_auth_header, ks_staff: User
 ) -> Practitioner:
-    """Jordan's address was entered by Taylor and verified by Kansas; Jordan changes it through their own profile."""
-    practitioner = _make_jordan_with_kansas_license(
+    """Insert a PA whose address ``ks_staff`` entered and Kansas verified at ``_KANSAS_VERIFIED_AT``, change the address through the PA's own profile, and return the PA."""
+    practitioner = _make_pa_with_kansas_license(
         client,
         session,
         residence_verified_by_state='KS',
         residence_verified_at=_KANSAS_VERIFIED_AT,
-        residence_entered_by=taylor.id,
+        residence_entered_by=ks_staff.id,
     )
     pa_email = _fetch_email_of_user(client, session, practitioner.user_id)
     changed = client.patch(
@@ -551,70 +643,97 @@ def _move_kansas_verified_jordan_to_a_new_address(
     return practitioner
 
 
-def test_a_verified_pa_s_address_change_is_in_the_history_as_made_by_the_pa(
-    client, auth_header, pa_auth_header, route_db_session, taylor
+def test_a_pa_changing_an_address_kansas_verified_is_in_the_history_as_made_by_the_pa(
+    client, auth_header, pa_auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _move_kansas_verified_jordan_to_a_new_address(
-        client, route_db_session, pa_auth_header, taylor
+    practitioner = _change_address_kansas_verified_through_the_pas_profile(
+        client, route_db_session, pa_auth_header, ks_staff_who_may_review
+    )
+    address_changed_at = _fetch_time_of_latest_profile_change(
+        client, route_db_session, practitioner
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    assert [(row['what'], row['by']) for row in record['history']] == [
-        ('address_changed', 'Jordan Sample')
+    assert record['history'] == [
+        {'happened_at': address_changed_at, 'kind': 'address_changed', 'done_by': 'Jordan Sample'}
     ]
 
 
-def test_a_verified_pa_s_address_change_keeps_kansas_s_stamp_and_names_the_pa_as_who_entered_it(
-    client, auth_header, pa_auth_header, route_db_session, taylor
+def test_a_pa_changing_an_address_kansas_verified_keeps_it_verified_and_names_the_pa_as_who_entered_it(
+    client, auth_header, pa_auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _move_kansas_verified_jordan_to_a_new_address(
-        client, route_db_session, pa_auth_header, taylor
+    practitioner = _change_address_kansas_verified_through_the_pas_profile(
+        client, route_db_session, pa_auth_header, ks_staff_who_may_review
+    )
+    address_changed_at = _fetch_time_of_latest_profile_change(
+        client, route_db_session, practitioner
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
     assert record['personal']['verified'] == {
         'residence': {
             'state_code': 'KS',
-            'verified_at': _to_json_time(_KANSAS_VERIFIED_AT),
+            'verified_at': format_time_as_json(_KANSAS_VERIFIED_AT),
             'entered_by': 'Jordan Sample',
-            'changed_at': {'address': record['history'][0]['at']},
+            'changed_at': {'address': address_changed_at},
         }
     }
 
 
-def _make_jordan_with_contact_details_kansas_verified(client, route_db_session):
-    return _make_jordan_with_kansas_license(
+def _make_pa_whose_contact_details_kansas_verified(client, session) -> Practitioner:
+    """Insert a PA with a Kansas license whose phone and correspondence email Kansas verified at ``_KANSAS_VERIFIED_AT``."""
+    return _make_pa_with_kansas_license(
         client,
-        route_db_session,
+        session,
         phone='7855550100',
         contact_verified_by_state='KS',
-        contact_verified_at=datetime(2026, 6, 1, tzinfo=UTC),
+        contact_verified_at=_KANSAS_VERIFIED_AT,
     )
+
+
+def _build_expected_contact_verification(changed_at: dict[str, str]) -> dict[str, Any]:
+    """Build the ``verified`` block of a PA from ``_make_pa_whose_contact_details_kansas_verified``, whose contact fields changed at the times in ``changed_at``."""
+    return {
+        'contact': {
+            'state_code': 'KS',
+            'verified_at': format_time_as_json(_KANSAS_VERIFIED_AT),
+            'entered_by': None,
+            'changed_at': changed_at,
+        }
+    }
 
 
 def test_a_phone_changed_after_kansas_verified_it_gives_a_time_of_change_for_the_phone_only(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _make_jordan_with_contact_details_kansas_verified(client, route_db_session)
-    phone_changed_at = _change_profile_as(
+    practitioner = _make_pa_whose_contact_details_kansas_verified(client, route_db_session)
+    phone_changed_at = _change_profile_as_user(
         client, route_db_session, practitioner.user_id, practitioner, phone='7855550199'
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    assert record['personal']['verified']['contact']['changed_at'] == {'phone': phone_changed_at}
+    assert record['personal']['verified'] == _build_expected_contact_verification(
+        {'phone': phone_changed_at}
+    )
 
 
 def test_a_phone_and_an_email_changed_after_kansas_verified_them_give_each_its_own_time_of_change(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _make_jordan_with_contact_details_kansas_verified(client, route_db_session)
-    phone_changed_at = _change_profile_as(
+    practitioner = _make_pa_whose_contact_details_kansas_verified(client, route_db_session)
+    phone_changed_at = _change_profile_as_user(
         client, route_db_session, practitioner.user_id, practitioner, phone='7855550199'
     )
-    email_changed_at = _change_profile_as(
+    email_changed_at = _change_profile_as_user(
         client,
         route_db_session,
         practitioner.user_id,
@@ -622,47 +741,62 @@ def test_a_phone_and_an_email_changed_after_kansas_verified_them_give_each_its_o
         correspondence_email='jordan.new@sample-pa.example',
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    assert record['personal']['verified']['contact']['changed_at'] == {
-        'phone': phone_changed_at,
-        'email': email_changed_at,
-    }
+    assert record['personal']['verified'] == _build_expected_contact_verification(
+        {'phone': phone_changed_at, 'email': email_changed_at}
+    )
 
 
 def test_a_phone_changed_twice_after_kansas_verified_it_gives_the_time_of_the_later_change(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _make_jordan_with_contact_details_kansas_verified(client, route_db_session)
-    _change_profile_as(
+    practitioner = _make_pa_whose_contact_details_kansas_verified(client, route_db_session)
+    _change_profile_as_user(
         client, route_db_session, practitioner.user_id, practitioner, phone='7855550199'
     )
-    second_change_at = _change_profile_as(
+    second_change_at = _change_profile_as_user(
         client, route_db_session, practitioner.user_id, practitioner, phone='7855550188'
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    assert record['personal']['verified']['contact']['changed_at'] == {'phone': second_change_at}
+    assert record['personal']['verified'] == _build_expected_contact_verification(
+        {'phone': second_change_at}
+    )
 
 
 def test_an_address_changed_before_kansas_verified_it_has_no_time_of_change(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _make_jordan_with_kansas_license(client, route_db_session)
-    _change_profile_as(
+    practitioner = _make_pa_with_kansas_license(client, route_db_session)
+    _change_profile_as_user(
         client, route_db_session, practitioner.user_id, practitioner, residence_line2='Unit 2'
     )
-    _run_on_app_event_loop(
+    verified_at = utc_now()
+    run_on_app_event_loop(
         client,
-        lambda: _verify_groups(
-            route_db_session, practitioner, utc_now(), residence=practitioner.user_id
+        lambda: _mark_groups_verified_by_kansas(
+            route_db_session, practitioner, verified_at, residence=practitioner.user_id
         ),
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    assert record['personal']['verified']['residence']['changed_at'] == {}
+    assert record['personal']['verified'] == {
+        'residence': {
+            'state_code': 'KS',
+            'verified_at': format_time_as_json(verified_at),
+            'entered_by': 'Jordan Sample',
+            'changed_at': {},
+        }
+    }
 
 
 _EMPTY_ADDRESS = {
@@ -682,25 +816,25 @@ _EMPTY_ADDRESS = {
     ids=['address', 'phone'],
 )
 def test_filling_in_an_empty_address_or_phone_is_not_in_the_history(
-    client, auth_header, route_db_session, taylor, empty_fields, filled_in_fields
+    client, auth_header, route_db_session, ks_staff_who_may_review, empty_fields, filled_in_fields
 ):
-    practitioner = _make_jordan_with_kansas_license(client, route_db_session, **empty_fields)
-    _change_profile_as(
+    practitioner = _make_pa_with_kansas_license(client, route_db_session, **empty_fields)
+    _change_profile_as_user(
         client, route_db_session, practitioner.user_id, practitioner, **filled_in_fields
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
     assert record['history'] == []
 
 
 def test_setting_a_first_correspondence_email_is_in_the_history(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner = _make_jordan_with_kansas_license(
-        client, route_db_session, correspondence_email=None
-    )
-    changed_at = _change_profile_as(
+    practitioner = _make_pa_with_kansas_license(client, route_db_session, correspondence_email=None)
+    changed_at = _change_profile_as_user(
         client,
         route_db_session,
         practitioner.user_id,
@@ -708,64 +842,42 @@ def test_setting_a_first_correspondence_email_is_in_the_history(
         correspondence_email='jordan@sample-pa.example',
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
-
-    assert record['history'] == [{'at': changed_at, 'what': 'email_changed', 'by': 'Jordan Sample'}]
-
-
-def test_a_new_phone_and_a_removed_address_line_are_each_in_the_history_newest_first(
-    client, auth_header, route_db_session, taylor
-):
-    practitioner = _make_jordan_with_kansas_license(
-        client, route_db_session, phone='7855550100', residence_line2='Apartment 4'
-    )
-    phone_changed_at = _change_profile_as(
-        client, route_db_session, taylor.id, practitioner, phone='7855550199'
-    )
-    address_changed_at = _change_profile_as(
-        client, route_db_session, practitioner.user_id, practitioner, residence_line2=None
-    )
-
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
     assert record['history'] == [
-        {'at': address_changed_at, 'what': 'address_changed', 'by': 'Jordan Sample'},
-        {'at': phone_changed_at, 'what': 'phone_changed', 'by': 'Taylor Sample'},
+        {'happened_at': changed_at, 'kind': 'email_changed', 'done_by': 'Jordan Sample'}
     ]
 
 
-def test_each_verified_group_shows_the_state_and_who_entered_it_and_an_unverified_group_is_left_out(
-    client, auth_header, route_db_session, taylor
+def test_a_new_phone_and_a_removed_address_line_are_each_in_the_history_newest_first(
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    verified_at = datetime(2026, 6, 1, tzinfo=UTC)
-    system_id = _run_on_app_event_loop(client, lambda: get_system_user_id(route_db_session))
-    practitioner = _make_jordan_with_kansas_license(client, route_db_session)
-    _run_on_app_event_loop(
-        client,
-        lambda: _verify_groups(
-            route_db_session,
-            practitioner,
-            verified_at,
-            identity=practitioner.user_id,
-            education=taylor.id,
-            certification=system_id,
-        ),
+    practitioner = _make_pa_with_kansas_license(
+        client, route_db_session, phone='7855550100', residence_line2='Apartment 4'
+    )
+    phone_changed_at = _change_profile_as_user(
+        client, route_db_session, ks_staff_who_may_review.id, practitioner, phone='7855550199'
+    )
+    address_changed_at = _change_profile_as_user(
+        client, route_db_session, practitioner.user_id, practitioner, residence_line2=None
     )
 
-    record = _read_record(client, auth_header, taylor, practitioner).json()['data']
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
 
-    stamp = {'state_code': 'KS', 'verified_at': _to_json_time(verified_at), 'changed_at': {}}
-    assert record['personal']['verified'] == {
-        'identity': {**stamp, 'entered_by': 'Jordan Sample'},
-        'education': {**stamp, 'entered_by': 'Taylor Sample'},
-        'certification': {**stamp, 'entered_by': None},
-    }
+    assert record['history'] == [
+        {'happened_at': address_changed_at, 'kind': 'address_changed', 'done_by': 'Jordan Sample'},
+        {'happened_at': phone_changed_at, 'kind': 'phone_changed', 'done_by': 'Taylor Sample'},
+    ]
 
 
-async def _verify_groups(
+async def _mark_groups_verified_by_kansas(
     session, practitioner: Practitioner, verified_at: datetime, **entered_by_group: int
 ) -> None:
-    """Mark each group in ``entered_by_group`` verified by Kansas at ``verified_at``, as entered by the user given for it."""
+    """Mark each group of profile fields in ``entered_by_group`` verified by Kansas at ``verified_at``, as entered by the user given for it."""
     for group, user_id in entered_by_group.items():
         setattr(practitioner, f'{group}_entered_by', user_id)
         setattr(practitioner, f'{group}_verified_by_state', 'KS')
@@ -773,79 +885,137 @@ async def _verify_groups(
     await session.flush()
 
 
-def _upload_state_document(client, session, uploader: User) -> Document:
-    """Insert a clean PDF that ``uploader`` uploaded for Kansas and has attached to nothing."""
-
-    async def _insert_document() -> Document:
-        document = Document(
-            file_name='license-check.pdf',
-            content_type='application/pdf',
-            size_bytes=1,
-            kind='proof',
-            scan_status='clean',
-            uploaded_in_state='KS',
-            storage_key=build_storage_key(uuid4()),
-            scanned_version_id='v1',
-            created_by=uploader.id,
-        )
-        session.add(document)
-        await session.flush()
-        return document
-
-    return _run_on_app_event_loop(client, _insert_document)
-
-
-def test_the_state_that_decided_sees_the_document_it_attached_and_a_remote_state_does_not(
-    client, auth_header, route_db_session, taylor
+def test_each_verified_group_shows_the_state_and_who_entered_it_and_an_unverified_group_is_left_out(
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
-    document = _upload_state_document(client, route_db_session, taylor)
-    _decide_as(
-        client, route_db_session, taylor, application, is_eligible=True, documents=(document,)
+    """A state verifies a PA's profile fields in groups: identity, residence, contact, education and certification."""
+    verified_at = datetime(2026, 6, 1, tzinfo=UTC)
+    system_id = run_on_app_event_loop(client, lambda: get_system_user_id(route_db_session))
+    practitioner = _make_pa_with_kansas_license(client, route_db_session)
+    run_on_app_event_loop(
+        client,
+        lambda: _mark_groups_verified_by_kansas(
+            route_db_session,
+            practitioner,
+            verified_at,
+            identity=practitioner.user_id,
+            education=ks_staff_who_may_review.id,
+            certification=system_id,
+        ),
     )
-    # Jordan asks Oklahoma for a privilege, which lets Oklahoma's staff see Jordan's record.
-    _run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
-    oklahoma_staff = _make_staff(client, route_db_session, 'OK', ['read_private'], 'Morgan')
 
-    as_kansas = _read_record(client, auth_header, taylor, practitioner).json()['data']
-    as_oklahoma = _read_record(
-        client, auth_header, oklahoma_staff, practitioner, state_code='OK'
+    record = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
     ).json()['data']
 
-    assert [d['id'] for d in as_kansas['application']['documents']] == [str(document.public_id)]
-    assert as_oklahoma['application']['documents'] == []
+    verified_by_kansas = {
+        'state_code': 'KS',
+        'verified_at': format_time_as_json(verified_at),
+        'changed_at': {},
+    }
+    assert record['personal']['verified'] == {
+        'identity': {**verified_by_kansas, 'entered_by': 'Jordan Sample'},
+        'education': {**verified_by_kansas, 'entered_by': 'Taylor Sample'},
+        # The system user is shown as no one.
+        'certification': {**verified_by_kansas, 'entered_by': None},
+    }
+
+
+def test_a_document_attached_to_a_decision_is_on_the_record_for_the_deciding_state_and_not_for_a_state_the_pa_asked_for_a_privilege(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    make_kansas_license_on_record(
+        client,
+        route_db_session,
+        practitioner,
+        'PA-000123',
+        expires_on=date(2027, 6, 30),
+        practitioner_id=None,
+    )
+    document = insert_unattached_state_document(
+        client, route_db_session, ks_staff_who_may_review.email, 'KS'
+    )
+    _record_eligibility_decision_as_staff(
+        client,
+        route_db_session,
+        ks_staff_who_may_review,
+        application,
+        is_eligible=True,
+        documents=(document,),
+    )
+    # The PA asks Oklahoma for a privilege, which lets Oklahoma's staff read the PA's record.
+    run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
+    ok_state_staff = make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
+
+    as_kansas = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
+    as_oklahoma = _read_practitioner_record(
+        client, auth_header, ok_state_staff, practitioner, 'OK'
+    ).json()['data']
+
+    assert as_kansas['application'] == _build_expected_application(
+        application, documents=[build_expected_state_document(document)]
+    )
+    assert as_oklahoma['application'] == _build_expected_application(
+        application, documents=[], decided_by=None, may_withdraw_eligibility=False
+    )
+
+
+def _find_eligible_from_kansas_record_of_the_license(
+    client, session, staff: User, practitioner: Practitioner, application: ParticipationApplication
+) -> None:
+    """Insert Kansas's record of license PA-000123 and record ``staff``'s decision that the PA is eligible."""
+    make_kansas_license_on_record(
+        client,
+        session,
+        practitioner,
+        'PA-000123',
+        expires_on=date(2027, 6, 30),
+        practitioner_id=None,
+    )
+    _record_eligibility_decision_as_staff(client, session, staff, application, is_eligible=True)
 
 
 def test_the_state_that_withdrew_eligibility_sees_its_reason_and_a_remote_state_does_not(
-    client, auth_header, route_db_session, taylor
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
-    _decide_as(client, route_db_session, taylor, application, is_eligible=True)
-    # Jordan asks Oklahoma for a privilege, which lets Oklahoma's staff see Jordan's record.
-    _run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
-    oklahoma_staff = _make_staff(client, route_db_session, 'OK', ['read_private'], 'Morgan')
-    _run_on_app_event_loop(
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    _find_eligible_from_kansas_record_of_the_license(
+        client, route_db_session, ks_staff_who_may_review, practitioner, application
+    )
+    # The PA asks Oklahoma for a privilege, which lets Oklahoma's staff read the PA's record.
+    run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
+    ok_state_staff = make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
+    run_on_app_event_loop(
         client,
         lambda: withdraw_eligibility(
             route_db_session,
-            ChangeContext(taylor.id, 'req-record-test'),
+            ChangeContext(ks_staff_who_may_review.id, 'req-record-test'),
             application,
             'The license was suspended.',
         ),
     )
 
-    as_kansas = _read_record(client, auth_header, taylor, practitioner).json()['data']
-    oklahoma_response = _read_record(
-        client, auth_header, oklahoma_staff, practitioner, state_code='OK'
+    as_kansas = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    ).json()['data']
+    oklahoma_response = _read_practitioner_record(
+        client, auth_header, ok_state_staff, practitioner, 'OK'
     )
 
-    withdrawn_at = _to_json_time(application.eligibility_withdrawn_at)
+    withdrawn_at = format_time_as_json(application.eligibility_withdrawn_at)
     assert [
         (
             record['application']['status'],
             record['application']['eligibility_withdrawn_at'],
             record['application']['eligibility_withdrawal_reason'],
-            record['history'][0]['what'],
+            record['history'][0]['kind'],
         )
         for record in (as_kansas, oklahoma_response.json()['data'])
     ] == [
@@ -873,69 +1043,223 @@ def test_a_pa_s_record_says_whether_the_reader_may_withdraw_eligibility(
     client,
     auth_header,
     route_db_session,
-    taylor,
+    ks_staff_who_may_review,
     reader_state,
     grants,
     is_eligible,
     may_withdraw_eligibility,
 ):
-    practitioner, application = _make_jordan_with_submitted_application(client, route_db_session)
-    _decide_as(client, route_db_session, taylor, application, is_eligible=is_eligible)
-    if reader_state == 'OK':
-        # A request to Oklahoma lets its staff see Jordan's record.
-        _run_on_app_event_loop(
-            client, lambda: make_submitted_request(route_db_session, application)
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    if is_eligible:
+        _find_eligible_from_kansas_record_of_the_license(
+            client, route_db_session, ks_staff_who_may_review, practitioner, application
         )
-    reader = _make_staff(client, route_db_session, reader_state, grants, 'Morgan')
+    else:
+        _record_eligibility_decision_as_staff(
+            client, route_db_session, ks_staff_who_may_review, application, is_eligible=False
+        )
+    if reader_state == 'OK':
+        # A request to Oklahoma lets its staff read the PA's record.
+        run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
+    reader = make_state_staff_with_grants(client, route_db_session, reader_state, grants)
 
-    record = _read_record(
-        client, auth_header, reader, practitioner, state_code=reader_state
+    record = _read_practitioner_record(
+        client, auth_header, reader, practitioner, reader_state
     ).json()['data']
 
     assert record['application']['may_withdraw_eligibility'] is may_withdraw_eligibility
 
 
-def test_reading_a_pa_s_record_writes_an_audit_entry_naming_the_reader(
-    client, auth_header, route_db_session, taylor
+def test_a_state_the_pa_asked_for_a_privilege_reading_the_record_sees_kansas_staff_in_place_of_the_name_of_who_decided(
+    client, auth_header, route_db_session, ks_staff_who_may_review
 ):
-    practitioner, _ = _make_jordan_with_submitted_application(client, route_db_session)
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    make_kansas_license_on_record(
+        client,
+        route_db_session,
+        practitioner,
+        'PA-000123',
+        expires_on=date(2027, 6, 30),
+        practitioner_id=None,
+    )
+    _record_eligibility_decision_as_staff(
+        client, route_db_session, ks_staff_who_may_review, application, is_eligible=True
+    )
+    emailed_at = _queue_eligibility_email_to_the_pa(
+        client, route_db_session, practitioner, application, sent=True
+    )
+    submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
+        client, route_db_session, application
+    )
+    # The PA asks Oklahoma for a privilege, which lets Oklahoma's staff read the PA's record.
+    run_on_app_event_loop(client, lambda: make_submitted_request(route_db_session, application))
+    ok_state_staff = make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
 
-    response = _read_record(client, auth_header, taylor, practitioner)
+    response = _read_practitioner_record(client, auth_header, ok_state_staff, practitioner, 'OK')
+
+    expected_application = _build_expected_application(
+        application, decided_by=None, may_withdraw_eligibility=False
+    )
+    verified_by_kansas_at_the_decision = {
+        'state_code': 'KS',
+        'verified_at': expected_application['decided_at'],
+        'entered_by': None,
+        'changed_at': {},
+    }
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        'data': {
+            'id': str(practitioner.public_id),
+            'name': 'Jordan Sample',
+            'state_of_qualifying_license': 'KS',
+            'application': expected_application,
+            'personal': {
+                **EXPECTED_PERSONAL_INFORMATION,
+                'verified': dict.fromkeys(
+                    ('identity', 'residence', 'contact', 'education', 'certification'),
+                    verified_by_kansas_at_the_decision,
+                ),
+            },
+            'history': [
+                {'happened_at': emailed_at, 'kind': 'email_sent', 'done_by': 'PA Compact'},
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_eligible',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
+                },
+            ],
+        }
+    }
+
+
+def test_a_state_where_the_pa_only_holds_a_license_reading_the_record_sees_kansas_staff_in_place_of_the_name_of_who_decided(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, application = _make_pa_with_application_submitted_to_kansas(
+        client, route_db_session
+    )
+    _record_eligibility_decision_as_staff(
+        client, route_db_session, ks_staff_who_may_review, application, is_eligible=False
+    )
+    submission_recorded_at, decision_recorded_at = _fetch_times_of_status_changes(
+        client, route_db_session, application
+    )
+    # The PA holds an Oklahoma license, which lets Oklahoma's staff read the PA's record.
+    run_on_app_event_loop(
+        client, lambda: make_qualifying_license(route_db_session, practitioner, state_code='OK')
+    )
+    ok_state_staff = make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
+
+    response = _read_practitioner_record(client, auth_header, ok_state_staff, practitioner, 'OK')
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        'data': {
+            'id': str(practitioner.public_id),
+            'name': 'Jordan Sample',
+            'state_of_qualifying_license': None,
+            'application': _build_expected_application(
+                application,
+                status='denied',
+                decided_by=None,
+                may_withdraw_eligibility=False,
+                denial_reason='Does not hold current NCCPA certification',
+                license_number=None,
+                license_expires_on=None,
+            ),
+            'personal': EXPECTED_PERSONAL_INFORMATION,
+            'history': [
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'decided_not_eligible',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'background_check_recorded',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': decision_recorded_at,
+                    'kind': 'requirements_and_license_checked',
+                    'done_by': 'Kansas staff',
+                },
+                {
+                    'happened_at': submission_recorded_at,
+                    'kind': 'application_submitted',
+                    'done_by': 'Jordan Sample',
+                },
+            ],
+        }
+    }
+
+
+def test_reading_a_pas_record_writes_an_audit_entry_naming_the_reader(
+    client, auth_header, route_db_session, ks_staff_who_may_review
+):
+    practitioner, _ = _make_pa_with_application_submitted_to_kansas(client, route_db_session)
+
+    response = _read_practitioner_record(
+        client, auth_header, ks_staff_who_may_review, practitioner, 'KS'
+    )
 
     assert response.status_code == 200, response.text
 
-    async def _fetch_entry() -> AuditLogEntry:
+    async def _fetch_practitioner_read_audit_entry() -> AuditLogEntry:
         statement = select(AuditLogEntry).where(col(AuditLogEntry.action) == 'practitioner.read')
         return (await route_db_session.scalars(statement)).one()
 
-    entry = _run_on_app_event_loop(client, _fetch_entry)
-    assert (entry.actor_user_id, entry.entity_type, entry.entity_id) == (
-        taylor.id,
-        'practitioners',
-        practitioner.id,
-    )
+    entry = run_on_app_event_loop(client, _fetch_practitioner_read_audit_entry)
+    assert entry.model_dump(include={'actor_user_id', 'entity_type', 'entity_id'}) == {
+        'actor_user_id': ks_staff_who_may_review.id,
+        'entity_type': 'practitioners',
+        'entity_id': practitioner.id,
+    }
 
 
-def test_reading_the_record_of_a_pa_with_no_tie_to_the_state_returns_404(
-    client, auth_header, route_db_session, taylor
+def test_reading_the_record_of_a_pa_who_has_only_applied_through_another_state_returns_404(
+    client, auth_header, route_db_session
 ):
-    # Jordan applied through Kansas only, so Oklahoma has no record of them.
-    practitioner, _ = _make_jordan_with_submitted_application(client, route_db_session)
-    oklahoma_staff = _make_staff(client, route_db_session, 'OK', ['read_private'], 'Morgan')
+    # The PA applied through Kansas only, so Oklahoma has no record of them.
+    practitioner, _ = _make_pa_with_application_submitted_to_kansas(client, route_db_session)
+    ok_state_staff = make_state_staff_with_grants(client, route_db_session, 'OK', ['read_private'])
 
-    response = _read_record(client, auth_header, oklahoma_staff, practitioner, state_code='OK')
+    response = _read_practitioner_record(client, auth_header, ok_state_staff, practitioner, 'OK')
 
     assert response.status_code == 404
     assert response.json() == _NO_SUCH_PA
 
 
-def test_staff_without_the_read_private_permission_reading_a_pa_s_record_returns_403(
+def test_staff_without_the_read_private_permission_reading_a_pas_record_returns_403(
     client, auth_header, route_db_session
 ):
-    practitioner, _ = _make_jordan_with_submitted_application(client, route_db_session)
-    staff_with_write_only = _make_staff(client, route_db_session, 'KS', ['write'], 'Casey')
+    practitioner, _ = _make_pa_with_application_submitted_to_kansas(client, route_db_session)
+    ks_staff_with_write_only = make_state_staff_with_grants(
+        client, route_db_session, 'KS', ['write']
+    )
 
-    response = _read_record(client, auth_header, staff_with_write_only, practitioner)
+    response = _read_practitioner_record(
+        client, auth_header, ks_staff_with_write_only, practitioner, 'KS'
+    )
 
     assert response.status_code == 403
     assert response.json() == {

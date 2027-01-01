@@ -140,20 +140,20 @@ async def test_recording_a_scan_result_writes_one_row_of_document_history(
 
     await check_document_scans(rolled_back_sessions, storage, batch_size=1)
 
-    [history] = (
+    [history_row] = (
         await db_session.scalars(
             select(DocumentHistory).where(col(DocumentHistory.entity_id) == document.id)
         )
     ).all()
-    assert history.updated is not None
+    assert history_row.updated is not None
     # The row holds the new value of each column the scan changed.
-    assert sorted(history.updated) == [
+    assert sorted(history_row.updated) == [
         'scan_checked_at',
         'scan_status',
         'scanned_at',
         'scanned_version_id',
     ]
-    assert (history.updated['scan_status'], history.updated['scanned_version_id']) == (
+    assert (history_row.updated['scan_status'], history_row.updated['scanned_version_id']) == (
         'infected',
         version_id,
     )
@@ -423,5 +423,7 @@ async def test_two_workers_checking_together_record_each_scan_result_once(
         'csv_that_is_not_utf8',
     ],
 )
-def test_a_files_first_bytes_must_be_those_of_its_content_type(content_type, first_bytes, matches):
+def test_first_bytes_match_content_type_is_true_only_for_bytes_that_begin_a_file_of_that_type(
+    content_type, first_bytes, matches
+):
     assert first_bytes_match_content_type(content_type, first_bytes) is matches

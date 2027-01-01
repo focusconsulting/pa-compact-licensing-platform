@@ -7,29 +7,29 @@ import { renderWithForm } from "../tests/util";
 import { expectNoAxeViolations } from "../tests/axe";
 
 /** The text input a person types the date in, which carries the field's `id`. */
-function dateTextInput(id: string) {
+function getDateTextInputById(id: string) {
   return document.getElementById(id) as HTMLInputElement;
 }
 
-describe("DatePickerField component", () => {
-  it("renders the label", () => {
+describe("the date field with a calendar", () => {
+  it("shows the label it is given", () => {
     renderWithForm(<DatePickerField id="dob" label="Date of birth" />);
     expect(screen.getByText("Date of birth")).toBeInTheDocument();
   });
 
-  it("renders hint text when provided", () => {
+  it("shows the hint when given one", () => {
     renderWithForm(
       <DatePickerField id="dob" label="Date of birth" hint="MM/DD/YYYY" />,
     );
     expect(screen.getByText("MM/DD/YYYY")).toBeInTheDocument();
   });
 
-  it("does not render hint when not provided", () => {
+  it("shows no hint when given none", () => {
     renderWithForm(<DatePickerField id="dob" label="Date of birth" />);
     expect(screen.queryByText("MM/DD/YYYY")).not.toBeInTheDocument();
   });
 
-  it("shows optional text when optional prop is set", () => {
+  it("says the field is optional when given the optional flag", () => {
     renderWithForm(<DatePickerField id="dob" label="Date of birth" optional />);
     expect(screen.getByText(/Optional/i)).toBeInTheDocument();
   });
@@ -39,11 +39,11 @@ describe("DatePickerField component", () => {
       defaultValues: { dob: "2000-01-15" },
     });
 
-    expect(dateTextInput("dob")).toHaveValue("01/15/2000");
+    expect(getDateTextInputById("dob")).toHaveValue("01/15/2000");
   });
 
   // The field sets its value to null when it is removed from a form.
-  it("unmounts without throwing", () => {
+  it("is removed from a form without an error", () => {
     const { unmount } = renderWithForm(
       <DatePickerField id="dob" label="Date of birth" />,
     );
@@ -57,7 +57,7 @@ describe("DatePickerField component", () => {
       onSubmit,
     });
 
-    await user.type(dateTextInput("dob"), "01/15/2000");
+    await user.type(getDateTextInputById("dob"), "01/15/2000");
     await user.click(screen.getByRole("button", { name: "Submit" }));
 
     expect(onSubmit.mock.calls[0][0].dob).toBe("2000-01-15");
@@ -70,7 +70,7 @@ describe("DatePickerField component", () => {
       <DatePickerField id="dob" label="Date of birth" optional />,
       { onSubmit },
     );
-    const input = dateTextInput("dob");
+    const input = getDateTextInputById("dob");
 
     await user.type(input, "01/15/2000");
     await user.clear(input);
@@ -79,7 +79,7 @@ describe("DatePickerField component", () => {
     expect(onSubmit.mock.calls[0][0].dob).toBeNull();
   });
 
-  it("has no axe violations", async () => {
+  it("has no accessibility errors", async () => {
     const { container } = renderWithForm(
       <DatePickerField id="start" label="Start date" />,
     );

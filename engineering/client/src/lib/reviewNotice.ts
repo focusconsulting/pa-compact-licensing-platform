@@ -35,8 +35,8 @@ const reviewNotice = createOneTimeNotice<ReviewNotice>(
   "pa-compact.review-notice",
 );
 
-/** Keeps a notice for the list of applications to show. */
-export const leaveReviewNotice = reviewNotice.leave;
+/** Stores a notice in the browser tab for the list of applications to show. */
+export const storeReviewNoticeForApplicationList = reviewNotice.leave;
 
-/** Returns the notice left for the list, and forgets it, so it is shown once. Null when there is none. */
-export const takeReviewNotice = reviewNotice.take;
+/** Returns the notice stored for the list of applications, and removes it, so it is shown once. Returns null when there is none. */
+export const readAndClearReviewNotice = reviewNotice.take;

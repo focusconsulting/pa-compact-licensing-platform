@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { CognitoUserSession } from "amazon-cognito-identity-js";
 
-import * as authLib from "src/lib/auth";
 import { routeFetch } from "src/tests/fetch";
+import { answerCurrentSessionAsSignedIn } from "src/tests/signIn";
 import {
   UploadError,
   contentTypeFor,
@@ -12,6 +11,7 @@ import {
 
 vi.mock("src/lib/auth");
 
+/** A PDF the PA uploaded as proof, whose virus scan has not finished. */
 const PENDING_DOCUMENT = {
   id: "0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e70",
   file_name: "proof.pdf",
@@ -47,13 +47,9 @@ function documentResponseWithScanStatus(scan_status: string) {
   return Response.json({ data: { ...PENDING_DOCUMENT, scan_status } });
 }
 
-beforeEach(() => {
-  vi.mocked(authLib.getCurrentSession).mockResolvedValue({
-    getIdToken: () => ({ getJwtToken: () => "token" }),
-  } as CognitoUserSession);
-});
+beforeEach(answerCurrentSessionAsSignedIn);
 
-describe("contentTypeFor", () => {
+describe("the content type of a file, from its name", () => {
   it.each([
     ["Scan.JPEG", "image/jpeg"],
     ["roster.csv", "text/csv"],
@@ -69,7 +65,7 @@ describe("contentTypeFor", () => {
   );
 });
 
-describe("uploadDocument", () => {
+describe("uploading a document", () => {
   it("creates the document, then posts the form's fields and the file to storage", async () => {
     const fetchSpy = routeFetch({
       "POST /api/me/documents": documentCreatedResponse(),
@@ -139,7 +135,7 @@ describe("uploadDocument", () => {
   });
 });
 
-describe("waitForScan", () => {
+describe("waiting for a document's virus scan", () => {
   it("reads the document again until its scan is clean, then returns it", async () => {
     const fetchSpy = routeFetch({
       [`GET /api/me/documents/${PENDING_DOCUMENT.id}`]: [

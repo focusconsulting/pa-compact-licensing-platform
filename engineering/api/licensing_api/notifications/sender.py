@@ -111,7 +111,7 @@ async def _send_next_due_notification(
                     notification,
                     **failure,
                     status=NotificationStatus.FAILED,
-                    context=_context_without_secrets(notification.context),
+                    context=_remove_secrets_from_context(notification.context),
                 )
                 logger.error(
                     'Notification failed',
@@ -134,7 +134,7 @@ async def _send_next_due_notification(
             attempts=attempts,
             status=NotificationStatus.SENT,
             sent_at=func.now(),
-            context=_context_without_secrets(notification.context),
+            context=_remove_secrets_from_context(notification.context),
             last_error=None,
             updated_by=ctx.user_id,
         )
@@ -145,7 +145,8 @@ async def _send_next_due_notification(
         return True
 
 
-def _context_without_secrets(context: dict[str, Any]) -> dict[str, Any]:
+def _remove_secrets_from_context(context: dict[str, Any]) -> dict[str, Any]:
+    """Return ``context``, the values an email was rendered with, without those that must not stay stored once it is sent, such as a confirmation code."""
     return {
         key: value for key, value in context.items() if key not in _CONTEXT_KEYS_REMOVED_ONCE_DONE
     }

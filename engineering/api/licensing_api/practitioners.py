@@ -59,6 +59,7 @@ async def register_practitioner(
             raise AppError(403, ErrorCode.UserNotFound, ['User not found']) from error
         return user
 
+    # practitioners.id comes from the database on flush.
     practitioner = Practitioner(user_id=user.id, created_by=ctx.user_id)  # type: ignore[call-arg]
     session.add(practitioner)
     await write_history(session, ctx, practitioner, before=None)

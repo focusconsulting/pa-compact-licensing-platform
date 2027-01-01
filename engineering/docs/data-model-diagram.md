@@ -214,7 +214,7 @@ erDiagram
         uuid public_id UK
         bigint practitioner_id FK
         text kind
-        char sql_state_code FK
+        char qualifying_license_state_code FK
         bigint qualifying_license_id FK
         text claimed_license_number
         date claimed_license_expires_on
@@ -288,7 +288,7 @@ erDiagram
         bigint id PK
         uuid public_id UK
         bigint user_id FK,UK
-        char current_sql_state_code FK
+        char current_qualifying_license_state_code FK
         text legal_first_name
         text legal_middle_name
         text legal_last_name
@@ -538,8 +538,8 @@ erDiagram
         boolean is_member
         date member_effective_on
         boolean is_live
-        boolean can_be_sql
-        text can_be_sql_note
+        boolean can_be_qualifying_license_state
+        text can_be_qualifying_license_state_note
         text practice_requirements_url
         bigint practice_requirements_document_id FK
         text jurisprudence_requirement
@@ -620,10 +620,10 @@ erDiagram
     states |o--o{ attestations : "state_code"
     states |o--o{ documents : "uploaded_in_state"
     states |o--o{ fees : "state_code"
-    states ||--o{ participation_applications : "sql_state_code"
+    states ||--o{ participation_applications : "qualifying_license_state_code"
     states |o--o{ practitioners : "certification_verified_by_state"
     states |o--o{ practitioners : "contact_verified_by_state"
-    states |o--o{ practitioners : "current_sql_state_code"
+    states |o--o{ practitioners : "current_qualifying_license_state_code"
     states |o--o{ practitioners : "education_verified_by_state"
     states |o--o{ practitioners : "identity_verified_by_state"
     states |o--o{ practitioners : "residence_verified_by_state"

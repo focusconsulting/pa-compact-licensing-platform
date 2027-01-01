@@ -25,9 +25,11 @@ import {
   startCheckout,
 } from "src/lib/privileges";
 
-type ErrorKey = "alreadyPaid" | "paymentUnavailable" | "pay";
+/** The key of each message, under `errors` in the privileges translation file, that the form can show when starting the payment fails. */
+type CheckoutErrorKey = "alreadyPaid" | "paymentUnavailable" | "pay";
 
-const ERROR_KEY_BY_CODE: Record<string, ErrorKey> = {
+/** The key of the message for each error code the API gives when it refuses to start a checkout. Any other failure shows the `pay` message. */
+const MESSAGE_KEY_FOR_API_ERROR_CODE: Record<string, CheckoutErrorKey> = {
   CHECKOUT_ALREADY_PAID: "alreadyPaid",
   INVALID_TRANSITION: "alreadyPaid",
   PAYMENT_PROVIDER_UNAVAILABLE: "paymentUnavailable",
@@ -48,6 +50,7 @@ interface CheckoutFormProps {
   states: State[];
 }
 
+/** Step 3: the fees for each request awaiting payment and their total, and two statements the PA must tick before going to the payment provider's page. */
 function CheckoutForm({
   requests,
   totalCents,
@@ -60,9 +63,10 @@ function CheckoutForm({
   const [problems, setProblems] = useState<{ id: string; message: string }[]>(
     [],
   );
-  const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
+  const [errorKey, setErrorKey] = useState<CheckoutErrorKey | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const nameOf = (code: string) => nameOfState(states, code);
+  /** Returns the name of the state with this two-letter code. */
+  const stateNameForCode = (code: string) => nameOfState(states, code);
   // Requests record the license expiry from the day the PA applied, as the table shows.
   // If no request recorded one, use the license's current expiry.
   const expiresOn =
@@ -70,11 +74,13 @@ function CheckoutForm({
     options.qualifying_license_expires_on;
 
   // The state's privilege fee is paid to the state; the administrative fee is paid to the compact.
-  const lines: PaymentLine[] = requests.flatMap((request) =>
+  const paymentLines: PaymentLine[] = requests.flatMap((request) =>
     request.fees.map((fee) => ({
       key: `${request.id}-${fee.paid_to_state_code ?? "compact"}`,
       item: fee.paid_to_state_code
-        ? t("pay.privilege", { state: nameOf(request.remote_state_code) })
+        ? t("pay.privilege", {
+            state: stateNameForCode(request.remote_state_code),
+          })
         : t("pay.administrativeFee"),
       expires:
         fee.paid_to_state_code && request.expires_on
@@ -83,14 +89,15 @@ function CheckoutForm({
       amountCents: fee.amount_cents,
     })),
   );
-  lines.push({
+  paymentLines.push({
     key: "total",
     item: t("pay.total"),
     expires: "",
     amountCents: totalCents,
   });
 
-  async function pay() {
+  /** Starts a checkout for the requests and sends the browser to the payment provider's page. Shows why when the API refuses. */
+  async function startCheckoutAndGoToPayment() {
     setErrorKey(null);
     setIsSubmitting(true);
     try {
@@ -98,26 +105,29 @@ function CheckoutForm({
       window.location.assign(checkout.checkout_url);
     } catch (error) {
       const code = error instanceof ApiError ? error.code : "";
-      setErrorKey(ERROR_KEY_BY_CODE[code] ?? "pay");
+      setErrorKey(MESSAGE_KEY_FOR_API_ERROR_CODE[code] ?? "pay");
       setIsSubmitting(false);
     }
   }
 
+  /** Shows which statements the PA must still tick, or starts the payment when both are ticked. */
   const validateThenPay = (event: FormEvent) => {
     event.preventDefault();
-    const found = [
+    const problemsFound = [
       ...(expiryAccepted ? [] : [{ id: "expiry", message: t("fix.expiry") }]),
       ...(nonRefundableAccepted
         ? []
         : [{ id: "nonRefundable", message: t("fix.nonRefundable") }]),
     ];
-    setProblems(found);
-    if (found.length === 0) void pay();
+    setProblems(problemsFound);
+    if (problemsFound.length === 0) void startCheckoutAndGoToPayment();
   };
 
-  const problemFor = (id: string) =>
+  /** Returns the message for the problem found with the input whose ID is `id`, or undefined when it has none. */
+  const messageForInput = (id: string) =>
     problems.find((problem) => problem.id === id)?.message;
-  const acknowledgement = (
+  /** Returns a checkbox the PA must tick, with its message above it when it was left unticked. */
+  const renderAcknowledgementCheckbox = (
     id: string,
     label: string,
     checked: boolean,
@@ -125,11 +135,11 @@ function CheckoutForm({
   ) => (
     <div
       className={
-        problemFor(id) ? "usa-form-group usa-form-group--error" : undefined
+        messageForInput(id) ? "usa-form-group usa-form-group--error" : undefined
       }
     >
-      {problemFor(id) && (
-        <span className="usa-error-message">{problemFor(id)}</span>
+      {messageForInput(id) && (
+        <span className="usa-error-message">{messageForInput(id)}</span>
       )}
       <Checkbox
         id={id}
@@ -156,7 +166,7 @@ function CheckoutForm({
       <h2>{t("pay.heading")}</h2>
       <DataTable
         caption={t("pay.item")}
-        rows={lines}
+        rows={paymentLines}
         rowKey={(line) => line.key}
         columns={[
           { key: "item", header: t("pay.item"), cell: (line) => line.item },
@@ -172,19 +182,21 @@ function CheckoutForm({
           },
         ]}
       />
-      {acknowledgement(
+      {renderAcknowledgementCheckbox(
         "expiry",
         t("pay.expiry", {
           states: listStateNames(
-            requests.map((request) => nameOf(request.remote_state_code)),
+            requests.map((request) =>
+              stateNameForCode(request.remote_state_code),
+            ),
           ),
           date: formatDate(expiresOn),
-          licenseState: nameOf(options.qualifying_license_state_code),
+          licenseState: stateNameForCode(options.qualifying_license_state_code),
         }),
         expiryAccepted,
         setExpiryAccepted,
       )}
-      {acknowledgement(
+      {renderAcknowledgementCheckbox(
         "nonRefundable",
         t("pay.nonRefundable"),
         nonRefundableAccepted,
@@ -203,6 +215,7 @@ function CheckoutForm({
   );
 }
 
+/** What step 3 needs before it can show its form. */
 interface CheckoutPageData {
   requests: RequestToPay[];
   totalCents: number;
@@ -219,19 +232,21 @@ function CheckoutPage() {
   useEffect(() => {
     let isLatestRequest = true;
     Promise.all([loadAwaitingPayment(), loadPrivilegeOptions(), loadStates()])
-      .then(([awaiting, options, states]) => {
+      .then(([awaitingPayment, options, states]) => {
         // `nameOfState` throws for a state code that is not listed. Checking every code here
         // fails the load, so that showing the page later cannot throw.
         [
           options.qualifying_license_state_code,
-          ...awaiting.requests.map((request) => request.remote_state_code),
+          ...awaitingPayment.requests.map(
+            (request) => request.remote_state_code,
+          ),
         ].forEach((code) => nameOfState(states, code));
-        if (awaiting.requests.length === 0) {
+        if (awaitingPayment.requests.length === 0) {
           router.replace("/dashboard");
         } else if (isLatestRequest) {
           setLoaded({
-            requests: awaiting.requests,
-            totalCents: awaiting.total_cents,
+            requests: awaitingPayment.requests,
+            totalCents: awaitingPayment.total_cents,
             options,
             states,
           });

@@ -146,8 +146,8 @@ class Settings(BaseSettings):
             ),
         )
 
-    def cognito_pool(self, kind: UserPool) -> CognitoPool:
-        """The pool of this kind."""
+    def get_cognito_pool(self, kind: UserPool) -> CognitoPool:
+        """Return the staff pool or the PA pool, whichever ``kind`` names."""
         return next(pool for pool in self.cognito_pools if pool.kind is kind)
 
 
@@ -155,5 +155,5 @@ settings = Settings()
 
 
 def get_settings() -> Settings:
-    """The process's ``Settings``, as a dependency so tests can override it."""
+    """Return the process's ``Settings``. A FastAPI dependency, so tests can override it."""
     return settings
