@@ -3,17 +3,29 @@
 # a commit of this repo, in a single commit on top of a base. The base is the client's
 # main, the branch below it in a stack, or the branch itself to add a commit to a branch
 # that exists. Stops before touching the clone if a path matches focus-specific.txt,
-# unless unchecked.txt names the file. Pushes nothing.
+# unless unchecked.txt names the file. Stops, too, unless /csg-review has been recorded for
+# the area's files as they are at the commit (see reviewed.sh). Pushes nothing.
 #
-#   deliver.sh <source-repo> <commit> <delivery-clone> <base> <branch> <title> <list>
+#   deliver.sh [--without-review] <source-repo> <commit> <delivery-clone> <base> <branch> <title> <list>
 #
 # <delivery-clone> is a clone of the client repo. <list> is a file of paths, one a line;
-# its name without .txt is the area's name, recorded in the commit.
+# its name without .txt is the area's name, recorded in the commit. --without-review builds
+# without a recorded review, and says so in the output.
 set -euo pipefail
 
+without_review=
+if [ "${1:-}" = --without-review ]; then without_review=1; shift; fi
 src=$1 commit=$(git -C "$1" rev-parse --verify "$2^{commit}") dst=$3 base=$4 branch=$5 title=$6 lists=$(cd "$(dirname "$7")" && pwd) area=$(basename "$7" .txt)
 here=$(cd "$(dirname "$0")" && pwd)
 list() { grep -hvE '^\s*(#|$)' "$@"; }
+
+if [ -n "$without_review" ]; then
+    echo "WITHOUT REVIEW: building $branch with no check that /csg-review has read $area at $commit" >&2
+elif ! "$here/reviewed.sh" check "$src" "$commit" "$lists/$area.txt"; then
+    echo "not reviewed: no /csg-review is recorded for $area as it is at $commit." >&2
+    echo "Run /csg-review on the area, then: scripts/deliver/reviewed.sh record $src $commit $lists/$area.txt" >&2
+    exit 1
+fi
 
 # Export an area's paths at a commit, minus the excluded ones, into a new directory.
 export_tree() { # <commit> <area> ; prints the directory

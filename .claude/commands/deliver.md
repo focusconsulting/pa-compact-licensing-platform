@@ -25,7 +25,23 @@ the commit to deliver.
   deliver: the script checks each for drift.
 - Deliver only a commit that is on `main`.
 
-## 2. Build the branch
+## 2. Review what will be delivered
+
+The script builds nothing until `/csg-review` is recorded for the area's files
+as they are at the commit. Run `/csg-review` on what this delivery adds: the
+area's paths, from the `Source-Commit` of the area's last delivery to the
+commit, or every file in the area when it has not been delivered before. Fix
+what it finds here first. Then record the review:
+
+```bash
+scripts/deliver/reviewed.sh record <this-repo> <commit> <lists>/<area>.txt
+```
+
+A record holds for as long as the area's files stay the same, so it carries
+over to a later commit that changed only other areas, and lapses when a fix
+changes the area. Records are kept in `csg-reviews.log` beside the lists.
+
+## 3. Build the branch
 
 ```bash
 scripts/deliver/deliver.sh <this-repo> <commit> <client-clone> <base> <branch> "<title>" <lists>/<area>.txt
@@ -38,10 +54,14 @@ for new commits, not overwritten ones, so that he can see what changed since
 he last read it. Never force-push a delivery branch, and leave an approved pull
 request's branch alone.
 
-The script stops, before touching the clone, when a delivered file matches
-`scripts/deliver/focus-specific.txt`, and when the client's copy of an area has
-drifted from its last delivery. Do not work around either:
+The script stops, before touching the clone, when no review is recorded, when
+a delivered file matches `scripts/deliver/focus-specific.txt`, and when the
+client's copy of an area has drifted from its last delivery. Do not work around
+any of them:
 
+- No recorded review means step 2 was skipped, or the area changed after it.
+  `--without-review`, as the script's first argument, builds anyway and prints
+  that it did; use it only when the user asks for it.
 - A match is fixed in this repo, in its own PR, and delivered after it merges.
   Add a path to `exclude.txt` only when the file has no business in the client
   repo at all.
@@ -51,24 +71,57 @@ drifted from its last delivery. Do not work around either:
 When the script says "nothing to deliver", the branch already holds the area as
 it is at that commit, and no commit is made.
 
+After changing `deliver.sh` or `reviewed.sh`, run their test, which builds its
+own repositories in a temporary directory:
+
+```bash
+scripts/deliver/test.sh
+```
+
 ### A stack of branches
 
 Work up the stack from the lowest branch that changes. For each branch above
 it: merge the branch below (`git merge --no-ff delivery/<below>`), then run the
 script, so that each pull request still shows only its own area.
 
-An area may be everything delivered so far, as the newest branch of a stack is
-when it carries work that touches every area. Its paths overlap the areas
-below it, so merging the branch below would mix two versions of the same
-files. For such a branch, run the script first, then record the merge without
-taking anything from it (`git merge -s ours delivery/<below>`): its own
-delivery already holds those changes.
+An area's paths may overlap the areas below it. For such a branch, run the
+script first and merge the branch below afterwards. Merging first changes the
+overlapping files, and the script then stops for drift.
+
+- **The area is everything delivered so far**, as the newest branch of a stack
+  is when it carries work that touches every area. Record the merge without
+  taking anything from it (`git merge -s ours delivery/<below>`): its own
+  delivery already holds those changes.
+- **The area overlaps only some paths below it.** Merge normally
+  (`git merge --no-ff delivery/<below>`), then put the area's own paths back as
+  the delivery commit left them, before committing the merge:
+
+  ```bash
+  git checkout <delivery commit> -- <the area's paths>
+  ```
 
 Deliver every branch of a stack from sources that agree with each other. The
 branches under review hold older code than `main`, so a fix is cherry-picked
 onto a `delivery-source/...` branch cut from what the client has, tested
 there, and delivered from that branch, not from a newer `main` that would put
 unrelated work into pull requests already under review.
+
+### Review fixes to work already delivered
+
+A later `/csg-review` may change only the work of pull requests the client has
+not reviewed yet. Work that is approved or reviewed stays as the reviewer read
+it. Bug fixes and changes to behaviour go with the next sprint's delivery,
+unless the user says otherwise.
+
+Before proposing such a delivery, measure what it would change and say so:
+
+1. A pull request's own work is its diff against the point where its branch
+   left the branch below it (`git merge-base`), not against that branch's tip,
+   which moves with every delivery.
+2. For each line the fixes change or remove, find the pull request that
+   delivered it (`git blame` on the branch).
+3. Report the count for each pull request, and whether the client has reviewed
+   it. Lines that belong to reviewed work are left out of the delivery.
 
 ### Check the result
 
@@ -84,10 +137,7 @@ diff <(git -C <this-repo> ls-tree -r <commit> -- <the area's paths> | sort) \
 
 Only the paths in `exclude.txt` should differ.
 
-## 3. Read the diff for what the patterns miss
-
-Run `/csg-review` on the branch as well: it reads the same diff for what the
-client's reviewer will ask about.
+## 4. Read the diff for what the patterns miss
 
 The pattern list catches names. Read `git -C <client-clone> diff <base>..<branch>`
 for what only makes sense inside Focus:
@@ -106,7 +156,7 @@ For each, say where it is and what the client would need instead. Fix it here
 and rebuild; add a pattern to `focus-specific.txt` when a string would catch it
 next time.
 
-## 4. Report, then push only when told to
+## 5. Report, then push only when told to
 
 Show the branch's `--stat`, the review's findings, and the commands that would
 push it (`git push`, never with `--force`). Pushing to the client
