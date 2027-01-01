@@ -14,7 +14,7 @@ from licensing_api.consts import StateCodeInPath
 from licensing_api.context import ChangeContext, get_change_context
 from licensing_api.dependencies import get_db_session
 from licensing_api.errors import AppError, ErrorCode, ErrorResponse
-from licensing_api.permissions import Permission, require
+from licensing_api.permissions import Permission, get_held_permissions, require
 from licensing_api.repo import audit_log
 from licensing_api.repo.participation_application import (
     ApplicationStatus,
@@ -68,6 +68,9 @@ _EXAMPLE_RECORD: dict[str, Any] = {
         'decided_by': 'Taylor Sample',
         'withdrawn_at': None,
         'withdrawn_by_state': False,
+        'eligibility_withdrawn_at': None,
+        'eligibility_withdrawal_reason': None,
+        'may_withdraw_eligibility': True,
         'background_check_completed_on': '2026-10-19',
         'license_number': 'PA-000123',
         'license_expires_on': '2027-06-30',
@@ -116,6 +119,11 @@ class RecordApplicationOut(BaseModel):
     ``withdrawn_at`` is when the application was withdrawn, and ``withdrawn_by_state`` says the
     state withdrew it, because the PA did not send what it asked for in time. Otherwise the PA
     withdrew it themselves.
+
+    ``eligibility_withdrawn_at`` is when the state withdrew the PA's eligibility after finding
+    them eligible. Its reason is null for staff of any other state. ``may_withdraw_eligibility``
+    says whether the reader may do so now: the PA is eligible through the reader's state, and the
+    reader holds ``write`` there.
     """
 
     id: UUID
@@ -126,6 +134,9 @@ class RecordApplicationOut(BaseModel):
     decided_by: str | None
     withdrawn_at: datetime | None
     withdrawn_by_state: bool
+    eligibility_withdrawn_at: datetime | None
+    eligibility_withdrawal_reason: str | None
+    may_withdraw_eligibility: bool
     background_check_completed_on: date | None
     license_number: str | None
     license_expires_on: date | None
@@ -179,7 +190,7 @@ class PractitionerRecordOut(BaseModel):
 async def get_practitioner_record(
     state_code: StateCodeInPath,
     practitioner_id: Annotated[UUID, Path(description="The PA's ID")],
-    _caller: Annotated[User, require(Permission.READ_PRIVATE, state_param='state_code')],
+    caller: Annotated[User, require(Permission.READ_PRIVATE, state_param='state_code')],
     ctx: Annotated[ChangeContext, Depends(get_change_context)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Data[PractitionerRecordOut]:
@@ -200,7 +211,7 @@ async def get_practitioner_record(
         state_of_qualifying_license=practitioner.current_qualifying_license_state_code,
         application=(
             await _build_record_application_response(
-                session, application, events, names, state_code
+                session, application, events, names, state_code, caller
             )
             if application
             else None
@@ -264,6 +275,7 @@ async def _build_record_application_response(
     events: list[RecordEvent],
     names: dict[int | None, str],
     state_code: str,
+    caller: User,
 ) -> RecordApplicationOut:
     """Build the response for the PA's latest application, as ``state_code`` may see it.
 
@@ -272,8 +284,8 @@ async def _build_record_application_response(
     license_id, reason_code = application.qualifying_license_id, application.denial_reason_code
     license = await session.get_one(QualifyingLicense, license_id) if license_id else None
     reason = await session.get_one(RefDenialReason, reason_code) if reason_code else None
-    # Only the state that made the decision sees the documents it attached as proof and the
-    # name of the staff member who recorded it.
+    # Only the state that made the decision sees the documents it attached as proof, the name
+    # of the staff member who recorded it, and its reason for withdrawing eligibility.
     is_deciding_state = application.qualifying_license_state_code == state_code
     decider_is_shown = is_deciding_state and application.decided_by is not None
     documents = await list_state_documents(session, application) if is_deciding_state else []
@@ -288,6 +300,13 @@ async def _build_record_application_response(
         withdrawn_by_state=any(
             event.kind == RecordEventKind.APPLICATION_WITHDRAWN_AS_INCOMPLETE for event in events
         ),
+        eligibility_withdrawn_at=application.eligibility_withdrawn_at,
+        eligibility_withdrawal_reason=application.eligibility_withdrawal_reason
+        if is_deciding_state
+        else None,
+        may_withdraw_eligibility=is_deciding_state
+        and application.status == ApplicationStatus.ELIGIBLE
+        and Permission.WRITE in get_held_permissions(caller, state_code),
         background_check_completed_on=application.cbc_completed_on,
         license_number=license.license_number if license else None,
         license_expires_on=license.expires_on if license else None,

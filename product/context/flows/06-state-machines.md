@@ -4,7 +4,7 @@ flow-id: FLOW-06
 title: State machines — participation application, privilege request, privilege
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-16
+last-revised: 2026-12-17
 sources:
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
 rules-cited: [R3r §3.4, R3r §3.5, R3r §3.6, R3r §3.8, ML §4.B]
@@ -64,12 +64,13 @@ stateDiagram-v2
     pending_payment --> withdrawn: 60 days / PA cancels
     submitted --> issued: RS issues (privilege created)
     submitted --> denied: RS denies
+    submitted --> withdrawn: SQL withdraws eligibility
     issued --> [*]
     denied --> [*]
     withdrawn --> [*]
 ```
 
-`tests/flows/test_flows_match_the_code.py` keeps this diagram equal to `PRIVILEGE_REQUEST_TRANSITIONS`. An unpaid request is `withdrawn`, not abandoned: Rule 3 §3.7(b)(1) says an incomplete request is "deemed incomplete and to have been withdrawn". Applying again to the same state also withdraws it, so the PA can correct what they sent. A declined card or an expired checkout leaves the request in `pending_payment`, and the 60-day job skips a request while it is in an `initiated` transaction (FLOW-03). Fees are non-refundable, so a `submitted` request cannot be withdrawn.
+`tests/flows/test_flows_match_the_code.py` keeps this diagram equal to `PRIVILEGE_REQUEST_TRANSITIONS`. An unpaid request is `withdrawn`, not abandoned: Rule 3 §3.7(b)(1) says an incomplete request is "deemed incomplete and to have been withdrawn". Applying again to the same state also withdraws it, so the PA can correct what they sent. A declined card or an expired checkout leaves the request in `pending_payment`, and the 60-day job skips a request while it is in an `initiated` transaction (FLOW-03). Fees are non-refundable, so a PA cannot withdraw a `submitted` request. When the SQL withdraws the PA's eligibility, each `pending_payment` or `submitted` request is `withdrawn` in the same transaction, with no refund.
 
 There is no `info_requested` on a privilege request at pilot: a remote state with a question contacts the PA from the case view (D15). Deferred (§5.1): `info_requested` returns with the case message thread; if ACH is enabled (Q-02c), `pending_payment` gains a `submitted_payment_pending` successor and issuance is gated on settlement.
 

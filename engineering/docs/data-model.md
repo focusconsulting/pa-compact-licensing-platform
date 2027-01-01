@@ -369,7 +369,7 @@ A PA's request for a compact privilege in one remote state. Tier: private.
 | `participation_application_id`, `practitioner_id` | FKs | The eligible application it rests on |
 | `remote_state_code` | FK `states` | |
 | `qualifying_license_id` | FK | The license used to apply (Rule 3 §3.5(a)) |
-| `status` | TEXT CHECK | `pending_payment`, `submitted`, `issued`, `denied`, `withdrawn`. `withdrawn` is the status Rule 3 §3.7(b)(1) gives a request that is abandoned |
+| `status` | TEXT CHECK | `pending_payment`, `submitted`, `issued`, `denied`, `withdrawn`. `withdrawn` is the status Rule 3 §3.7(b)(1) gives a request that is abandoned, and the status of a request still in progress when the PA's eligibility is withdrawn |
 | `ql_expires_on_snapshot` | DATE | The license expiry in effect when the PA applied; becomes the privilege's expiry (Rule 3 §3.5(a)). Required once submitted |
 | `submitted_at` | TIMESTAMPTZ | Received by the remote state (Rule 3 §3.7(b)); required once submitted |
 | `decided_at`, `decided_by` | | Required for `issued` and `denied` |

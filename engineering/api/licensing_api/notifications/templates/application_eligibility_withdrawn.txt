@@ -1,3 +1,5 @@
 {% extends 'pa.txt' %}
-{% block subject %}Your compact eligibility was withdrawn{% endblock %}
-{% block message %}{{ state_name }} withdrew your compact eligibility. Your privileges to practice in other compact states are no longer active.{% endblock %}
+{% block subject %}Your compact eligibility was rescinded{% endblock %}
+{% block message %}{{ state_name }} rescinded your compact eligibility. Your privileges to practice in all other compact states are no longer active. Contact {{ state_name }} if you have questions about this action.
+
+You can appeal to {{ state_name }} under its law and rules.{% endblock %}

@@ -2,7 +2,9 @@ This email comes from the PA Compact LOCAL_DEV test system. It is not about a re
 
 Hello Avery,
 
-Kansas withdrew your compact eligibility. Your privileges to practice in other compact states are no longer active.
+Kansas rescinded your compact eligibility. Your privileges to practice in all other compact states are no longer active. Contact Kansas if you have questions about this action.
+
+You can appeal to Kansas under its law and rules.
 
 Sign in to see the details: http://localhost:3000
 
