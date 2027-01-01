@@ -192,7 +192,7 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 #### Manual Verification
 
-- [ ] Rescinding a demo PA with a privilege sends one email to the PA and one to the remote state.
+- [x] Rescinding a demo PA with a privilege sends one email to the PA and one to the remote state.
 
 ---
 
@@ -225,7 +225,7 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 ### Changes Required
 
-- **`engineering/api/seed/demo.py`, `engineering/docs/demo.md`**: the two demo PAs in G above.
+- **`engineering/api/seed/demo.py`, `engineering/docs/demo.md`, `engineering/mocks/cognito/users.json`**: the two demo PAs in G above, and `kansas.reviewer`, a Kansas staff login only these tests use, because a sign-in code works once and `kansas.staff` already signs in to two other tests.
 - **`engineering/e2e/tests/withdraw-and-rescind.spec.ts`** (new): staff withdraw an incomplete application; an application still within its 60 days offers no withdrawal; staff submit a rescission without a reason and are told to enter one; staff rescind and the PA's dashboard shows it. Each page is scanned for WCAG 2.1 AA.
 - **`product/context/flows/`**: FLOW-01 and FLOW-02 (no job), FLOW-05 (deactivated, not cancelled; requests withdrawn), FLOW-06 (staff withdraw by hand; `withdrawn` in place of `abandoned` for a request), FLOW-07 (who emits `application.withdrawn`).
 - **`product/backlog/`**: L-06 in both files.
@@ -234,13 +234,13 @@ Docs under `engineering/docs/` change in the phase that changes the behavior. Ph
 
 #### Automated Verification
 
-- [ ] The e2e suite passes against `just up` with the demo seed
-- [ ] `cd engineering/api && just lint && just test-coverage`
-- [ ] `pre-commit run --files <changed files>`
+- [x] The e2e suite passes against `just up` with the demo seed
+- [x] `cd engineering/api && just lint && just test-coverage`
+- [x] `pre-commit run --files <changed files>`
 
 #### Manual Verification
 
-- [ ] Both flows walked through in the browser from a fresh demo seed.
+- [x] Both flows walked through in the browser from a fresh demo seed.
 
 ---
 

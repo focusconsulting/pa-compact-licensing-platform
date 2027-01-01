@@ -4,7 +4,7 @@ flow-id: FLOW-02
 title: SQL eligibility verification (Phase 1, state side)
 status: draft
 authored-by: CTO (Kalish)
-last-revised: 2026-12-03
+last-revised: 2026-12-17
 sources:
   - product/context/research-corpus/sources/pa-compact-model-legislation.md
   - product/context/research-corpus/sources/pa-compact-rule-2-and-3-drafts.md
@@ -88,7 +88,7 @@ sequenceDiagram
         Worker->>Email: PA "denied — appeal with the SQL under its law" [R3r §3.8(a)]
     end
 
-    note over API,Worker: Scheduled job (L-06) — 60 days after opened_at still submitted or info_requested → withdrawn, PA must reapply and pay again [R3r §3.6]. (A 45-day reminder is deferred, §5.1.)
+    note over SQL,API: L-06 — 60 days after opened_at with the SQL's request unanswered, the application shows as incomplete and SQL staff withdraw it by hand. The PA must reapply [R3r §3.7(a)(1)]. No job withdraws it. (A 45-day reminder is deferred, §5.1.)
 ```
 
 ## Review actions
@@ -101,8 +101,8 @@ Each action is taken by a user with `write` in the application's `sql_state_code
 | Enter the license | `submitted` | The SQL's own record of the license, when it has none under the number the PA gave | A license record (`source=manual`), linked to nobody yet | The license-record service's own events |
 | Decide eligible | `submitted` | The tick "I checked the license details and the requirements"; a background-check date not after today; a license to link: the SQL's record, or one FSMB reports from the SQL under the PA's number | `eligible`, `decided_at/by`; the license linked to the PA and marked verified; `verified_by_state/at` on all five profile groups [R4 §4.3(c)]; `cbc_completed_on`, never a result [R4 §4.2(g)]; the PA's `current_sql_state_code`; the SQL's documents attached [R4 §4.3(e)(4)] | `application.eligible` |
 | Decide not eligible | `submitted` | The tick; a background-check date; an `eligibility` reason other than "Other", never criminal history [ML §8.B.4] | `denied`, the reason, `cbc_completed_on`, `decided_at/by`; the SQL's documents attached | `application.denied` |
-| Withdraw eligibility | `eligible` | A reason | `eligibility_withdrawn`, and every privilege deactivated with reason `eligibility_withdrawn` in the same transaction [R3r §3.9(b)] | `application.eligibility_withdrawn`, and `privilege.deactivated` per privilege |
-| Withdraw at 60 days (job) | `info_requested` | 60 days after `opened_at` with no resubmission [R3r §3.7(a)(1)] | `withdrawn`, `withdrawn_at` | `application.withdrawn` |
+| Withdraw eligibility (staff read "Rescind eligibility") | `eligible` | A reason, which only the SQL sees | `eligibility_withdrawn`, every privilege deactivated with reason `eligibility_withdrawn`, and every open privilege request withdrawn with no refund, in the same transaction [R3r §3.9(b)] | `application.eligibility_withdrawn`, `privilege.deactivated` per privilege, and `privilege.withdrawn` per request |
+| Withdraw an incomplete application (SQL staff) | `info_requested` | 60 days after `opened_at` with no resubmission. The PA can still reply until staff withdraw it [R3r §3.7(a)(1)] | `withdrawn`, `withdrawn_at` | `application.withdrawn` |
 
 Checking the license, recording the background-check date, and attaching documents are not actions of their own: they are recorded with the decision, in its transaction (decided 2026-12-14). When the PA submits or resubmits, the Worker looks the PA up with NCCPA and FSMB. The reviewer sees what each returned beside what the PA entered, and a failed lookup never blocks a decision.
 

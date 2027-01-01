@@ -22,6 +22,9 @@
     "email": "kansas.staff@demo.example"
   },
   {
+    "email": "kansas.reviewer@demo.example"
+  },
+  {
     "email": "kansas.admin@demo.example"
   },
   {
@@ -85,6 +88,14 @@
   },
   {
     "email": "rae.review@demo.example",
+    "pool": "pa"
+  },
+  {
+    "email": "ines.incomplete@demo.example",
+    "pool": "pa"
+  },
+  {
+    "email": "remy.rescind@demo.example",
     "pool": "pa"
   }
 ]

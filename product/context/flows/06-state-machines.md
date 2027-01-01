@@ -33,7 +33,7 @@ stateDiagram-v2
     submitted --> eligible: SQL decision
     submitted --> denied: SQL decision
     submitted --> withdrawn: PA withdraws
-    info_requested --> withdrawn: 60 days after opened_at with no response / PA withdraws [R3r §3.7(a)(1)]
+    info_requested --> withdrawn: SQL staff, 60 days after opened_at with no response / PA withdraws [R3r §3.7(a)(1)]
     eligible --> eligibility_withdrawn: SQL withdraws
     eligible --> superseded: a change_sql application becomes eligible [R3r §3.6]
     denied --> [*]
@@ -42,7 +42,7 @@ stateDiagram-v2
     superseded --> [*]
 ```
 
-The 60-day withdrawal applies only when the PA has not answered the SQL's request for information (Open Question 35, decided 2026-11-16). A `submitted` application is waiting on the SQL, so it never times out. The clock starts when the SQL receives the application (`opened_at`, R3r §3.7(a)).
+The 60-day withdrawal applies only when the PA has not answered the SQL's request for information (Open Question 35, decided 2026-11-16). A `submitted` application is waiting on the SQL, so it never times out. SQL staff withdraw the application by hand: no job does, and the PA can reply until they do. The clock starts when the SQL receives the application (`opened_at`, R3r §3.7(a)).
 
 A draft never expires and the PA can keep editing it: the SQL has not received it, so no clock runs.
 
@@ -98,7 +98,7 @@ SOW §2.1 (redline response v2) has public verification cover active and inactiv
 
 Atoms are in `product/context/evidence/atoms/`; signals and tensions beside them. Rule section references above resolve to these IDs.
 
-- `ATOM-GOV-R23-13` — `withdrawn` / `abandoned` after 60 days
-- `ATOM-GOV-R3-06` — `eligibility_withdrawn` → privileges cancelled
+- `ATOM-GOV-R23-13` — `withdrawn` after 60 days
+- `ATOM-GOV-R3-06` — `eligibility_withdrawn` → privileges inactive, open requests `withdrawn`
 - `ATOM-GOV-ML-09`, `ATOM-GOV-R23-09`, `ATOM-GOV-R23-11` — why privilege status is computed from the QL and never stored
 - `SIGNAL-privilege-life-is-tied-to-the-qualifying-license`
