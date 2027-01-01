@@ -66,11 +66,25 @@ async function fetchDocumentDetails(target: UploadTarget, documentId: string) {
 }
 
 /**
+ * Tells the API that one of the PA's own documents is not wanted while its scan
+ * is still `pending`, so that no page waits for the scan. Resolves to whether
+ * the API cancelled the upload; it refuses once the scan has finished.
+ */
+export async function cancelUpload(documentId: string): Promise<boolean> {
+  const { response } = await api.POST(
+    "/api/me/documents/{document_id}/cancel-upload",
+    { params: { path: { document_id: documentId } } },
+  );
+  return response.ok;
+}
+
+/**
  * Uploads a file. Creates the document through the API, then posts the file
  * straight to storage with the form the API returned, so the API never handles
  * the file's contents. `kind` says what the document is. Resolves to the
  * document, whose scan is still `pending`. The form carries its own signature,
- * so the post to storage sends no ID token.
+ * so the post to storage sends no ID token. When storage does not take the
+ * file, the PA's document is cancelled before the upload fails.
  */
 export async function uploadDocument(
   target: UploadTarget,
@@ -96,11 +110,19 @@ export async function uploadDocument(
   );
   // The file goes last, because storage ignores any field after it.
   form.append("file", file);
-  const storageResponse = await globalThis.fetch(data.data.upload.url, {
-    method: "POST",
-    body: form,
-  });
-  if (!storageResponse.ok) {
+  const storageTookTheFile = await globalThis
+    .fetch(data.data.upload.url, { method: "POST", body: form })
+    .then(
+      (storageResponse) => storageResponse.ok,
+      () => false,
+    );
+  if (!storageTookTheFile) {
+    // Without this the API would report the document as still being scanned for 15 minutes,
+    // and a page that loads it would wait for a file that never arrived. Only a PA's own
+    // upload can be cancelled. The upload has failed whether or not the cancelling succeeds.
+    if (target.kind === "me") {
+      await cancelUpload(data.data.document.id).catch(() => false);
+    }
     throw new UploadError("failed");
   }
   return data.data.document;

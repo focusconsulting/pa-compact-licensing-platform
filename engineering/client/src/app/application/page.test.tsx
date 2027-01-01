@@ -516,6 +516,40 @@ describe("the application's first step", () => {
     ).toEqual([]);
   });
 
+  it("continues without the reply upload once the PA removes it while it is being scanned", async () => {
+    const fetchSpy = routeApplicationPageRequests({
+      ...kansasAskedForInformationWithReplyUpload("pending"),
+      [`GET /api/me/documents/${REPLY_UPLOAD.id}`]: successResponse({
+        ...REPLY_UPLOAD,
+        scan_status: "pending",
+      }),
+      [`POST /api/me/documents/${REPLY_UPLOAD.id}/cancel-upload`]:
+        successResponse({ ...REPLY_UPLOAD, scan_status: "error" }),
+    });
+    render(<Page />);
+    await screen.findByText("Checking nccpa.pdf for viruses…");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove nccpa.pdf" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/nccpa\.pdf/)).not.toBeInTheDocument(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/application/statements"),
+    );
+    expect(screen.queryByText(/nccpa\.pdf/)).not.toBeInTheDocument();
+    expect(
+      fetchSpy.mock.calls.filter(
+        ([request]) =>
+          (request as Request).method === "POST" &&
+          (request as Request).url.endsWith("/cancel-upload"),
+      ),
+    ).toHaveLength(1);
+  });
+
   it("redirects a PA whose application is submitted to the application received page", async () => {
     routeApplicationPageRequests({
       "GET /api/me/applications": successResponse([

@@ -616,6 +616,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/me/documents/{document_id}/cancel-upload": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cancel My Upload
+     * @description Records that the file of one of the caller's `pending` documents is not wanted, such as when the upload to storage failed part-way. The document becomes `error` at once, where it would otherwise stay `pending` for 15 minutes, and can never be downloaded. `409 INVALID_TRANSITION` when the malware scan has already finished.
+     */
+    post: operations["Cancel_my_upload_api_me_documents__document_id__cancel_upload_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/me/documents/{document_id}/download": {
     parameters: {
       query?: never;
@@ -3783,6 +3803,9 @@ export interface components {
     /**
      * ScanStatus
      * @description A document's malware-scan result (``scan_status``); an upload starts ``pending``.
+     *
+     *     ``error`` also covers a file that never got a result: one that was never uploaded, and one
+     *     whose upload the PA cancelled.
      * @enum {string}
      */
     ScanStatus: "pending" | "clean" | "infected" | "error";
@@ -5240,6 +5263,38 @@ export interface operations {
     };
   };
   Get_my_document_api_me_documents__document_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The document's ID */
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Data_DocumentOut_"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  Cancel_my_upload_api_me_documents__document_id__cancel_upload_post: {
     parameters: {
       query?: never;
       header?: never;

@@ -50,6 +50,7 @@ _SHIPPED_EVENT_TYPES = frozenset(
         'sii.closed',
         'document.uploaded',
         'document.scanned',
+        'document.upload_cancelled',
         'state.configured',
         'state.went_live',
         'compact.fee_set',

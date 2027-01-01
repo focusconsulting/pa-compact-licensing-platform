@@ -252,7 +252,22 @@ change with nothing to ask about gets "nothing to raise".
 Fixes are made in this repo, never in the client repo, and delivered with
 `/deliver` after they merge.
 
-## 5. When an area is already under his review
+## 5. Record a review made for a delivery
+
+`scripts/deliver/deliver.sh` refuses to build an area until a review of it is
+recorded. When the review was of an area about to be delivered, and its
+findings have been reported, record it:
+
+```bash
+scripts/deliver/reviewed.sh record <this-repo> <commit> <lists>/<area>.txt
+```
+
+`<commit>` is the commit that was read. The record says the area was reviewed
+as it is at that commit, not that nothing was found; whether to deliver with
+findings open is the user's call. A fix that changes the area makes the record
+lapse, so review the fix and record again.
+
+## 6. When an area is already under his review
 
 Before redelivering, read his comments on every delivery pull request, not only
 the one for the area, so that nothing he has raised is delivered again:

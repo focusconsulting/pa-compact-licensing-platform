@@ -1,8 +1,8 @@
-"""Routes for documents: create an upload link, read a document's details, and create a download link.
+"""Routes for documents: create an upload link, cancel an upload, read a document's details, and create a download link.
 
 The browser uploads the file straight to the bucket with the link a ``POST`` returns, so the
 file's contents never pass through the API. A new document is ``pending`` until the Worker
-records the result of its malware scan.
+records the result of its malware scan, or until the PA who uploaded it cancels the upload.
 """
 
 from __future__ import annotations
@@ -202,6 +202,59 @@ async def upload_state_document(
     )
 
 
+_CANCEL_UPLOAD_DESCRIPTION = (
+    "Records that the file of one of the caller's `pending` documents is not wanted, such as "
+    'when the upload to storage failed part-way. The document becomes `error` at once, where '
+    'it would otherwise stay `pending` for 15 minutes, and can never be downloaded. '
+    '`409 INVALID_TRANSITION` when the malware scan has already finished.'
+)
+
+
+@me.post(
+    '/{document_id}/cancel-upload',
+    name='Cancel my upload',
+    description=_CANCEL_UPLOAD_DESCRIPTION,
+)
+async def cancel_my_upload(
+    document_id: DocumentId,
+    caller: Annotated[User, require(Permission.MANAGE_OWN_RECORD)],
+    ctx: Annotated[ChangeContext, Depends(get_change_context)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Data[DocumentOut]:
+    """Record one of the caller's pending documents as ``error``, so the client stops waiting for its malware scan.
+
+    The browser calls this when its upload to storage fails, and when the PA removes a file
+    that is still being checked. The document and anything that reached storage are kept,
+    because a document is never deleted.
+    """
+    # The row is locked so that the Worker, which skips a locked document, cannot record a scan
+    # result for it at the same moment.
+    document = await _find_document_in_scope(
+        session,
+        document_id,
+        await _documents_visible_to_caller(session, caller),
+        lock_document_row=True,
+    )
+    # A pending document is always an upload that is not attached to a record: only a clean
+    # document is ever attached.
+    if document.scan_status != ScanStatus.PENDING:
+        raise AppError(
+            409,
+            ErrorCode.InvalidTransition,
+            [f'The upload cannot be cancelled: its malware scan is {document.scan_status}'],
+        )
+    before = history.snapshot_entity(document)
+    now = utc_now()
+    document.scan_status = ScanStatus.ERROR
+    document.scanned_at = now
+    document.scan_checked_at = now
+    document.updated_by = ctx.user_id
+    await history.write_history(session, ctx, document, before=before)
+    await emit_event(session, ctx, EventType.DOCUMENT_UPLOAD_CANCELLED, document)
+    await session.commit()
+    return Data(data=DocumentOut.model_validate(document))
+
+
 _DETAILS_DESCRIPTION = "A document's details, including whether its malware scan has finished."
 _DOWNLOAD_DESCRIPTION = (
     'A link, valid for one minute, that downloads the document as a file. Only a document whose '
@@ -356,13 +409,21 @@ async def _documents_visible_to_caller(session: AsyncSession, caller: User) -> C
 
 
 async def _find_document_in_scope(
-    session: AsyncSession, document_id: UUID, scope: ColumnElement[bool]
+    session: AsyncSession,
+    document_id: UUID,
+    scope: ColumnElement[bool],
+    *,
+    lock_document_row: bool = False,
 ) -> Document:
     """Return the document with this public ID if it matches ``scope``, the condition for the documents the caller may see.
 
-    Raises ``404 NOT_FOUND`` when there is no such document or the caller may not see it.
+    ``lock_document_row`` keeps any other transaction from changing the document until this
+    one ends; a route that changes the document sets it. Raises ``404 NOT_FOUND`` when there
+    is no such document or the caller may not see it.
     """
     statement = select(Document).where(col(Document.public_id) == document_id, scope)
+    if lock_document_row:
+        statement = statement.with_for_update(of=Document)
     document = (await session.scalars(statement)).one_or_none()
     if document is None:
         raise AppError(404, ErrorCode.NotFound, ['No such document'])

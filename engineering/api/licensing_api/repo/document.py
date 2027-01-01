@@ -23,7 +23,11 @@ class DocumentOwnerType(StrEnum):
 
 
 class ScanStatus(StrEnum):
-    """A document's malware-scan result (``scan_status``); an upload starts ``pending``."""
+    """A document's malware-scan result (``scan_status``); an upload starts ``pending``.
+
+    ``error`` also covers a file that never got a result: one that was never uploaded, and one
+    whose upload the PA cancelled.
+    """
 
     PENDING = 'pending'
     CLEAN = 'clean'
@@ -59,7 +63,8 @@ class Document(AuditColumns, table=True):
     content_type: str
     size_bytes: int
     scan_status: str = ScanStatus.PENDING
-    # When the scan's result was recorded, and when the Worker last looked for one.
+    # When the scan's result, or the PA's cancelling of the upload, was recorded, and when the
+    # Worker last looked for a result.
     scanned_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
     scan_checked_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
     # The object version the result belongs to; downloads serve this version only.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 
@@ -49,6 +49,14 @@ function routeUploadWithScanStatus(scanStatus: string | string[]) {
     ),
   });
 }
+
+const CANCEL_UPLOAD_ROUTE = `POST /api/me/documents/${DOCUMENT_ID}/cancel-upload`;
+/** Answers every read of the document with its scan still `pending`. */
+const SCAN_STILL_RUNNING = {
+  [`GET /api/me/documents/${DOCUMENT_ID}`]: Response.json({
+    data: PENDING_DOCUMENT,
+  }),
+};
 
 function fileInput() {
   return document.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -436,6 +444,153 @@ describe("FilePickerField component", () => {
 
     await screen.findByText("earlier.pdf uploaded.");
     expect(onInProgressChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("empties the field and cancels the upload when the PA removes a file that is being scanned", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const onInProgressChange = vi.fn();
+    const fetchSpy = routeFetch({
+      ...SCAN_STILL_RUNNING,
+      [CANCEL_UPLOAD_ROUTE]: Response.json({
+        data: { ...PENDING_DOCUMENT, scan_status: "error" },
+      }),
+    });
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="proof"
+        optional
+        scanningDocument={{ id: DOCUMENT_ID, fileName: "earlier.pdf" }}
+        onInProgressChange={onInProgressChange}
+      />,
+      { onSubmit },
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Remove earlier.pdf" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText(/earlier\.pdf/)).not.toBeInTheDocument(),
+    );
+    expect(onInProgressChange).toHaveBeenLastCalledWith(false);
+    const requests = fetchSpy.mock.calls.map(([request]) => {
+      const { method, url } = request as Request;
+      return `${method} ${new URL(url).pathname}`;
+    });
+    expect(requests.filter((route) => route === CANCEL_UPLOAD_ROUTE)).toEqual([
+      CANCEL_UPLOAD_ROUTE,
+    ]);
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(onSubmit.mock.calls[0][0].doc).toBeUndefined();
+  });
+
+  it("shows the file as uploaded when the PA removes it but its scan had already found it clean", async () => {
+    const user = userEvent.setup();
+    // The scan is `pending` until the PA asks to cancel, and `clean` from then on.
+    let scanStatus = "pending";
+    routeFetch({
+      [`GET /api/me/documents/${DOCUMENT_ID}`]: () =>
+        Response.json({
+          data: { ...PENDING_DOCUMENT, scan_status: scanStatus },
+        }),
+      [CANCEL_UPLOAD_ROUTE]: () => {
+        scanStatus = "clean";
+        return Response.json(
+          { code: "INVALID_TRANSITION", details: [] },
+          { status: 409 },
+        );
+      },
+    });
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="proof"
+        scanningDocument={{ id: DOCUMENT_ID, fileName: "earlier.pdf" }}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Remove earlier.pdf" }),
+    );
+
+    expect(
+      await screen.findByText("earlier.pdf uploaded."),
+    ).toBeInTheDocument();
+  });
+
+  // No answer is routed for the request that cancels, so it rejects as it does when the API cannot be reached.
+  it("keeps checking the file when the PA removes it and the API cannot be reached", async () => {
+    const user = userEvent.setup();
+    routeFetch(SCAN_STILL_RUNNING);
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="proof"
+        scanningDocument={{ id: DOCUMENT_ID, fileName: "earlier.pdf" }}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Remove earlier.pdf" }),
+    );
+
+    await waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ method: "GET" }),
+      ),
+    );
+    expect(
+      screen.getByText("Checking earlier.pdf for viruses…"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove earlier.pdf" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no button to remove a state's file while it is being scanned", async () => {
+    routeFetch({
+      [`GET /api/states/KS/documents/${DOCUMENT_ID}`]: Response.json({
+        data: PENDING_DOCUMENT,
+      }),
+    });
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="order"
+        target={{ kind: "state", stateCode: "KS" }}
+        scanningDocument={{ id: DOCUMENT_ID, fileName: "order.pdf" }}
+      />,
+    );
+
+    await screen.findByText("Checking order.pdf for viruses…");
+
+    expect(
+      screen.queryByRole("button", { name: "Remove order.pdf" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers no button to remove a file once its scan is clean", async () => {
+    routeUploadWithScanStatus("clean");
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="proof"
+        scanningDocument={{ id: DOCUMENT_ID, fileName: "earlier.pdf" }}
+      />,
+    );
+
+    await screen.findByText("earlier.pdf uploaded.");
+
+    expect(
+      screen.queryByRole("button", { name: "Remove earlier.pdf" }),
+    ).not.toBeInTheDocument();
   });
 
   it("has no axe violations", async () => {

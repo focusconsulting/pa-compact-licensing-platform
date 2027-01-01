@@ -5649,7 +5649,7 @@
         "type": "object"
       },
       "ScanStatus": {
-        "description": "A document's malware-scan result (``scan_status``); an upload starts ``pending``.",
+        "description": "A document's malware-scan result (``scan_status``); an upload starts ``pending``.\n\n``error`` also covers a file that never got a result: one that was never uploaded, and one\nwhose upload the PA cancelled.",
         "enum": [
           "pending",
           "clean",
@@ -8199,6 +8199,57 @@
           }
         ],
         "summary": "Get My Document",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/documents/{document_id}/cancel-upload": {
+      "post": {
+        "description": "Records that the file of one of the caller's `pending` documents is not wanted, such as when the upload to storage failed part-way. The document becomes `error` at once, where it would otherwise stay `pending` for 15 minutes, and can never be downloaded. `409 INVALID_TRANSITION` when the malware scan has already finished.",
+        "operationId": "Cancel_my_upload_api_me_documents__document_id__cancel_upload_post",
+        "parameters": [
+          {
+            "description": "The document's ID",
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "description": "The document's ID",
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_DocumentOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel My Upload",
         "tags": [
           "me"
         ]
