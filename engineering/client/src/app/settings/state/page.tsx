@@ -13,33 +13,37 @@ import { portalFor } from "src/lib/navigation";
 import {
   type CommissionStateSettingsUpdate,
   type StateSettings,
-  loadAnyStateSettings,
-  saveAnyStateSettings,
+  loadStateSettingsAsCommission,
+  saveStateSettingsAsCommission,
 } from "src/lib/settings";
 
 /**
- * Any state's settings, for the Commission: the state's form with its standing editable.
- * The state is a query parameter because the site is a static export.
+ * Any state's settings, for the Commission: the state's form with its status in the compact
+ * editable. The state is a query parameter because the site is built into fixed files, which
+ * cannot have a page for each state in the path.
  */
-function CommissionStateSettings({ code }: { code: string }) {
+function CommissionStateSettings({ stateCode }: { stateCode: string }) {
   const [settings, setSettings] = useState<StateSettings | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    loadAnyStateSettings(code)
+    loadStateSettingsAsCommission(stateCode)
       .then(setSettings)
       .catch(() => setFailed(true));
-  }, [code]);
+  }, [stateCode]);
 
   if (failed) return <LoadFailed />;
   if (!settings) return null;
   return (
     <StateSettingsForm
-      commission
+      isCommissionView
       settings={settings}
       onSave={(body) =>
-        // The Commission's view of the form always sends the state's standing.
-        saveAnyStateSettings(code, body as CommissionStateSettingsUpdate)
+        // The Commission's view of the form always sends the state's status in the compact.
+        saveStateSettingsAsCommission(
+          stateCode,
+          body as CommissionStateSettingsUpdate,
+        )
       }
     />
   );
@@ -49,16 +53,16 @@ function CommissionStateSettings({ code }: { code: string }) {
 function StateSettingsPage() {
   const { t } = useTranslation("settings");
   const { user } = useCurrentUser();
-  const code = useSearchParams().get("code");
+  const stateCode = useSearchParams().get("code");
   if (!user) return null;
-  let page = <CommissionStateSettings code={code ?? ""} />;
+  let page = <CommissionStateSettings stateCode={stateCode ?? ""} />;
   if (portalFor(user.permissions) !== "commission") {
     page = (
       <AlertBanner type="info" slim>
         {t("errors.noAccessCommission")}
       </AlertBanner>
     );
-  } else if (!code) {
+  } else if (!stateCode) {
     page = <LoadFailed />;
   }
   return (

@@ -65,3 +65,16 @@ export const Uploaded: Story = {
     ),
   ],
 };
+
+/**
+ * A document uploaded before the page loaded whose malware scan had not finished. Against the
+ * Prism mock (`just mock-api`) the scan stays pending, so the field keeps saying it is checking.
+ */
+export const Scanning: Story = {
+  args: {
+    scanningDocument: {
+      id: "0b9c7a52-4f1e-4d38-9f43-2a5d6f1c8e70",
+      fileName: "nccpa-certificate.pdf",
+    },
+  },
+};

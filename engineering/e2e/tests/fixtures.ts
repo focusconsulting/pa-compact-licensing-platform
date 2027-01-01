@@ -45,7 +45,8 @@ export const test = playwrightTest.extend<{ expectAccessible: (page: Page) => Pr
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
       const summary = results.violations.map(
-        (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`,
+        (violation) =>
+          `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.target.join(" ")).join(", ")})`,
       );
       expect(summary, `axe violations on ${page.url()}`).toEqual([]);
     });
@@ -54,21 +55,22 @@ export const test = playwrightTest.extend<{ expectAccessible: (page: Page) => Pr
 
 export { expect };
 
-/** The password every user in the local Cognito shares (engineering/mocks/cognito/README.md). */
+/** The password every user in the Cognito mock shares (engineering/mocks/cognito/README.md). */
 export const LOCAL_PASSWORD = "Local-Passw0rd!";
 
 /**
- * A local user, and where they sign in: PAs at `/pa/login` on the PA user pool, staff at
- * `/login` on the staff pool.
+ * A user of the local system. `entry` says which of the two sign-in pages they use: PAs sign in
+ * at `/pa/login` and staff at `/login`, because Cognito keeps the two groups in separate user pools.
  */
 export interface LocalUser {
   email: string;
   password: string;
   entry: "pa" | "staff";
-  /** The key of an authenticator app the test set up itself, for a user the local Cognito holds no key for. */
+  /** The key of an authenticator app the test set up itself, for a user the Cognito mock holds no key for. */
   authenticatorKey?: string;
 }
 
+/** The address of the sign-in page for PAs and of the one for staff. */
 export const SIGN_IN_PATHS = { pa: "/pa/login", staff: "/login" } as const;
 
 /** A user with the admin role, from engineering/mocks/cognito/users.json and engineering/api/seed/users.sql. */
@@ -88,47 +90,56 @@ export const SECOND_ADMIN_USER: LocalUser = {
   entry: "staff",
 };
 
-/** A practitioner from `just seed demo`, signed in as `<first name>.<surname>@demo.example`. */
-export function demoPa(name: string): LocalUser {
+/**
+ * Returns the PA that `just seed demo` creates with the email `<name>@demo.example`, where
+ * `name` is `<first name>.<surname>`.
+ */
+export function getDemoPa(name: string): LocalUser {
   return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "pa" };
 }
 
-/** A state staff member from `just seed demo`, signed in as `<state>.<role>@demo.example`. */
-export function demoStaff(name: string): LocalUser {
+/**
+ * Returns the state staff member that `just seed demo` creates with the email
+ * `<name>@demo.example`, where `name` is `<state>.<role>`.
+ */
+export function getDemoStaff(name: string): LocalUser {
   return { email: `${name}@demo.example`, password: LOCAL_PASSWORD, entry: "staff" };
 }
 
 /**
- * Runs the local Cognito's `totp.py` and returns what it prints. The local
- * Cognito holds each user's authenticator key, and `totp.py` is the one place
- * codes are computed (engineering/mocks/cognito/README.md).
+ * Runs the Cognito mock's `totp.py` with `args` and returns what it prints. The Cognito mock
+ * holds each user's authenticator key, and `totp.py` is the one place codes are computed
+ * (engineering/mocks/cognito/README.md).
  */
-function runLocalCognitoTotpScript(...args: string[]): string {
+function runCognitoMockTotpScript(...args: string[]): string {
   const command = ["compose", "-p", "pa-compact", "exec", "-T", "cognito"];
   const script = ["python3", "/opt/local-cognito/totp.py", ...args];
   return execFileSync("docker", [...command, ...script], { encoding: "utf8" }).trim();
 }
 
-/** The code a local user's authenticator app shows now. */
-export function authenticatorCode(email: string): string {
-  return runLocalCognitoTotpScript(email);
+/** Returns the code the authenticator app of the user with `email` shows now. */
+export function getAuthenticatorCode(email: string): string {
+  return runCognitoMockTotpScript(email);
 }
 
-/** The code an authenticator app shows now for a setup key, such as the one the sign-in page shows. */
-export function authenticatorCodeForKey(setupKey: string): string {
-  return runLocalCognitoTotpScript("--key", setupKey);
+/** Returns the code an authenticator app shows now for `setupKey`, such as the key the sign-in page shows. */
+export function getAuthenticatorCodeForKey(setupKey: string): string {
+  return runCognitoMockTotpScript("--key", setupKey);
 }
 
 /** A code is valid for one 30-second window. */
 const CODE_WINDOW_MS = 30_000;
 
-/** Waited past the start of the next window, so it has begun on the local Cognito's clock too. */
+/** How long to wait past the start of the next window, so that it has begun on the Cognito mock's clock too. */
 const NEXT_WINDOW_MARGIN_MS = 1_000;
 
 /** Extra time a test is given to sign in again: the wait for the next window, and the sign-in itself. */
 const SIGN_IN_AGAIN_ALLOWANCE_MS = CODE_WINDOW_MS + 5_000;
 
-/** Enters the email, password, and current code on the user's sign-in page, and waits to leave it or see an error. */
+/**
+ * Enters the email, password, and current code on the user's sign-in page, and waits to leave it
+ * or see an error. Returns whether the user was signed in.
+ */
 async function attemptSignIn(page: Page, user: LocalUser) {
   const signInPath = SIGN_IN_PATHS[user.entry];
   await page.goto(signInPath);
@@ -136,8 +147,8 @@ async function attemptSignIn(page: Page, user: LocalUser) {
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   const code = user.authenticatorKey
-    ? authenticatorCodeForKey(user.authenticatorKey)
-    : authenticatorCode(user.email);
+    ? getAuthenticatorCodeForKey(user.authenticatorKey)
+    : getAuthenticatorCode(user.email);
   await page.getByLabel("6-digit code").fill(code);
   await page.getByRole("button", { name: "Continue" }).click();
   // Whichever comes first; the other wait is abandoned, and its timeout is not an error.
@@ -145,6 +156,7 @@ async function attemptSignIn(page: Page, user: LocalUser) {
     .waitForURL((url) => url.pathname !== signInPath)
     .then(() => true)
     .catch(() => false);
+  // False whether the error appears or the wait for it times out: either way the sign-in did not succeed.
   const refused = page
     // A code is refused as incorrect, or as expired when another test has just used it.
     .locator("#totp-code-error")
@@ -168,19 +180,19 @@ export async function signIn(page: Page, user: LocalUser) {
   expect(await attemptSignIn(page, user), `signed in as ${user.email} with the next code`).toBe(true);
 }
 
-const LOCAL_COGNITO_URL = process.env.LOCAL_COGNITO_URL ?? "http://localhost:9229";
+const COGNITO_MOCK_URL = process.env.LOCAL_COGNITO_URL ?? "http://localhost:9229";
 
-/** Where the local Cognito keeps the email it would have sent (engineering/mocks/cognito/README.md). */
-const LOCAL_COGNITO_EMAIL_URL = `${LOCAL_COGNITO_URL}/_aws/ses`;
+/** Where the Cognito mock keeps the email it would have sent (engineering/mocks/cognito/README.md). */
+const COGNITO_MOCK_EMAIL_URL = `${COGNITO_MOCK_URL}/_aws/ses`;
 
-/** A new PA's email address, different on every run, so the account does not exist yet. */
-export function newPaEmail(): string {
+/** Makes an email address for a new PA, different on every run, so that no account has it yet. */
+export function makeNewPaEmail(): string {
   return `new.pa.${crypto.randomUUID()}@example.com`;
 }
 
-/** The text of each email the local Cognito sent to an address, oldest first. */
-async function cognitoEmailsTo(address: string): Promise<string[]> {
-  const response = await fetch(LOCAL_COGNITO_EMAIL_URL);
+/** Returns the text of each email the Cognito mock sent to `address`, oldest first. */
+async function fetchEmailsSentByCognitoMock(address: string): Promise<string[]> {
+  const response = await fetch(COGNITO_MOCK_EMAIL_URL);
   const { messages } = (await response.json()) as {
     messages: { Destination: { ToAddresses: string[] }; Body: { text_part: string } }[];
   };
@@ -192,8 +204,8 @@ async function cognitoEmailsTo(address: string): Promise<string[]> {
 /** Where maildev, which receives the email the API sends locally, lists it. */
 const MAILDEV_EMAIL_URL = `${process.env.MAILDEV_URL ?? "http://localhost:1080"}/email`;
 
-/** The text of each email the API sent to an address, oldest first. */
-async function apiEmailsTo(address: string): Promise<string[]> {
+/** Returns the text of each email the API sent to `address`, oldest first. */
+async function fetchEmailsSentByApi(address: string): Promise<string[]> {
   const response = await fetch(MAILDEV_EMAIL_URL);
   const emails = (await response.json()) as { to: { address: string }[]; text: string }[];
   return emails
@@ -201,26 +213,33 @@ async function apiEmailsTo(address: string): Promise<string[]> {
     .map((email) => email.text);
 }
 
-export async function emailCount(address: string): Promise<number> {
-  return (await cognitoEmailsTo(address)).length;
+/** Returns how many emails the Cognito mock has sent to `address`. */
+export async function countEmailsSentTo(address: string): Promise<number> {
+  return (await fetchEmailsSentByCognitoMock(address)).length;
 }
 
+/** How many times the list of emails is read again while waiting for a new one. */
+const EMAIL_CHECK_ATTEMPTS = 20;
+
+/** The wait between two reads of the list: with 20 attempts, a new email is waited for up to 5 seconds. */
+const EMAIL_CHECK_INTERVAL_MS = 250;
+
 /**
- * The 6-digit code in the newest of the emails `emailsTo` lists, once there are
- * more than `sentBefore` of them. The email is sent a moment after the page asks
+ * Returns the 6-digit code in the newest of the emails `fetchEmailsSentTo` lists for `address`,
+ * once there are more than `sentBefore` of them. The email is sent a moment after the page asks
  * for it, so the list is read again for up to 5 seconds.
  */
-async function latestCodeIn(
-  emailsTo: (address: string) => Promise<string[]>,
+async function waitForLatestCodeIn(
+  fetchEmailsSentTo: (address: string) => Promise<string[]>,
   address: string,
   sentBefore: number,
 ): Promise<string> {
-  let emails = await emailsTo(address);
-  for (let attempt = 0; emails.length <= sentBefore && attempt < 20; attempt += 1) {
+  let emails = await fetchEmailsSentTo(address);
+  for (let attempt = 0; emails.length <= sentBefore && attempt < EMAIL_CHECK_ATTEMPTS; attempt += 1) {
     await new Promise((resolve) => {
-      setTimeout(resolve, 250);
+      setTimeout(resolve, EMAIL_CHECK_INTERVAL_MS);
     });
-    emails = await emailsTo(address);
+    emails = await fetchEmailsSentTo(address);
   }
   const code = emails.at(-1)?.match(/\b\d{6}\b/)?.[0];
   expect(code, `an emailed code for ${address}`).toBeTruthy();
@@ -228,24 +247,30 @@ async function latestCodeIn(
 }
 
 /**
- * The 6-digit code in the newest email the local Cognito sent to an address,
- * once there are more than `sentBefore` of them.
+ * Waits up to 5 seconds for the Cognito mock to have sent `address` more than `sentBefore`
+ * emails, and returns the 6-digit code in the newest.
  */
-export async function latestEmailedCode(address: string, sentBefore = 0): Promise<string> {
-  return latestCodeIn(cognitoEmailsTo, address, sentBefore);
+export async function waitForLatestEmailedCode(address: string, sentBefore = 0): Promise<string> {
+  return waitForLatestCodeIn(fetchEmailsSentByCognitoMock, address, sentBefore);
 }
 
 /**
- * The 6-digit code in the newest email the API sent to an address, such as the
- * code that confirms a new email address, once there are more than `sentBefore`
- * of them.
+ * Waits up to 5 seconds for the API to have sent `address` more than `sentBefore` emails, and
+ * returns the 6-digit code in the newest, such as the code that confirms a new email address.
  */
-export async function latestCodeEmailedByApi(address: string, sentBefore = 0): Promise<string> {
-  return latestCodeIn(apiEmailsTo, address, sentBefore);
+export async function waitForLatestCodeEmailedByApi(address: string, sentBefore = 0): Promise<string> {
+  return waitForLatestCodeIn(fetchEmailsSentByApi, address, sentBefore);
 }
 
-/** The current authenticator code for the key shown on the sign-in code setup page. */
-export async function authenticatorCodeOnSetupPage(page: Page): Promise<string> {
-  const setupKey = (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
-  return authenticatorCodeForKey(setupKey);
+/** Returns the key shown on the sign-in code setup page, which a person adds to their authenticator app. */
+export async function readAuthenticatorSetupKey(page: Page): Promise<string> {
+  return (await page.getByTestId("totp-secret").innerText()).replaceAll(" ", "");
+}
+
+/**
+ * Reads the setup key shown on the sign-in code setup page, and returns the code an
+ * authenticator app shows now for it.
+ */
+export async function getAuthenticatorCodeForSetupPage(page: Page): Promise<string> {
+  return getAuthenticatorCodeForKey(await readAuthenticatorSetupKey(page));
 }

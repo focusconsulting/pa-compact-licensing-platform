@@ -13,74 +13,92 @@ import {
 } from "src/lib/activity";
 import { lastSignInEntry, SIGN_IN_PATHS } from "src/lib/auth";
 
+/** The browser events that count as input from the person. */
 const ACTIVITY_EVENTS = ["pointerdown", "keydown", "scroll"] as const;
 
-const RECORD_EVERY_MS = 1_000;
+const MS_PER_SECOND = 1_000;
 
-const CHECK_EVERY_MS = 1_000;
+/** Input is recorded at most once a second, so that scrolling does not write to storage on every event. */
+const MIN_MS_BETWEEN_ACTIVITY_RECORDS = MS_PER_SECOND;
+
+/** Idle time is checked once a second, which is how often the warning's countdown changes. */
+const IDLE_CHECK_INTERVAL_MS = MS_PER_SECOND;
 
 /**
  * Signs a person out after `IDLE_LIMIT_MS` with no input in any tab, and asks
  * whether they are still there `IDLE_WARNING_MS` before. Idle time is measured
  * against the clock, so a computer that sleeps past the limit is signed out
- * when it wakes. The sign-in page it goes to says why. Tokens last as long as
- * the limit and are renewed only while the person is active, so the API
- * refuses an idle person's requests whatever this page does.
+ * when it wakes. The sign-in page it goes to says why. The API also refuses an
+ * idle person's requests, whatever this page does: Cognito's tokens last as long
+ * as the limit (`id_token_validity` and `access_token_validity` in
+ * `engineering/infrastructure/iac/components/app/opentofu/cognito.tf`, which
+ * nothing checks against `IDLE_LIMIT_MS`), and `src/lib/api.ts` does not renew
+ * them for an idle person.
  */
 export default function IdleSignOut() {
   const { idToken, signOut } = useAuth();
   const router = useRouter();
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
-  // Input is recorded while signed out too, so typing the password counts, and a session
-  // restored after a long absence starts from the last input before it.
-  const lastActivity = useRef<number | null>(null);
+  // Input is recorded while signed out too, so typing the password counts, and a person who
+  // comes back with a session still stored is measured from their last input, not from now.
+  const lastActivityInThisTab = useRef<number | null>(null);
   const isWarning = useRef(false);
-  const signingOut = useRef(false);
+  const isSigningOut = useRef(false);
 
-  const idleMs = useCallback((now: number) => {
-    const last = Math.max(
-      lastActivity.current ?? 0,
+  /** Returns how long before `now` the person last gave input, in this tab or any other. */
+  const millisecondsSinceLastActivity = useCallback((now: number) => {
+    const lastActivityAt = Math.max(
+      lastActivityInThisTab.current ?? 0,
       lastRecordedActivity() ?? 0,
     );
-    return now - (last || now);
+    // No input recorded yet counts as no idle time.
+    return now - (lastActivityAt || now);
   }, []);
 
+  /** Records input at `now`, and closes the warning. */
   const markActive = useCallback((now: number) => {
-    lastActivity.current = now;
+    lastActivityInThisTab.current = now;
     recordActivity(now);
     isWarning.current = false;
     setSecondsLeft(null);
   }, []);
 
-  const check = useCallback(() => {
-    if (signingOut.current) return;
-    const idle = idleMs(Date.now());
-    if (idle >= IDLE_LIMIT_MS) {
-      signingOut.current = true;
+  /** Signs the person out when they have been idle for the limit, or shows the warning with the seconds left when they are close to it. */
+  const warnOrSignOutWhenIdle = useCallback(() => {
+    if (isSigningOut.current) return;
+    const idleMilliseconds = millisecondsSinceLastActivity(Date.now());
+    if (idleMilliseconds >= IDLE_LIMIT_MS) {
+      isSigningOut.current = true;
       isWarning.current = false;
       setSecondsLeft(null);
       void signOut().then(() =>
         router.push(`${SIGN_IN_PATHS[lastSignInEntry()]}?signedOut=idle`),
       );
-    } else if (idle >= IDLE_LIMIT_MS - IDLE_WARNING_MS) {
+    } else if (idleMilliseconds >= IDLE_LIMIT_MS - IDLE_WARNING_MS) {
       isWarning.current = true;
-      setSecondsLeft(Math.ceil((IDLE_LIMIT_MS - idle) / 1_000));
+      setSecondsLeft(
+        Math.ceil((IDLE_LIMIT_MS - idleMilliseconds) / MS_PER_SECOND),
+      );
     }
-  }, [idleMs, router, signOut]);
+  }, [millisecondsSinceLastActivity, router, signOut]);
 
   useEffect(() => {
     const onActivity = () => {
       const now = Date.now();
       if (
-        lastActivity.current &&
-        now - lastActivity.current < RECORD_EVERY_MS
+        lastActivityInThisTab.current &&
+        now - lastActivityInThisTab.current < MIN_MS_BETWEEN_ACTIVITY_RECORDS
       ) {
         return;
       }
       // Input after the limit, such as a key pressed on waking a computer, does not keep a
       // signed-in person signed in; nor does input behind the warning, which asks them to choose.
-      if (idToken && (isWarning.current || idleMs(now) >= IDLE_LIMIT_MS)) {
-        check();
+      if (
+        idToken &&
+        (isWarning.current ||
+          millisecondsSinceLastActivity(now) >= IDLE_LIMIT_MS)
+      ) {
+        warnOrSignOutWhenIdle();
       } else {
         markActive(now);
       }
@@ -92,15 +110,20 @@ export default function IdleSignOut() {
       ACTIVITY_EVENTS.forEach((type) =>
         window.removeEventListener(type, onActivity),
       );
-  }, [check, idToken, idleMs, markActive]);
+  }, [
+    warnOrSignOutWhenIdle,
+    idToken,
+    millisecondsSinceLastActivity,
+    markActive,
+  ]);
 
   useEffect(() => {
     if (!idToken) return undefined;
-    signingOut.current = false;
-    check();
-    const timer = setInterval(check, CHECK_EVERY_MS);
+    isSigningOut.current = false;
+    warnOrSignOutWhenIdle();
+    const timer = setInterval(warnOrSignOutWhenIdle, IDLE_CHECK_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [check, idToken]);
+  }, [warnOrSignOutWhenIdle, idToken]);
 
   if (!idToken) return null;
   return (

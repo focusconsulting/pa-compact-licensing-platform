@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import Contacts from "../../app/contacts/page";
-import { MEMBERS } from "../../tests/settings";
-import { currentUser, stubApi } from "../../tests/stubApi";
+import { MEMBER_CONTACTS } from "../../tests/settings";
+import { makeCurrentUser, stubApi } from "../../tests/stubApi";
 
 const meta: Meta<typeof Contacts> = {
   title: "App/Contacts",
@@ -17,13 +17,13 @@ type Story = StoryObj<typeof Contacts>;
 export const ForStateStaff: Story = {
   beforeEach: () =>
     stubApi({
-      "GET /api/me": currentUser({
+      "GET /api/me": makeCurrentUser({
         email: "taylor.sample@ok.example",
         given_name: "Taylor",
         role: "state_staff",
         state_code: "OK",
         permissions: ["read_general"],
       }),
-      "GET /api/states/OK/member-contacts": MEMBERS,
+      "GET /api/states/OK/member-contacts": MEMBER_CONTACTS,
     }),
 };

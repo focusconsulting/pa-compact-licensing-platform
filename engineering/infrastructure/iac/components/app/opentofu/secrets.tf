@@ -65,7 +65,8 @@ resource "aws_secretsmanager_secret_version" "fsmb_credentials_placeholder" {
 
 # The API's Stripe key and webhook signing secret are never in OpenTofu or its state. This version
 # holds empty values; `just stripe-setup <environment>` (engineering/api) writes webhook_secret
-# when it creates the webhook endpoint, and an operator puts the restricted key in secret_key.
+# when it creates the webhook endpoint, and a person with access to the AWS account puts the
+# restricted key in secret_key.
 resource "aws_secretsmanager_secret" "stripe_credentials" {
   name = "${var.environment_name}-stripe-credentials"
 }

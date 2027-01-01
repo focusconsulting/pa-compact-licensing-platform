@@ -53,3 +53,11 @@ class QualifyingLicense(AuditColumns, table=True):
     source: str = LicenseSource.MANUAL
     verified_by: int | None = Field(default=None, foreign_key='users.id')
     verified_at: datetime | None = Field(default=None, sa_type=TimestampTZ)
+
+
+def normalize_license_number(license_number: str | None) -> str:
+    """Return a license number as it is stored and compared: without surrounding spaces, in capitals.
+
+    A missing number is returned as an empty string.
+    """
+    return (license_number or '').strip().upper()

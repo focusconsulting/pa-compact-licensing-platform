@@ -1,13 +1,13 @@
 import { Metadata } from "next";
 
+import review from "src/i18n/en/review.json";
 import shell from "src/i18n/en/shell.json";
 
-// The page itself is a client component, which cannot export metadata. The template is repeated
-// here because a layout that sets a title stops the root layout's template from reaching the
-// pages under it, which would lose the site's name from their titles.
+// The template is repeated here because a layout that sets a title stops the root layout's
+// template from reaching the pages under it, which would lose the site's name from their titles.
 export const metadata: Metadata = {
   title: {
-    default: "Applications to review",
+    default: review.queue.title,
     template: shell.pageTitle.template,
   },
 };

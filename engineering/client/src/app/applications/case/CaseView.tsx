@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import CaseNotices from "src/app/applications/case/CaseNotices";
 import {
   Attestations,
-  Eligibility,
+  EligibilityRequirementsToCheck,
   InformationRequested,
   PersonalInformation,
 } from "src/app/applications/case/CaseSections";
@@ -43,7 +43,7 @@ export default function CaseView({
 }: CaseViewProps) {
   const { t } = useTranslation("review");
   if (outcome?.kind !== "loaded") return <NoCaseToShow outcome={outcome} />;
-  const { record: application, stateCode, stateName, states } = outcome;
+  const { item: application, stateCode, stateName, states } = outcome;
   return (
     <div className="usa-section">
       <div className="grid-container">
@@ -77,7 +77,10 @@ export default function CaseView({
             stateName={stateName}
           />
           <LicenseDetails license={application.license} stateName={stateName} />
-          <Eligibility application={application} stateName={stateName} />
+          <EligibilityRequirementsToCheck
+            application={application}
+            stateName={stateName}
+          />
           <PersonalInformation
             personal={application.personal}
             states={states}

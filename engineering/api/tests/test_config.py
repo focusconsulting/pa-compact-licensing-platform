@@ -11,7 +11,7 @@ from licensing_api.config import CognitoPool, Settings, UserPool, get_settings, 
 from licensing_api.serve import write_self_signed_certificate
 
 
-def test_each_pool_is_issued_by_the_cognito_service_for_the_region_when_no_endpoint_is_set():
+def test_each_pools_issuer_is_the_regional_cognito_url_when_no_endpoint_is_set():
     settings = Settings(
         cognito_endpoint_url=None,
         cognito_region='us-west-2',
@@ -37,7 +37,7 @@ def test_each_pool_is_issued_by_the_cognito_service_for_the_region_when_no_endpo
     )
 
 
-def test_each_pool_is_issued_under_the_configured_endpoint():
+def test_each_pools_issuer_is_under_the_configured_endpoint():
     settings = Settings(
         cognito_endpoint_url='http://localhost:9229/',
         cognito_user_pool_id='local_licensing',
@@ -50,15 +50,20 @@ def test_each_pool_is_issued_under_the_configured_endpoint():
     ]
 
 
-def test_a_pools_signing_keys_are_served_under_its_issuer():
+def test_a_pools_jwks_url_is_under_its_issuer():
     settings = Settings(cognito_endpoint_url=None, cognito_pa_user_pool_id='us-east-1_pa')
 
-    assert settings.cognito_pool(UserPool.PA).jwks_url == (
+    assert settings.get_cognito_pool(UserPool.PA).jwks_url == (
         'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_pa/.well-known/jwks.json'
     )
 
 
-def test_the_amr_check_is_on_by_default():
+def test_requiring_a_second_factor_at_sign_in_is_on_unless_configured_off():
+    """``cognito_require_amr_mfa`` makes the API refuse a token whose ``amr`` claim, the list of how the user signed in, has no ``mfa``.
+
+    Were the default to change, a deployment that does not set it would accept sign-ins made
+    with a password alone.
+    """
     assert Settings.model_fields['cognito_require_amr_mfa'].default is True
 
 
@@ -76,24 +81,27 @@ def test_environment_rejects_an_unknown_name():
 
 # Every character with a meaning in a URL that the generated database password may contain
 # (random_password in the infrastructure's secrets.tf).
-URL_SPECIAL_PASSWORD = 'a#b?c:d[e]{f}%g<h>i!j^k&l*m(n)o=p+q'
+PASSWORD_WITH_URL_SPECIAL_CHARACTERS = 'a#b?c:d[e]{f}%g<h>i!j^k&l*m(n)o=p+q'
 
 
 def test_db_urls_keep_a_password_with_url_special_characters_intact():
     settings = Settings(
-        db_user='licensing', db_password=URL_SPECIAL_PASSWORD, db_host='db', db_port=5432
+        db_user='licensing',
+        db_password=PASSWORD_WITH_URL_SPECIAL_CHARACTERS,
+        db_host='db',
+        db_port=5432,
     )
 
     async_url = make_url(settings.db_url)
     sync_url = parse_uri(settings.sync_db_url)
 
     assert (async_url.password, async_url.host, async_url.port) == (
-        URL_SPECIAL_PASSWORD,
+        PASSWORD_WITH_URL_SPECIAL_CHARACTERS,
         'db',
         5432,
     )
     assert (sync_url.password, sync_url.hostname, sync_url.port) == (
-        URL_SPECIAL_PASSWORD,
+        PASSWORD_WITH_URL_SPECIAL_CHARACTERS,
         'db',
         5432,
     )
@@ -112,7 +120,7 @@ def test_db_connections_are_unverified_without_a_ca_file():
 
 def test_db_connections_verify_the_server_against_the_ca_file(tmp_path: Path):
     ca_file, _ = write_self_signed_certificate(tmp_path / 'ca dir')
-    settings = Settings(db_ca_file=str(ca_file), db_password=URL_SPECIAL_PASSWORD)
+    settings = Settings(db_ca_file=str(ca_file), db_password=PASSWORD_WITH_URL_SPECIAL_CHARACTERS)
 
     context = settings.db_connect_args['ssl']
     sync_url = parse_uri(settings.sync_db_url)
@@ -121,7 +129,7 @@ def test_db_connections_verify_the_server_against_the_ca_file(tmp_path: Path):
     assert context.check_hostname
     assert len(context.get_ca_certs()) == 1
     assert sync_url.args == {'sslmode': 'verify-full', 'sslrootcert': str(ca_file)}
-    assert sync_url.password == URL_SPECIAL_PASSWORD
+    assert sync_url.password == PASSWORD_WITH_URL_SPECIAL_CHARACTERS
 
 
 def test_the_rds_certificate_bundle_in_certs_loads_as_a_trust_store():

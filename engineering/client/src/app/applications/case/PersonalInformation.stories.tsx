@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 
 import { STATES } from "src/tests/applicationData";
-import { applicationCase } from "src/tests/applicationReview";
+import { makeApplicationCase } from "src/tests/applicationReview";
 import { PersonalInformation } from "./CaseSections";
 
 const meta: Meta<typeof PersonalInformation> = {
@@ -14,7 +14,7 @@ export default meta;
 type Story = StoryObj<typeof PersonalInformation>;
 
 const personal = {
-  ...applicationCase().personal,
+  ...makeApplicationCase().personal,
   phone: "7855550100",
   npi: "1234567893",
 };

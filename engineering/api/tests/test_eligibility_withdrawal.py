@@ -65,16 +65,23 @@ def ks_staff_who_may_write(client, route_db_session) -> User:
 
 
 def _make_eligible_pa(
-    client, session, *, privileges_in: tuple[str, ...] = (), sql_state_code: str = 'KS'
+    client,
+    session,
+    *,
+    privileges_in: tuple[str, ...] = (),
+    qualifying_license_state_code: str = 'KS',
 ) -> tuple[Practitioner, ParticipationApplication, list[Privilege]]:
-    """Insert Jordan Sample, found eligible by ``sql_state_code``, with an active privilege in each of ``privileges_in``."""
+    """Insert Jordan Sample, found eligible by ``qualifying_license_state_code``, with an active privilege in each of ``privileges_in``."""
 
     async def _insert() -> tuple[Practitioner, ParticipationApplication, list[Privilege]]:
         practitioner = await make_practitioner(
             session, legal_first_name='Jordan', legal_last_name='Sample'
         )
         application = await make_eligible_application(
-            session, practitioner, sql_state_code=sql_state_code, opened_at=_RECEIVED_AT
+            session,
+            practitioner,
+            qualifying_license_state_code=qualifying_license_state_code,
+            opened_at=_RECEIVED_AT,
         )
         privileges = [
             await make_privilege(
@@ -424,7 +431,7 @@ def test_withdrawing_eligibility_before_the_state_has_decided_returns_409(
         return await make_application(
             route_db_session,
             await make_practitioner(route_db_session),
-            sql_state_code='KS',
+            qualifying_license_state_code='KS',
             status=ApplicationStatus.SUBMITTED,
             opened_at=_RECEIVED_AT,
         )
@@ -480,7 +487,9 @@ def test_staff_without_the_write_permission_withdrawing_eligibility_returns_403(
 def test_withdrawing_the_eligibility_another_state_decided_returns_404(
     client, auth_header, route_db_session, ks_staff_who_may_write
 ):
-    _, application, _ = _make_eligible_pa(client, route_db_session, sql_state_code='OK')
+    _, application, _ = _make_eligible_pa(
+        client, route_db_session, qualifying_license_state_code='OK'
+    )
 
     response = _post_eligibility_withdrawal(
         client, auth_header, ks_staff_who_may_write, application
@@ -714,7 +723,10 @@ def test_withdrawing_eligibility_a_second_time_leaves_the_pa_s_open_checkout_ope
     async def _find_the_pa_eligible_again() -> ParticipationApplication:
         practitioner = await route_db_session.get(Practitioner, first_application.practitioner_id)
         return await make_eligible_application(
-            route_db_session, practitioner, sql_state_code='KS', opened_at=_RECEIVED_AT
+            route_db_session,
+            practitioner,
+            qualifying_license_state_code='KS',
+            opened_at=_RECEIVED_AT,
         )
 
     eligible_application = _run_on_app_event_loop(client, _find_the_pa_eligible_again)

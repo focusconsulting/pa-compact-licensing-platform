@@ -1,14 +1,8 @@
-"""Every event type has a consumer and a test (constitution Principle VI)."""
+"""Every event type has a handler or a stated reason for having none, and every handled type has a test (constitution Principle VI)."""
 
 from pathlib import Path
 
-from licensing_api.config import UserPool
-from licensing_api.fsmb import create_fsmb_client
-from licensing_api.handlers import worker_handlers
-from licensing_api.identity import create_identity_provider
-from licensing_api.nccpa import create_nccpa_client
 from licensing_api.repo.domain_event import EventType
-from tests.conftest import TEST_SETTINGS
 
 # The event types no Worker handler acts on, each with what acts on it instead. Only a new type
 # without a handler is added here; a type with a handler needs no entry.
@@ -29,17 +23,13 @@ _EVENT_TYPES_WITH_NO_HANDLER = {
 }
 
 
-def test_every_event_type_has_a_handler_or_is_listed_with_what_acts_on_it_instead():
+def test_every_event_type_has_a_handler_or_is_listed_with_what_acts_on_it_instead(worker_handlers):
     """Fails when an event type is added and nothing acts on it, so that an event is never emitted and then forgotten."""
-    handlers = worker_handlers(
-        create_identity_provider(TEST_SETTINGS, UserPool.STAFF),
-        create_identity_provider(TEST_SETTINGS, UserPool.PA),
-        create_nccpa_client(TEST_SETTINGS),
-        create_fsmb_client(TEST_SETTINGS),
-    )
-    handled = {event_type for declared in handlers for event_type in declared.event_types}
+    handled_event_types = {
+        event_type for handler in worker_handlers for event_type in handler.event_types
+    }
 
-    assert set(EventType) - handled == set(_EVENT_TYPES_WITH_NO_HANDLER)
+    assert set(EventType) - handled_event_types == set(_EVENT_TYPES_WITH_NO_HANDLER)
 
 
 def test_every_handled_event_type_is_named_in_a_test():

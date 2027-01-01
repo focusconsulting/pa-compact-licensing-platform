@@ -122,7 +122,7 @@ def test_page_query_raises_for_a_default_sort_the_route_does_not_allow():
 
 
 _FIVE_STATE_CODES = ('KS', 'NE', 'OK', 'IA', 'MO')
-_BY_NAME = SortKey(field='name', descending=False)
+_SORT_BY_NAME_ASCENDING = SortKey(field='name', descending=False)
 
 
 async def _fetch_page_of_two_state_codes(
@@ -145,13 +145,22 @@ async def _fetch_page_of_two_state_codes(
 
 
 async def test_paginate_returns_each_page_of_two_and_the_total_of_five(db_session):
-    assert await _fetch_page_of_two_state_codes(db_session, 1, _BY_NAME) == (['IA', 'KS'], 5)
-    assert await _fetch_page_of_two_state_codes(db_session, 2, _BY_NAME) == (['MO', 'NE'], 5)
-    assert await _fetch_page_of_two_state_codes(db_session, 3, _BY_NAME) == (['OK'], 5)
+    assert await _fetch_page_of_two_state_codes(db_session, 1, _SORT_BY_NAME_ASCENDING) == (
+        ['IA', 'KS'],
+        5,
+    )
+    assert await _fetch_page_of_two_state_codes(db_session, 2, _SORT_BY_NAME_ASCENDING) == (
+        ['MO', 'NE'],
+        5,
+    )
+    assert await _fetch_page_of_two_state_codes(db_session, 3, _SORT_BY_NAME_ASCENDING) == (
+        ['OK'],
+        5,
+    )
 
 
 async def test_paginate_returns_no_rows_and_the_total_for_a_page_past_the_last(db_session):
-    assert await _fetch_page_of_two_state_codes(db_session, 4, _BY_NAME) == ([], 5)
+    assert await _fetch_page_of_two_state_codes(db_session, 4, _SORT_BY_NAME_ASCENDING) == ([], 5)
 
 
 async def test_paginate_sorts_descending_when_the_sort_key_is_descending(db_session):
@@ -207,22 +216,22 @@ _response_shapes_app = FastAPI()
 
 
 @_response_shapes_app.get('/api/data', name='Data', description='One thing')
-async def one() -> Data[_Thing]:
+async def return_a_thing_in_data() -> Data[_Thing]:
     return Data(data=_Thing(name='a'))
 
 
 @_response_shapes_app.get('/api/paged', name='Paged', description='A page of things')
-async def many() -> Paged[_Thing]:
+async def return_a_page_of_things() -> Paged[_Thing]:
     return Paged(data=[], page=Page(number=1, size=25, total=0))
 
 
 @_response_shapes_app.delete('/api/empty', name='Empty', description='No body', status_code=204)
-async def empty() -> None:
+async def return_no_body() -> None:
     return None
 
 
 @_response_shapes_app.get('/api/bare', name='Bare', description='A bare thing')
-async def bare() -> _Thing:
+async def return_a_thing_on_its_own() -> _Thing:
     return _Thing(name='a')
 
 

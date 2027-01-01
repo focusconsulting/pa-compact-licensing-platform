@@ -13,7 +13,7 @@ const ACTIVE_KANSAS_PRIVILEGE: PrivilegeCardProps = {
   expires: "2027-06-30",
 };
 
-function renderCard(props: Partial<PrivilegeCardProps> = {}) {
+function renderPrivilegeCard(props: Partial<PrivilegeCardProps> = {}) {
   return render(
     <CardGroup>
       <PrivilegeCard
@@ -33,9 +33,9 @@ function renderCard(props: Partial<PrivilegeCardProps> = {}) {
   );
 }
 
-describe("PrivilegeCard", () => {
+describe("the card for a Compact Privilege", () => {
   it("shows the state as a heading, the privilege's number and start date, and a link to its details", async () => {
-    const { container } = renderCard({ detailsHref: "/privileges/1" });
+    const { container } = renderPrivilegeCard({ detailsHref: "/privileges/1" });
 
     expect(
       screen.getByRole("heading", { level: 3, name: "Kansas" }),
@@ -49,7 +49,7 @@ describe("PrivilegeCard", () => {
   });
 
   it("shows an active privilege's expiry date, not in red", () => {
-    renderCard();
+    renderPrivilegeCard();
 
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(screen.getByText("Expires: Jun 30, 2027")).not.toHaveClass(
@@ -58,7 +58,7 @@ describe("PrivilegeCard", () => {
   });
 
   it("marks an expired privilege's date in red", () => {
-    renderCard({ status: "expired" });
+    renderPrivilegeCard({ status: "expired" });
 
     expect(screen.getByText("Inactive")).toBeInTheDocument();
     expect(screen.getByText("Expired: Jun 30, 2027")).toHaveClass(
@@ -67,33 +67,33 @@ describe("PrivilegeCard", () => {
   });
 
   it('shows only "Expired" for an expired privilege with no expiry date', () => {
-    renderCard({ status: "expired", expires: null });
+    renderPrivilegeCard({ status: "expired", expires: null });
 
     expect(screen.getByText("Inactive")).toBeInTheDocument();
     expect(screen.getByText("Expired")).toHaveClass("text-error-dark");
   });
 
   it("shows no expiry line for an active privilege with no expiry date", () => {
-    renderCard({ expires: null });
+    renderPrivilegeCard({ expires: null });
 
     expect(screen.queryByText(/Expires/)).toBeNull();
   });
 
   it('shows staff "Deactivated" for an inactive privilege', () => {
-    renderCard({ status: "inactive", view: "staff" });
+    renderPrivilegeCard({ status: "inactive", view: "staff" });
 
     expect(screen.getByText("Deactivated")).toBeInTheDocument();
   });
 
   it('shows only "Inactive" for an inactive privilege when inactiveQualifier is false', () => {
-    renderCard({ status: "inactive", inactiveQualifier: false });
+    renderPrivilegeCard({ status: "inactive", inactiveQualifier: false });
 
     expect(screen.getByText("Inactive")).toBeInTheDocument();
     expect(screen.queryByText("Deactivated")).toBeNull();
   });
 
   it("shows staff an encumbered privilege as Encumbered with its discipline, and no expiry line or details link", () => {
-    renderCard({
+    renderPrivilegeCard({
       status: "encumbered",
       view: "staff",
       discipline: "Suspension",

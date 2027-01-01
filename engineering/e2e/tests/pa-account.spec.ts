@@ -1,10 +1,10 @@
 import {
-  authenticatorCodeOnSetupPage,
-  demoPa,
-  emailCount,
+  getAuthenticatorCodeForSetupPage,
+  getDemoPa,
+  countEmailsSentTo,
   expect,
-  latestEmailedCode,
-  newPaEmail,
+  waitForLatestEmailedCode,
+  makeNewPaEmail,
   test,
 } from "./fixtures";
 
@@ -12,8 +12,8 @@ import type { Page } from "@playwright/test";
 
 const CHOSEN_PASSWORD = "Chosen-Passw0rd-1";
 
-/** Fills in the first two account steps and creates the account. */
-async function startAccount(page: Page, email: string) {
+/** Enters `email` and a password, creates the account, and waits for the page that asks for the emailed code. */
+async function createAccountUpToEmailConfirmation(page: Page, email: string) {
   await page.goto("/pa/create-account");
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(CHOSEN_PASSWORD);
@@ -22,8 +22,8 @@ async function startAccount(page: Page, email: string) {
   await expect(page.getByRole("heading", { name: "Confirm your email address" })).toBeVisible();
 }
 
-/** The page's main text with the email address replaced by `{email}`, so pages for different addresses can be compared. */
-async function pageTextWithout(page: Page, email: string): Promise<string> {
+/** Returns the page's main text with `email` replaced by `{email}`, so that pages for different addresses can be compared. */
+async function getPageTextWithEmailReplaced(page: Page, email: string): Promise<string> {
   return (await page.getByRole("main").innerText()).replaceAll(email, "{email}");
 }
 
@@ -32,7 +32,7 @@ test.describe("A PA's account", () => {
     page,
     expectAccessible,
   }) => {
-    const email = newPaEmail();
+    const email = makeNewPaEmail();
 
     await test.step("Choose to sign in or create an account from the home page", async () => {
       await page.goto("/");
@@ -61,14 +61,14 @@ test.describe("A PA's account", () => {
     });
 
     await test.step("Enter the code from the email", async () => {
-      await page.getByLabel("Code").fill(await latestEmailedCode(email));
+      await page.getByLabel("Code").fill(await waitForLatestEmailedCode(email));
       await page.getByRole("button", { name: "Confirm" }).click();
     });
 
     await test.step("Set up a sign-in code with an authenticator app", async () => {
       await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
       await expectAccessible(page);
-      await page.getByLabel("6-digit code").fill(await authenticatorCodeOnSetupPage(page));
+      await page.getByLabel("6-digit code").fill(await getAuthenticatorCodeForSetupPage(page));
       await page.getByRole("button", { name: "Continue" }).click();
     });
 
@@ -82,13 +82,13 @@ test.describe("A PA's account", () => {
   test("Creating an account with an email that already has one looks the same as with a new one", async ({
     page,
   }) => {
-    const newEmail = newPaEmail();
-    const existingEmail = demoPa("avery.active").email;
+    const newEmail = makeNewPaEmail();
+    const existingEmail = getDemoPa("avery.active").email;
 
-    await startAccount(page, newEmail);
-    const forNewEmail = await pageTextWithout(page, newEmail);
-    await startAccount(page, existingEmail);
-    const forExistingEmail = await pageTextWithout(page, existingEmail);
+    await createAccountUpToEmailConfirmation(page, newEmail);
+    const forNewEmail = await getPageTextWithEmailReplaced(page, newEmail);
+    await createAccountUpToEmailConfirmation(page, existingEmail);
+    const forExistingEmail = await getPageTextWithEmailReplaced(page, existingEmail);
 
     expect(forExistingEmail).toBe(forNewEmail);
   });
@@ -97,18 +97,18 @@ test.describe("A PA's account", () => {
     page,
     expectAccessible,
   }) => {
-    const email = newPaEmail();
+    const email = makeNewPaEmail();
     const newPassword = "Reset-Passw0rd-2";
 
     await test.step("Have an account whose email is confirmed", async () => {
-      await startAccount(page, email);
-      await page.getByLabel("Code").fill(await latestEmailedCode(email));
+      await createAccountUpToEmailConfirmation(page, email);
+      await page.getByLabel("Code").fill(await waitForLatestEmailedCode(email));
       await page.getByRole("button", { name: "Confirm" }).click();
       await expect(page.getByRole("heading", { name: "Set up your sign-in code" })).toBeVisible();
     });
 
     await test.step("Ask for a code from the PA sign-in page", async () => {
-      const sentBefore = await emailCount(email);
+      const sentBefore = await countEmailsSentTo(email);
       await page.goto("/pa/login");
       await page.getByRole("link", { name: "Forgot password?" }).click();
       await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
@@ -118,7 +118,7 @@ test.describe("A PA's account", () => {
       await expect(page.getByText(`If ${email} has an account, we've sent a code to it.`)).toBeVisible();
       await expectAccessible(page);
 
-      await page.getByLabel("Code").fill(await latestEmailedCode(email, sentBefore));
+      await page.getByLabel("Code").fill(await waitForLatestEmailedCode(email, sentBefore));
       await page.getByLabel("New password", { exact: true }).fill(newPassword);
       await page.getByLabel("Confirm new password").fill(newPassword);
       await page.getByRole("button", { name: "Set password" }).click();
@@ -138,17 +138,18 @@ test.describe("A PA's account", () => {
   test("Asking to reset the password of an email with no account looks the same as for one with an account", async ({
     page,
   }) => {
-    const withAccount = demoPa("sam.submitted").email;
-    const withoutAccount = newPaEmail();
+    const withAccount = getDemoPa("sam.submitted").email;
+    const withoutAccount = makeNewPaEmail();
 
-    const replyFor = async (email: string) => {
+    // Asks to reset the password of `email`, and returns the text of the page that follows.
+    const getResetPageTextFor = async (email: string) => {
       await page.goto("/forgot-password?entry=pa");
       await page.getByLabel("Email address").fill(email);
       await page.getByRole("button", { name: "Send code" }).click();
       await expect(page.getByRole("heading", { name: "Set a new password" })).toBeVisible();
-      return pageTextWithout(page, email);
+      return getPageTextWithEmailReplaced(page, email);
     };
 
-    expect(await replyFor(withoutAccount)).toBe(await replyFor(withAccount));
+    expect(await getResetPageTextFor(withoutAccount)).toBe(await getResetPageTextFor(withAccount));
   });
 });

@@ -29,8 +29,8 @@ export const verifyTotpSetup: typeof auth.verifyTotpSetup = () =>
 export const answerTotp: typeof auth.answerTotp = () =>
   Promise.resolve(session);
 
-export const totpUri: typeof auth.totpUri = (email, secret) =>
-  `otpauth://totp/${email}?secret=${secret}`;
+export const buildAuthenticatorEnrolmentUri: typeof auth.buildAuthenticatorEnrolmentUri =
+  (email, secret) => `otpauth://totp/${email}?secret=${secret}`;
 
 export const isSessionExpired: typeof auth.isSessionExpired = () => false;
 

@@ -8,17 +8,21 @@ import { useTranslation } from "react-i18next";
 import type { RecordApplication } from "src/lib/practitionerRecord";
 import { formatDate } from "src/lib/dates";
 
-/** The lines under the heading: what the decision rests on, why the application was withdrawn, or where an undecided one stands. Each is left out when the record lacks what it says. */
+/** Returns the lines under the heading of the summary of the application of the PA called `name`: what the decision rests on, why the application was withdrawn, or where an undecided application stands. Each is left out when the record lacks what it says. */
 function useSummaryLines(
   name: string,
   application: RecordApplication,
   decidingStateName: string,
 ): string[] {
   const { t } = useTranslation("review");
-  const decided = application.decided_at && {
-    by: application.decided_by,
-    date: formatDate(application.decided_at),
-  };
+  // Null while the application is undecided. Only the state that decided is given the name
+  // of who decided, so any other state is shown the deciding state's name.
+  const decidedByAndDate = application.decided_at
+    ? {
+        by: application.decided_by ?? decidingStateName,
+        date: formatDate(application.decided_at),
+      }
+    : null;
   if (application.status === "eligible") {
     return [
       t("record.summary.stateOfLicense", { state: decidingStateName, name }),
@@ -28,7 +32,7 @@ function useSummaryLines(
           number: application.license_number,
           date: formatDate(application.license_expires_on),
         }),
-      decided && t("record.summary.verified", decided),
+      decidedByAndDate && t("record.summary.verified", decidedByAndDate),
       application.background_check_completed_on &&
         t("record.summary.backgroundCheck", {
           date: formatDate(application.background_check_completed_on),
@@ -37,7 +41,7 @@ function useSummaryLines(
   }
   if (application.status === "denied") {
     return [
-      decided && t("record.summary.decided", decided),
+      decidedByAndDate && t("record.summary.decided", decidedByAndDate),
       application.denial_reason &&
         t("record.summary.reason", { reason: application.denial_reason }),
       t("record.summary.appeal", { name, state: decidingStateName }),

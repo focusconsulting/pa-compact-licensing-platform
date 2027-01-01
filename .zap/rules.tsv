@@ -1,2 +1,2 @@
-10038	IGNORE	(Content Security Policy Header Not Set) CloudFront response headers policy; see engineering/docs/security/false-positives.md
-10020	IGNORE	(Missing Anti-clickjacking Header) CloudFront response headers policy; see engineering/docs/security/false-positives.md
+# ZAP alerts the nightly scan accepts: plugin ID, IGNORE, then the reason, tab-separated.
+# Each row has an entry in engineering/docs/security/false-positives.md.

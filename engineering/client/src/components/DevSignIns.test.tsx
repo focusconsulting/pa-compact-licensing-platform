@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,15 +12,16 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("DevSignIns", () => {
-  it("lists the users of the entry's pool in the Cognito mock under a heading", async () => {
+// The Cognito mock is the local service that stands in for Cognito in development.
+describe("the list of the Cognito mock's users under a sign-in form", () => {
+  it('lists the Cognito mock\'s users for the PA sign-in page under the heading "Seeded users"', async () => {
     vi.mocked(listMockUsers).mockResolvedValue([
       "avery.active@demo.example",
       "kansas.staff@demo.example",
     ]);
     const { container } = render(<DevSignIns entry="pa" onPick={vi.fn()} />);
 
-    expect(listMockUsers).toHaveBeenCalledWith("pa");
+    expect(vi.mocked(listMockUsers).mock.calls).toEqual([["pa"]]);
     expect(
       screen.getByRole("heading", { level: 2, name: "Seeded users" }),
     ).toBeInTheDocument();
@@ -57,24 +58,33 @@ describe("DevSignIns", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
-  // Protects against updating a component that is no longer on the page.
+  // Protects against a slow answer for one sign-in page replacing the list for the other.
   it.each([
     ["answers", () => Promise.resolve(["avery.active@demo.example"])],
     ["fails", () => Promise.reject(new Error("offline"))],
   ])(
-    "renders nothing when the mock %s after the component is unmounted",
-    async (_, listUsers) => {
-      vi.mocked(listMockUsers).mockImplementation(listUsers);
-      const { unmount, container } = render(
-        <DevSignIns entry="staff" onPick={vi.fn()} />,
-      );
-      unmount();
+    "shows neither users nor an error for the PA sign-in page when the Cognito mock %s after the list has changed to the staff sign-in page's",
+    async (_answersOrFails, endRequestForPaUsers) => {
+      let startEndingRequestForPaUsers = () => {};
+      const requestForPaUsers = new Promise<void>((resolve) => {
+        startEndingRequestForPaUsers = resolve;
+      }).then(endRequestForPaUsers);
+      const requestForStaffUsersThatNeverEnds = new Promise<string[]>(() => {});
+      vi.mocked(listMockUsers)
+        .mockReturnValueOnce(requestForPaUsers)
+        .mockReturnValueOnce(requestForStaffUsersThatNeverEnds);
+      const { rerender } = render(<DevSignIns entry="pa" onPick={vi.fn()} />);
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
+      rerender(<DevSignIns entry="staff" onPick={vi.fn()} />);
+      await act(async () => {
+        startEndingRequestForPaUsers();
+        await requestForPaUsers.catch(() => {});
       });
 
-      expect(container).toBeEmptyDOMElement();
+      expect(screen.queryByRole("list")).toBeNull();
+      expect(
+        screen.queryByText("The local Cognito mock did not list its users."),
+      ).toBeNull();
     },
   );
 });

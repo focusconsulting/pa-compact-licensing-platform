@@ -20,38 +20,44 @@ import {
   PrivilegeSelection,
   StateChoice,
   applyForPrivileges,
-  clearSelection,
+  clearPrivilegeSelection,
   listStateNames,
   loadPrivilegeAttestations,
   loadPrivilegeOptions,
-  readSelection,
+  readPrivilegeSelection,
 } from "src/lib/privileges";
 
 /** Whether each checkbox is ticked, by its ID, and the name typed in `swornName`. */
 type AttestationsFormValues = Record<string, boolean | string>;
-type ErrorKey =
+/** The key of each message, under `errors` in the privileges translation file, that the form can show when applying fails. */
+type AttestationsErrorKey =
   | "save"
   | "statementsChanged"
   | "stateNotAvailable"
   | "documentNotClean"
   | "notEligible";
 
-const ERROR_KEY_BY_CODE: Record<string, ErrorKey> = {
+/** The key of the message for each error code the API gives when it refuses the application. Any other failure shows the `save` message. */
+const MESSAGE_KEY_FOR_API_ERROR_CODE: Record<string, AttestationsErrorKey> = {
   STATE_NOT_AVAILABLE: "stateNotAvailable",
   DOCUMENT_NOT_CLEAN: "documentNotClean",
   NOT_ELIGIBLE_FOR_PRIVILEGES: "notEligible",
 };
 
-const attestationId = (code: string) => `attestation-${code}`;
-const jurisprudenceId = (stateCode: string) => `jurisprudence-${stateCode}`;
+/** Returns the ID of the checkbox for the attestation with this code. */
+const attestationCheckboxId = (code: string) => `attestation-${code}`;
+/** Returns the ID of the checkbox that confirms the jurisprudence requirement of the state with this code. */
+const jurisprudenceCheckboxId = (stateCode: string) =>
+  `jurisprudence-${stateCode}`;
 
 /** Something the PA must fix before continuing, with the input the error summary's link moves to. */
-interface Problem {
+interface AttestationsFormProblem {
   id: string;
   message: string;
 }
 
-function FormCheckbox({
+/** A checkbox the PA must tick, marked with an asterisk and registered with `form` under its `id`. */
+function RequiredFormCheckbox({
   id,
   label,
   form,
@@ -74,7 +80,8 @@ function FormCheckbox({
 }
 
 interface AttestationsFormProps {
-  chosen: StateChoice[];
+  /** The states the PA chose that they can still apply to. */
+  chosenStates: StateChoice[];
   selection: PrivilegeSelection;
   attestations: Attestation[];
   /** True when the attestations changed after the page first loaded them. The form then shows a notice. */
@@ -87,7 +94,7 @@ interface AttestationsFormProps {
 
 /** Step 2: the attestations every state asks for, a jurisprudence confirmation for each state that asks for one, and the sworn statement. Continuing applies. */
 function AttestationsForm({
-  chosen,
+  chosenStates,
   selection,
   attestations,
   reloadedAfterChange,
@@ -99,36 +106,45 @@ function AttestationsForm({
   const form = useForm<AttestationsFormValues>({
     defaultValues: { swornName: "" },
   });
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const [errorKey, setErrorKey] = useState<ErrorKey | null>(() => {
+  const [problems, setProblems] = useState<AttestationsFormProblem[]>([]);
+  const [errorKey, setErrorKey] = useState<AttestationsErrorKey | null>(() => {
     if (reloadedAfterChange) return "statementsChanged";
     return lostAChosenState ? "stateNotAvailable" : null;
   });
-  const general = attestations.filter(
+  const generalAttestations = attestations.filter(
     (attestation) => attestation.code !== JURISPRUDENCE_ATTESTATION_CODE,
   );
-  const askingForJurisprudence = chosen.filter(
+  const statesAskingForJurisprudence = chosenStates.filter(
     (choice) => choice.jurisprudence_requirement === "attestation",
   );
-  const jurisprudence = askingForJurisprudence.length
+  const jurisprudenceAttestation = statesAskingForJurisprudence.length
     ? attestations.find(
         (attestation) => attestation.code === JURISPRUDENCE_ATTESTATION_CODE,
       )
     : undefined;
-  const accepted = jurisprudence ? [...general, jurisprudence] : general;
+  const acceptedAttestations = jurisprudenceAttestation
+    ? [...generalAttestations, jurisprudenceAttestation]
+    : generalAttestations;
   // The error summary has one link for all the general attestations. It goes to the first checkbox.
-  const generalId = general.length > 0 ? attestationId(general[0].code) : "";
+  const firstGeneralCheckboxId =
+    generalAttestations.length > 0
+      ? attestationCheckboxId(generalAttestations[0].code)
+      : "";
 
-  async function apply(swornName: string) {
+  /** Sends the application for the chosen states, signed with `swornName`, then goes to the payment step. Shows why when the API refuses it. */
+  async function applyForChosenStates(swornName: string) {
     setErrorKey(null);
     try {
       await applyForPrivileges({
-        remote_state_codes: chosen.map((choice) => choice.code),
-        attestations: accepted.map(({ code, version }) => ({ code, version })),
+        remote_state_codes: chosenStates.map((choice) => choice.code),
+        attestations: acceptedAttestations.map(({ code, version }) => ({
+          code,
+          version,
+        })),
         sworn: true,
         sworn_name: swornName,
         proof_document_ids: Object.fromEntries(
-          chosen
+          chosenStates
             .filter(
               (choice) =>
                 choice.jurisprudence_requirement === "proof_upload" &&
@@ -137,46 +153,53 @@ function AttestationsForm({
             .map((choice) => [choice.code, selection.proofs[choice.code].id]),
         ),
       });
-      clearSelection();
+      clearPrivilegeSelection();
       router.push("/privileges/checkout");
     } catch (error) {
       const code = error instanceof ApiError ? error.code : "";
       if (code === "ATTESTATIONS_OUT_OF_DATE") {
         onAttestationsChanged();
       } else {
-        setErrorKey(ERROR_KEY_BY_CODE[code] ?? "save");
+        setErrorKey(MESSAGE_KEY_FOR_API_ERROR_CODE[code] ?? "save");
       }
     }
   }
 
+  /** Shows what the PA must still tick or type, or applies when nothing is missing. */
   const validateThenApply = (event: FormEvent) => {
     event.preventDefault();
     const values = form.getValues();
-    const found: Problem[] = [];
+    const problemsFound: AttestationsFormProblem[] = [];
     if (
-      !general.every((attestation) => values[attestationId(attestation.code)])
+      !generalAttestations.every(
+        (attestation) => values[attestationCheckboxId(attestation.code)],
+      )
     ) {
-      found.push({ id: generalId, message: t("fix.attestations") });
+      problemsFound.push({
+        id: firstGeneralCheckboxId,
+        message: t("fix.attestations"),
+      });
     }
     // A state's box shows only while the jurisprudence attestation is current.
-    (jurisprudence ? askingForJurisprudence : [])
-      .filter((choice) => !values[jurisprudenceId(choice.code)])
+    (jurisprudenceAttestation ? statesAskingForJurisprudence : [])
+      .filter((choice) => !values[jurisprudenceCheckboxId(choice.code)])
       .forEach((choice) =>
-        found.push({
-          id: jurisprudenceId(choice.code),
+        problemsFound.push({
+          id: jurisprudenceCheckboxId(choice.code),
           message: t("fix.jurisprudence", { state: choice.name }),
         }),
       );
     const swornName = String(values.swornName).trim();
     if (!swornName)
-      found.push({ id: "swornName", message: t("fix.swornName") });
-    setProblems(found);
-    if (found.length === 0) void apply(swornName);
+      problemsFound.push({ id: "swornName", message: t("fix.swornName") });
+    setProblems(problemsFound);
+    if (problemsFound.length === 0) void applyForChosenStates(swornName);
   };
 
-  const problemFor = (id: string) =>
+  /** Returns the message for the problem found with the input whose ID is `id`, or undefined when it has none. */
+  const messageForInput = (id: string) =>
     problems.find((problem) => problem.id === id)?.message;
-  const generalProblem = problemFor(generalId);
+  const generalAttestationsMessage = messageForInput(firstGeneralCheckboxId);
   return (
     <FormProvider {...form}>
       <Form onSubmit={validateThenApply} large noValidate>
@@ -192,40 +215,44 @@ function AttestationsForm({
         <p className="text-base">{t("required")}</p>
         <h2>
           {t("attestations.heading", {
-            states: listStateNames(chosen.map((choice) => choice.name)),
+            states: listStateNames(chosenStates.map((choice) => choice.name)),
           })}
         </h2>
         <div
           className={
-            generalProblem ? "usa-form-group usa-form-group--error" : undefined
+            generalAttestationsMessage
+              ? "usa-form-group usa-form-group--error"
+              : undefined
           }
         >
           <Fieldset legend={t("fix.attestationsGroup")} legendStyle="srOnly">
-            {generalProblem && (
-              <span className="usa-error-message">{generalProblem}</span>
+            {generalAttestationsMessage && (
+              <span className="usa-error-message">
+                {generalAttestationsMessage}
+              </span>
             )}
-            {general.map((attestation) => (
-              <FormCheckbox
+            {generalAttestations.map((attestation) => (
+              <RequiredFormCheckbox
                 key={attestation.code}
-                id={attestationId(attestation.code)}
+                id={attestationCheckboxId(attestation.code)}
                 label={attestation.text}
                 form={form}
               />
             ))}
           </Fieldset>
         </div>
-        {jurisprudence && (
+        {jurisprudenceAttestation && (
           <>
             <h2>{t("attestations.jurisprudenceHeading")}</h2>
             <p>{t("attestations.jurisprudenceIntro")}</p>
             <ul className="usa-list">
-              <li>{jurisprudence.text}</li>
+              <li>{jurisprudenceAttestation.text}</li>
             </ul>
-            {askingForJurisprudence.map((choice) => (
+            {statesAskingForJurisprudence.map((choice) => (
               <div
                 key={choice.code}
                 className={
-                  problemFor(jurisprudenceId(choice.code))
+                  messageForInput(jurisprudenceCheckboxId(choice.code))
                     ? "usa-form-group usa-form-group--error"
                     : undefined
                 }
@@ -243,13 +270,13 @@ function AttestationsForm({
                     </a>
                   </p>
                 )}
-                {problemFor(jurisprudenceId(choice.code)) && (
+                {messageForInput(jurisprudenceCheckboxId(choice.code)) && (
                   <span className="usa-error-message">
-                    {problemFor(jurisprudenceId(choice.code))}
+                    {messageForInput(jurisprudenceCheckboxId(choice.code))}
                   </span>
                 )}
-                <FormCheckbox
-                  id={jurisprudenceId(choice.code)}
+                <RequiredFormCheckbox
+                  id={jurisprudenceCheckboxId(choice.code)}
                   label={t("attestations.jurisprudence")}
                   form={form}
                 />
@@ -266,7 +293,7 @@ function AttestationsForm({
         <TextField
           id="swornName"
           label={t("attestations.swornName")}
-          error={problemFor("swornName")}
+          error={messageForInput("swornName")}
         />
         <div className="margin-top-4 display-flex flex-align-center">
           <Button type="submit" className="margin-top-0">
@@ -281,8 +308,9 @@ function AttestationsForm({
   );
 }
 
+/** What step 2 needs before it can show its form. */
 interface AttestationsPageData {
-  chosen: StateChoice[];
+  chosenStates: StateChoice[];
   selection: PrivilegeSelection;
   attestations: Attestation[];
   lostAChosenState: boolean;
@@ -297,7 +325,7 @@ function AttestationsPage() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
-    const selection = readSelection();
+    const selection = readPrivilegeSelection();
     if (!selection) {
       router.replace("/privileges/states");
       return undefined;
@@ -305,17 +333,17 @@ function AttestationsPage() {
     let isLatestRequest = true;
     Promise.all([loadPrivilegeOptions(), loadPrivilegeAttestations()])
       .then(([options, attestations]) => {
-        const chosen = options.states.filter((choice) =>
+        const chosenStates = options.states.filter((choice) =>
           selection.stateCodes.includes(choice.code),
         );
-        if (chosen.length === 0) {
+        if (chosenStates.length === 0) {
           router.replace("/privileges/states");
         } else if (isLatestRequest) {
           setLoaded({
-            chosen,
+            chosenStates,
             selection,
             attestations,
-            lostAChosenState: chosen.length < selection.stateCodes.length,
+            lostAChosenState: chosenStates.length < selection.stateCodes.length,
           });
         }
       })
@@ -332,7 +360,7 @@ function AttestationsPage() {
       {loaded && (
         <AttestationsForm
           key={reloadCount}
-          chosen={loaded.chosen}
+          chosenStates={loaded.chosenStates}
           selection={loaded.selection}
           attestations={loaded.attestations}
           reloadedAfterChange={reloadCount > 0}

@@ -1,4 +1,7 @@
-"""Practitioner and application events email the PA, the state, and the Commission."""
+"""Practitioner and application events email the PA, the state, and the Commission.
+
+A "remote state" is a state where the PA holds, or has asked for, a privilege to practice.
+"""
 
 from datetime import datetime, timezone
 
@@ -6,13 +9,9 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from licensing_api.config import UserPool, settings
+from licensing_api.config import settings
 from licensing_api.context import get_system_context
 from licensing_api.events import HandlerRegistry
-from licensing_api.fsmb import create_fsmb_client
-from licensing_api.handlers import worker_handlers
-from licensing_api.identity import create_identity_provider
-from licensing_api.nccpa import create_nccpa_client
 from licensing_api.notifications import applications
 from licensing_api.repo.domain_event import DomainEvent, EventType, emit_event
 from licensing_api.repo.notification import Notification
@@ -20,7 +19,6 @@ from licensing_api.repo.participation_application import ApplicationStatus, Part
 from licensing_api.repo.practitioner import Practitioner
 from licensing_api.repo.privilege import AdministratorStatus, DeactivationReason
 from licensing_api.repo.user import User
-from tests.conftest import TEST_SETTINGS
 from tests.factories import (
     make_application,
     make_eligible_application,
@@ -34,38 +32,36 @@ from tests.notification_helpers import OPS_TEST_EMAIL, generate_test_contacts, r
 
 @pytest.fixture(autouse=True)
 def _set_commission_ops_email(monkeypatch):
+    """Configure ``OPS_TEST_EMAIL`` as the address that gets the Commission's copies."""
     monkeypatch.setattr(settings, 'commission_ops_email', OPS_TEST_EMAIL)
 
 
 @pytest.fixture
 async def state_contacts(db_session):
-    """Insert contacts for KS, OK, and MO. No test expects an email to MO, so one sent there fails the test."""
+    """Insert the contacts that get each kind of email for KS, OK, and MO. No test expects an email to MO, so one sent there fails the test."""
     await generate_test_contacts(db_session, 'KS', 'OK', 'MO')
 
 
 _OPENED_AT = datetime(2026, 7, 1, tzinfo=timezone.utc)
-# Midnight UTC on July 1 is June 30 in the compact's time zone, and the PA has 60 days from the
-# day the application was opened (Rule 3 §3.7(a)(1)).
+# Midnight UTC on July 1 is June 30 in the reference time zone (America/New_York, stored in
+# ``compact_settings``), and the PA has 60 days from the day the application was opened
+# (Rule 3 §3.7(a)(1)).
 _RESUBMIT_BY = '2026-08-29'
 _OPENED_ON = '2026-06-30'
-# Midnight UTC on July 10 is July 9 in the compact's time zone.
+# Midnight UTC on July 10 is July 9 in the reference time zone.
 _DECIDED_ON = '2026-07-09'
 _DECIDED_AT = datetime(2026, 7, 10, tzinfo=timezone.utc)
 _WITHDRAWN_AT = datetime(2026, 7, 15, tzinfo=timezone.utc)
 _PRIVILEGE_DEACTIVATED_AT = datetime(2026, 7, 15, tzinfo=timezone.utc)
 
 
-async def _make_application_for_pat(
-    session: AsyncSession,
-    *,
-    sql_state_code: str,
-    opened_at: datetime = _OPENED_AT,
-    **overrides: object,
-) -> ParticipationApplication:
-    """Insert a PA named Pat, whose correspondence email is pat@demo.example, and their application to ``sql_state_code``, the state of qualifying license."""
-    pa = await make_practitioner(session, correspondence_email='pat@demo.example')
-    return await make_application(
-        session, pa, sql_state_code=sql_state_code, opened_at=opened_at, **overrides
+async def _make_pa(session: AsyncSession) -> Practitioner:
+    """Insert a PA named Pat Assistant, whose correspondence email is pat@demo.example."""
+    return await make_practitioner(
+        session,
+        legal_first_name='Pat',
+        legal_last_name='Assistant',
+        correspondence_email='pat@demo.example',
     )
 
 
@@ -74,12 +70,33 @@ async def _get_user_of_pa(session: AsyncSession, application: ParticipationAppli
     return await session.get_one(User, practitioner.user_id)
 
 
-async def _make_eligible_kansas_application_for_pat(
+async def _make_pa_and_application(
     session: AsyncSession,
+    *,
+    qualifying_license_state_code: str,
+    opened_at: datetime = _OPENED_AT,
+    **overrides: object,
 ) -> ParticipationApplication:
-    """Insert a PA named Pat, whose correspondence email is pat@demo.example, and their application that Kansas decided eligible."""
-    pa = await make_practitioner(session, correspondence_email='pat@demo.example')
-    return await make_eligible_application(session, pa, sql_state_code='KS')
+    """Insert the PA from ``_make_pa`` and their application to ``qualifying_license_state_code``, the state of qualifying license, opened at ``opened_at``.
+
+    ``overrides`` replace the application's other columns.
+    """
+    return await make_application(
+        session,
+        await _make_pa(session),
+        qualifying_license_state_code=qualifying_license_state_code,
+        opened_at=opened_at,
+        **overrides,
+    )
+
+
+async def _make_pa_and_application_kansas_found_eligible(
+    session: AsyncSession, **overrides: object
+) -> ParticipationApplication:
+    """Insert the PA from ``_make_pa`` and their application that Kansas found eligible, with ``overrides`` replacing the application's columns."""
+    return await make_eligible_application(
+        session, await _make_pa(session), qualifying_license_state_code='KS', **overrides
+    )
 
 
 async def _make_deactivated_privilege(
@@ -90,6 +107,7 @@ async def _make_deactivated_privilege(
     deactivation_reason: DeactivationReason,
     deactivated_at: datetime = _PRIVILEGE_DEACTIVATED_AT,
 ) -> None:
+    """Insert a privilege in ``remote_state_code`` from ``application``, deactivated at ``_PRIVILEGE_DEACTIVATED_AT`` for ``deactivation_reason``."""
     await make_privilege(
         session,
         await make_submitted_request(session, application, remote_state_code=remote_state_code),
@@ -100,20 +118,14 @@ async def _make_deactivated_privilege(
 
 
 def _withdraw_eligibility(application: ParticipationApplication) -> None:
+    """Set ``application`` to eligibility withdrawn at ``_WITHDRAWN_AT`` because the qualifying license was revoked, without saving it."""
     application.status = ApplicationStatus.ELIGIBILITY_WITHDRAWN
     application.eligibility_withdrawn_at = _WITHDRAWN_AT
     application.eligibility_withdrawal_reason = 'Qualifying license revoked'
 
 
-def test_every_application_handler_is_registered_with_the_worker():
-    registry = HandlerRegistry(
-        worker_handlers(
-            create_identity_provider(TEST_SETTINGS, UserPool.STAFF),
-            create_identity_provider(TEST_SETTINGS, UserPool.PA),
-            create_nccpa_client(TEST_SETTINGS),
-            create_fsmb_client(TEST_SETTINGS),
-        )
-    )
+def test_every_application_handler_is_registered_with_the_worker(worker_handlers):
+    registry = HandlerRegistry(worker_handlers)
 
     assert all(registry.get_handler_by_name(h.name) is h for h in applications.APPLICATION_HANDLERS)
 
@@ -163,8 +175,8 @@ async def test_a_registration_event_with_no_practitioner_id_raises_an_error_nami
 async def test_a_submitted_application_emails_the_pa_and_the_state_of_qualifying_license(
     db_session, state_contacts
 ):
-    application = await _make_application_for_pat(
-        db_session, sql_state_code='KS', status=ApplicationStatus.SUBMITTED
+    application = await _make_pa_and_application(
+        db_session, qualifying_license_state_code='KS', status=ApplicationStatus.SUBMITTED
     )
 
     queued = await run_handler(
@@ -196,9 +208,9 @@ async def test_a_submitted_application_emails_the_pa_and_the_state_of_qualifying
 async def test_an_information_request_email_gives_the_pa_the_deadline_and_not_the_states_note(
     db_session, state_contacts
 ):
-    application = await _make_application_for_pat(
+    application = await _make_pa_and_application(
         db_session,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         opened_at=_OPENED_AT,
         status=ApplicationStatus.INFO_REQUESTED,
         request_note='Upload your NCCPA certificate; the one on file has expired.',
@@ -223,8 +235,8 @@ async def test_an_information_request_email_gives_the_pa_the_deadline_and_not_th
 async def test_a_resubmission_emails_only_the_state_of_qualifying_license(
     db_session, state_contacts
 ):
-    application = await _make_application_for_pat(
-        db_session, sql_state_code='KS', status=ApplicationStatus.SUBMITTED
+    application = await _make_pa_and_application(
+        db_session, qualifying_license_state_code='KS', status=ApplicationStatus.SUBMITTED
     )
 
     queued = await run_handler(
@@ -240,7 +252,9 @@ async def test_a_resubmission_emails_only_the_state_of_qualifying_license(
 
 
 async def test_an_eligible_decision_emails_the_pa_and_the_commission(db_session, state_contacts):
-    application = await _make_eligible_kansas_application_for_pat(db_session)
+    application = await _make_pa_and_application_kansas_found_eligible(
+        db_session, opened_at=_OPENED_AT, decided_at=_DECIDED_AT
+    )
 
     queued = await run_handler(
         db_session,
@@ -256,10 +270,8 @@ async def test_an_eligible_decision_emails_the_pa_and_the_commission(db_session,
             {
                 'first_name': 'Pat',
                 'state_name': 'Kansas',
-                # The factory's eligible application was received and decided at midnight UTC
-                # on June 1, which is May 31 in the compact's time zone.
-                'applied_on': '2026-05-31',
-                'decided_on': '2026-05-31',
+                'applied_on': _OPENED_ON,
+                'decided_on': _DECIDED_ON,
             },
         ),
         (
@@ -271,10 +283,10 @@ async def test_an_eligible_decision_emails_the_pa_and_the_commission(db_session,
 
 
 async def _make_application_kansas_denied(session: AsyncSession) -> ParticipationApplication:
-    """Insert Pat's application to Kansas, denied because Pat's NCCPA certification is not current."""
-    return await _make_application_for_pat(
+    """Insert the PA from ``_make_pa`` and their application, which Kansas denied at ``_DECIDED_AT`` because the PA's NCCPA certification is not current."""
+    return await _make_pa_and_application(
         session,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         status=ApplicationStatus.DENIED,
         denial_reason_code='nccpa_not_current',
         decided_at=_DECIDED_AT,
@@ -318,17 +330,26 @@ async def test_a_decision_queues_no_commission_email_when_no_commission_address_
         db_session, applications.send_application_decided, EventType.APPLICATION_DENIED, application
     )
 
-    assert [(template, address) for template, address, _ in queued] == [
-        ('application_denied', 'pat@demo.example')
+    assert queued == [
+        (
+            'application_denied',
+            'pat@demo.example',
+            {
+                'first_name': 'Pat',
+                'state_name': 'Kansas',
+                'decided_on': _DECIDED_ON,
+                'denial_reason': 'Does not hold current NCCPA certification',
+            },
+        )
     ]
 
 
 async def test_an_application_the_pa_withdrew_emails_the_pa_and_the_state_of_qualifying_license(
     db_session, state_contacts
 ):
-    application = await _make_application_for_pat(
+    application = await _make_pa_and_application(
         db_session,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         status=ApplicationStatus.WITHDRAWN,
         withdrawn_at=_WITHDRAWN_AT,
     )
@@ -355,9 +376,9 @@ async def test_an_application_the_pa_withdrew_emails_the_pa_and_the_state_of_qua
 async def test_an_application_the_state_withdrew_emails_only_the_pa_with_the_day_the_60_days_ended(
     db_session, state_contacts, role
 ):
-    application = await _make_application_for_pat(
+    application = await _make_pa_and_application(
         db_session,
-        sql_state_code='KS',
+        qualifying_license_state_code='KS',
         status=ApplicationStatus.WITHDRAWN,
         withdrawn_at=_WITHDRAWN_AT,
     )
@@ -387,7 +408,7 @@ async def test_withdrawn_eligibility_emails_the_pa_and_a_remote_state_whose_priv
     MO is not told: it had already deactivated its privilege itself, for a reason of its own,
     so the withdrawal changed nothing there.
     """
-    application = await _make_eligible_kansas_application_for_pat(db_session)
+    application = await _make_pa_and_application_kansas_found_eligible(db_session)
     await _make_deactivated_privilege(
         db_session,
         application,
@@ -427,7 +448,7 @@ async def test_withdrawn_eligibility_does_not_email_a_state_whose_privilege_an_e
     db_session, state_contacts
 ):
     """A PA whose eligibility was withdrawn may apply again, be found eligible, and have it withdrawn again."""
-    application = await _make_eligible_kansas_application_for_pat(db_session)
+    application = await _make_pa_and_application_kansas_found_eligible(db_session)
     await _make_deactivated_privilege(
         db_session,
         application,
@@ -457,7 +478,7 @@ async def test_withdrawn_eligibility_emails_a_remote_state_whose_privilege_is_st
     db_session, state_contacts
 ):
     """The email handler can run before the privilege is deactivated, and the remote state is told either way."""
-    application = await _make_eligible_kansas_application_for_pat(db_session)
+    application = await _make_pa_and_application_kansas_found_eligible(db_session)
     await make_privilege(
         db_session, await make_submitted_request(db_session, application, remote_state_code='OK')
     )
@@ -487,8 +508,8 @@ async def test_withdrawn_eligibility_emails_a_remote_state_whose_privilege_is_st
 async def test_a_handler_that_runs_twice_for_one_event_queues_each_email_once(
     db_session, state_contacts
 ):
-    application = await _make_application_for_pat(
-        db_session, sql_state_code='KS', status=ApplicationStatus.SUBMITTED
+    application = await _make_pa_and_application(
+        db_session, qualifying_license_state_code='KS', status=ApplicationStatus.SUBMITTED
     )
     ctx = await get_system_context(db_session)
     event = await emit_event(db_session, ctx, EventType.APPLICATION_SUBMITTED, application)

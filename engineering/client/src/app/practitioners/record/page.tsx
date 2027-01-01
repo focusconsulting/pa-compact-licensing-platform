@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import {
   Attestations,
   PersonalInformation,
-  Requirements,
+  EligibilityRequirementsList,
 } from "src/app/applications/case/CaseSections";
 import RecordSummary from "src/app/practitioners/record/RecordSummary";
 import AlertBanner from "src/components/AlertBanner";
@@ -23,32 +23,38 @@ import {
   type RecordEvent,
   loadPractitionerRecord,
 } from "src/lib/practitionerRecord";
-import { useRecordFromAddress } from "src/lib/useRecordFromAddress";
+import { useItemFromAddress } from "src/lib/useItemFromAddress";
 
 /** A PA's record and the name of the state that decided its latest application. */
-interface RecordWithStates {
+interface RecordWithDecidingStateName {
   record: PractitionerRecord;
   /** Empty when the PA has sent no application. */
   decidingStateName: string;
 }
 
-/** Loads the record, and the name of the state that decided its application, which may not be the reader's own state. */
-async function loadRecordWithStates(
+/**
+ * Loads the record of the PA with ID `practitionerId` as the state with code `stateCode` may see
+ * it. Returns the record with the name of the state that decided the PA's application, which may
+ * not be the reader's own state.
+ */
+async function loadRecordWithDecidingStateName(
   stateCode: string,
   practitionerId: string,
-): Promise<RecordWithStates> {
+): Promise<RecordWithDecidingStateName> {
   const [record, states] = await Promise.all([
     loadPractitionerRecord(stateCode, practitionerId),
     loadStates(),
   ]);
-  const decidingState = record.application?.state_code;
+  const decidingStateCode = record.application?.state_code;
   return {
     record,
-    decidingStateName: decidingState ? nameOfState(states, decidingState) : "",
+    decidingStateName: decidingStateCode
+      ? nameOfState(states, decidingStateCode)
+      : "",
   };
 }
 
-/** The files the deciding state attached to its decision. Each opens in a new tab. */
+/** The files the deciding state attached to its decision. A file the reader chooses is saved to their computer. */
 function StateDocuments({
   application,
   stateCode,
@@ -60,7 +66,8 @@ function StateDocuments({
   const [failedFile, setFailedFile] = useState<string | null>(null);
   if (application.documents.length === 0) return null;
 
-  const open = (documentId: string, fileName: string) => {
+  /** Saves the document to the reader's computer, and names the file on the page when that fails. */
+  const downloadDecisionDocument = (documentId: string, fileName: string) => {
     setFailedFile(null);
     downloadDocument(stateCode, documentId).catch(() =>
       setFailedFile(fileName),
@@ -80,7 +87,9 @@ function StateDocuments({
             <Button
               type="button"
               unstyled
-              onClick={() => open(document.id, document.file_name)}
+              onClick={() =>
+                downloadDecisionDocument(document.id, document.file_name)
+              }
             >
               {document.file_name}
             </Button>
@@ -92,7 +101,7 @@ function StateDocuments({
 }
 
 /** What happened to the PA's application, newest first. */
-function History({ events }: { events: RecordEvent[] }) {
+function ApplicationHistoryTable({ events }: { events: RecordEvent[] }) {
   const { t } = useTranslation("review");
   return (
     <CaseSection heading={t("record.history.heading")}>
@@ -104,17 +113,17 @@ function History({ events }: { events: RecordEvent[] }) {
           {
             key: "date",
             header: t("record.history.date"),
-            cell: (event) => formatDate(event.at),
+            cell: (event) => formatDate(event.happened_at),
           },
           {
             key: "what",
             header: t("record.history.what"),
-            cell: (event) => t(`record.history.kind.${event.what}`),
+            cell: (event) => t(`record.history.kind.${event.kind}`),
           },
           {
             key: "by",
             header: t("record.history.by"),
-            cell: (event) => event.by,
+            cell: (event) => event.done_by,
           },
         ]}
       />
@@ -133,43 +142,43 @@ function ClosedRequirements({
   const { t } = useTranslation("review");
   if (application.status === "withdrawn") {
     return (
-      <Requirements
+      <EligibilityRequirementsList
         stateName={decidingStateName}
         intro={t("record.eligibility.withdrawn")}
       />
     );
   }
   if (!application.decided_at) return null;
-  const decided = {
+  const decidingStateAndDate = {
     state: decidingStateName,
     date: formatDate(application.decided_at),
   };
   return (
-    <Requirements
+    <EligibilityRequirementsList
       stateName={decidingStateName}
       intro={
         application.status === "denied"
-          ? t("record.eligibility.reviewed", decided)
-          : t("record.eligibility.checked", decided)
+          ? t("record.eligibility.reviewed", decidingStateAndDate)
+          : t("record.eligibility.checked", decidingStateAndDate)
       }
     />
   );
 }
 
 /** One PA's record: the summary, then each section in the order staff read them. */
-function Record({
+function PractitionerRecordView({
   record,
   decidingStateName,
   stateCode,
   states,
-}: RecordWithStates & { stateCode: string; states: State[] }) {
+}: RecordWithDecidingStateName & { stateCode: string; states: State[] }) {
   const { t } = useTranslation("review");
   const { application } = record;
   return (
     <CaseLayout
       breadcrumbs={[
         { label: t("case.breadcrumbs.home"), href: "/dashboard" },
-        // The list of PA records is not built yet, so this is not a link.
+        // No page lists PA records, so this breadcrumb is not a link.
         { label: t("record.breadcrumb") },
       ]}
       title={record.name}
@@ -211,7 +220,9 @@ function Record({
             : t("record.privileges.none")}
         </p>
       </CaseSection>
-      {record.history.length > 0 && <History events={record.history} />}
+      {record.history.length > 0 && (
+        <ApplicationHistoryTable events={record.history} />
+      )}
     </CaseLayout>
   );
 }
@@ -219,14 +230,14 @@ function Record({
 /** Loads the record of the PA named in the address for the signed-in user's state. */
 function PractitionerRecordPage() {
   const { t } = useTranslation("review");
-  const outcome = useRecordFromAddress(loadRecordWithStates);
+  const outcome = useItemFromAddress(loadRecordWithDecidingStateName);
   return (
     <div className="usa-section">
       <div className="grid-container">
         {outcome?.kind === "loaded" && (
-          <Record
-            record={outcome.record.record}
-            decidingStateName={outcome.record.decidingStateName}
+          <PractitionerRecordView
+            record={outcome.item.record}
+            decidingStateName={outcome.item.decidingStateName}
             stateCode={outcome.stateCode}
             states={outcome.states}
           />

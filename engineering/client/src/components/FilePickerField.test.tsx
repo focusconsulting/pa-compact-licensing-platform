@@ -361,6 +361,83 @@ describe("FilePickerField component", () => {
     expect(onSubmit.mock.calls[0][0].proofs).toEqual([{ file: firstProof }]);
   });
 
+  it("stores a document that was still being scanned once its scan is clean", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const earlierDocument = { id: DOCUMENT_ID, fileName: "earlier.pdf" };
+    routeUploadWithScanStatus("clean");
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="proof"
+        scanningDocument={earlierDocument}
+      />,
+      { onSubmit },
+    );
+
+    expect(
+      await screen.findByText("earlier.pdf uploaded."),
+    ).toBeInTheDocument();
+    expect(fileInput()).not.toBeRequired();
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(onSubmit.mock.calls[0][0].doc).toEqual(earlierDocument);
+  });
+
+  it("shows an error and leaves the field empty when the scan rejects a document that was still being scanned", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    routeUploadWithScanStatus("infected");
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="proof"
+        optional
+        scanningDocument={{ id: DOCUMENT_ID, fileName: "earlier.pdf" }}
+      />,
+      { onSubmit },
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "earlier.pdf was rejected because it may contain a virus. Choose another file.",
+    );
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(onSubmit.mock.calls[0][0].doc).toBeUndefined();
+  });
+
+  it("reports that a file is in progress while its scan runs, and that none is once the scan is clean", async () => {
+    const onInProgressChange = vi.fn();
+    let answerThatTheScanIsClean!: () => void;
+    routeFetch({
+      [`GET /api/me/documents/${DOCUMENT_ID}`]: () =>
+        new Promise<Response>((resolve) => {
+          answerThatTheScanIsClean = () =>
+            resolve(
+              Response.json({
+                data: { ...PENDING_DOCUMENT, scan_status: "clean" },
+              }),
+            );
+        }),
+    });
+    renderWithForm(
+      <FilePickerField
+        id="doc"
+        label="Upload document"
+        kind="proof"
+        scanningDocument={{ id: DOCUMENT_ID, fileName: "earlier.pdf" }}
+        onInProgressChange={onInProgressChange}
+      />,
+    );
+    await screen.findByText("Checking earlier.pdf for viruses…");
+    expect(onInProgressChange).toHaveBeenLastCalledWith(true);
+
+    answerThatTheScanIsClean();
+
+    await screen.findByText("earlier.pdf uploaded.");
+    expect(onInProgressChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("has no axe violations", async () => {
     const { container } = renderWithForm(
       <FilePickerField
