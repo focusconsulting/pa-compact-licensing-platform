@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PractitionerRecord } from "src/lib/practitionerRecord";
+import { leaveRescissionNotice } from "src/lib/rescissionNotice";
 import { errorResponse, STATES, successResponse } from "src/tests/application";
 import { PRACTITIONER_ID } from "src/tests/applicationReview";
 import { expectNoAxeViolations } from "src/tests/axe";
@@ -15,6 +16,7 @@ import {
 import {
   makePractitionerRecord,
   makeRecordApplication,
+  rescindedRecord,
 } from "src/tests/practitionerRecord";
 import {
   currentUserResponseForStaff,
@@ -34,6 +36,7 @@ vi.mock("next/navigation", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
   signInAsStaff();
 });
 
@@ -57,7 +60,7 @@ async function renderRecordPage(
 const getSummaryBox = () =>
   screen.getByRole("heading", {
     level: 2,
-    name: /compact|Application|Waiting|Eligibility withdrawn/,
+    name: /compact|Application|Waiting|Eligibility rescinded/,
   }).parentElement!.parentElement!;
 
 /** The text of every cell of the table of what the PA entered about themselves, one list for each row. */
@@ -420,6 +423,95 @@ describe("the PA record page", () => {
       );
     },
   );
+
+  it.each([
+    [
+      "with the reason, to staff of the state that gave it",
+      "No longer holds a full and unrestricted license in Kansas.",
+      "Reason: No longer holds a full and unrestricted license in Kansas.",
+    ],
+    ["without a reason, to staff of another state", null, ""],
+  ])(
+    "summarises rescinded eligibility %s",
+    async (_reader, reason, reasonLine) => {
+      const { container } = await renderRecordPage(
+        rescindedRecord({ eligibility_withdrawal_reason: reason }),
+      );
+
+      expect(getSummaryBox().textContent).toBe(
+        `Eligibility rescindedKansas rescinded Jordan Sample's eligibility on Nov 2, 2026.${reasonLine}Jordan Sample can appeal to Kansas under its law and rules.`,
+      );
+      expect(getSectionByHeading("Eligibility")).toHaveTextContent(
+        "Kansas reviewed these requirements on Oct 20, 2026.",
+      );
+      expect(getSectionByHeading("Compact Privileges")).toHaveTextContent(
+        "None.",
+      );
+      expect(
+        within(getSectionByHeading("History")).getByText(
+          "Eligibility rescinded",
+        ),
+      ).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+    },
+  );
+
+  it("links to rescind eligibility for staff who may", async () => {
+    await renderRecordPage(
+      makePractitionerRecord({
+        application: makeRecordApplication({ may_withdraw_eligibility: true }),
+      }),
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Rescind eligibility" }),
+    ).toHaveAttribute(
+      "href",
+      `/practitioners/record/rescind?id=${PRACTITIONER_ID}`,
+    );
+  });
+
+  it("shows no link to rescind eligibility to staff who may not", async () => {
+    await renderRecordPage(makePractitionerRecord());
+
+    expect(
+      screen.queryByRole("link", { name: "Rescind eligibility" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [[], "Jordan Sample held no Compact Privileges, so no state was emailed."],
+    [["OK"], "Jordan Sample's Compact Privilege in Oklahoma was terminated."],
+    [
+      ["OK", "TX"],
+      "Jordan Sample's Compact Privileges in Oklahoma and Texas were terminated.",
+    ],
+  ])(
+    "says a rescission was recorded and which privileges ended, when the user comes from recording one (%j)",
+    async (privilegeStateCodes, whatEnded) => {
+      leaveRescissionNotice({
+        practitionerId: PRACTITIONER_ID,
+        privilegeStateCodes,
+      });
+
+      await renderRecordPage(rescindedRecord());
+
+      expect(screen.getByRole("status")).toHaveTextContent(
+        `Rescission recordedThe PA Compact Commission emailed Jordan Sample. ${whatEnded}`,
+      );
+    },
+  );
+
+  it("shows no message about a rescission recorded on another PA's record", async () => {
+    leaveRescissionNotice({
+      practitionerId: "22222222-2222-4222-8222-222222222222",
+      privilegeStateCodes: [],
+    });
+
+    await renderRecordPage(makePractitionerRecord());
+
+    expect(screen.queryByText("Rescission recorded")).not.toBeInTheDocument();
+  });
 
   it("names the deciding state in the summary of a not-eligible decision that comes without the name of who decided", async () => {
     await renderRecordPage(

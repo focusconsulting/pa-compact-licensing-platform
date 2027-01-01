@@ -1,7 +1,8 @@
+import { createOneTimeNotice } from "src/lib/oneTimeNotice";
+
 /**
  * What a state's staff just did to an application, kept until the list of applications shows
- * it once. It is kept in the browser tab's session storage, so it survives the move to the list
- * and is gone when the tab closes.
+ * it once.
  */
 export type ReviewNotice =
   | {
@@ -30,21 +31,12 @@ export type ReviewNotice =
       stateName: string;
     };
 
-/** The key under which the browser tab's session storage holds the notice. */
-const REVIEW_NOTICE_STORAGE_KEY = "pa-compact.review-notice";
+const reviewNotice = createOneTimeNotice<ReviewNotice>(
+  "pa-compact.review-notice",
+);
 
-/** Stores `notice` in the browser tab for the list of applications to show. */
-export function storeReviewNoticeForApplicationList(notice: ReviewNotice) {
-  window.sessionStorage.setItem(
-    REVIEW_NOTICE_STORAGE_KEY,
-    JSON.stringify(notice),
-  );
-}
+/** Stores a notice in the browser tab for the list of applications to show. */
+export const storeReviewNoticeForApplicationList = reviewNotice.leave;
 
 /** Returns the notice stored for the list of applications, and removes it, so it is shown once. Returns null when there is none. */
-export function readAndClearReviewNotice(): ReviewNotice | null {
-  const storedNotice = window.sessionStorage.getItem(REVIEW_NOTICE_STORAGE_KEY);
-  if (storedNotice === null) return null;
-  window.sessionStorage.removeItem(REVIEW_NOTICE_STORAGE_KEY);
-  return JSON.parse(storedNotice) as ReviewNotice;
-}
+export const readAndClearReviewNotice = reviewNotice.take;

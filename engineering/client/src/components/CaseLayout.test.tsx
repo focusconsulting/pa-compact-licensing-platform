@@ -92,6 +92,22 @@ describe("the layout of a page about one application or one PA's record", () => 
     );
   });
 
+  it("puts the notice above the title", () => {
+    render(
+      <CaseLayout
+        breadcrumbs={BREADCRUMBS}
+        notice={<p>Rescission recorded</p>}
+        title="Jordan Sample"
+      >
+        <p>Details.</p>
+      </CaseLayout>,
+    );
+
+    expect(screen.getByText("Rescission recorded").nextElementSibling).toBe(
+      screen.getByRole("heading", { level: 1 }),
+    );
+  });
+
   it("puts the banner directly under the title when there is no subtitle", () => {
     render(
       <CaseLayout

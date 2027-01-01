@@ -7,7 +7,7 @@
     "eligible": "Eligible",
     "denied": "Not eligible",
     "withdrawn": "Withdrawn",
-    "eligibility_withdrawn": "Eligibility withdrawn",
+    "eligibility_withdrawn": "Eligibility rescinded",
     "superseded": "Replaced"
   },
   "privilegeRequest": {

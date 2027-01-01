@@ -16,6 +16,8 @@ export interface Crumb {
 export interface CaseLayoutProps {
   /** The pages that lead to this one. The record's name is added as the last breadcrumb. */
   breadcrumbs: Crumb[];
+  /** An alert above the title, saying what the reader has just done to the record. */
+  notice?: ReactNode;
   /** The page's `h1`: the record's name, or what the page asks about the record. */
   title: string;
   /** The record's name, for the last breadcrumb, when the title is something else. */
@@ -31,6 +33,7 @@ export interface CaseLayoutProps {
 /** The page layout for one record, such as an application under review or a PA's record: breadcrumbs, the record's name, then its sections. */
 export default function CaseLayout({
   breadcrumbs,
+  notice,
   title,
   recordName = title,
   subtitle,
@@ -58,6 +61,7 @@ export default function CaseLayout({
           </Breadcrumb>,
         ]}
       </BreadcrumbBar>
+      {notice}
       <h1 className="margin-top-0 margin-bottom-1">{title}</h1>
       {subtitle && <p className="margin-top-0 font-body-md">{subtitle}</p>}
       {banner}
