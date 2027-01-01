@@ -18,9 +18,15 @@ one a state submits (Rule 4 §4.3(e)(4)). A document is never deleted.
    clean file starts like its type, and records `clean`, `infected`, or `error`
    with that version. No result within 15 minutes is `error`. Event:
    `document.scanned`. Log: `Document scanned` with `outcome` and `reason`.
-3. **Attach.** The feature that owns the record calls `attach_document_to_owner()` in its own
+3. **Cancel.** `POST /me/documents/{id}/cancel-upload` records one of a PA's own
+   `pending` documents as `error` at once. The browser calls it when its post to
+   the bucket fails, and when the PA removes a file that is still being checked,
+   so the PA does not wait 15 minutes for a file that never arrived. Once the
+   scan has a result it is `409 INVALID_TRANSITION`. The document is kept. Event:
+   `document.upload_cancelled`.
+4. **Attach.** The feature that owns the record calls `attach_document_to_owner()` in its own
    transaction. A document is attached once and never moves.
-4. **Download.** `GET .../documents/{id}/download` returns a link valid for one
+5. **Download.** `GET .../documents/{id}/download` returns a link valid for one
    minute to the scanned version, saved as a file. Anything but `clean` is
    `409 DOCUMENT_NOT_CLEAN`. In AWS, the bucket also refuses any version not
    tagged `NO_THREATS_FOUND`, and only GuardDuty may change a version's tags.

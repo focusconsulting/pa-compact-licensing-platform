@@ -4,6 +4,7 @@ import { routeFetch } from "src/tests/fetch";
 import { answerCurrentSessionAsSignedIn } from "src/tests/signIn";
 import {
   UploadError,
+  cancelUpload,
   contentTypeFor,
   uploadDocument,
   waitForScan,
@@ -132,6 +133,102 @@ describe("uploading a document", () => {
     await expect(
       uploadDocument({ kind: "me" }, new File(["%PD"], name), "proof"),
     ).rejects.toEqual(new UploadError("failed"));
+  });
+});
+
+describe("uploading a document that storage does not take", () => {
+  const CANCEL_UPLOAD_ROUTE = `POST /api/me/documents/${PENDING_DOCUMENT.id}/cancel-upload`;
+
+  /** The method and path of each request `fetchSpy` saw, in order. */
+  function getRoutesRequested(fetchSpy: ReturnType<typeof routeFetch>) {
+    return fetchSpy.mock.calls.map(([input, init]) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      return `${request.method} ${new URL(request.url).pathname}`;
+    });
+  }
+
+  it.each([
+    [
+      "storage refuses the file",
+      () => new Response("EntityTooLarge", { status: 400 }),
+    ],
+    [
+      "storage cannot be reached",
+      () => Promise.reject(new TypeError("Failed to fetch")),
+    ],
+  ])(
+    'cancels the PA\'s upload, then throws UploadError("failed"), when %s',
+    async (_, storageAnswer) => {
+      const fetchSpy = routeFetch({
+        "POST /api/me/documents": documentCreatedResponse(),
+        "POST /documents": storageAnswer,
+        [CANCEL_UPLOAD_ROUTE]: documentResponseWithScanStatus("error"),
+      });
+
+      await expect(
+        uploadDocument({ kind: "me" }, new File(["%PD"], "proof.pdf"), "proof"),
+      ).rejects.toEqual(new UploadError("failed"));
+      expect(getRoutesRequested(fetchSpy)).toEqual([
+        "POST /api/me/documents",
+        "POST /documents",
+        CANCEL_UPLOAD_ROUTE,
+      ]);
+    },
+  );
+
+  // No answer is routed for the request that cancels, so it rejects as it does when the API cannot be reached.
+  it('throws UploadError("failed") when storage refuses the file and the upload cannot be cancelled', async () => {
+    routeFetch({
+      "POST /api/me/documents": documentCreatedResponse(),
+      "POST /documents": new Response("EntityTooLarge", { status: 400 }),
+    });
+
+    await expect(
+      uploadDocument({ kind: "me" }, new File(["%PD"], "proof.pdf"), "proof"),
+    ).rejects.toEqual(new UploadError("failed"));
+  });
+
+  it("cancels nothing when storage refuses a state's file", async () => {
+    const fetchSpy = routeFetch({
+      "POST /api/states/KS/documents": documentCreatedResponse(),
+      "POST /documents": new Response("EntityTooLarge", { status: 400 }),
+    });
+
+    await expect(
+      uploadDocument(
+        { kind: "state", stateCode: "KS" },
+        new File(["%PD"], "order.pdf"),
+        "order",
+      ),
+    ).rejects.toEqual(new UploadError("failed"));
+    expect(getRoutesRequested(fetchSpy)).toEqual([
+      "POST /api/states/KS/documents",
+      "POST /documents",
+    ]);
+  });
+});
+
+describe("cancelling an upload", () => {
+  it.each([
+    ["true when the API cancels the upload", 200, true],
+    [
+      "false when the API answers 409 because the scan has finished",
+      409,
+      false,
+    ],
+  ])("resolves to %s", async (_, status, cancelled) => {
+    routeFetch({
+      [`POST /api/me/documents/${PENDING_DOCUMENT.id}/cancel-upload`]:
+        Response.json(
+          status === 200
+            ? { data: { ...PENDING_DOCUMENT, scan_status: "error" } }
+            : { code: "INVALID_TRANSITION", details: [] },
+          { status },
+        ),
+    });
+
+    expect(await cancelUpload(PENDING_DOCUMENT.id)).toBe(cancelled);
   });
 });
 

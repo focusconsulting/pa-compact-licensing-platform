@@ -13,6 +13,7 @@ _EVENT_TYPES_WITH_NO_HANDLER = {
     EventType.QUALIFYING_LICENSE_RENEWED: 'history only',
     EventType.DOCUMENT_UPLOADED: 'history only',
     EventType.DOCUMENT_SCANNED: 'history only',
+    EventType.DOCUMENT_UPLOAD_CANCELLED: 'history only',
     EventType.STATE_CONFIGURED: 'history only',
     EventType.STATE_WENT_LIVE: 'history only',
     EventType.COMPACT_FEE_SET: 'history only',

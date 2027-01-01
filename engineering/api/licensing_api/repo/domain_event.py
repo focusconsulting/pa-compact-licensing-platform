@@ -52,6 +52,7 @@ class EventType(StrEnum):
     SII_CLOSED = 'sii.closed'
     DOCUMENT_UPLOADED = 'document.uploaded'
     DOCUMENT_SCANNED = 'document.scanned'
+    DOCUMENT_UPLOAD_CANCELLED = 'document.upload_cancelled'
     STATE_CONFIGURED = 'state.configured'
     STATE_WENT_LIVE = 'state.went_live'
     COMPACT_FEE_SET = 'compact.fee_set'

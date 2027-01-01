@@ -44,6 +44,7 @@
   "filePicker": {
     "uploading": "Uploading {{name}}…",
     "scanning": "Checking {{name}} for viruses…",
+    "remove": "Remove {{name}}",
     "uploaded": "{{name}} uploaded.",
     "tooLarge": "{{name}} is larger than 20 MB. Choose a smaller file.",
     "wrongType": "{{name}} is not a PDF, PNG, JPEG, CSV, or Word (.docx) file. Choose another file.",

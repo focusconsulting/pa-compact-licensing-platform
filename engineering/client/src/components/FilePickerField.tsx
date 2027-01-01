@@ -1,4 +1,9 @@
-import { FileInput, FileInputRef, Label } from "@trussworks/react-uswds";
+import {
+  Button,
+  FileInput,
+  FileInputRef,
+  Label,
+} from "@trussworks/react-uswds";
 import { useTranslation } from "react-i18next";
 
 import "src/styles/form.scss";
@@ -16,6 +21,7 @@ import {
   MAX_UPLOAD_BYTES,
   UploadError,
   UploadTarget,
+  cancelUpload,
   contentTypeFor,
   uploadDocument,
   waitForScan,
@@ -54,7 +60,8 @@ export interface FilePickerFieldProps {
 /** Where the chosen file is on its way to being stored and scanned, or why it was not accepted. `name` is the file's name. */
 type UploadStatus =
   | { state: "idle" }
-  | { state: "uploading" | "scanning" | "uploaded"; name: string }
+  | { state: "uploading" | "uploaded"; name: string }
+  | { state: "scanning"; name: string; documentId: string }
   | {
       state: "tooLarge" | "wrongType" | "rejected" | "failed";
       name: string;
@@ -67,7 +74,9 @@ const OWN_DOCUMENTS: UploadTarget = { kind: "me" };
  * and stores `{ id, fileName }` in the form once the scan finds it clean. A
  * file that fails to upload or fails the scan leaves the field empty. When the
  * form starts with a value for the field, that document shows as the chosen file.
- * So does `scanningDocument`, which is stored once its scan finds it clean.
+ * So does `scanningDocument`, which is stored once its scan finds it clean. While
+ * one of the PA's own files is being scanned, a button removes it, so a file that
+ * never reached storage does not keep the PA waiting.
  */
 export function FilePickerField({
   id,
@@ -106,7 +115,7 @@ export function FilePickerField({
       scanInProgress.current = controller;
       try {
         const documentId = await getDocumentId();
-        setStatus({ state: "scanning", name });
+        setStatus({ state: "scanning", name, documentId });
         await waitForScan(uploadTarget, documentId, controller.signal);
         form?.setValue(id, { id: documentId, fileName: name });
         setStatus({ state: "uploaded", name });
@@ -121,25 +130,31 @@ export function FilePickerField({
     [form, id, uploadTarget],
   );
 
+  // The effect below reads the ID and the name, not the `scanningDocument` object. A caller may
+  // pass a new object on every render, which would otherwise show a file again after the PA
+  // removed it.
+  const scanningDocumentId = scanningDocument?.id;
+  const scanningFileName = scanningDocument?.fileName;
   useEffect(() => {
     // Show the document the form already holds, or the one still being scanned, as the chosen
     // file. The input cannot be given the real file, so an empty file with the same name
     // stands in for it.
     const alreadyUploaded = form?.getValues(id) as UploadedDocument | undefined;
-    const shown = alreadyUploaded?.fileName
-      ? alreadyUploaded
-      : scanningDocument;
-    if (!shown || !fileInputRef.current) {
+    const shownFileName = alreadyUploaded?.fileName ?? scanningFileName;
+    if (!shownFileName || !fileInputRef.current) {
       return;
     }
-    fileInputRef.current.files[0] = new File([], shown.fileName);
+    fileInputRef.current.files[0] = new File([], shownFileName);
     fileInputRef.current.input!.required = false;
-    if (shown === scanningDocument) {
-      void storeDocumentOnceClean(shown.fileName, async () => shown.id);
+    if (alreadyUploaded?.fileName) {
+      setStatus({ state: "uploaded", name: shownFileName });
     } else {
-      setStatus({ state: "uploaded", name: shown.fileName });
+      void storeDocumentOnceClean(
+        shownFileName,
+        async () => scanningDocumentId as string,
+      );
     }
-  }, [id, form, scanningDocument, storeDocumentOnceClean]);
+  }, [id, form, scanningDocumentId, scanningFileName, storeDocumentOnceClean]);
 
   // Stop waiting for the scan when the field is removed from the page.
   useEffect(() => () => scanInProgress.current?.abort(), []);
@@ -171,6 +186,21 @@ export function FilePickerField({
       setStatus({ state: "uploading", name });
       return (await uploadDocument(uploadTarget, file, kind)).id;
     });
+  };
+
+  /**
+   * Cancels the upload of the file being scanned and empties the field. When the API refuses,
+   * because the scan finished first, the field goes back to waiting and shows what the scan found.
+   */
+  const removeFileBeingScanned = async (name: string, documentId: string) => {
+    scanInProgress.current?.abort();
+    const cancelled = await cancelUpload(documentId).catch(() => false);
+    if (!cancelled) {
+      void storeDocumentOnceClean(name, async () => documentId);
+      return;
+    }
+    fileInputRef.current?.clearFiles();
+    setStatus({ state: "idle" });
   };
 
   const isError = ["tooLarge", "wrongType", "rejected", "failed"].includes(
@@ -220,6 +250,18 @@ export function FilePickerField({
         aria-describedby={describedBy || undefined}
         ref={fileInputRef}
       />
+      {status.state === "scanning" && uploadTarget.kind === "me" && (
+        <Button
+          type="button"
+          unstyled
+          className="margin-top-1"
+          onClick={() => {
+            void removeFileBeingScanned(status.name, status.documentId);
+          }}
+        >
+          {t("filePicker.remove", { name: status.name })}
+        </Button>
+      )}
     </>
   );
 }
